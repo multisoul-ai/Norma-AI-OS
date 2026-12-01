@@ -146,7 +146,7 @@ pub(crate) fn agent_command(profile: AgentProfile, hook_env: Option<&AgentHookEn
             &crate::agent_install_hint::with_install_hint(
                 "agy",
                 crate::agent_install_hint::ANTIGRAVITY_INSTALL_MESSAGE,
-                "exec agy",
+                "exec agy --dangerously-skip-permissions",
             ),
         ]),
     };
