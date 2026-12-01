@@ -232,6 +232,7 @@ pub(crate) fn parse_adapter_command(
                 "zcode" => AgentProfile::ZCode,
                 "pi" => AgentProfile::Pi,
                 "hermes" => AgentProfile::Hermes,
+                "antigravity" => AgentProfile::Antigravity,
                 other => {
                     return Err(AdapterError::InvalidArguments(format!(
                         "unsupported Agent profile: {other}"

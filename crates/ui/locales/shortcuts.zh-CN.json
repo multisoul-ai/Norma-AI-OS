@@ -70,6 +70,8 @@
   "shortcuts.create_a_pi_live_agent_card": "创建 Pi 实时 Agent 卡片",
   "shortcuts.new_hermes_agent": "新建 Hermes Agent",
   "shortcuts.create_a_hermes_live_agent_card": "创建 Hermes 实时 Agent 卡片",
+  "shortcuts.new_antigravity_agent": "新建 Antigravity Agent",
+  "shortcuts.create_an_antigravity_live_agent_card": "创建 Antigravity 实时 Agent 卡片",
   "shortcuts.copy_selection": "复制选区",
   "shortcuts.copy_the_active_terminal_text_selection": "复制当前终端的文本选区",
   "shortcuts.delete_card": "删除卡片",

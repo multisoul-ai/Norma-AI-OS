@@ -17,6 +17,7 @@
   "menu.new_zcode_agent": "新建 ZCode Agent",
   "menu.new_pi_agent": "新建 Pi Agent",
   "menu.new_hermes_agent": "新建 Hermes Agent",
+  "menu.new_antigravity_agent": "新建 Antigravity Agent",
   "menu.new_opencode_agent": "新建 OpenCode Agent",
   "menu.new_infcode_agent": "新建 InfCode Agent",
   "menu.open_project": "打开项目…",

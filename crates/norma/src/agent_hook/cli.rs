@@ -127,19 +127,25 @@ fn forward_from_stdin(
             }
         }
     }
-    forward_hook(source, raw_json, env)
+    let outcome = forward_hook(source, raw_json.clone(), env);
+    if source == HookSource::Antigravity {
+        if let Some(line) = super::antigravity::passive_stdout(&raw_json) {
+            println!("{line}");
+        }
+    }
+    outcome
 }
 
 fn parse_source_arg(value: &str) -> Result<HookSource, String> {
     parse_hook_source(value).ok_or_else(|| {
-        "expected claude, codex, cursor, grok, opencode, infcode, pi, kimi, hermes, or zcode"
+        "expected claude, codex, cursor, grok, opencode, infcode, pi, kimi, hermes, zcode, or antigravity"
             .to_string()
     })
 }
 
 fn parse_target_arg(value: &str) -> Result<HookTarget, String> {
     parse_hook_target(value).ok_or_else(|| {
-        "expected claude, codex, cursor, grok, opencode, infcode, pi, kimi, hermes, zcode, or all"
+        "expected claude, codex, cursor, grok, opencode, infcode, pi, kimi, hermes, zcode, antigravity, or all"
             .to_string()
     })
 }

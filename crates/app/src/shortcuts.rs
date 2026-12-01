@@ -44,6 +44,7 @@ pub(crate) enum ShortcutCommandId {
     NewZCodeAgent,
     NewPiAgent,
     NewHermesAgent,
+    NewAntigravityAgent,
     DeleteCard,
     ReflowLayout,
     ToggleMasterLayout,

@@ -449,6 +449,7 @@ fn provider_index(provider: OrchestrationProvider) -> usize {
         OrchestrationProvider::ZCode => 7,
         OrchestrationProvider::Pi => 8,
         OrchestrationProvider::Hermes => 9,
+        OrchestrationProvider::Antigravity => 10,
     }
 }
 
@@ -464,6 +465,7 @@ fn action_selector(provider: OrchestrationProvider) -> &'static str {
         OrchestrationProvider::ZCode => "settings-orchestration-zcode-action",
         OrchestrationProvider::Pi => "settings-orchestration-pi-action",
         OrchestrationProvider::Hermes => "settings-orchestration-hermes-action",
+        OrchestrationProvider::Antigravity => "settings-orchestration-antigravity-action",
     }
 }
 
@@ -479,6 +481,7 @@ fn disclosure_selector(provider: OrchestrationProvider) -> &'static str {
         OrchestrationProvider::ZCode => "settings-orchestration-zcode-disclosure",
         OrchestrationProvider::Pi => "settings-orchestration-pi-disclosure",
         OrchestrationProvider::Hermes => "settings-orchestration-hermes-disclosure",
+        OrchestrationProvider::Antigravity => "settings-orchestration-antigravity-disclosure",
     }
 }
 

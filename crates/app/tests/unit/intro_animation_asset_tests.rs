@@ -213,7 +213,7 @@ fn test_cursor_intro_asset_uses_distinct_hexagon_arrow_frames() {
 ///   Kimi 与 InfCode 同时有中性层和强调层。
 ///
 /// 执行过程：
-///   1. 读取 Grok、InfCode、Kimi、ZCode、Pi、Hermes 的资源名，以及 index 21 和 index 31 的可见格数。
+///   1. 读取 Grok、InfCode、Kimi、ZCode、Pi、Hermes、Antigravity 的资源名，以及 index 21 和 index 31 的可见格数。
 ///   2. 与 norma-agent-duotone 比较。
 ///
 /// 预期结果：
@@ -239,6 +239,11 @@ fn test_remaining_brand_intros_use_distinct_stable_ascii_frames() {
         (
             InitializationAnimationKind::Hermes,
             "hermes-brand-ascii",
+            false,
+        ),
+        (
+            InitializationAnimationKind::Antigravity,
+            "antigravity-brand-ascii",
             false,
         ),
     ];

@@ -213,6 +213,7 @@ impl MultisoulApp {
             canvas::AgentProfile::ZCode => "zcode",
             canvas::AgentProfile::Pi => "pi",
             canvas::AgentProfile::Hermes => "hermes",
+            canvas::AgentProfile::Antigravity => "antigravity",
         };
         AgentSettingsE2eSnapshot {
             definitions: self

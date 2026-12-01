@@ -21,7 +21,12 @@ pub fn parse_hook_event(
         session_id: provider_session_id(source, &raw_json),
         turn_id: provider_turn_id(source, &raw_json),
         tool_name: string_field(&raw_json, "tool_name")
-            .or_else(|| string_field(&raw_json, "toolName")),
+            .or_else(|| string_field(&raw_json, "toolName"))
+            .or_else(|| {
+                raw_json
+                    .get("toolCall")
+                    .and_then(|call| string_field(call, "name"))
+            }),
         message: string_field(&raw_json, "message")
             .or_else(|| string_field(&raw_json, "error"))
             .or_else(|| string_field(&raw_json, "reason"))
@@ -35,6 +40,10 @@ pub fn parse_hook_event(
 }
 
 fn provider_session_id(source: HookSource, raw_json: &Value) -> Option<String> {
+    if source == HookSource::Antigravity {
+        return string_field(raw_json, "conversationId")
+            .or_else(|| string_field(raw_json, "session_id"));
+    }
     if source == HookSource::Cursor {
         string_field(raw_json, "conversation_id")
             .or_else(|| string_field(raw_json, "session_id"))
@@ -98,6 +107,12 @@ pub fn task_state_for_provider_event(event: &AgentHookEvent) -> Option<AgentHook
                 }),
                 _ => None,
             }
+        }
+        "Stop" if event.profile == AgentProfile::Antigravity => {
+            super::antigravity::stop_state(event)
+        }
+        "PreInvocation" | "PostInvocation" if event.profile == AgentProfile::Antigravity => {
+            Some(AgentHookTaskState::Thinking)
         }
         "Stop" => Some(AgentHookTaskState::Done),
         // Grok 回合未完成（Ctrl+C、拒绝权限、max_turns 等）时发它，代替 Stop。
@@ -217,6 +232,15 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
             "StopFailure",
             "SessionEnd",
         ],
+        // agy 1.5.21 hooks.md：这 6 个事件。PreInvocation 对应提交提示，没有 UserPromptSubmit。
+        HookSource::Antigravity => &[
+            "SessionStart",
+            "PreInvocation",
+            "PreToolUse",
+            "PostToolUse",
+            "PostInvocation",
+            "Stop",
+        ],
         // 实测 ZCode 恰好 7 个事件，无 SessionEnd/StopFailure，见 docs/research/2026-10-18-zcode.md。
         HookSource::ZCode => &[
             "SessionStart",
@@ -231,6 +255,10 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
 }
 
 fn normalize_provider_event(source: HookSource, provider_event: String) -> String {
+    // agy 用 PreInvocation 提交提示。标题、派活确认和账本都只认 UserPromptSubmit。
+    if source == HookSource::Antigravity && provider_event == "PreInvocation" {
+        return "UserPromptSubmit".to_string();
+    }
     if source != HookSource::Cursor {
         return provider_event;
     }
@@ -253,6 +281,7 @@ pub fn raw_prompt_text(raw_json: &Value) -> Option<String> {
         .iter()
         .find_map(|key| string_field(raw_json, key))
         .or_else(|| super::kimi::kimi_prompt_text(raw_json))
+        .or_else(|| string_field(raw_json, "lastUserInput"))
 }
 
 /// Extract user prompt text from a UserPromptSubmit raw_json.

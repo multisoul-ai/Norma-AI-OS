@@ -317,6 +317,7 @@ fn profile_slug(profile: norma::protocol::AgentProfile) -> &'static str {
         norma::protocol::AgentProfile::ZCode => "zcode",
         norma::protocol::AgentProfile::Pi => "pi",
         norma::protocol::AgentProfile::Hermes => "hermes",
+        norma::protocol::AgentProfile::Antigravity => "antigravity",
     }
 }
 
@@ -335,6 +336,9 @@ fn orchestration_provider(
         canvas::AgentProfile::ZCode => norma::orchestration::OrchestrationProvider::ZCode,
         canvas::AgentProfile::Pi => norma::orchestration::OrchestrationProvider::Pi,
         canvas::AgentProfile::Hermes => norma::orchestration::OrchestrationProvider::Hermes,
+        canvas::AgentProfile::Antigravity => {
+            norma::orchestration::OrchestrationProvider::Antigravity
+        }
     }
 }
 

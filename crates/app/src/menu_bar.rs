@@ -1,10 +1,11 @@
 //! macOS 原生菜单栏的信息架构：先用纯描述表达产品层级，再转换为 GPUI `Menu`。
 
 use crate::app::{
-    CheckForUpdates, CloneProject, CopyCardContent, NewBrowser, NewClaudeAgent, NewCodexAgent,
-    NewCursorAgent, NewGrokAgent, NewHermesAgent, NewInfCodeAgent, NewKimiAgent, NewOpenCodeAgent,
-    NewPiAgent, NewTerminal, NewWindow, NewZCodeAgent, OpenFeatureGuide, OpenPreviewFile,
-    OpenProject, QuitNormaOs, ReflowLayout, ToggleMasterLayout, ToggleSettings,
+    CheckForUpdates, CloneProject, CopyCardContent, NewAntigravityAgent, NewBrowser,
+    NewClaudeAgent, NewCodexAgent, NewCursorAgent, NewGrokAgent, NewHermesAgent, NewInfCodeAgent,
+    NewKimiAgent, NewOpenCodeAgent, NewPiAgent, NewTerminal, NewWindow, NewZCodeAgent,
+    OpenFeatureGuide, OpenPreviewFile, OpenProject, QuitNormaOs, ReflowLayout, ToggleMasterLayout,
+    ToggleSettings,
 };
 use gpui::{Menu, MenuItem, OsAction, SystemMenuType};
 
@@ -47,6 +48,7 @@ pub(crate) enum MenuAction {
     NewZCodeAgent,
     NewPiAgent,
     NewHermesAgent,
+    NewAntigravityAgent,
     OpenProject,
     CloneProject,
     CopyCardContent,
@@ -148,6 +150,10 @@ pub(crate) fn menu_bar_spec_for(locale: ui::i18n::Locale) -> Vec<MenuSpec> {
                             ui::i18n::text_for(locale, "menu.new_hermes_agent"),
                             MenuAction::NewHermesAgent,
                         ),
+                        action(
+                            ui::i18n::text_for(locale, "menu.new_antigravity_agent"),
+                            MenuAction::NewAntigravityAgent,
+                        ),
                     ],
                 },
                 MenuItemSpec::Separator,
@@ -237,6 +243,7 @@ fn action_item(label: &'static str, action: MenuAction) -> MenuItem {
         MenuAction::NewZCodeAgent => MenuItem::action(label, NewZCodeAgent),
         MenuAction::NewPiAgent => MenuItem::action(label, NewPiAgent),
         MenuAction::NewHermesAgent => MenuItem::action(label, NewHermesAgent),
+        MenuAction::NewAntigravityAgent => MenuItem::action(label, NewAntigravityAgent),
         MenuAction::OpenProject => MenuItem::action(label, OpenProject),
         MenuAction::CloneProject => MenuItem::action(label, CloneProject),
         // 标准 Copy 菜单项：焦点在原生 WKWebView 时，⌘C 经响应链由它自己复制选区；

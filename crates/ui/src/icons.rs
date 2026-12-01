@@ -26,6 +26,7 @@ pub enum ToolbarIcon {
     ZCode,
     Pi,
     Hermes,
+    Antigravity,
     Preview,
     Settings,
     Workspaces,
@@ -50,6 +51,7 @@ impl ToolbarIcon {
             ToolbarIcon::ZCode => "icons/toolbar-zcode.svg",
             ToolbarIcon::Pi => "icons/toolbar-pi.svg",
             ToolbarIcon::Hermes => "icons/toolbar-hermes.svg",
+            ToolbarIcon::Antigravity => "icons/toolbar-antigravity.svg",
             ToolbarIcon::Preview => "icons/toolbar-preview.svg",
             ToolbarIcon::Settings => "icons/toolbar-settings.svg",
             ToolbarIcon::Workspaces => "icons/toolbar-workspaces.svg",
@@ -120,12 +122,13 @@ mod tests {
             ToolbarIcon::ZCode,
             ToolbarIcon::Pi,
             ToolbarIcon::Hermes,
+            ToolbarIcon::Antigravity,
             ToolbarIcon::Preview,
             ToolbarIcon::Settings,
             ToolbarIcon::Workspaces,
         ];
-        // expected len = 12 个旧图标 + 1 个工作空间图标 + 5 个新增 Agent 图标 = 18。
-        let expected: [(&ToolbarIcon, &str); 18] = [
+        // expected len = 12 个旧图标 + 1 个工作空间图标 + 6 个新增 Agent 图标 = 19。
+        let expected: [(&ToolbarIcon, &str); 19] = [
             (&ToolbarIcon::Layout, "icons/toolbar-layout.svg"),
             (&ToolbarIcon::Scroll, "icons/toolbar-scroll.svg"),
             (&ToolbarIcon::Plus, "icons/toolbar-plus.svg"),
@@ -141,6 +144,7 @@ mod tests {
             (&ToolbarIcon::ZCode, "icons/toolbar-zcode.svg"),
             (&ToolbarIcon::Pi, "icons/toolbar-pi.svg"),
             (&ToolbarIcon::Hermes, "icons/toolbar-hermes.svg"),
+            (&ToolbarIcon::Antigravity, "icons/toolbar-antigravity.svg"),
             (&ToolbarIcon::Preview, "icons/toolbar-preview.svg"),
             (&ToolbarIcon::Settings, "icons/toolbar-settings.svg"),
             (&ToolbarIcon::Workspaces, "icons/toolbar-workspaces.svg"),
@@ -173,8 +177,8 @@ mod tests {
             );
         }
 
-        // 负断言：18 个变体之间无重复路径（任意两个变体不得共用同一 SVG）。
-        // 推导：variants.len() == 12 + 1 + 5；若集合大小 < 18 则存在重复。
+        // 负断言：19 个变体之间无重复路径（任意两个变体不得共用同一 SVG）。
+        // 推导：variants.len() == 12 + 1 + 6；若集合大小 < 19 则存在重复。
         let set: HashSet<&'static str> = variants.iter().map(|v| v.asset_path()).collect();
         assert_eq!(
             set.len(),

@@ -14,10 +14,11 @@ pub enum OrchestrationProvider {
     ZCode,
     Pi,
     Hermes,
+    Antigravity,
 }
 
 impl OrchestrationProvider {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Codex,
         Self::Claude,
         Self::Cursor,
@@ -28,6 +29,7 @@ impl OrchestrationProvider {
         Self::ZCode,
         Self::Pi,
         Self::Hermes,
+        Self::Antigravity,
     ];
 
     pub const fn slug(self) -> &'static str {
@@ -42,6 +44,7 @@ impl OrchestrationProvider {
             Self::ZCode => "zcode",
             Self::Pi => "pi",
             Self::Hermes => "hermes",
+            Self::Antigravity => "antigravity",
         }
     }
 
@@ -57,6 +60,7 @@ impl OrchestrationProvider {
             Self::ZCode => "ZCode",
             Self::Pi => "Pi",
             Self::Hermes => "Hermes Agent",
+            Self::Antigravity => "Antigravity CLI",
         }
     }
 
@@ -66,7 +70,13 @@ impl OrchestrationProvider {
     pub const fn delegation_unverified(self) -> bool {
         matches!(
             self,
-            Self::Grok | Self::InfCode | Self::Kimi | Self::ZCode | Self::Pi | Self::Hermes
+            Self::Grok
+                | Self::InfCode
+                | Self::Kimi
+                | Self::ZCode
+                | Self::Pi
+                | Self::Hermes
+                | Self::Antigravity
         )
     }
 
@@ -82,6 +92,7 @@ impl OrchestrationProvider {
             Self::ZCode => AgentProfile::ZCode,
             Self::Pi => AgentProfile::Pi,
             Self::Hermes => AgentProfile::Hermes,
+            Self::Antigravity => AgentProfile::Antigravity,
         }
     }
 
@@ -96,6 +107,7 @@ impl OrchestrationProvider {
             Self::Kimi => Some(HookSource::Kimi),
             Self::ZCode => Some(HookSource::ZCode),
             Self::Hermes => Some(HookSource::Hermes),
+            Self::Antigravity => Some(HookSource::Antigravity),
             Self::Grok => Some(HookSource::Grok),
         }
     }
@@ -111,6 +123,7 @@ impl OrchestrationProvider {
             Self::Kimi => Some(HookTarget::Kimi),
             Self::ZCode => Some(HookTarget::ZCode),
             Self::Hermes => Some(HookTarget::Hermes),
+            Self::Antigravity => Some(HookTarget::Antigravity),
             Self::Grok => Some(HookTarget::Grok),
         }
     }
@@ -275,6 +288,7 @@ impl InstallPaths {
                     .join("plugins")
                     .join(crate::agent_hook::HERMES_PLUGIN_NAME),
                 zcode_config: home.join(".zcode/cli/config.json"),
+                antigravity_hooks: home.join(".gemini/config/hooks.json"),
             },
             claude_skill: home.join(".claude/skills/norma-orchestration/SKILL.md"),
             codex_skill: home.join(".codex/skills/norma-orchestration/SKILL.md"),
@@ -321,6 +335,7 @@ impl InstallPaths {
     /// - ZCode：`~/.zcode/cli/config.json` 上两级，即 `~/.zcode`。
     /// - Pi：`<agent_dir>/extensions/<file>` 上两级，即 `$PI_CODING_AGENT_DIR` 或 `~/.pi/agent`。
     /// - Hermes：`<HERMES_HOME>/plugins/<name>` 上两级，即 `$HERMES_HOME` 或 `~/.hermes`。
+    /// - Antigravity：`hooks.json` 的父目录，即 `~/.gemini/config`。
     /// - Grok：`<grok_home>/hooks/norma-hook.json` 上两级，即 `$GROK_HOME` 或 `~/.grok`。
     fn derived_skills_root(&self, provider: OrchestrationProvider) -> Option<PathBuf> {
         let base = match provider {
@@ -331,6 +346,8 @@ impl InstallPaths {
             OrchestrationProvider::Hermes => {
                 self.hook_paths.hermes_plugin_dir.parent()?.parent()?
             }
+            // agy 全局配置根是 hooks.json 的父目录 ~/.gemini/config，技能在其 skills/ 下。
+            OrchestrationProvider::Antigravity => self.hook_paths.antigravity_hooks.parent()?,
             _ => return None,
         };
         Some(base.join("skills"))
@@ -347,7 +364,8 @@ impl InstallPaths {
             | OrchestrationProvider::Kimi
             | OrchestrationProvider::ZCode
             | OrchestrationProvider::Pi
-            | OrchestrationProvider::Hermes => Some(
+            | OrchestrationProvider::Hermes
+            | OrchestrationProvider::Antigravity => Some(
                 self.derived_skills_root(provider)?
                     .join("norma-orchestration")
                     .join("SKILL.md"),
@@ -367,7 +385,8 @@ impl InstallPaths {
             | OrchestrationProvider::Kimi
             | OrchestrationProvider::ZCode
             | OrchestrationProvider::Pi
-            | OrchestrationProvider::Hermes => self.derived_skills_root(provider)?,
+            | OrchestrationProvider::Hermes
+            | OrchestrationProvider::Antigravity => self.derived_skills_root(provider)?,
             OrchestrationProvider::Cursor => return None,
         };
         Some(skills_root.join(name).join("SKILL.md"))

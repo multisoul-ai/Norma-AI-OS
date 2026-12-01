@@ -121,6 +121,7 @@ fn grok_hook_install_is_idempotent_and_uninstall_preserves_third_party_hooks() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: (temp.path().join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     let command_path = temp.path().join("norma-hook");

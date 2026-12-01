@@ -22,6 +22,7 @@ fn paths_in(root: &Path) -> HookInstallPaths {
         pi_extension: root.join("pi-agent/extensions/norma-agent-hook.ts"),
         kimi_config: root.join("kimi-home").join("config.toml"),
         hermes_plugin_dir: root.join("hermes/plugins/norma-agent-hook"),
+        antigravity_hooks: root.join("gemini/config/hooks.json"),
         zcode_config: root.join("zcode").join("config.json"),
     }
 }

@@ -61,7 +61,7 @@ fn agent_command_creates_without_position_step() {
 ///
 /// 数据构造：2 个主题分别为浅色 Paper Blue 和深色 Midnight Violet，深色候选数 = 2 - 1 = 1。
 /// 执行过程：查询创建、终端、深色主题，再查询浏览器、预览、否定和混合表达。
-/// 预期结果：终端与主题仍对应原动作；根列表平铺为 10 个 Agent + 1 终端 + 1 浏览文件夹 + 2 主题 = 14 项，不含浏览器和预览；不支持的输入没有动作。
+/// 预期结果：终端与主题仍对应原动作；根列表平铺为 11 个 Agent + 1 终端 + 1 ask + 1 浏览文件夹 + 2 主题 + 1 帮助 = 17 项，不含浏览器和预览；不支持的输入没有动作。
 #[test]
 fn common_phrases_and_theme_catalog_are_bounded() {
     let themes = [
@@ -139,8 +139,12 @@ fn common_phrases_and_theme_catalog_are_bounded() {
     let roots = suggestions("/", &themes, &[]);
     assert_eq!(
         roots.len(),
-        16,
-        "根列表平铺全部叶子指令，共 10 + 1 + 1(ask) + 1 + 2 + 1 = 16 项"
+        17,
+        "根列表平铺全部叶子指令，共 11 个 Agent + 1 终端 + 1 ask + 1 浏览 + 2 主题 + 1 帮助 = 17 项"
+    );
+    assert!(
+        roots.iter().any(|item| item.completion == "/new agy"),
+        "根列表必须包含 Antigravity 的 /new agy"
     );
     assert!(
         roots
@@ -288,7 +292,15 @@ fn help_command_opens_feature_guide() {
         "多余参数不能静默执行"
     );
     let roots = suggestions("/", &[], &[]);
-    assert_eq!(roots.len(), 14, "10 + 1 + 1(ask) + 1 + 1 = 14 项");
+    assert_eq!(
+        roots.len(),
+        15,
+        "11 个 Agent + 1 终端 + 1 ask + 1 浏览 + 1 帮助 = 15 项"
+    );
+    assert!(
+        roots.iter().any(|item| item.completion == "/new agy"),
+        "空主题根列表也必须包含 /new agy"
+    );
     assert_eq!(
         roots.last().and_then(|item| item.command.clone()),
         Some(DockCommand::Help),
@@ -361,4 +373,30 @@ fn ask_is_discoverable_and_completes_without_executing() {
         Some("ask codex ")
     );
     assert!(suggestions("ask codex hello", &[], &[]).is_empty());
+}
+
+/// 场景：Antigravity 的指令名用 CLI 名 `agy`，卡片标题仍是 Antigravity。
+///
+/// 数据构造：查询 `/new agy` 与 `ask agy`。
+/// 执行过程：`suggestions` 过滤并取补全文本。
+/// 预期结果：两条都只命中 Antigravity；补全分别是 `/new agy` 与 `ask agy `；标题含 Antigravity。
+#[test]
+fn antigravity_command_uses_agy() {
+    let created = suggestions("/new agy", &[], &[]);
+    assert_eq!(created.len(), 1, "/new agy 应只命中 Antigravity");
+    assert_eq!(created[0].completion, "/new agy", "新建指令必须是 /new agy");
+    assert_eq!(
+        created[0].command,
+        Some(DockCommand::Agent(AgentProfile::Antigravity)),
+        "应创建 Antigravity 卡片"
+    );
+    assert!(
+        created[0].title.contains("Antigravity"),
+        "卡片名仍显示 Antigravity，实际 {}",
+        created[0].title
+    );
+    let asked = suggestions("ask agy", &[], &[]);
+    assert_eq!(asked.len(), 1, "ask agy 应只命中 Antigravity");
+    assert_eq!(asked[0].completion, "ask agy ", "询问补全必须是 ask agy");
+    assert!(asked[0].command.is_none(), "ask 只补全，不直接创建");
 }

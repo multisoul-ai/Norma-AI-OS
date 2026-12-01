@@ -3,12 +3,12 @@ use crate::{
     effects::dispatch_receipt::{COMMAND_DOCK_BOTTOM_PX, COMMAND_DOCK_HEIGHT_PX},
     shortcuts::ShortcutCommandId,
 };
-use canvas::{AgentProfile, CanvasRect};
+use canvas::CanvasRect;
 use gpui::{div, prelude::*, px, rgba, Context, Div, Keystroke, MouseButton, Stateful, Window};
 use runtime::command::{CommandGroup, CommandSuggestion, DockCommand};
 use ui::{
     component::{input::Input, kbd::Kbd},
-    icons::{toolbar_icon, with_alpha, ToolbarIcon},
+    icons::{toolbar_icon, with_alpha},
     ThemeId,
 };
 
@@ -261,29 +261,7 @@ impl MultisoulApp {
             let show_group_labels = group_heads(&items) > 0;
             for (index, item) in items.iter().enumerate() {
                 let selected = index == state.selected;
-                let icon = match &item.command {
-                    Some(DockCommand::Agent(p)) => match p {
-                        AgentProfile::Codex => ToolbarIcon::Codex,
-                        AgentProfile::Claude => ToolbarIcon::Claude,
-                        AgentProfile::OpenCode => ToolbarIcon::OpenCode,
-                        AgentProfile::InfCode => ToolbarIcon::InfCode,
-                        AgentProfile::Cursor => ToolbarIcon::Cursor,
-                        AgentProfile::Grok => ToolbarIcon::Grok,
-                        AgentProfile::Kimi => ToolbarIcon::Kimi,
-                        AgentProfile::ZCode => ToolbarIcon::ZCode,
-                        AgentProfile::Pi => ToolbarIcon::Pi,
-                        AgentProfile::Hermes => ToolbarIcon::Hermes,
-                    },
-                    Some(DockCommand::Terminal) => ToolbarIcon::Terminal,
-                    Some(DockCommand::Browser) => ToolbarIcon::Browser,
-                    Some(DockCommand::Preview | DockCommand::Help) => ToolbarIcon::Preview,
-                    Some(DockCommand::Theme(_)) => ToolbarIcon::Settings,
-                    Some(DockCommand::AddProject(_) | DockCommand::BrowseProject) => {
-                        ToolbarIcon::Workspaces
-                    }
-                    None if item.completion.starts_with("/theme") => ToolbarIcon::Settings,
-                    None => ToolbarIcon::Plus,
-                };
+                let icon = super::icon::dock_item_icon(item);
                 let detail = match &item.command {
                     Some(DockCommand::Theme(id)) => ThemeId::ALL
                         .into_iter()

@@ -2,6 +2,7 @@
 mod ask;
 mod conversation;
 mod diagnostics;
+mod icon;
 mod keys;
 mod motion;
 mod view;

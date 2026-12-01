@@ -89,6 +89,7 @@ fn test_opencode_install_writes_and_removes_plugin_file() {
         infcode_settings: plugin_path.with_file_name("infcode-settings.json"),
         kimi_config: (plugin_path.clone()).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: plugin_path.with_file_name("zcode-config.json"),
     };
     let command_path = temp.path().join("norma-hook");
@@ -174,6 +175,7 @@ fn test_opencode_install_rejects_unmanaged_same_path_plugin() {
         infcode_settings: plugin_path.with_file_name("infcode-settings.json"),
         kimi_config: (plugin_path.clone()).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: plugin_path.with_file_name("zcode-config.json"),
     };
     let user_source = "export const userPlugin = true;\n";

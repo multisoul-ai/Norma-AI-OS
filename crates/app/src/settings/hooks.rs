@@ -197,6 +197,7 @@ fn hook_install_success_message(
         HookTarget::Pi => "Pi",
         HookTarget::Kimi => "Kimi",
         HookTarget::Hermes => "Hermes",
+        HookTarget::Antigravity => "Antigravity",
         HookTarget::ZCode => "ZCode",
         HookTarget::All => ui::i18n::text("settings.agent_providers"),
     };

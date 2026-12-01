@@ -11,3 +11,5 @@ pub(crate) fn with_install_hint(binary: &str, message: &str, exec_command: &str)
 }
 
 pub(crate) const HERMES_INSTALL_MESSAGE: &str = "Hermes Agent 未安装。官方安装命令（请自行确认后在此终端执行）：\ncurl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash\n官方站点：https://hermes-agent.nousresearch.com";
+
+pub(crate) const ANTIGRAVITY_INSTALL_MESSAGE: &str = "Antigravity CLI 未安装。官方安装命令（请自行确认后在此终端执行）：\ncurl -fsSL https://antigravity.google/cli/install.sh | bash\n官方文档：https://antigravity.google/docs/cli/overview";

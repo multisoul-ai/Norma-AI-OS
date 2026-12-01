@@ -144,6 +144,7 @@ fn agent_profile_env(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     }
 }
 

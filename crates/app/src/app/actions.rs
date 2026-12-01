@@ -15,6 +15,7 @@ actions!(
         NewZCodeAgent,
         NewPiAgent,
         NewHermesAgent,
+        NewAntigravityAgent,
         NewOpenCodeAgent,
         NewInfCodeAgent,
         NewBrowser,
