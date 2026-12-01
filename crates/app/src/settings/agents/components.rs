@@ -118,6 +118,7 @@ pub(super) fn profile_avatar_color(profile: canvas::AgentProfile) -> u32 {
         canvas::AgentProfile::ZCode => 0x0f9d8aff,
         canvas::AgentProfile::Pi => 0xb5651dff,
         canvas::AgentProfile::Hermes => 0xc2415dff,
+        canvas::AgentProfile::Antigravity => 0x0891b2ff,
     }
 }
 

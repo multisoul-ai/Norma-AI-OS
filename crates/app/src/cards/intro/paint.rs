@@ -26,6 +26,7 @@ const KIMI_ACCENT: u32 = 0x2f6bffff;
 const ZCODE_ACCENT: u32 = 0xffffffff;
 const PI_ACCENT: u32 = 0xf4f4f5ff;
 const HERMES_ACCENT: u32 = 0xf4f4f5ff;
+const ANTIGRAVITY_ACCENT: u32 = 0x22d3eeff;
 const NEUTRAL_GLYPH: u32 = 0xc3c3c4ff;
 const INTRO_BACKGROUND: u32 = 0x0f0f11ff;
 
@@ -206,6 +207,7 @@ fn intro_text_color(kind: InitializationAnimationKind, accent: bool, _theme: The
         InitializationAnimationKind::ZCode => rgba(ZCODE_ACCENT).into(),
         InitializationAnimationKind::Pi => rgba(PI_ACCENT).into(),
         InitializationAnimationKind::Hermes => rgba(HERMES_ACCENT).into(),
+        InitializationAnimationKind::Antigravity => rgba(ANTIGRAVITY_ACCENT).into(),
     }
 }
 

@@ -177,10 +177,19 @@ fn norma_exposes_exactly_twenty_one_narrow_tool_schemas() {
     assert_eq!(
         create.parameters["properties"]["profile"]["enum"],
         json!([
-            "codex", "claude", "opencode", "infcode", "cursor", "grok", "kimi", "zcode", "pi",
-            "hermes"
+            "codex",
+            "claude",
+            "opencode",
+            "infcode",
+            "cursor",
+            "grok",
+            "kimi",
+            "zcode",
+            "pi",
+            "hermes",
+            "antigravity"
         ]),
-        "agent_create profile enum 应包含且仅包含十种受支持 runtime，InfCode 不得遗漏"
+        "agent_create profile enum 应包含且仅包含十一种受支持 runtime，Antigravity 不得遗漏"
     );
     assert_ne!(
         create.parameters["properties"]["profile"]["enum"],

@@ -8,13 +8,14 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
-const NEW_CLIS: [OrchestrationProvider; 6] = [
+const NEW_CLIS: [OrchestrationProvider; 7] = [
     OrchestrationProvider::Grok,
     OrchestrationProvider::InfCode,
     OrchestrationProvider::Kimi,
     OrchestrationProvider::ZCode,
     OrchestrationProvider::Pi,
     OrchestrationProvider::Hermes,
+    OrchestrationProvider::Antigravity,
 ];
 
 #[derive(Default)]
@@ -68,10 +69,10 @@ fn no_overrides() -> CliHomeOverrides {
 
 /// 新 CLI 进入 ALL 且各有 skill 路径与 hook 映射。
 ///
-/// 数据构造：ALL 原有 5 项（Codex、Claude、Cursor、OpenCode、Grok），新增 InfCode + 4 项后共 10 项，
+/// 数据构造：ALL 原有 5 项（Codex、Claude、Cursor、OpenCode、Grok），新增 InfCode + 5 项后共 11 项，
 /// Grok 与其余 provider 都必须有三个 skill 路径与 hook 映射。
 /// 过程：遍历 ALL 查询 skill / presentation / ask-norma 路径。
-/// 预期：ALL 含新 CLI 且长度为 10；Grok 同样提供技能路径。
+/// 预期：ALL 含新 CLI 且长度为 11；Grok 同样提供技能路径。
 #[test]
 fn all_contains_new_clis_with_skill_paths_including_grok() {
     let temp = tempfile::tempdir().expect("应创建临时目录");
@@ -80,8 +81,8 @@ fn all_contains_new_clis_with_skill_paths_including_grok() {
 
     assert_eq!(
         OrchestrationProvider::ALL.len(),
-        10,
-        "ALL 应为 5 个旧 + InfCode + 4 个新 provider"
+        11,
+        "ALL 应为 5 个旧 + InfCode + 5 个新 provider"
     );
     for provider in NEW_CLIS {
         assert!(
@@ -139,6 +140,11 @@ fn skill_dirs_follow_verified_defaults_and_env_overrides() {
     assert_eq!(
         skill(&default, OrchestrationProvider::Hermes),
         home.join(".hermes").join(leaf)
+    );
+    assert_eq!(
+        skill(&default, OrchestrationProvider::Antigravity),
+        home.join(".gemini/config").join(leaf),
+        "Antigravity 技能应落在 ~/.gemini/config/skills"
     );
 
     let custom = setup(

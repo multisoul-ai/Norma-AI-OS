@@ -201,6 +201,7 @@ fn orchestration_provider(profile: AgentProfile) -> norma::orchestration::Orches
         AgentProfile::ZCode => norma::orchestration::OrchestrationProvider::ZCode,
         AgentProfile::Pi => norma::orchestration::OrchestrationProvider::Pi,
         AgentProfile::Hermes => norma::orchestration::OrchestrationProvider::Hermes,
+        AgentProfile::Antigravity => norma::orchestration::OrchestrationProvider::Antigravity,
     }
 }
 
@@ -216,6 +217,7 @@ fn norma_agent_profile_from_canvas(profile: CanvasAgentProfile) -> AgentProfile 
         CanvasAgentProfile::ZCode => AgentProfile::ZCode,
         CanvasAgentProfile::Pi => AgentProfile::Pi,
         CanvasAgentProfile::Hermes => AgentProfile::Hermes,
+        CanvasAgentProfile::Antigravity => AgentProfile::Antigravity,
     }
 }
 
@@ -263,6 +265,7 @@ pub(super) fn agent_profile_label(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     }
 }
 

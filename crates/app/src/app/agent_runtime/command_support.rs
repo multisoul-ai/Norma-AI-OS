@@ -147,5 +147,6 @@ pub(in crate::app) fn canvas_agent_profile(
         norma::protocol::AgentProfile::ZCode => canvas::AgentProfile::ZCode,
         norma::protocol::AgentProfile::Pi => canvas::AgentProfile::Pi,
         norma::protocol::AgentProfile::Hermes => canvas::AgentProfile::Hermes,
+        norma::protocol::AgentProfile::Antigravity => canvas::AgentProfile::Antigravity,
     }
 }

@@ -283,6 +283,7 @@ fn all_uninstall_keeps_hermes_dir_for_disable() {
         opencode_plugin: root.join("opencode.js"),
         infcode_settings: root.join("infcode-settings.json"),
         hermes_plugin_dir: root.join("hermes/plugins/norma-agent-hook"),
+        antigravity_hooks: root.join("gemini/config/hooks.json"),
         pi_extension: root.join("pi-agent/extensions/norma-agent-hook.ts"),
         kimi_config: root.join("kimi-home").join("config.toml"),
         zcode_config: root.join("zcode").join("config.json"),

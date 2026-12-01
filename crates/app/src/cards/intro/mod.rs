@@ -41,6 +41,8 @@ const PI_FRAMES: &[u8; INTRO_ANIMATION_TOTAL_BYTES] =
     include_bytes!("../../../assets/init-animation/pi-brand-ascii.bin");
 const HERMES_FRAMES: &[u8; INTRO_ANIMATION_TOTAL_BYTES] =
     include_bytes!("../../../assets/init-animation/hermes-brand-ascii.bin");
+const ANTIGRAVITY_FRAMES: &[u8; INTRO_ANIMATION_TOTAL_BYTES] =
+    include_bytes!("../../../assets/init-animation/antigravity-brand-ascii.bin");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct IntroCell {
@@ -76,6 +78,7 @@ pub(crate) fn intro_frame(kind: InitializationAnimationKind, frame_index: usize)
         InitializationAnimationKind::ZCode => ZCODE_FRAMES,
         InitializationAnimationKind::Pi => PI_FRAMES,
         InitializationAnimationKind::Hermes => HERMES_FRAMES,
+        InitializationAnimationKind::Antigravity => ANTIGRAVITY_FRAMES,
     };
     let index = frame_index.min(INTRO_ANIMATION_FRAME_COUNT - 1);
     let start = index * INTRO_ANIMATION_FRAME_BYTES;
@@ -97,6 +100,7 @@ pub(crate) fn intro_asset_name(kind: InitializationAnimationKind) -> &'static st
         InitializationAnimationKind::ZCode => "zcode-brand-ascii",
         InitializationAnimationKind::Pi => "pi-brand-ascii",
         InitializationAnimationKind::Hermes => "hermes-brand-ascii",
+        InitializationAnimationKind::Antigravity => "antigravity-brand-ascii",
     }
 }
 

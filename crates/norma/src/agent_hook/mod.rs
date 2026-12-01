@@ -1,5 +1,6 @@
 pub mod cli;
 
+mod antigravity;
 mod approval;
 mod question;
 pub use question::ClaudeQuestion;
@@ -42,6 +43,7 @@ use serde_json::Value;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+pub use antigravity::passive_stdout;
 pub use approval::{
     claude_permission_output, fresh_control_id, ApprovalDecision, ApprovalStatus, HookApproval,
     HookApprovalRequest, APPROVAL_TIMEOUT, ENV_CONTROL_RUN_ID,
@@ -100,6 +102,7 @@ pub enum HookSource {
     Kimi,
     Hermes,
     ZCode,
+    Antigravity,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -114,6 +117,7 @@ pub enum HookTarget {
     Kimi,
     Hermes,
     ZCode,
+    Antigravity,
     All,
 }
 
@@ -154,6 +158,7 @@ pub struct HookInstallPaths {
     pub kimi_config: PathBuf,
     pub hermes_plugin_dir: PathBuf,
     pub zcode_config: PathBuf,
+    pub antigravity_hooks: PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -217,6 +222,7 @@ pub fn parse_hook_source(value: &str) -> Option<HookSource> {
         "kimi" | "Kimi" => Some(HookSource::Kimi),
         "hermes" | "Hermes" => Some(HookSource::Hermes),
         "zcode" | "ZCode" => Some(HookSource::ZCode),
+        "antigravity" | "Antigravity" => Some(HookSource::Antigravity),
         _ => None,
     }
 }
@@ -233,6 +239,7 @@ pub fn parse_hook_target(value: &str) -> Option<HookTarget> {
         "kimi" | "Kimi" => Some(HookTarget::Kimi),
         "hermes" | "Hermes" => Some(HookTarget::Hermes),
         "zcode" | "ZCode" => Some(HookTarget::ZCode),
+        "antigravity" | "Antigravity" => Some(HookTarget::Antigravity),
         "all" | "All" => Some(HookTarget::All),
         _ => None,
     }
@@ -282,6 +289,7 @@ pub fn hook_source_arg(source: HookSource) -> &'static str {
         HookSource::Kimi => "kimi",
         HookSource::Hermes => "hermes",
         HookSource::ZCode => "zcode",
+        HookSource::Antigravity => "antigravity",
     }
 }
 
@@ -297,6 +305,7 @@ pub fn profile_for_source(source: HookSource) -> AgentProfile {
         HookSource::Kimi => AgentProfile::Kimi,
         HookSource::Hermes => AgentProfile::Hermes,
         HookSource::ZCode => AgentProfile::ZCode,
+        HookSource::Antigravity => AgentProfile::Antigravity,
     }
 }
 
@@ -339,6 +348,7 @@ pub fn default_install_paths() -> HookInstallPaths {
             })
             .unwrap_or_else(|| hermes_plugin_dir_for_home(&home)),
         zcode_config: home.join(".zcode").join("cli").join("config.json"),
+        antigravity_hooks: home.join(".gemini").join("config").join("hooks.json"),
     }
 }
 

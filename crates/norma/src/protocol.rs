@@ -206,6 +206,7 @@ pub enum AgentProfile {
     ZCode,
     Pi,
     Hermes,
+    Antigravity,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -141,6 +141,14 @@ pub(crate) fn agent_command(profile: AgentProfile, hook_env: Option<&AgentHookEn
                 "exec hermes",
             ),
         ]),
+        AgentProfile::Antigravity => PtyCommand::new("/bin/zsh").args([
+            "-lic",
+            &crate::agent_install_hint::with_install_hint(
+                "agy",
+                crate::agent_install_hint::ANTIGRAVITY_INSTALL_MESSAGE,
+                "exec agy",
+            ),
+        ]),
     };
     match hook_env {
         Some(hook_env) => hook_env.apply_to_command(command),

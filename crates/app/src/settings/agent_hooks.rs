@@ -279,6 +279,7 @@ fn canvas_profile(profile: norma::protocol::AgentProfile) -> CanvasAgentProfile 
         norma::protocol::AgentProfile::ZCode => CanvasAgentProfile::ZCode,
         norma::protocol::AgentProfile::Pi => CanvasAgentProfile::Pi,
         norma::protocol::AgentProfile::Hermes => CanvasAgentProfile::Hermes,
+        norma::protocol::AgentProfile::Antigravity => CanvasAgentProfile::Antigravity,
     }
 }
 

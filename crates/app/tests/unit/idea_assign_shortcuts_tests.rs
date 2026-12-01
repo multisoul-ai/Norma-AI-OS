@@ -24,23 +24,30 @@ fn new_agent_slots_follow_cmd_creation_order() {
     assert_eq!(new_agent_profile(1), None, "1 没有绑定类型");
 }
 
-/// 选择器列出全部 10 种类型：数字键 2…9 的类型在前（顺序与 `⌘2…9` 一致），ZCode、InfCode 在后；每种恰好一次。
+/// 选择器列出全部 11 种类型：数字键 2…9 的类型在前（顺序与 `⌘2…9` 一致），无数字键的类型在后；每种恰好一次。
 #[test]
 fn picker_profiles_cover_every_type_once_in_digit_order() {
     let all = picker_profiles();
-    assert_eq!(all.len(), 10);
+    assert_eq!(all.len(), 11, "选择器应覆盖 11 种智能体");
     assert_eq!(
         &all[..8],
         &(2..=9).filter_map(new_agent_profile).collect::<Vec<_>>()[..]
     );
-    assert_eq!(&all[8..], [AgentProfile::ZCode, AgentProfile::InfCode]);
+    assert_eq!(
+        &all[8..],
+        [
+            AgentProfile::ZCode,
+            AgentProfile::InfCode,
+            AgentProfile::Antigravity
+        ]
+    );
     let unique: std::collections::HashSet<String> = all.iter().map(|p| format!("{p:?}")).collect();
-    assert_eq!(unique.len(), 10);
+    assert_eq!(unique.len(), 11, "每种类型只能出现一次");
 }
 
 /// 默认新建类型的存储键值：每种类型往返一致；未知、空值和大小写不符（键是小写）都视为未保存。
 ///
-/// 预期结果：全部 10 种类型 key → 解析回原类型；"" / "codex" / "Unknown" 为 None。
+/// 预期结果：全部 11 种类型 key → 解析回原类型；"" / "Codex" / "Unknown" 为 None。
 #[test]
 fn default_profile_key_round_trips() {
     for profile in picker_profiles() {
@@ -53,6 +60,31 @@ fn default_profile_key_round_trips() {
     assert_eq!(profile_from_key(""), None);
     assert_eq!(profile_from_key("Codex"), None);
     assert_eq!(profile_from_key("Unknown"), None);
+}
+
+/// Dock 的 `ask agy` 用 CLI 名，不能只认存档键 `antigravity`。
+///
+/// 数据构造：指令 token `agy`，以及更短的 `ag`。
+/// 执行过程：用 profile_from_key 解析，并读回 Antigravity 的存档键。
+/// 预期结果：`agy` 与 `antigravity` 都是 Antigravity；存档键仍是 antigravity；`ag` 不是。
+#[test]
+fn agy_command_token_resolves_to_antigravity() {
+    assert_eq!(
+        profile_from_key("agy"),
+        Some(AgentProfile::Antigravity),
+        "ask agy 必须新建 Antigravity 卡片"
+    );
+    assert_eq!(
+        profile_from_key("antigravity"),
+        Some(AgentProfile::Antigravity),
+        "存档键 antigravity 仍须解析"
+    );
+    assert_eq!(
+        profile_key(AgentProfile::Antigravity),
+        "antigravity",
+        "存档键不得改成 agy"
+    );
+    assert_eq!(profile_from_key("ag"), None, "ag 不是 Antigravity 指令");
 }
 
 /// macOS 上 GPUI 对 shift+数字上报的是“上档字符且清掉 shift 位”（⌃⇧3 → `ctrl-#`）：

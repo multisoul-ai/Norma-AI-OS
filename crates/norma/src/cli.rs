@@ -194,6 +194,8 @@ enum AgentProfileValue {
     ZCode,
     Pi,
     Hermes,
+    #[value(name = "antigravity")]
+    Antigravity,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]

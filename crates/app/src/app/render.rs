@@ -96,6 +96,7 @@ impl Render for MultisoulApp {
                         .on_action(cx.listener(Self::on_new_zcode_agent))
                         .on_action(cx.listener(Self::on_new_pi_agent))
                         .on_action(cx.listener(Self::on_new_hermes_agent))
+                        .on_action(cx.listener(Self::on_new_antigravity_agent))
                         .on_action(cx.listener(Self::on_new_opencode_agent))
                         .on_action(cx.listener(Self::on_new_infcode_agent))
                         .on_action(cx.listener(Self::on_copy_card_content))

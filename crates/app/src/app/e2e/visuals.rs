@@ -176,6 +176,7 @@ impl MultisoulApp {
                         crate::motion::InitializationAnimationKind::ZCode => "zcode",
                         crate::motion::InitializationAnimationKind::Pi => "pi",
                         crate::motion::InitializationAnimationKind::Hermes => "hermes",
+                        crate::motion::InitializationAnimationKind::Antigravity => "antigravity",
                     },
                     asset: crate::cards::intro::intro_asset_name(presentation.kind),
                     frame_index: presentation.frame_index,

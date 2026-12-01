@@ -97,6 +97,7 @@ fn opencode_child_session_lifecycle_does_not_reach_parent_card() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: temp.path().join("kimi-config.toml"),
         hermes_plugin_dir: PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     install_hook_config(
@@ -212,6 +213,7 @@ fn opencode_v2_form_events_mark_question_on_parent_only() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: temp.path().join("kimi-config.toml"),
         hermes_plugin_dir: PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     install_hook_config(

@@ -255,18 +255,27 @@ fn agent_choices(filter: &str) -> Vec<CommandSuggestion> {
         AgentProfile::ZCode,
         AgentProfile::Pi,
         AgentProfile::Hermes,
+        AgentProfile::Antigravity,
     ]
     .into_iter()
     .map(|p| {
         suggestion(
             CommandGroup::Agent,
             &format!("新建 {}", p.display_title()),
-            &format!("/new {}", p.display_title().to_lowercase()),
+            &format!("/new {}", command_name(p)),
             Some(DockCommand::Agent(p)),
         )
     })
     .collect();
     ranked(all, filter)
+}
+
+/// Dock 指令里的类型名。Antigravity 的 CLI 叫 `agy`，卡片标题仍用产品名。
+fn command_name(profile: AgentProfile) -> String {
+    match profile {
+        AgentProfile::Antigravity => "agy".to_string(),
+        other => other.display_title().to_lowercase(),
+    }
 }
 
 /// `ask codex …` 的 Agent 类型候选；选中只补全到 `ask codex `，等待继续输入消息。
@@ -277,7 +286,7 @@ fn ask_choices(filter: &str) -> Vec<CommandSuggestion> {
             Some(DockCommand::Agent(profile)) => Some(suggestion(
                 CommandGroup::Ask,
                 profile.display_title(),
-                &format!("ask {} ", profile.display_title().to_lowercase()),
+                &format!("ask {} ", command_name(profile)),
                 None,
             )),
             _ => None,

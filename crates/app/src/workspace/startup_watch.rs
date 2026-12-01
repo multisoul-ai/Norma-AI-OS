@@ -13,16 +13,18 @@ pub(crate) fn startup_signal_target(profile: AgentProfile) -> Option<HookTarget>
         AgentProfile::Claude => Some(HookTarget::Claude),
         AgentProfile::Pi => Some(HookTarget::Pi),
         AgentProfile::Hermes => Some(HookTarget::Hermes),
+        // SessionStart 已写入文档，但尚未证实进程一启动就会发，先不武装。
         AgentProfile::Cursor
         | AgentProfile::Grok
         | AgentProfile::OpenCode
         | AgentProfile::InfCode
         | AgentProfile::Kimi
-        | AgentProfile::ZCode => None,
+        | AgentProfile::ZCode
+        | AgentProfile::Antigravity => None,
     }
 }
 
-const ALL_PROFILES: [AgentProfile; 10] = [
+const ALL_PROFILES: [AgentProfile; 11] = [
     AgentProfile::Claude,
     AgentProfile::Codex,
     AgentProfile::Cursor,
@@ -33,6 +35,7 @@ const ALL_PROFILES: [AgentProfile; 10] = [
     AgentProfile::ZCode,
     AgentProfile::Pi,
     AgentProfile::Hermes,
+    AgentProfile::Antigravity,
 ];
 
 pub(crate) fn armed_startup_profiles(
@@ -59,7 +62,7 @@ mod tests {
 
     /// 武装集合只含「启动即发 SessionStart」且 hook 已安装的 profile。
     ///
-    /// 数据构造：10 个 profile；安装检测桩把 Codex、Cursor、Kimi 报告为已安装，其余未装。
+    /// 数据构造：11 个 profile；安装检测桩把 Codex、Cursor、Kimi 报告为已安装，其余未装。
     ///
     /// 执行过程：armed_startup_profiles(stub)
     ///   - Codex：有启动信号目标且已装 → 入选
@@ -88,7 +91,7 @@ mod tests {
     ///
     /// 数据构造：安装检测桩对所有目标返回 true。
     /// 预期结果：恰为 Claude、Codex、Pi、Hermes 四个；Kimi/ZCode（懒触发）及
-    /// Cursor/Grok/OpenCode/InfCode（无证据）均不在其中。
+    /// Cursor/Grok/OpenCode/InfCode（无证据）以及 Antigravity（SessionStart 未证实随进程启动）均不在其中。
     #[test]
     fn lazy_or_unverified_profiles_are_never_armed() {
         let armed = armed_startup_profiles(|_| true);
@@ -109,6 +112,7 @@ mod tests {
             AgentProfile::Grok,
             AgentProfile::OpenCode,
             AgentProfile::InfCode,
+            AgentProfile::Antigravity,
         ] {
             assert!(
                 !armed.contains(&excluded),

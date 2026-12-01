@@ -1,3 +1,7 @@
+use super::antigravity::{
+    antigravity_hook_unmanaged, antigravity_hooks_installed_at, install_antigravity_hooks,
+    uninstall_antigravity_hooks,
+};
 use super::atomic_file;
 use super::cursor::{cursor_hooks_installed_at, install_cursor_hooks, uninstall_cursor_hooks};
 use super::hermes::{
@@ -75,6 +79,7 @@ pub fn agent_hooks_installed(target: HookTarget, paths: &HookInstallPaths) -> bo
         HookTarget::Kimi => agent_hooks_installed_for_source(HookSource::Kimi, paths),
         HookTarget::Hermes => agent_hooks_installed_for_source(HookSource::Hermes, paths),
         HookTarget::ZCode => agent_hooks_installed_for_source(HookSource::ZCode, paths),
+        HookTarget::Antigravity => agent_hooks_installed_for_source(HookSource::Antigravity, paths),
         HookTarget::All => {
             agent_hooks_installed_for_source(HookSource::Claude, paths)
                 && agent_hooks_installed_for_source(HookSource::Codex, paths)
@@ -86,6 +91,7 @@ pub fn agent_hooks_installed(target: HookTarget, paths: &HookInstallPaths) -> bo
                 && agent_hooks_installed_for_source(HookSource::Kimi, paths)
                 && agent_hooks_installed_for_source(HookSource::Hermes, paths)
                 && agent_hooks_installed_for_source(HookSource::ZCode, paths)
+                && agent_hooks_installed_for_source(HookSource::Antigravity, paths)
         }
     }
 }
@@ -103,6 +109,9 @@ pub fn unmanaged_hook_path(source: HookSource, paths: &HookInstallPaths) -> Opti
         HookSource::Hermes => hermes_dir_unmanaged(&paths.hermes_plugin_dir)
             .unwrap_or(false)
             .then(|| paths.hermes_plugin_dir.clone()),
+        HookSource::Antigravity => antigravity_hook_unmanaged(&paths.antigravity_hooks)
+            .unwrap_or(false)
+            .then(|| paths.antigravity_hooks.clone()),
         _ => None,
     }
 }
@@ -126,6 +135,9 @@ pub fn agent_hooks_installed_at(path: &Path, source: HookSource) -> bool {
     }
     if source == HookSource::ZCode {
         return zcode_hooks_installed_at(path);
+    }
+    if source == HookSource::Antigravity {
+        return antigravity_hooks_installed_at(path);
     }
     let Ok(root) = read_json_or_empty(path) else {
         return false;
@@ -197,6 +209,9 @@ pub fn uninstall_hook_config_except_hermes(
     if matches!(target, HookTarget::ZCode | HookTarget::All) {
         uninstall_zcode_hooks(paths.zcode_config.as_path())?;
     }
+    if matches!(target, HookTarget::Antigravity | HookTarget::All) {
+        uninstall_antigravity_hooks(paths.antigravity_hooks.as_path())?;
+    }
     Ok(())
 }
 
@@ -243,6 +258,9 @@ pub fn install_hook_config(
     }
     if matches!(target, HookTarget::ZCode | HookTarget::All) {
         install_zcode_hooks(paths.zcode_config.as_path(), command_path)?;
+    }
+    if matches!(target, HookTarget::Antigravity | HookTarget::All) {
+        install_antigravity_hooks(paths.antigravity_hooks.as_path(), command_path)?;
     }
     Ok(())
 }
@@ -306,6 +324,7 @@ fn config_path_for_source(source: HookSource, paths: &HookInstallPaths) -> &Path
         HookSource::Kimi => paths.kimi_config.as_path(),
         HookSource::Hermes => paths.hermes_plugin_dir.as_path(),
         HookSource::ZCode => paths.zcode_config.as_path(),
+        HookSource::Antigravity => paths.antigravity_hooks.as_path(),
     }
 }
 

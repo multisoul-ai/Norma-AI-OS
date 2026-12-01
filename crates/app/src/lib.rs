@@ -76,11 +76,11 @@ pub use app::{
 pub use app::{
     AgentDefinitionE2eSnapshot, AgentSettingsE2eSnapshot, ApiKeyDisplayState, AppScreen,
     CanvasLayoutE2eSnapshot, CheckForUpdates, CloneProject, CopyCardContent, ExitFocus,
-    InitializationAnimationE2eSnapshot, MultisoulApp, NewBrowser, NewClaudeAgent, NewCodexAgent,
-    NewCursorAgent, NewGrokAgent, NewHermesAgent, NewInfCodeAgent, NewKimiAgent, NewOpenCodeAgent,
-    NewPiAgent, NewTerminal, NewWindow, NewZCodeAgent, OpenFeatureGuide, OpenPreviewFile,
-    OpenProject, QuitNormaOs, ReflowLayout, SettingsE2eSnapshot, ToggleMasterLayout,
-    ToggleSettings, TtsProviderE2eSnapshot,
+    InitializationAnimationE2eSnapshot, MultisoulApp, NewAntigravityAgent, NewBrowser,
+    NewClaudeAgent, NewCodexAgent, NewCursorAgent, NewGrokAgent, NewHermesAgent, NewInfCodeAgent,
+    NewKimiAgent, NewOpenCodeAgent, NewPiAgent, NewTerminal, NewWindow, NewZCodeAgent,
+    OpenFeatureGuide, OpenPreviewFile, OpenProject, QuitNormaOs, ReflowLayout, SettingsE2eSnapshot,
+    ToggleMasterLayout, ToggleSettings, TtsProviderE2eSnapshot,
 };
 #[cfg(feature = "e2e-test-support")]
 pub use app::{DispatchReceiptEffectE2eSnapshot, DispatchReceiptEffectItemE2eSnapshot};

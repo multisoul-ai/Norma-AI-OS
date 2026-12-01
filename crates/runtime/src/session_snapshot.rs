@@ -143,7 +143,8 @@ pub fn find_agent_session_id_for_profile(
         | AgentProfile::Kimi
         | AgentProfile::ZCode
         | AgentProfile::Pi
-        | AgentProfile::Hermes => None,
+        | AgentProfile::Hermes
+        | AgentProfile::Antigravity => None,
     }
 }
 
@@ -320,6 +321,12 @@ pub(crate) fn build_agent_resume_command(
             crate::agent_install_hint::HERMES_INSTALL_MESSAGE,
             &format!("exec hermes --resume {}", shell_quote(session_id)),
         ),
+        // agy 1.5.21：`--conversation <id>` 按 ID 续接。不用 `-c`，那会接到最近一次会话。
+        AgentProfile::Antigravity => crate::agent_install_hint::with_install_hint(
+            "agy",
+            crate::agent_install_hint::ANTIGRAVITY_INSTALL_MESSAGE,
+            &format!("exec agy --conversation {}", shell_quote(session_id)),
+        ),
     };
     let mut cmd = PtyCommand::new(shell).args(["-lic", &cmd_str]);
     cmd = cmd.with_cwd(workspace_root);
@@ -405,6 +412,10 @@ mod pi_tests;
 #[cfg(test)]
 #[path = "../tests/unit/session_snapshot_hermes_tests.rs"]
 mod hermes_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/session_snapshot_antigravity_tests.rs"]
+mod antigravity_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/session_snapshot_zcode_tests.rs"]

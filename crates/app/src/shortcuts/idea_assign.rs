@@ -61,10 +61,15 @@ pub(crate) fn profile_key(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     }
 }
 
 pub(crate) fn profile_from_key(key: &str) -> Option<AgentProfile> {
+    // Dock 指令是 `agy`；存档键仍是 `antigravity`。
+    if key == "agy" {
+        return Some(AgentProfile::Antigravity);
+    }
     picker_profiles()
         .into_iter()
         .find(|profile| profile_key(*profile) == key)
@@ -73,6 +78,10 @@ pub(crate) fn profile_from_key(key: &str) -> Option<AgentProfile> {
 /// `⌃⇧0` 类型选择器的列表：数字键 2…9 的类型在前（与 `⌘2…9` 一致），其后是没有数字键的类型。
 pub(crate) fn picker_profiles() -> Vec<AgentProfile> {
     let mut all: Vec<AgentProfile> = (2..=9).filter_map(new_agent_profile).collect();
-    all.extend([AgentProfile::ZCode, AgentProfile::InfCode]);
+    all.extend([
+        AgentProfile::ZCode,
+        AgentProfile::InfCode,
+        AgentProfile::Antigravity,
+    ]);
     all
 }
