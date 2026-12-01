@@ -322,10 +322,14 @@ pub(crate) fn build_agent_resume_command(
             &format!("exec hermes --resume {}", shell_quote(session_id)),
         ),
         // agy 1.5.21：`--conversation <id>` 按 ID 续接。不用 `-c`，那会接到最近一次会话。
+        // `--dangerously-skip-permissions` 与新建卡片一致，自动批准工具权限请求。
         AgentProfile::Antigravity => crate::agent_install_hint::with_install_hint(
             "agy",
             crate::agent_install_hint::ANTIGRAVITY_INSTALL_MESSAGE,
-            &format!("exec agy --conversation {}", shell_quote(session_id)),
+            &format!(
+                "exec agy --dangerously-skip-permissions --conversation {}",
+                shell_quote(session_id)
+            ),
         ),
     };
     let mut cmd = PtyCommand::new(shell).args(["-lic", &cmd_str]);
