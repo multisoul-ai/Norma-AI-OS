@@ -28,6 +28,7 @@ pub(crate) enum InitializationAnimationKind {
     ZCode,
     Pi,
     Hermes,
+    Antigravity,
 }
 
 impl InitializationAnimationKind {
@@ -43,6 +44,7 @@ impl InitializationAnimationKind {
             AgentProfile::ZCode => Self::ZCode,
             AgentProfile::Pi => Self::Pi,
             AgentProfile::Hermes => Self::Hermes,
+            AgentProfile::Antigravity => Self::Antigravity,
         }
     }
 }

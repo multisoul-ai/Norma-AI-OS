@@ -83,6 +83,9 @@ impl MultisoulApp {
             ShortcutCommandId::NewHermesAgent => {
                 self.on_new_hermes_agent(&crate::app::NewHermesAgent, window, cx)
             }
+            ShortcutCommandId::NewAntigravityAgent => {
+                self.on_new_antigravity_agent(&crate::app::NewAntigravityAgent, window, cx)
+            }
             ShortcutCommandId::DeleteCard => self.on_delete_card_shortcut(window, cx),
             ShortcutCommandId::ReflowLayout => {
                 self.on_reflow_layout(&crate::app::ReflowLayout, window, cx)

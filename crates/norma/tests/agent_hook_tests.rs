@@ -199,6 +199,7 @@ fn test_install_hook_config_is_idempotent_for_claude_and_codex() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: (temp.path().join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: temp.path().join("hermes-plugin"),
+        antigravity_hooks: temp.path().join("antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     let command_path = temp.path().join("norma-hook");
@@ -372,6 +373,7 @@ fn test_uninstall_hook_config_removes_only_norma_hooks() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: (temp.path().join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     let command_path = temp.path().join("norma-hook");
@@ -445,6 +447,7 @@ fn test_uninstall_hook_config_is_idempotent_when_missing_or_clean() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: (temp.path().join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
 

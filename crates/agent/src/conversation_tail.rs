@@ -238,6 +238,7 @@ fn profile_name(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "ZCode",
         AgentProfile::Pi => "Pi",
         AgentProfile::Hermes => "Hermes",
+        AgentProfile::Antigravity => "Antigravity",
     }
 }
 

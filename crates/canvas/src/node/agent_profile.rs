@@ -12,6 +12,7 @@ pub enum AgentProfile {
     ZCode,
     Pi,
     Hermes,
+    Antigravity,
 }
 
 impl AgentProfile {
@@ -27,6 +28,7 @@ impl AgentProfile {
             AgentProfile::ZCode => "ZCode",
             AgentProfile::Pi => "Pi",
             AgentProfile::Hermes => "Hermes",
+            AgentProfile::Antigravity => "Antigravity",
         }
     }
 }

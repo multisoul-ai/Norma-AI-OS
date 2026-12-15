@@ -225,7 +225,7 @@ fn profile_chips(theme: Theme, selected: AgentProfile, cx: &mut Context<Multisou
         )
 }
 
-const PROFILES: [(&str, &str, AgentProfile); 10] = [
+const PROFILES: [(&str, &str, AgentProfile); 11] = [
     (
         "settings-agent-profile-claude",
         "Claude",
@@ -255,6 +255,11 @@ const PROFILES: [(&str, &str, AgentProfile); 10] = [
         "settings-agent-profile-hermes",
         "Hermes",
         AgentProfile::Hermes,
+    ),
+    (
+        "settings-agent-profile-antigravity",
+        "Antigravity",
+        AgentProfile::Antigravity,
     ),
 ];
 

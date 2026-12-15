@@ -174,6 +174,7 @@ fn test_cursor_hook_config_is_idempotent_and_preserves_user_hooks() {
         infcode_settings: temp.path().join("infcode-settings.json"),
         kimi_config: (temp.path().join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: temp.path().join("zcode-config.json"),
     };
     let command_path = temp.path().join("norma-hook");

@@ -17,6 +17,7 @@
   "menu.new_zcode_agent": "New ZCode Agent",
   "menu.new_pi_agent": "New Pi Agent",
   "menu.new_hermes_agent": "New Hermes Agent",
+  "menu.new_antigravity_agent": "New Antigravity Agent",
   "menu.new_opencode_agent": "New OpenCode Agent",
   "menu.new_infcode_agent": "New InfCode Agent",
   "menu.open_project": "Open Project…",

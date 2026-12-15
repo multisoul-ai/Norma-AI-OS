@@ -14,6 +14,7 @@ impl From<AgentProfileValue> for AgentProfile {
             AgentProfileValue::ZCode => AgentProfile::ZCode,
             AgentProfileValue::Pi => AgentProfile::Pi,
             AgentProfileValue::Hermes => AgentProfile::Hermes,
+            AgentProfileValue::Antigravity => AgentProfile::Antigravity,
         }
     }
 }

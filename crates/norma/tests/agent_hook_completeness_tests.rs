@@ -14,6 +14,7 @@ fn hook_paths(root: &std::path::Path) -> HookInstallPaths {
         infcode_settings: root.join(".infcode/settings.json"),
         kimi_config: (root.join("norma-hook.js")).with_file_name("kimi-config.toml"),
         hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+        antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
         zcode_config: root.join(".zcode/cli/config.json"),
     }
 }

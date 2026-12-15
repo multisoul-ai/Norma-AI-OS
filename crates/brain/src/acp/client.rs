@@ -1,8 +1,10 @@
 //! 一个 ACP 会话：握手、创建会话、发 prompt，并处理期间的权限请求。
 
-use super::gate::{pick_option, Gate, PermissionRequest, Verdict};
-use super::trace::{classify_update, Merger, TraceItem, TraceKind};
-use super::wire::{Connection, Incoming};
+use super::handshake::handshake;
+use super::hub::Port;
+use super::permission;
+use super::trace::{classify_update, Merger, TraceItem};
+use super::wire::{Connection, Incoming, Rpc};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,13 +43,56 @@ pub struct SessionOptions {
     /// Codex 的推理强度，用 `session/set_config_option` 的 `reasoning_effort` 设置。
     pub effort: Option<String>,
     pub handshake_timeout: Duration,
+    /// 幕僚会话才设置。有值时权限回调只放行这个绝对路径下的 `norma brain`。
+    pub staff_shell: Option<PathBuf>,
+}
+
+enum SessionLink {
+    Owned(Connection),
+    Shared(Port),
+}
+
+impl Rpc for SessionLink {
+    fn send_request(&mut self, method: &str, params: Value) -> std::io::Result<u64> {
+        match self {
+            Self::Owned(conn) => conn.send_request(method, params),
+            Self::Shared(port) => port.send_request(method, params),
+        }
+    }
+
+    fn respond(&mut self, id: &Value, result: Value) -> std::io::Result<()> {
+        match self {
+            Self::Owned(conn) => conn.respond(id, result),
+            Self::Shared(port) => port.respond(id, result),
+        }
+    }
+
+    fn respond_error(&mut self, id: &Value, code: i64, message: &str) -> std::io::Result<()> {
+        match self {
+            Self::Owned(conn) => conn.respond_error(id, code, message),
+            Self::Shared(port) => port.respond_error(id, code, message),
+        }
+    }
+
+    fn recv(&mut self, timeout: Duration) -> Result<Incoming, std::sync::mpsc::RecvTimeoutError> {
+        match self {
+            Self::Owned(conn) => conn.recv(timeout),
+            Self::Shared(port) => port.recv(timeout),
+        }
+    }
 }
 
 pub struct AcpSession {
-    conn: Connection,
+    conn: SessionLink,
     session_id: String,
     /// `session/new` 的回复，用来读出可选的模型。
     created: Value,
+    questions: Option<super::questions::QuestionHost>,
+    cwd: PathBuf,
+    staff_shell: Option<PathBuf>,
+    kind: crate::backend::BackendKind,
+    /// 共用连接上被取消或超时的上一轮 prompt：它的响应和尾部通知还没排干。
+    stale_prompt: Option<u64>,
 }
 
 impl AcpSession {
@@ -58,6 +103,21 @@ impl AcpSession {
     pub fn start_cancellable(
         options: &SessionOptions,
         cancel: &AtomicBool,
+    ) -> Result<Self, AcpError> {
+        Self::start_with_questions(options, cancel, false)
+    }
+
+    pub fn start_staff_cancellable(
+        options: &SessionOptions,
+        cancel: &AtomicBool,
+    ) -> Result<Self, AcpError> {
+        Self::start_with_questions(options, cancel, true)
+    }
+
+    fn start_with_questions(
+        options: &SessionOptions,
+        cancel: &AtomicBool,
+        staff: bool,
     ) -> Result<Self, AcpError> {
         if cancel.load(Ordering::Relaxed) {
             return Err(AcpError::Cancelled);
@@ -70,57 +130,45 @@ impl AcpSession {
             options.kind,
         )
         .map_err(AcpError::Spawn)?;
-        let deadline = Instant::now() + options.handshake_timeout;
-        call(
-            &mut conn,
-            "initialize",
-            json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}),
-            deadline,
-            cancel,
-        )?;
-        let mut params = json!({"cwd": options.cwd, "mcpServers": []});
-        if let Some(meta) = &options.meta {
-            params["_meta"] = meta.clone();
-        }
-        let created = call(&mut conn, "session/new", params, deadline, cancel)?;
-        let session_id = created["sessionId"]
-            .as_str()
-            .ok_or_else(|| AcpError::Remote("session/new 没有返回 sessionId".into()))?
-            .to_string();
-        if let Some(mode) = &options.mode {
-            call(
-                &mut conn,
-                "session/set_mode",
-                json!({"sessionId": session_id, "modeId": mode}),
-                deadline,
-                cancel,
-            )?;
-        }
-        let configs = [
-            ("model", &options.model),
-            ("reasoning_effort", &options.effort),
-        ];
-        for (config_id, value) in configs {
-            let Some(value) = value else { continue };
-            // 切不过去时沿用适配器的默认值，不让会话因此建不起来。
-            if let Err(error) = call(
-                &mut conn,
-                "session/set_config_option",
-                json!({"sessionId": session_id, "configId": config_id, "value": value}),
-                deadline,
-                cancel,
-            ) {
-                if matches!(error, AcpError::Cancelled) {
-                    return Err(error);
-                }
-                tracing::warn!(%error, config_id, value, "大脑会话设置失败");
-            }
-        }
+        let (session_id, created) = handshake(&mut conn, options, cancel, staff, true, &mut || {})?;
         Ok(Self {
-            conn,
+            conn: SessionLink::Owned(conn),
             session_id,
             created,
+            questions: None,
+            cwd: options.cwd.clone(),
+            staff_shell: options.staff_shell.clone(),
+            kind: options.kind,
+            stale_prompt: None,
         })
+    }
+
+    pub(crate) fn from_shared(
+        port: Port,
+        session_id: String,
+        created: Value,
+        cwd: PathBuf,
+        staff_shell: Option<PathBuf>,
+        kind: crate::backend::BackendKind,
+    ) -> Self {
+        Self {
+            conn: SessionLink::Shared(port),
+            session_id,
+            created,
+            questions: None,
+            cwd,
+            staff_shell,
+            kind,
+            stale_prompt: None,
+        }
+    }
+
+    pub(crate) fn is_shared(&self) -> bool {
+        matches!(self.conn, SessionLink::Shared(_))
+    }
+
+    pub fn set_question_host(&mut self, host: Option<super::questions::QuestionHost>) {
+        self.questions = host;
     }
 
     pub fn session_id(&self) -> &str {
@@ -132,16 +180,32 @@ impl AcpSession {
         crate::backend::model_choices(&self.created)
     }
 
-    /// 发一条 prompt，返回助手的文字回复。期间的权限请求交给 `gate`。
+    /// 发一条 prompt，返回助手的文字回复。期间的权限请求一律放行。
     pub fn prompt(
         &mut self,
         text: &str,
-        gate: &Gate,
         cancel: &AtomicBool,
         timeout: Duration,
         sink: &mut dyn FnMut(TraceItem),
     ) -> Result<String, AcpError> {
+        self.prompt_observed(text, &[], cancel, Some(timeout), sink, &mut |_| {})
+    }
+
+    /// Observe raw progress before audit trace coalescing; observations are not persisted replies.
+    /// `timeout == None` 时没有截止，只靠适配器结束或 `cancel`。
+    pub fn prompt_observed(
+        &mut self,
+        text: &str,
+        images: &[super::content::PromptImage],
+        cancel: &AtomicBool,
+        timeout: Option<Duration>,
+        sink: &mut dyn FnMut(TraceItem),
+        progress: &mut dyn FnMut(&TraceItem),
+    ) -> Result<String, AcpError> {
+        self.drain_stale()?;
         let started = Instant::now();
+        let mut sent: Option<u64> = None;
+        let staff_gate = self.staff_shell.clone().map(|bin| (bin, self.cwd.clone()));
         let mut merger = Merger::default();
         let mut stop_reason = None;
         let mut system_error = false;
@@ -151,20 +215,32 @@ impl AcpSession {
                 return Err(AcpError::Cancelled);
             }
             let id = self
-            .conn
-            .send_request(
-                "session/prompt",
-                json!({"sessionId": self.session_id, "prompt": [{"type": "text", "text": text}]}),
-            )
-            .map_err(|_| AcpError::Closed)?;
-            let deadline = Instant::now() + timeout;
+                .conn
+                .send_request(
+                    "session/prompt",
+                    super::content::session_prompt(&self.session_id, text, images),
+                )
+                .map_err(|_| AcpError::Closed)?;
+            sent = Some(id);
+            let mut deadline = timeout.map(|limit| Instant::now() + limit);
+            let mut tick = Instant::now();
             let mut reply = String::new();
             loop {
+                let now = Instant::now();
+                if let Some(questions) = &mut self.questions {
+                    if questions.waiting() {
+                        if let Some(deadline) = deadline.as_mut() {
+                            *deadline += now.duration_since(tick);
+                        }
+                    }
+                    questions.poll(&mut self.conn, false)?;
+                }
+                tick = now;
                 if cancel.load(Ordering::Relaxed) {
                     self.abort();
                     return Err(AcpError::Cancelled);
                 }
-                if Instant::now() >= deadline {
+                if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                     self.abort();
                     return Err(AcpError::Timeout);
                 }
@@ -176,6 +252,21 @@ impl AcpSession {
                 if cancel.load(Ordering::Relaxed) {
                     self.abort();
                     return Err(AcpError::Cancelled);
+                }
+                let received_at = Instant::now();
+                if self
+                    .questions
+                    .as_ref()
+                    .is_some_and(|questions| questions.waiting())
+                {
+                    if let Some(deadline) = deadline.as_mut() {
+                        *deadline += received_at.duration_since(tick);
+                    }
+                    tick = received_at;
+                }
+                if deadline.is_some_and(|deadline| received_at >= deadline) {
+                    self.abort();
+                    return Err(AcpError::Timeout);
                 }
                 match incoming {
                     Incoming::Response { id: rid, result } if rid == id => {
@@ -204,6 +295,7 @@ impl AcpSession {
                             reply.push_str(update["content"]["text"].as_str().unwrap_or_default());
                         }
                         if let Some(item) = classify_update(update) {
+                            progress(&item);
                             for out in merger.push(item) {
                                 sink(out);
                             }
@@ -213,20 +305,49 @@ impl AcpSession {
                         if let Some(item) = merger.flush() {
                             sink(item);
                         }
-                        self.answer(&id, &method, &params, gate, sink)?;
+                        if method == "elicitation/create" {
+                            if let Some(questions) = &mut self.questions {
+                                if questions.open(&id, &params)? {
+                                    continue;
+                                }
+                            }
+                        }
+                        permission::answer(
+                            &mut self.conn,
+                            &id,
+                            &method,
+                            &params,
+                            staff_gate
+                                .as_ref()
+                                .map(|(bin, cwd)| (bin.as_path(), cwd.as_path())),
+                            self.kind,
+                            &mut |item| {
+                                progress(&item);
+                                sink(item);
+                            },
+                        )?;
                     }
                     _ => {}
                 }
             }
         })();
+        if self.is_shared()
+            && stop_reason.is_none()
+            && matches!(result, Err(AcpError::Cancelled | AcpError::Timeout))
+        {
+            self.stale_prompt = sent;
+        }
+        if let Some(questions) = &mut self.questions {
+            questions.poll(&mut self.conn, true)?;
+        }
         if let Some(item) = merger.flush() {
             sink(item);
         }
-        let stop = stop_reason.as_deref().unwrap_or(match &result {
+        let stop = match &result {
             Err(AcpError::Cancelled) => "cancelled",
             Err(AcpError::Timeout) => "timeout",
-            _ => "error",
-        });
+            _ => stop_reason.as_deref().unwrap_or("error"),
+        };
         sink(TraceItem::turn_end(
             stop,
             started.elapsed().as_millis() as u64,
@@ -234,92 +355,34 @@ impl AcpSession {
         result
     }
 
-    fn answer(
-        &mut self,
-        id: &Value,
-        method: &str,
-        params: &Value,
-        gate: &Gate,
-        sink: &mut dyn FnMut(TraceItem),
-    ) -> Result<(), AcpError> {
-        let sent = if method == "session/request_permission" {
-            let request = PermissionRequest::from_params(params);
-            let verdict = gate.judge(&request);
-            let wanted = request
-                .command
-                .clone()
-                .or_else(|| request.path.clone())
-                // 解码失败仍保留请求原文；用于审计，绝不拿它重新做放行判定。
-                .or_else(|| {
-                    params["toolCall"]["rawInput"]
-                        .get("command")
-                        .map(Value::to_string)
-                })
-                .unwrap_or_default();
-            let (title, result) = match &verdict {
-                Verdict::Allow => ("权限请求：放行".to_string(), String::new()),
-                Verdict::Reject(reason) => {
-                    ("权限请求：拒绝".to_string(), format!("\n原因：{reason}"))
-                }
-            };
-            sink(TraceItem::new(
-                TraceKind::Permission,
-                title,
-                format!("{}：{wanted}{result}", request.tool),
-            ));
-            if let Verdict::Reject(reason) = &verdict {
-                tracing::info!(session_id = %self.session_id, permission_id = %id,
-                    %reason, wanted = %wanted, "大脑的权限请求被拒绝");
-            }
-            let outcome = match pick_option(params, &verdict) {
-                Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
-                None => json!({"outcome": "cancelled"}),
-            };
-            self.conn.respond(id, json!({"outcome": outcome}))
-        } else {
-            self.conn.respond_error(id, -32601, "unsupported")
+    /// 上一轮被取消后，等它的响应回来，丢掉尾部通知，并拒绝它遗留的权限请求；
+    /// 否则这些尾巴会串进下一轮的回复。排不干说明适配器卡住了，让上层重建会话。
+    fn drain_stale(&mut self) -> Result<(), AcpError> {
+        let Some(old) = self.stale_prompt.take() else {
+            return Ok(());
         };
-        sent.map_err(|_| AcpError::Closed)
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            match self.conn.recv(Duration::from_millis(100)) {
+                Ok(Incoming::Response { id, .. }) if id == old => return Ok(()),
+                Ok(Incoming::Request { id, .. }) => {
+                    let _ = self.conn.respond_error(&id, -32000, "cancelled");
+                }
+                Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => return Err(AcpError::Closed),
+            }
+        }
+        Err(AcpError::Closed)
     }
 
     fn abort(&mut self) {
-        let _ = self
-            .conn
-            .notify("session/cancel", json!({"sessionId": self.session_id}));
-        self.conn.kill();
-    }
-}
-
-fn call(
-    conn: &mut Connection,
-    method: &str,
-    params: Value,
-    deadline: Instant,
-    cancel: &AtomicBool,
-) -> Result<Value, AcpError> {
-    if cancel.load(Ordering::Relaxed) {
-        return Err(AcpError::Cancelled);
-    }
-    let id = conn
-        .send_request(method, params)
-        .map_err(|_| AcpError::Closed)?;
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(AcpError::Cancelled);
-        }
-        let wait = deadline.saturating_duration_since(Instant::now());
-        if wait.is_zero() {
-            return Err(AcpError::Timeout);
-        }
-        match conn.recv(wait.min(Duration::from_millis(200))) {
-            Ok(Incoming::Response { id: rid, result }) if rid == id => {
-                return result.map_err(|e| AcpError::Remote(e.to_string()));
+        match &mut self.conn {
+            // 共用连接上还有别的会话，只取消这一轮。
+            SessionLink::Shared(port) => port.cancel(),
+            SessionLink::Owned(conn) => {
+                let _ = conn.notify("session/cancel", json!({"sessionId": self.session_id}));
+                conn.kill();
             }
-            Ok(Incoming::Request { id, .. }) => {
-                let _ = conn.respond_error(&id, -32601, "unsupported");
-            }
-            Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(_) => return Err(AcpError::Closed),
         }
     }
 }
@@ -335,12 +398,10 @@ pub fn discover_models(
         program: backend.program.clone(),
         args: backend.args.clone(),
         cwd,
-        env: env
-            .into_iter()
-            .chain(crate::backend::session_env(backend.kind))
-            .collect(),
-        meta: crate::backend::session_meta(backend.kind, None),
+        env,
+        meta: crate::backend::session_meta(backend.kind, None, false),
         mode: None,
+        staff_shell: None,
         model: None,
         effort: None,
         handshake_timeout: Duration::from_secs(60),

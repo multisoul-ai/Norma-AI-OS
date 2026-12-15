@@ -352,6 +352,7 @@ fn provider_mark(provider: OrchestrationProvider) -> &'static str {
         OrchestrationProvider::ZCode => "Z",
         OrchestrationProvider::Pi => "Pi",
         OrchestrationProvider::Hermes => "H",
+        OrchestrationProvider::Antigravity => "A",
     }
 }
 
@@ -365,6 +366,7 @@ fn palette_provider_color(theme: Theme, provider: OrchestrationProvider) -> u32 
         | OrchestrationProvider::Kimi
         | OrchestrationProvider::ZCode
         | OrchestrationProvider::Pi
-        | OrchestrationProvider::Hermes => theme.text_secondary,
+        | OrchestrationProvider::Hermes
+        | OrchestrationProvider::Antigravity => theme.text_secondary,
     }
 }

@@ -139,7 +139,14 @@ fn unavailable(event: &AgentHookEvent) -> ConversationObservation {
     }
 }
 
-const USER_MESSAGE_KEYS: &[&str] = &["prompt", "message", "user_message", "userMessage", "text"];
+const USER_MESSAGE_KEYS: &[&str] = &[
+    "prompt",
+    "message",
+    "user_message",
+    "userMessage",
+    "text",
+    "lastUserInput",
+];
 
 const AGENT_REPLY_DEDICATED_KEYS: &[&str] = &[
     "last_assistant_message",
@@ -213,5 +220,6 @@ fn profile_as_str(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     }
 }

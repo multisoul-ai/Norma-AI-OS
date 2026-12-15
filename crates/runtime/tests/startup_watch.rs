@@ -3,7 +3,7 @@ use runtime::{AgentHookRuntimeConfig, AgentTaskState, AgentTaskUpdate, Runtime};
 use std::time::{Duration, Instant};
 use terminal::TestPtyBackend;
 
-const ALL_PROFILES: [AgentProfile; 10] = [
+const ALL_PROFILES: [AgentProfile; 11] = [
     AgentProfile::Claude,
     AgentProfile::Codex,
     AgentProfile::Cursor,
@@ -14,6 +14,7 @@ const ALL_PROFILES: [AgentProfile; 10] = [
     AgentProfile::ZCode,
     AgentProfile::Pi,
     AgentProfile::Hermes,
+    AgentProfile::Antigravity,
 ];
 
 fn bounds() -> CanvasRect {
@@ -258,9 +259,9 @@ fn only_hook_installed_agents_with_a_channel_are_armed() {
     empty.kill_all();
 }
 
-/// 全部 10 个 Agent profile 经 spawn_agent 路径都能被武装并在无 hook 时 stalled。
+/// 全部 11 个 Agent profile 经 spawn_agent 路径都能被武装并在无 hook 时 stalled。
 ///
-/// 数据构造：10 个 profile 各一张卡片，全部在已装集合内，采样 +16s。
+/// 数据构造：11 个 profile 各一张卡片，全部在已装集合内，采样 +16s。
 /// 预期结果：每个 profile 的节点都 stalled（逐一断言带 profile 名，防遗漏）。
 #[test]
 fn every_agent_profile_can_be_armed() {
@@ -278,7 +279,7 @@ fn every_agent_profile_can_be_armed() {
 
     assert!(
         runtime.tick_startup_stalls(now0 + Duration::from_secs(16)),
-        "10 张无 hook 卡片越界时 tick 应返回 true"
+        "11 张无 hook 卡片越界时 tick 应返回 true"
     );
     for (profile, node) in nodes {
         assert!(

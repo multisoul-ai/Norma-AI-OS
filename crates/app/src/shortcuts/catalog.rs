@@ -205,6 +205,13 @@ const DEFAULT_SHORTCUT_ENTRIES: &[ShortcutEntry] = &[
         Some("cmd-9"),
     ),
     entry(
+        ShortcutCommandId::NewAntigravityAgent,
+        "common.cards",
+        "shortcuts.new_antigravity_agent",
+        "shortcuts.create_an_antigravity_live_agent_card",
+        None,
+    ),
+    entry(
         ShortcutCommandId::CopyCardContent,
         "common.cards",
         "shortcuts.copy_selection",
