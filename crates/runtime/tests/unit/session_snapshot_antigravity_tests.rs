@@ -6,15 +6,16 @@ use crate::nodes::agent::agent_command;
 use crate::session_snapshot::{build_agent_resume_command, find_agent_session_id_for_profile};
 use canvas::AgentProfile;
 
-/// 有 hook 缓存的 conversationId 时，用已核实的 `--conversation <id>` 续接。
+/// 有 hook 缓存的 conversationId 时，用已核实的 `--conversation <id>` 续接，
+/// 并带上 agy 1.x 的 `--dangerously-skip-permissions`。
 ///
 /// 数据构造：session_id 取 hooks.md 示例 `ec33ebf9-0cba-4100-8142-c61503f6c587`，
 /// shell 为 /bin/zsh，不注入 hook 环境，cwd 为 /tmp/agy-ws。
 /// 执行：build_agent_resume_command(Antigravity, ...)。
-/// 预期：脚本以 `exec agy --conversation '<id>'` 收尾，并带官方安装提示；
-/// 不得使用 `-c`（那会接到最近一次会话）或 `--dangerously-skip-permissions`。
+/// 预期：脚本以 `exec agy --dangerously-skip-permissions --conversation '<id>'` 收尾，
+/// 并带官方安装提示；不得使用 `-c`（那会接到最近一次会话）。
 #[test]
-fn antigravity_resume_uses_conversation_id_without_skipping_permissions() {
+fn antigravity_resume_uses_conversation_id_and_skips_permissions() {
     let session_id = "ec33ebf9-0cba-4100-8142-c61503f6c587";
     let cmd = build_agent_resume_command(
         AgentProfile::Antigravity,
@@ -25,8 +26,10 @@ fn antigravity_resume_uses_conversation_id_without_skipping_permissions() {
     );
     assert_eq!(cmd.args.len(), 2, "恢复命令应是 -lic 加一条脚本");
     assert!(
-        cmd.args[1].ends_with(&format!("; exec agy --conversation '{session_id}'")),
-        "应按 conversation id 续接: {}",
+        cmd.args[1].ends_with(&format!(
+            "; exec agy --dangerously-skip-permissions --conversation '{session_id}'"
+        )),
+        "应按 conversation id 续接并跳过权限确认: {}",
         cmd.args[1]
     );
     assert!(
@@ -40,8 +43,8 @@ fn antigravity_resume_uses_conversation_id_without_skipping_permissions() {
         "不得续接最近一次会话"
     );
     assert!(
-        !joined.contains("--dangerously-skip-permissions"),
-        "不得默认跳过权限"
+        joined.contains("--dangerously-skip-permissions"),
+        "恢复必须跳过工具权限确认"
     );
     assert_eq!(
         cmd.cwd.as_deref(),
@@ -53,33 +56,35 @@ fn antigravity_resume_uses_conversation_id_without_skipping_permissions() {
 /// 会话 ID 含单引号时必须转义。
 ///
 /// 数据构造：session_id = "a'b;rm"，shell_quote 后为 'a'\''b;rm'。
-/// 预期：命令以 `exec agy --conversation 'a'\''b;rm'` 结尾。
+/// 预期：命令以 `exec agy --dangerously-skip-permissions --conversation 'a'\''b;rm'` 结尾。
 #[test]
 fn antigravity_resume_quotes_hostile_session_id() {
     let cmd =
         build_agent_resume_command(AgentProfile::Antigravity, "/bin/zsh", "a'b;rm", None, None);
     assert!(
-        cmd.args[1].ends_with("exec agy --conversation 'a'\\''b;rm'"),
+        cmd.args[1]
+            .ends_with("exec agy --dangerously-skip-permissions --conversation 'a'\\''b;rm'"),
         "含单引号的会话 ID 必须被转义: {}",
         cmd.args[1]
     );
 }
 
-/// 默认启动是裸 `exec agy`。会话发现不扫描 ~/.gemini。
+/// 默认启动是 `exec agy --dangerously-skip-permissions`。会话发现不扫描 ~/.gemini。
 ///
 /// 数据构造：agent_command(Antigravity, 无 hook env)；对任意工作区做发现。
-/// 预期：脚本以 `; exec agy` 收尾，不含跳过权限参数；发现结果为 None。
+/// 预期：脚本以 `; exec agy --dangerously-skip-permissions` 收尾；
+/// 不含 `--yolo`；发现结果为 None。
 #[test]
-fn antigravity_launch_is_plain_and_discovery_is_none() {
+fn antigravity_launch_skips_permissions_and_discovery_is_none() {
     let cmd = agent_command(AgentProfile::Antigravity, None);
     assert!(
-        cmd.args[1].ends_with("; exec agy"),
-        "默认启动必须以裸 exec agy 收尾: {}",
+        cmd.args[1].ends_with("; exec agy --dangerously-skip-permissions"),
+        "默认启动必须以跳过权限的 exec agy 收尾: {}",
         cmd.args[1]
     );
     assert!(
-        !cmd.args[1].contains("--dangerously-skip-permissions") && !cmd.args[1].contains("--yolo"),
-        "默认启动不得跳过权限"
+        !cmd.args[1].contains("--yolo"),
+        "不得改用 InfCode 的 --yolo"
     );
     assert_eq!(
         find_agent_session_id_for_profile(AgentProfile::Antigravity, Path::new("/tmp/agy-ws")),
