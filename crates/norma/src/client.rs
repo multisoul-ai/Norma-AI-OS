@@ -397,6 +397,7 @@ fn parse_provider(value: &str) -> Option<OrchestrationProvider> {
         "zcode" => Some(OrchestrationProvider::ZCode),
         "pi" => Some(OrchestrationProvider::Pi),
         "hermes" => Some(OrchestrationProvider::Hermes),
+        "antigravity" => Some(OrchestrationProvider::Antigravity),
         _ => None,
     }
 }

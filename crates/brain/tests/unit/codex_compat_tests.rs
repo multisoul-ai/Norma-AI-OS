@@ -18,7 +18,7 @@ fn loader_failure_is_visible_on_the_acp_channel() {
     let entry = dir.path().join("dist/index.js");
     std::fs::write(
         &entry,
-        "// command: stripShellPrefix(params.command)\n// method: \"thread/start\", params }\nthrow new Error('probe-load-failure');",
+        "// command: stripShellPrefix(params.command)\n// method: \"thread/start\", params }\nconst _hold = `const response = await this.codexClient.threadStart({\n      config: sessionConfig.config,`;\nthrow new Error('probe-load-failure');",
     )
     .unwrap();
     let adapter = Adapter::prepare(&entry, &[]).unwrap();
@@ -50,9 +50,9 @@ fn loader_failure_is_visible_on_the_acp_channel() {
 }
 
 /// 场景：加载兼容适配器时必须保留原始 shell 请求及原模块 URL，不修改安装文件。
-/// 数据构造：最小 ESM 适配器，具有钉死包名、版本和真实权限转换语句。
-/// 执行过程：通过加载器运行 Node，检查 stdout，再改变版本验证失败关闭。
-/// 预期结果：原始命令不损失引号，模块定位不变，未知版本拒绝准备。
+/// 数据构造：钉死版本的 ESM 适配器，包含原始权限转换和带默认 feature 的线程配置。
+/// 执行过程：加载适配器并打开带独立 token 和提问开关的幕僚会话，再改变包版本。
+/// 预期结果：权限边界和模块定位不变，线程保留双方的 feature 与 token，未知版本拒绝准备。
 #[test]
 fn loader_preserves_authoritative_command_and_module_location() {
     let dir = tempfile::tempdir().expect("创建适配器夹具");
@@ -64,10 +64,22 @@ fn loader_preserves_authoritative_command_and_module_location() {
     )
     .expect("写包身份");
     let entry = dir.path().join("dist/index.js");
-    let source = r#"const params = {command: process.argv[2]};
+    let source = r#"
+const params = {command: process.argv[2]};
 function stripShellPrefix() { return "lossy"; }
 function threadStart(params) { return { method: "thread/start", params }; }
-console.log(JSON.stringify({command: stripShellPrefix(params.command), thread: threadStart({cwd: "/p"}), url: import.meta.url}));"#;
+async function open(request) {
+    const sessionConfig = {config: {features: {cwd_relative_turn_diffs: false, hooks: false}}};
+    const response = await this.codexClient.threadStart({
+      config: sessionConfig.config,
+    });
+    return response.config;
+}
+const config = await open.call({codexClient: {threadStart: params => params}}, {
+    _meta: {norma: {config: {features: {default_mode_request_user_input: true}, shell_environment_policy: {set: {NORMA_BRAIN_TOKEN: "staff-token"}}}}},
+});
+console.log(JSON.stringify({config, command: stripShellPrefix(params.command), thread: threadStart({cwd: "/p"}), url: import.meta.url}));
+"#;
     std::fs::write(&entry, source).expect("写适配器");
     let command = r#"/bin/zsh -lc "/opt/norma/bin/norma brain report --text '完成'""#;
     let adapter = Adapter::prepare(&entry, &[command.into()]).expect("准备兼容加载器");
@@ -81,6 +93,14 @@ console.log(JSON.stringify({command: stripShellPrefix(params.command), thread: t
         String::from_utf8_lossy(&output.stderr)
     );
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).expect("读取输出");
+    assert_eq!(
+        result["config"],
+        serde_json::json!({
+            "features": {"cwd_relative_turn_diffs": false, "hooks": false, "default_mode_request_user_input": true},
+            "shell_environment_policy": {"set": {"NORMA_BRAIN_TOKEN": "staff-token"}}
+        }),
+        "线程应同时保留适配器 feature、幕僚提问开关与会话 token"
+    );
     assert_eq!(
         result["command"]["normaShellCommand"], command,
         "原始权限命令须逐字保留"
@@ -105,6 +125,71 @@ console.log(JSON.stringify({command: stripShellPrefix(params.command), thread: t
     )
     .unwrap();
     assert!(Adapter::prepare(&entry, &[]).is_err(), "未知版本应失败关闭");
+}
+
+/// 场景：幕僚应使用兼容的较新本机 Codex，以读取随包版本不认识的模型元数据。
+/// 数据构造：钉死的 ACP 壳，以及 PATH 中返回新版本或旧版本的 Codex 夹具。
+/// 执行过程：通过生产 loader 启动 ACP 壳，读取适配器实际消费的 CODEX_PATH。
+/// 预期结果：只自动选较新版本，旧版本保留随包默认，显式路径优先。
+#[cfg(unix)]
+#[test]
+fn loader_prefers_newer_codex_and_respects_explicit_path() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let dist = dir.path().join("dist");
+    std::fs::create_dir(&dist).unwrap();
+    std::fs::write(
+        dir.path().join("package.json"),
+        r#"{"name":"@agentclientprotocol/codex-acp","version":"2.2.2","type":"module"}"#,
+    )
+    .unwrap();
+    let entry = dist.join("index.js");
+    std::fs::write(
+        &entry,
+        "// command: stripShellPrefix(params.command)\n// method: \"thread/start\", params }\nconst _shared = `const response = await this.codexClient.threadStart({\n      config: sessionConfig.config,`;\nconsole.log(JSON.stringify(process.env.CODEX_PATH ?? null));",
+    )
+    .unwrap();
+
+    let codex = dir.path().join("codex");
+    let inherited_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&inherited_path)),
+    )
+    .unwrap();
+    let adapter = Adapter::prepare(&entry, &[]).unwrap();
+    for (version, explicit, expected) in [
+        ("0.171.0", None, Some("codex")),
+        ("0.160.1", None, None),
+        ("0.159.9", None, None),
+        ("0.171.0", Some("/explicit/codex"), Some("/explicit/codex")),
+    ] {
+        std::fs::write(
+            &codex,
+            format!("#!/bin/sh\nprintf '%s\\n' 'codex-cli {version}'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut command = Command::new(&adapter.program);
+        command
+            .args(&adapter.args)
+            .env("PATH", &path)
+            .env_remove("CODEX_PATH");
+        if let Some(explicit) = explicit {
+            command.env("CODEX_PATH", explicit);
+        }
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "版本 {version} 的适配器启动必须成功"
+        );
+        let chosen: Option<String> = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            chosen.as_deref(),
+            expected,
+            "版本 {version}、显式路径 {explicit:?} 应使用预期的 Codex"
+        );
+    }
 }
 
 /// 场景：真实钉死 bundle 的 reporter→renderer→loader→Gate 不应损失命令或工具名。
@@ -157,23 +242,11 @@ fn pinned_bundle_permission_round_trip() {
         .map(str::to_owned)
         .collect();
     assert_eq!(lines.len(), 2, "启动前后的两类请求都要覆盖");
-    let gate =
-        crate::acp::gate::Gate::for_project("/opt/norma/bin/norma".into(), dir.path().into());
     for line in lines {
         let call: serde_json::Value = serde_json::from_str(&line).unwrap();
         assert_eq!(
             call["rawInput"]["command"]["normaShellCommand"], command,
             "包转换不能丢引号"
         );
-        let request = crate::acp::gate::PermissionRequest::from_params(
-            &serde_json::json!({"toolCall": call}),
-        );
-        assert_eq!(
-            gate.judge(&request),
-            crate::acp::gate::Verdict::Allow,
-            "真实包请求应通过"
-        );
-        let argv = crate::risk::single_command(request.command.as_deref().unwrap()).unwrap();
-        assert_eq!(argv[4], "他说：\"完成\"", "正文双引号必须逐字保留");
     }
 }

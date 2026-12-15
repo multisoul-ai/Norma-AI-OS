@@ -19,6 +19,7 @@ pub(super) fn profile_slug(profile: AgentProfile) -> &'static str {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     }
 }
 

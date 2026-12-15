@@ -7,7 +7,6 @@ use serde_json::json;
 
 pub(super) struct OwnedHost {
     host: OpenCodeQuestionHost,
-    blocked: bool,
     unavailable: bool,
 }
 
@@ -77,11 +76,28 @@ impl Runtime {
             node,
             OwnedHost {
                 host,
-                blocked: false,
                 unavailable: false,
             },
         );
+        self.refresh_question_projection(node);
         Ok(())
+    }
+
+    /// OpenCode 2 的 form 没有独立问答宿主。打开后按住卡片，直到回答、取消或回合结束。
+    pub(super) fn note_opencode_form(&mut self, update: &crate::AgentTaskUpdate) {
+        if update.profile != canvas::AgentProfile::OpenCode {
+            return;
+        }
+        match update.provider_event.as_str() {
+            "QuestionRequest" => {
+                self.questions.open_forms.insert(update.node_id);
+            }
+            "QuestionSettled" | "Stop" | "StopFailure" | "SessionEnd" | "SessionStart"
+            | "ManualInterrupt" => {
+                self.questions.open_forms.remove(&update.node_id);
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn opencode_input_pending(&self, node: NodeId) -> bool {
@@ -107,13 +123,8 @@ impl Runtime {
                 owned.unavailable = true;
                 events.push((*node, process, OpenCodeNativeEvent::Unavailable));
             }
-            let blocked = owned.host.input_pending();
-            if owned.blocked != blocked {
-                owned.blocked = blocked;
-                projections.push(*node);
-            }
         }
-        let mut changed = !projections.is_empty();
+        let mut changed = false;
         for (node, process, event) in events {
             if self.native_question_process_id(node) != Some(process.as_str()) {
                 continue;

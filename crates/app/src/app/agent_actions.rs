@@ -1,8 +1,9 @@
 //! Agent card creation actions for toolbar, menu, and shortcuts.
 
 use super::{
-    AppScreen, MultisoulApp, NewClaudeAgent, NewCodexAgent, NewCursorAgent, NewGrokAgent,
-    NewHermesAgent, NewInfCodeAgent, NewKimiAgent, NewOpenCodeAgent, NewPiAgent, NewZCodeAgent,
+    AppScreen, MultisoulApp, NewAntigravityAgent, NewClaudeAgent, NewCodexAgent, NewCursorAgent,
+    NewGrokAgent, NewHermesAgent, NewInfCodeAgent, NewKimiAgent, NewOpenCodeAgent, NewPiAgent,
+    NewZCodeAgent,
 };
 use crate::canvas::master_layout::term_grid_size_for_card;
 use crate::canvas::spawn_focus;
@@ -163,6 +164,22 @@ impl MultisoulApp {
             return;
         }
         self.spawn_agent_card(AgentProfile::Hermes, window, cx);
+    }
+
+    pub(crate) fn on_new_antigravity_agent(
+        &mut self,
+        _: &NewAntigravityAgent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(self.screen, AppScreen::Canvas) {
+            tracing::warn!(screen = ?self.screen, "[DEBUG-a7c3] agent action rejected: screen is not Canvas");
+            self.workspace_state.error =
+                Some(ui::i18n::LocalizedText::new("agent.open_project_first"));
+            cx.notify();
+            return;
+        }
+        self.spawn_agent_card(AgentProfile::Antigravity, window, cx);
     }
 
     pub(crate) fn on_new_cursor_agent(

@@ -48,6 +48,7 @@ str_enum!(
         Kimi => "kimi",
         Pi => "pi",
         Hermes => "hermes",
+        Antigravity => "antigravity",
         ZCode => "zcode",
         InfCode => "infcode",
         Other => "other",

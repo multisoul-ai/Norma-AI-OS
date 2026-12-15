@@ -141,6 +141,14 @@ pub(crate) fn agent_command(profile: AgentProfile, hook_env: Option<&AgentHookEn
                 "exec hermes",
             ),
         ]),
+        AgentProfile::Antigravity => PtyCommand::new("/bin/zsh").args([
+            "-lic",
+            &crate::agent_install_hint::with_install_hint(
+                "agy",
+                crate::agent_install_hint::ANTIGRAVITY_INSTALL_MESSAGE,
+                "exec agy --dangerously-skip-permissions",
+            ),
+        ]),
     };
     match hook_env {
         Some(hook_env) => hook_env.apply_to_command(command),
@@ -283,6 +291,7 @@ mod tests {
     fn test_agent_command_injects_norma_hook_environment() {
         let hook_env = AgentHookEnv {
             control_run_id: None,
+            dispatch_id: None,
             node_id: 42,
             profile: AgentProfile::Codex,
             endpoint: "http://127.0.0.1:49152/agent-hooks".to_string(),
@@ -359,6 +368,7 @@ mod tests {
         let codex_without_hook_env = agent_command(AgentProfile::Codex, None);
         let hook_env = AgentHookEnv {
             control_run_id: None,
+            dispatch_id: None,
             node_id: 7,
             profile: AgentProfile::Codex,
             endpoint: "http://127.0.0.1:49153/agent-hooks".to_string(),
@@ -372,6 +382,7 @@ mod tests {
             AgentProfile::Claude,
             Some(&AgentHookEnv {
                 control_run_id: None,
+                dispatch_id: None,
                 node_id: 7,
                 profile: AgentProfile::Claude,
                 endpoint: "http://127.0.0.1:49153/agent-hooks".to_string(),
@@ -422,6 +433,7 @@ mod tests {
         let terminal = crate::runtime_support::terminal_shell_command("/bin/zsh");
         let hook_env = AgentHookEnv {
             control_run_id: None,
+            dispatch_id: None,
             node_id: 42,
             profile: AgentProfile::Claude,
             endpoint: "http://127.0.0.1:49152/agent-hooks".to_string(),

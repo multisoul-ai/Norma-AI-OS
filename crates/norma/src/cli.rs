@@ -8,6 +8,7 @@ mod brain_command;
 mod invocation;
 mod operation;
 mod output;
+mod staff_command;
 mod task_command;
 mod value;
 
@@ -193,6 +194,8 @@ enum AgentProfileValue {
     ZCode,
     Pi,
     Hermes,
+    #[value(name = "antigravity")]
+    Antigravity,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]

@@ -87,6 +87,7 @@ pub(super) fn norma_agent_profile(profile: canvas::AgentProfile) -> norma::proto
         canvas::AgentProfile::ZCode => norma::protocol::AgentProfile::ZCode,
         canvas::AgentProfile::Pi => norma::protocol::AgentProfile::Pi,
         canvas::AgentProfile::Hermes => norma::protocol::AgentProfile::Hermes,
+        canvas::AgentProfile::Antigravity => norma::protocol::AgentProfile::Antigravity,
     }
 }
 

@@ -282,6 +282,7 @@ fn parse_profile(value: &str) -> Option<WireAgentProfile> {
         "zcode" => Some(WireAgentProfile::ZCode),
         "pi" => Some(WireAgentProfile::Pi),
         "hermes" => Some(WireAgentProfile::Hermes),
+        "antigravity" => Some(WireAgentProfile::Antigravity),
         _ => None,
     }
 }
@@ -298,6 +299,7 @@ fn profile_key(profile: WireAgentProfile) -> &'static str {
         WireAgentProfile::ZCode => "zcode",
         WireAgentProfile::Pi => "pi",
         WireAgentProfile::Hermes => "hermes",
+        WireAgentProfile::Antigravity => "antigravity",
     }
 }
 

@@ -158,6 +158,7 @@ fn encode_agent_profile(profile: Option<AgentProfile>) -> Option<&'static str> {
         AgentProfile::ZCode => "zcode",
         AgentProfile::Pi => "pi",
         AgentProfile::Hermes => "hermes",
+        AgentProfile::Antigravity => "antigravity",
     })
 }
 
@@ -176,6 +177,7 @@ fn decode_agent_profile(profile: Option<String>) -> StorageResult<Option<AgentPr
         "zcode" => Ok(Some(AgentProfile::ZCode)),
         "pi" => Ok(Some(AgentProfile::Pi)),
         "hermes" => Ok(Some(AgentProfile::Hermes)),
+        "antigravity" => Ok(Some(AgentProfile::Antigravity)),
         other => Err(StorageError::InvalidAgentProfile(other.to_string())),
     }
 }

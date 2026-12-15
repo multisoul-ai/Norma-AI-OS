@@ -47,6 +47,7 @@ impl Render for MultisoulApp {
         let mut root = div()
             .key_context("MultisoulApp")
             .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(Self::capture_staff_key))
             .capture_key_down(cx.listener(Self::capture_home_key))
             .capture_key_down(cx.listener(Self::capture_directory_key))
             .capture_key_down(cx.listener(Self::capture_command_dock_key))
@@ -59,6 +60,15 @@ impl Render for MultisoulApp {
                     .on_action(cx.listener(Self::on_browser_command))
                     .on_action(cx.listener(Self::on_ego_card_command))
             })
+            .when(
+                self.staff.enabled && matches!(self.screen, AppScreen::DesktopWorkspace),
+                |root| {
+                    // The AppKit Edit menu dispatches the application Copy action.
+                    root.on_action(|_: &crate::app::CopyCardContent, window, cx| {
+                        window.dispatch_action(Box::new(ui::component::input::Copy), cx);
+                    })
+                },
+            )
             .on_action(cx.listener(Self::on_send_tab_to_focused_pty))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(Self::on_key_up))
@@ -86,6 +96,7 @@ impl Render for MultisoulApp {
                         .on_action(cx.listener(Self::on_new_zcode_agent))
                         .on_action(cx.listener(Self::on_new_pi_agent))
                         .on_action(cx.listener(Self::on_new_hermes_agent))
+                        .on_action(cx.listener(Self::on_new_antigravity_agent))
                         .on_action(cx.listener(Self::on_new_opencode_agent))
                         .on_action(cx.listener(Self::on_new_infcode_agent))
                         .on_action(cx.listener(Self::on_copy_card_content))
@@ -109,6 +120,9 @@ impl Render for MultisoulApp {
                 if self.desktop_directory_zoom_active() {
                     root = root.child(self.render_desktop_workspace(window, cx));
                 }
+            }
+            AppScreen::DesktopWorkspace if self.staff.enabled => {
+                root = root.child(self.render_staff_workspace(window, cx));
             }
             AppScreen::DesktopWorkspace => {
                 root = root.child(self.render_workspace_backdrop());
@@ -176,6 +190,7 @@ impl Render for MultisoulApp {
         {
             if matches!(self.screen, AppScreen::DesktopWorkspace)
                 && !self.desktop_directory_zoom_active()
+                && !self.staff.enabled
             {
                 let layout = self.desktop_assistant_layout(window);
                 root = root.child(
@@ -189,7 +204,7 @@ impl Render for MultisoulApp {
                         .right(px(layout.right_space))
                         .child(self.render_desktop_dock(window, cx)),
                 );
-            } else {
+            } else if !self.staff.enabled {
                 root = root.child(self.render_desktop_dock(window, cx));
             }
             if matches!(self.screen, AppScreen::DesktopWorkspace) {

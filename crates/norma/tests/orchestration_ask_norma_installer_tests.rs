@@ -58,6 +58,7 @@ fn install_paths(root: &Path) -> InstallPaths {
             kimi_config: (root.join(".config/opencode/plugins/norma-hook.js"))
                 .with_file_name("kimi-config.toml"),
             hermes_plugin_dir: std::path::PathBuf::from("/nonexistent-hermes-plugin-dir"),
+            antigravity_hooks: std::path::PathBuf::from("/nonexistent-antigravity-hooks.json"),
             zcode_config: root.join(".zcode/cli/config.json"),
         },
         claude_skill: root.join(".claude/skills/norma-orchestration/SKILL.md"),

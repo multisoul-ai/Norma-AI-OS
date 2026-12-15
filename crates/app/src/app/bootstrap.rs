@@ -59,6 +59,7 @@ impl MultisoulApp {
         // 测试 / e2e 不经 `run_norma_os` 时也要装好组件库（幂等）。
         ui::init_components(cx);
         init_multisoul_key_bindings(cx);
+        crate::app::staff::install_link_handler(cx);
         cx.on_release(|app, cx| {
             app.release_clone_task_if_owned(cx);
             app.unregister_workspace_window_if_needed(cx);
@@ -71,6 +72,7 @@ impl MultisoulApp {
             let release = asr::begin_shared_a1_shutdown();
             let cleanup = cx.background_executor().spawn(async move {
                 release.wait();
+                voice_sherpa::shutdown_qwen3_tts();
             });
             cleanup
         })
@@ -167,6 +169,7 @@ impl MultisoulApp {
             theme_settings,
             performance_settings,
             brain: super::brain_host::BrainHostState::new(),
+            staff: super::staff::StaffState::default(),
             interaction: InteractionState::default(),
             motion: MotionStore::from_env(),
             previews: PreviewStore::default(),
@@ -210,6 +213,7 @@ impl MultisoulApp {
             screen: AppScreen::Launchpad,
             workspace_state,
             desktop_workspace,
+            content_tab_controls: Default::default(),
             workbench_text_scroll: gpui::UniformListScrollHandle::new(),
             clone_project: crate::workspace::clone_project::CloneProjectUiState::default(),
             recent_project_context_path: None,

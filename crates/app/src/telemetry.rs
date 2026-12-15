@@ -77,6 +77,7 @@ pub(crate) fn agent_kind(profile: AgentProfile) -> AgentKind {
         AgentProfile::ZCode => AgentKind::ZCode,
         AgentProfile::Pi => AgentKind::Pi,
         AgentProfile::Hermes => AgentKind::Hermes,
+        AgentProfile::Antigravity => AgentKind::Antigravity,
     }
 }
 
@@ -93,6 +94,7 @@ fn protocol_agent_kind(profile: norma::protocol::AgentProfile) -> AgentKind {
         P::ZCode => AgentKind::ZCode,
         P::Pi => AgentKind::Pi,
         P::Hermes => AgentKind::Hermes,
+        P::Antigravity => AgentKind::Antigravity,
     }
 }
 

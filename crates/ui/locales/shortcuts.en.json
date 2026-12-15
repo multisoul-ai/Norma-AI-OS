@@ -70,6 +70,8 @@
   "shortcuts.create_a_pi_live_agent_card": "Create a Pi live agent card",
   "shortcuts.new_hermes_agent": "New Hermes Agent",
   "shortcuts.create_a_hermes_live_agent_card": "Create a Hermes live agent card",
+  "shortcuts.new_antigravity_agent": "New Antigravity Agent",
+  "shortcuts.create_an_antigravity_live_agent_card": "Create an Antigravity live agent card",
   "shortcuts.copy_selection": "Copy Selection",
   "shortcuts.copy_the_active_terminal_text_selection": "Copy the active terminal text selection",
   "shortcuts.delete_card": "Delete Card",

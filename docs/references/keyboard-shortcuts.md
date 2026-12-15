@@ -55,6 +55,7 @@ canvas/view.rs
 | 未绑定 | `NewInfCodeAgent` | `on_new_infcode_agent` | Canvas | 创建 InfCode CLI 卡片；默认不绑定，可在 Settings 中录制 |
 | `⌘8` | `NewPiAgent` | `on_new_pi_agent` | Canvas | 创建 Pi CLI 卡片 |
 | `⌘9` | `NewHermesAgent` | `on_new_hermes_agent` | Canvas | 创建 Hermes Agent CLI 卡片 |
+| 未绑定 | `NewAntigravityAgent` | `on_new_antigravity_agent` | Canvas | 创建 Antigravity CLI 卡片；默认不绑定，可在 Settings 中录制 |
 | `⌘D` | `DeleteCard` | `on_delete_card_shortcut` | Canvas | 删除当前聚焦卡片；无聚焦时仅删除唯一选中的画布卡片 |
 | `⌘M` | `ToggleMasterLayout` | `on_toggle_master_layout` | Canvas | 切换 master/detail 布局；无选中时忽略 |
 | `⌘⇧L` | `ReflowLayout` | `on_reflow_layout` | Canvas | 退出 master 模式并按最多三列平铺网格重排全部节点 |
@@ -86,7 +87,7 @@ canvas/view.rs
 
 以下命令在 `AppScreen::Launchpad` 下会直接返回或设置错误提示，不执行画布操作：
 
-- `NewTerminal`、`NewBrowser`、`OpenPreviewFile`、`NewClaudeAgent`、`NewCodexAgent`、`NewCursorAgent`、`NewOpenCodeAgent`、`NewGrokAgent`、`NewKimiAgent`、`NewZCodeAgent`、`NewInfCodeAgent`、`NewPiAgent`、`NewHermesAgent`、`DeleteCard`、`ToggleMasterLayout`、`ReflowLayout`、`ToggleSettings`
+- `NewTerminal`、`NewBrowser`、`OpenPreviewFile`、`NewClaudeAgent`、`NewCodexAgent`、`NewCursorAgent`、`NewOpenCodeAgent`、`NewGrokAgent`、`NewKimiAgent`、`NewZCodeAgent`、`NewInfCodeAgent`、`NewPiAgent`、`NewHermesAgent`、`NewAntigravityAgent`、`DeleteCard`、`ToggleMasterLayout`、`ReflowLayout`、`ToggleSettings`
 - `CopyCardContent`（静默忽略）
 
 `NewWindow`、`OpenProject`、`ExitFocus` 不受 Canvas 限制。
@@ -150,12 +151,13 @@ Layout:   Reflow Layout / Toggle Master Layout
 | New InfCode Agent | 未绑定 | `NewInfCodeAgent` | `on_new_infcode_agent` | `/new infcode` |
 | New Pi Agent | `⌘8` | `NewPiAgent` | `on_new_pi_agent` | `/new pi` |
 | New Hermes Agent | `⌘9` | `NewHermesAgent` | `on_new_hermes_agent` | `/new hermes` |
+| New Antigravity Agent | 未绑定 | `NewAntigravityAgent` | `on_new_antigravity_agent` | `/new agy` |
 
 除固定的 `Cmd+Q` 外，原生菜单暂不显示快捷键提示：可配置按键的真值仍是 `ShortcutSettingsState`，避免菜单显示与用户 override 不同步。Launchpad 中 Canvas 专属菜单项按原生禁用状态显示；`New Window` 与 `Open Project…` 保持可用。
 
 底部 Dock 按「工作空间｜布局｜指令输入｜Voice｜设置」排列，布局、Voice 和设置沿用原有交互。创建按钮统一收纳到指令输入：
 
-- 输入 `/` 平铺显示全部叶子指令（10 个 Agent、终端、浏览文件夹、主题），按组加小标题；只有一组结果时不显示组标题。抽屉高度封顶 372px，超出滚动。
+- 输入 `/` 平铺显示全部叶子指令（11 个 Agent、终端、浏览文件夹、主题），按组加小标题；只有一组结果时不显示组标题。抽屉高度封顶 372px，超出滚动。
 - 裸词直接过滤，例如 `codex`、`midnight`、repo 名，无需先输入 `/new`、`/theme`。
 - `/new codex` 等直接创建，不再选择位置。`/terminal` 创建并激活终端卡片。快捷指令列表不提供创建浏览器和查看文件。
 - `/add` 列出最近打开过的 repo，`/add <名称>` 按名称或路径过滤（不区分大小写），回车添加到当前工作空间；列表末尾始终有「浏览文件夹…」，无匹配时只剩它。`/add` 的 repo 不进入 `/` 根列表。

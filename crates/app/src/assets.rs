@@ -33,6 +33,7 @@ pub const TOOLBAR_KIMI_ASSET: &str = "icons/toolbar-kimi.svg";
 pub const TOOLBAR_ZCODE_ASSET: &str = "icons/toolbar-zcode.svg";
 pub const TOOLBAR_PI_ASSET: &str = "icons/toolbar-pi.svg";
 pub const TOOLBAR_HERMES_ASSET: &str = "icons/toolbar-hermes.svg";
+pub const TOOLBAR_ANTIGRAVITY_ASSET: &str = "icons/toolbar-antigravity.svg";
 pub const TOOLBAR_PREVIEW_ASSET: &str = "icons/toolbar-preview.svg";
 pub const TOOLBAR_SETTINGS_ASSET: &str = "icons/toolbar-settings.svg";
 pub const TOOLBAR_WORKSPACES_ASSET: &str = "icons/toolbar-workspaces.svg";
@@ -46,6 +47,8 @@ pub const SETTINGS_NAV_HOOKS_ASSET: &str = "icons/settings-nav-hooks.svg";
 pub const SETTINGS_CHECK_UPDATES_ASSET: &str = "icons/settings-check-updates.svg";
 const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/icons/app-icon.png");
 pub const NORMA_CALM_ASSET: &str = "icons/norma-calm.png";
+/// 画布底栏「进入幕僚」入口：用户提供头像原图的裁切（保留圆环与右下绿点）。
+pub const STAFF_AVATAR_ASSET: &str = "icons/staff-avatar.png";
 
 const APP_LOGO_BYTES: &[u8] = include_bytes!("../assets/icons/logo.png");
 const HOME_BACKGROUND_BYTES: &[u8] = include_bytes!("../assets/home/earth-horizon.png");
@@ -65,6 +68,7 @@ const TOOLBAR_KIMI_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-kimi.s
 const TOOLBAR_ZCODE_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-zcode.svg");
 const TOOLBAR_PI_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-pi.svg");
 const TOOLBAR_HERMES_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-hermes.svg");
+const TOOLBAR_ANTIGRAVITY_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-antigravity.svg");
 const TOOLBAR_PREVIEW_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-preview.svg");
 const TOOLBAR_SETTINGS_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-settings.svg");
 const TOOLBAR_WORKSPACES_BYTES: &[u8] = include_bytes!("../assets/icons/toolbar-workspaces.svg");
@@ -149,6 +153,27 @@ impl AssetSource for EmbeddedAssets {
             "icons/chevron-up.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/chevron-up.svg"
             )))),
+            "icons/maximize.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/maximize.svg"
+            )))),
+            "icons/menu.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/menu.svg"
+            )))),
+            "icons/minimize.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/minimize.svg"
+            )))),
+            "icons/arrow-left.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/arrow-left.svg"
+            )))),
+            "icons/chevron-right.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/chevron-right.svg"
+            )))),
+            "icons/archive.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/archive.svg"
+            )))),
+            "icons/unarchive.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/unarchive.svg"
+            )))),
             "icons/check.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/check.svg"
             )))),
@@ -179,6 +204,9 @@ impl AssetSource for EmbeddedAssets {
             "icons/settings-2.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/settings-2.svg"
             )))),
+            "icons/message-square.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/message-square.svg"
+            )))),
             "icons/copy.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/copy.svg"
             )))),
@@ -198,12 +226,15 @@ impl AssetSource for EmbeddedAssets {
             NORMA_CALM_ASSET => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/norma-calm.png"
             )))),
+            STAFF_AVATAR_ASSET => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/staff-avatar.png"
+            )))),
             APP_LOGO_ASSET => Ok(Some(Cow::Borrowed(APP_LOGO_BYTES))),
             HOME_BACKGROUND_ASSET => Ok(Some(Cow::Borrowed(HOME_BACKGROUND_BYTES))),
             DEFAULT_WALLPAPER_STILL_ASSET => Ok(Some(Cow::Borrowed(WALLPAPER_STILL_BYTES))),
             TOOLBAR_SCROLL_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_SCROLL_BYTES))),
             TOOLBAR_LAYOUT_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_LAYOUT_BYTES))),
-            TOOLBAR_PLUS_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_PLUS_BYTES))),
+            "icons/plus.svg" | TOOLBAR_PLUS_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_PLUS_BYTES))),
             TOOLBAR_TERMINAL_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_TERMINAL_BYTES))),
             TOOLBAR_BROWSER_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_BROWSER_BYTES))),
             TOOLBAR_CLAUDE_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_CLAUDE_BYTES))),
@@ -216,6 +247,7 @@ impl AssetSource for EmbeddedAssets {
             TOOLBAR_ZCODE_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_ZCODE_BYTES))),
             TOOLBAR_PI_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_PI_BYTES))),
             TOOLBAR_HERMES_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_HERMES_BYTES))),
+            TOOLBAR_ANTIGRAVITY_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_ANTIGRAVITY_BYTES))),
             TOOLBAR_PREVIEW_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_PREVIEW_BYTES))),
             TOOLBAR_SETTINGS_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_SETTINGS_BYTES))),
             TOOLBAR_WORKSPACES_ASSET => Ok(Some(Cow::Borrowed(TOOLBAR_WORKSPACES_BYTES))),
@@ -251,6 +283,13 @@ impl AssetSource for EmbeddedAssets {
                     SharedString::from("chevron-down.svg"),
                     SharedString::from("chevron-up.svg"),
                     SharedString::from("check.svg"),
+                    SharedString::from("maximize.svg"),
+                    SharedString::from("menu.svg"),
+                    SharedString::from("minimize.svg"),
+                    SharedString::from("arrow-left.svg"),
+                    SharedString::from("chevron-right.svg"),
+                    SharedString::from("archive.svg"),
+                    SharedString::from("unarchive.svg"),
                     SharedString::from("folder.svg"),
                     SharedString::from("diff.svg"),
                     SharedString::from("grid.svg"),
@@ -269,9 +308,11 @@ impl AssetSource for EmbeddedAssets {
                     SharedString::from("app-icon.png"),
                     SharedString::from("logo.png"),
                     SharedString::from("norma-calm.png"),
+                    SharedString::from("staff-avatar.png"),
                     SharedString::from("toolbar-scroll.svg"),
                     SharedString::from("toolbar-layout.svg"),
                     SharedString::from("toolbar-plus.svg"),
+                    SharedString::from("plus.svg"),
                     SharedString::from("toolbar-terminal.svg"),
                     SharedString::from("toolbar-browser.svg"),
                     SharedString::from("toolbar-claude.svg"),
@@ -284,6 +325,7 @@ impl AssetSource for EmbeddedAssets {
                     SharedString::from("toolbar-zcode.svg"),
                     SharedString::from("toolbar-pi.svg"),
                     SharedString::from("toolbar-hermes.svg"),
+                    SharedString::from("toolbar-antigravity.svg"),
                     SharedString::from("toolbar-preview.svg"),
                     SharedString::from("toolbar-settings.svg"),
                     SharedString::from("toolbar-workspaces.svg"),
