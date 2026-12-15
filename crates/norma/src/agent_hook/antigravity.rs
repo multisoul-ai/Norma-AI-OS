@@ -162,7 +162,7 @@ fn event_has_command(named: &Value, event_name: &str) -> bool {
     let Some(entries) = named.get(event_name).and_then(Value::as_array) else {
         return false;
     };
-    entries.iter().any(|entry| entry_has_norma_command(entry))
+    entries.iter().any(entry_has_norma_command)
 }
 
 fn contains_foreign_command(named: &Value) -> bool {
