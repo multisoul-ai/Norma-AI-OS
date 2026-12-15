@@ -27,7 +27,7 @@ impl AgentDefinitionsState {
     /// 新建草稿相对初始默认值是否被用户改动过（默认名称本身不算改动）。
     fn new_draft_modified(&self) -> bool {
         let draft = self.draft_with_pending_edit();
-        draft.name != next_default_agent_name(&self.definitions)
+        draft.name != next_default_agent_name(&self.definitions, &self.occupied_names)
             || !draft.workflow_description.is_empty()
             || draft.runtime_profile != AgentProfile::Codex
             || !draft.enabled

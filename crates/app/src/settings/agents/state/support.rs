@@ -72,11 +72,15 @@ pub(super) fn draft_matches_definition(
         && draft.sort_order == definition.sort_order
 }
 
-pub(super) fn next_default_agent_name(definitions: &[AgentDefinition]) -> String {
+pub(super) fn next_default_agent_name(
+    definitions: &[AgentDefinition],
+    occupied_names: &[String],
+) -> String {
     agent::AgentNameRegistry::from_names(
         definitions
             .iter()
-            .map(|definition| definition.name.as_str()),
+            .map(|definition| definition.name.as_str())
+            .chain(occupied_names.iter().map(String::as_str)),
     )
     .ok()
     .and_then(|registry| registry.next_available_name())

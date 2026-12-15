@@ -114,20 +114,18 @@ fn create_migrated_definition(
     }
 
     loop {
-        let existing = store.list().map_err(|error| {
+        let existing = store.occupied_names().map_err(|error| {
             ui::i18n::format(
                 "workspace.could_not_list_agent_names_during_migration_error",
                 &[("error", (error).to_string())],
             )
         })?;
-        let registry =
-            AgentNameRegistry::from_names(existing.iter().map(|definition| &definition.name))
-                .map_err(|error| {
-                    ui::i18n::format(
-                        "workspace.could_not_build_agent_name_registry_error",
-                        &[("error", (error).to_string())],
-                    )
-                })?;
+        let registry = AgentNameRegistry::from_names(&existing).map_err(|error| {
+            ui::i18n::format(
+                "workspace.could_not_build_agent_name_registry_error",
+                &[("error", (error).to_string())],
+            )
+        })?;
         let name = registry.next_available_name().ok_or_else(|| {
             ui::i18n::text("workspace.could_not_allocate_a_unique_name_for_a_legacy_agent_card")
                 .to_string()

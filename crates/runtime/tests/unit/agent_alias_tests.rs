@@ -220,6 +220,7 @@ fn test_spawn_mobile_agent_for_definition_preserves_control_and_identity() {
 ///   - 正断言：同步返回 true，alias 变为 Robin
 ///   - 正断言：definition_id 仍为 11，document 仍只有 1 张卡片
 ///   - 负断言：旧 alias Alan 不应残留，也不应新增第 2 张卡片
+///   - 负断言：再次同步相同名称返回 false
 #[test]
 fn test_sync_agent_definition_name_renames_active_card_in_place() {
     let mut runtime = Runtime::new();
@@ -261,6 +262,10 @@ fn test_sync_agent_definition_name_renames_active_card_in_place() {
         spec.alias.as_deref(),
         Some("Alan"),
         "旧名称 Alan 不应残留在活跃卡片标题中"
+    );
+    assert!(
+        !runtime.sync_agent_definition_name(11, "Robin"),
+        "名称未变化时同步应返回 false，调用方据此跳过保存画布"
     );
 
     runtime.kill_all();

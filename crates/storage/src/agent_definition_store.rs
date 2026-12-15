@@ -6,6 +6,8 @@ use canvas::AgentProfile;
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use std::path::PathBuf;
 
+mod peers;
+
 type AgentDefinitionRow = (
     i64,
     String,
@@ -55,11 +57,15 @@ pub struct AgentDefinitionUpdate {
 #[derive(Clone, Debug)]
 pub struct AgentDefinitionStore {
     path: PathBuf,
+    workspace_peers: Option<peers::WorkspacePeers>,
 }
 
 impl AgentDefinitionStore {
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            workspace_peers: None,
+        }
     }
 
     pub fn create(&self, input: &NewAgentDefinition) -> StorageResult<AgentDefinition> {
@@ -75,6 +81,7 @@ impl AgentDefinitionStore {
         input: &NewAgentDefinition,
         origin: AgentDefinitionOrigin,
     ) -> StorageResult<AgentDefinition> {
+        self.reject_peer_conflict(&input.name)?;
         let mut connection = open_project_connection(&self.path)?;
         let now = current_unix_timestamp()?;
         let (name_key, speech_alias) = agent_name_metadata(&input.name)?;
@@ -141,6 +148,10 @@ impl AgentDefinitionStore {
     }
 
     pub fn update(&self, input: &AgentDefinitionUpdate) -> StorageResult<AgentDefinition> {
+        // Existing cross-project duplicates stay editable until the user renames them.
+        if self.get(input.id)?.map(|current| current.name) != Some(input.name.clone()) {
+            self.reject_peer_conflict(&input.name)?;
+        }
         let mut connection = open_project_connection(&self.path)?;
         let (name_key, speech_alias) = agent_name_metadata(&input.name)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;

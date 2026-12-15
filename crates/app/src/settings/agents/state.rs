@@ -51,6 +51,8 @@ pub(crate) struct AgentVoiceContext {
 #[derive(Clone, Debug)]
 pub(crate) struct AgentDefinitionsState {
     definitions: Vec<AgentDefinition>,
+    /// Names taken anywhere in the desktop workspace, including other projects.
+    occupied_names: Vec<String>,
     store: Option<AgentDefinitionStore>,
     draft: AgentDefinitionDraft,
     selected_definition_id: Option<i64>,
@@ -69,6 +71,7 @@ impl Default for AgentDefinitionsState {
     fn default() -> Self {
         Self {
             definitions: Vec::new(),
+            occupied_names: Vec::new(),
             store: None,
             draft: AgentDefinitionDraft::new(),
             selected_definition_id: None,
@@ -470,8 +473,10 @@ impl AgentDefinitionsState {
     pub(crate) fn reload(&mut self) {
         let Some(store) = self.store.as_ref() else {
             self.definitions.clear();
+            self.occupied_names.clear();
             return;
         };
+        self.occupied_names = store.occupied_names().unwrap_or_default();
 
         match store.list() {
             Ok(definitions) => {

@@ -117,12 +117,13 @@ fn quick_definition(
 ) -> Result<AgentDefinition, String> {
     // The workspace queue has eight slots. Nine attempts cover one collision per concurrent creator.
     for _ in 0..9 {
-        let definitions = store.list().map_err(|_| "definition_store_unavailable")?;
-        let name =
-            agent::AgentNameRegistry::from_names(definitions.iter().map(|d| d.name.as_str()))
-                .map_err(|_| "name_unavailable")?
-                .next_available_name()
-                .ok_or("name_unavailable")?;
+        let occupied = store
+            .occupied_names()
+            .map_err(|_| "definition_store_unavailable")?;
+        let name = agent::AgentNameRegistry::from_names(&occupied)
+            .map_err(|_| "name_unavailable")?
+            .next_available_name()
+            .ok_or("name_unavailable")?;
         match store.create_quick(&storage::NewAgentDefinition {
             name,
             runtime_profile: profile,
