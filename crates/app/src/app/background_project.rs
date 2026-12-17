@@ -83,7 +83,8 @@ impl PreparedProject {
             project.canvas_store().prune_desktop_content_cards()?;
             let definitions_store =
                 ProjectStore::initialize_for_desktop_definitions(&paths, &area.project_key)?
-                    .agent_definition_store();
+                    .agent_definition_store()
+                    .with_workspace_peers(paths.app_db_path(), &area.project_key);
             let canvas_store = project.canvas_store();
             let mut migration_runtime = runtime::Runtime::new_for_workspace(area.root.clone());
             migration_runtime.load_canvas_snapshot(&canvas_store)?;
@@ -96,6 +97,19 @@ impl PreparedProject {
                 false,
             )
             .map_err(anyhow::Error::msg)?;
+            // Repair names duplicated across workspace projects, then refresh card titles; a
+            // sibling area may also have renamed this project's shared definitions.
+            if let Err(error) = definitions_store.rename_workspace_duplicates() {
+                tracing::warn!(%error, "workspace agent name repair skipped");
+            }
+            let mut titles_changed = false;
+            for definition in definitions_store.list()? {
+                titles_changed |=
+                    migration_runtime.sync_agent_definition_name(definition.id, &definition.name);
+            }
+            if titles_changed {
+                migration_runtime.save_canvas_snapshot(&canvas_store)?;
+            }
             let mut prepared =
                 Self::finish_load(paths, store, identity, project, definitions_store)?;
             prepared.context_scope = Some(context_scope);

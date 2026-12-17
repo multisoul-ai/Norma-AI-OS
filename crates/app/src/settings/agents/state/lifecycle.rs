@@ -48,8 +48,11 @@ impl AgentDefinitionsState {
         let store = self.store.as_ref().ok_or_else(|| {
             ui::i18n::text("settings.open_a_project_before_creating_agents").to_string()
         })?;
-        let name =
-            requested_name.unwrap_or_else(|| support::next_default_agent_name(&self.definitions));
+        let name = requested_name.unwrap_or_else(|| {
+            // Fresh read: another project may have taken a name since the last reload.
+            let occupied = store.occupied_names().unwrap_or_default();
+            support::next_default_agent_name(&self.definitions, &occupied)
+        });
         if name.is_empty() {
             return Err(ui::i18n::text(
                 "settings.could_not_allocate_a_unique_agent_name_specify_a_custom_name",

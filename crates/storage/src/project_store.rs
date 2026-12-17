@@ -21,10 +21,7 @@ impl ProjectStore {
         let parent = app_db
             .parent()
             .ok_or_else(|| StorageError::InvalidAppDatabasePath(app_db.to_owned()))?;
-        let definitions = parent.join("desktop-project-definitions").join(format!(
-            "{:x}.sqlite",
-            Sha256::digest(area.project_key.to_string_lossy().as_bytes())
-        ));
+        let definitions = desktop_definitions_path(parent, &area.project_key);
         if !canvas.is_file() || !definitions.is_file() {
             return Ok(Vec::new());
         }
@@ -103,11 +100,7 @@ impl ProjectStore {
             .app_db_path()
             .parent()
             .ok_or_else(|| StorageError::InvalidAppDatabasePath(paths.app_db_path().to_owned()))?;
-        let filename = format!(
-            "{:x}.sqlite",
-            Sha256::digest(project_key.to_string_lossy().as_bytes())
-        );
-        let path = parent.join("desktop-project-definitions").join(filename);
+        let path = desktop_definitions_path(parent, project_key);
         let store = Self::new(path.clone());
         store
             .migrate()
@@ -155,6 +148,16 @@ impl ProjectStore {
     pub fn agent_conversation_tail_store(&self) -> AgentConversationTailStore {
         AgentConversationTailStore::new(self.path.clone())
     }
+}
+
+/// Desktop Agent definitions are shared by every area of one project.
+pub(crate) fn desktop_definitions_path(app_data_dir: &Path, project_key: &Path) -> PathBuf {
+    app_data_dir
+        .join("desktop-project-definitions")
+        .join(format!(
+            "{:x}.sqlite",
+            Sha256::digest(project_key.to_string_lossy().as_bytes())
+        ))
 }
 
 fn import_legacy_project(paths: &DatabasePaths, root: &Path, target: &Path) -> StorageResult<()> {

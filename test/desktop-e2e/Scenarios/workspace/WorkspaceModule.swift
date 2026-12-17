@@ -12,6 +12,7 @@ public enum WorkspaceModule {
             WorkspaceFeatureGuide.name,
             WorkspaceHandoffEffects.name,
             WorkspaceSwitchShortcuts.name,
+            WorkspaceAgentUniqueNames.name,
         ],
         visualScenarioNames: [],
         run: { scenario, session in
@@ -33,6 +34,9 @@ public enum WorkspaceModule {
                 return true
             case WorkspaceSwitchShortcuts.name:
                 try await WorkspaceSwitchShortcuts.run(session)
+                return true
+            case WorkspaceAgentUniqueNames.name:
+                try await WorkspaceAgentUniqueNames.run(session)
                 return true
             case WorkspaceFeatureGuide.name:
                 try await WorkspaceFeatureGuide.run(session)

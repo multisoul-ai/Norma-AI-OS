@@ -69,6 +69,7 @@ impl Runtime {
         })
     }
 
+    /// Returns whether the bound card title changed.
     pub fn sync_agent_definition_name(&mut self, definition_id: i64, name: &str) -> bool {
         let Some(node) = self.document.nodes().iter().find(|node| {
             matches!(
@@ -85,6 +86,9 @@ impl Runtime {
         let CanvasNodeKind::Agent(spec) = &mut node.kind else {
             return false;
         };
+        if spec.alias.as_deref() == Some(name) {
+            return false;
+        }
         spec.alias = Some(name.to_string());
         true
     }

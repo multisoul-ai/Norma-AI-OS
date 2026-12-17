@@ -228,7 +228,7 @@ impl AgentDefinitionsState {
     }
 
     fn prepare_new_draft(&mut self) {
-        let name = next_default_agent_name(&self.definitions);
+        let name = next_default_agent_name(&self.definitions, &self.occupied_names);
         let previous_selection = self.selected_definition_id;
         self.reset_draft();
         if name.is_empty() {
