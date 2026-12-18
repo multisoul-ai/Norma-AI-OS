@@ -24,16 +24,13 @@ fn paths(root: &Path) -> HookInstallPaths {
 }
 
 /// [场景描述]：二进制改名后，存量 Claude 配置里的旧命令被识别为过期，重装后只剩新命令。
-///
 /// 数据构造：
 ///   claude-settings.json 的 SessionStart 下有一条旧名字命令 `/old/<legacy> forward --source claude`；
 ///   新命令路径为 `<tmp>/norma-hook`。
-///
 /// 执行过程：
 ///   1. 安装前检查 → 旧命令不匹配新名字，应判定为"未安装"；
 ///   2. install_hook_config(Claude) → 先移除旧命令再写入新命令；
 ///   3. 读回 JSON 文本检查。
-///
 /// 预期结果：
 ///   - 安装前 installed=false：否则 reconcile 永远不会升级旧配置；
 ///   - 安装后 installed=true；
@@ -65,15 +62,12 @@ fn legacy_claude_hook_is_replaced_by_new_name() {
 }
 
 /// [场景描述]：改名前的 OpenCode 旧插件文件与 Kimi 旧托管块在重装时被清理/替换。
-///
 /// 数据构造：
 ///   `<tmp>/<legacy>.js` 内容含 OPENCODE_PLUGIN_MARKER；
 ///   kimi-config.toml 含旧标记包裹的区块，区块外有用户行 `model = "x"`。
-///
 /// 执行过程：
 ///   1. install_hook_config(All 中的 OpenCode 与 Kimi 目标分别执行)；
 ///   2. 检查旧插件文件、kimi 文本。
-///
 /// 预期结果：
 ///   - 旧插件文件不存在：否则新旧插件同时加载；
 ///   - 新插件文件存在；
@@ -106,15 +100,12 @@ fn legacy_opencode_plugin_and_kimi_block_are_migrated() {
 }
 
 /// [场景描述]：改名前写下的旧标记仍被识别为 Norma 受管，新标记同样被识别，陌生内容不被误认。
-///
 /// 数据构造：
 ///   Pi 扩展文件首行写旧标记 LEGACY_PI_EXTENSION_MARKER；Hermes/OpenCode 用各自旧标记字符串；
 ///   另备一份 `// user plugin` 作为非受管内容。
-///
 /// 执行过程：
 ///   1. has_*_marker 分别检查旧标记、新标记、陌生内容；
 ///   2. unmanaged_hook_path(Pi) 检查带旧标记的扩展文件。
-///
 /// 预期结果：
 ///   - 旧标记、新标记都返回 true：否则存量用户升级后被判为"非受管"而拒绝覆盖；
 ///   - 陌生内容返回 false：否则会误删用户自己的插件；
@@ -161,11 +152,9 @@ fn legacy_markers_are_recognized_as_managed() {
 }
 
 /// [场景描述]：`NORMA_*` 环境变量优先，缺失时回退旧前缀（改名前启动的 Agent 进程）。
-///
 /// 数据构造：
 ///   NORMA_LEGACY_ENV_PROBE_A 仅设旧前缀名；NORMA_LEGACY_ENV_PROBE_B 新旧同时设置，值不同；
 ///   NORMA_LEGACY_ENV_PROBE_C 都不设。
-///
 /// 预期结果：
 ///   - A 读到旧前缀的值；B 读到新前缀的值（新优先）；C 为 None。
 #[test]

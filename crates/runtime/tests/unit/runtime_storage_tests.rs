@@ -5,19 +5,16 @@ use canvas::{
 use storage::{CanvasStore, SessionCheckpoint, SessionCheckpointKind, SessionStore};
 
 /// RS-1: Runtime 只在显式调用 save_canvas_snapshot 时写入 CanvasStore。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime 初始 document 为空，添加 Rect 节点后 node_id=1
 ///   project db = temp/project.sqlite，初始没有 canvas_snapshots 行
 ///   bounds = (10,20,100,80)，viewport 保持默认 pan(0,0)/zoom=1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime::new() 并 add_node(Rect)
 ///   2. 调用 drain_all()、send_node_input(999, Text) 等热路径附近方法，不传 Store
 ///   3. load_snapshot() → 仍为 None，证明未隐式写库
 ///   4. save_canvas_snapshot(store) → 显式写入快照
 ///   5. load_snapshot() → 读回包含 node_id=1 的快照
-///
 /// 预期结果：
 ///   - 正断言：显式保存前没有 canvas snapshot，显式保存后存在
 ///   - 正断言：快照中保留 node_id=1
@@ -68,17 +65,14 @@ fn test_runtime_canvas_snapshot_is_saved_only_by_explicit_call() {
 }
 
 /// RS-2: Runtime 从 CanvasStore 恢复快照后保留节点并清空 live/focus 状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [id=8,z=3,bounds(1,2,300,200)]
 ///   viewport.pan = (9,10)，zoom = 1.75
 ///   恢复后 next_id 应为 max_id(8)+1 = 9
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. CanvasStore::save_snapshot(snapshot)
 ///   2. Runtime::load_canvas_snapshot(store) → 调用 restore_canvas_snapshot
 ///   3. add_node(Rect) → 新节点 id 应为 9
-///
 /// 预期结果：
 ///   - 正断言：load_canvas_snapshot 返回 true，节点 id=8 与 viewport 被恢复
 ///   - 正断言：新增节点 id=9
@@ -131,17 +125,14 @@ fn test_runtime_load_canvas_snapshot_restores_document_without_live_nodes() {
 }
 
 /// RS-3: Runtime session checkpoint 通过显式方法按当前 live 节点合并保存。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   spawn_terminal 初始 node_id=1，session checkpoint node_id 应为 1
 ///   SessionStore 使用 PRIMARY KEY(node_id)，重复 save_session_checkpoints 不应追加记录
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime::spawn_terminal("/bin/sh") → 注册 1 个 live terminal
 ///   2. save_session_checkpoints(store) → 保存 node_id=1 checkpoint
 ///   3. 再次 save_session_checkpoints(store) → 覆盖同 node_id checkpoint
 ///   4. load_checkpoints() → 只应读到 1 条
-///
 /// 预期结果：
 ///   - 正断言：checkpoint 数量为 1，kind 为 Terminal
 ///   - 正断言：checkpoint.node_id 等于 spawn 返回的 node_id
@@ -188,18 +179,15 @@ fn test_runtime_save_session_checkpoints_coalesces_by_node_id() {
 }
 
 /// RS-4: Runtime 恢复 canvas snapshot 后，可按 checkpoint 为原 node_id 重建 live terminal。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [Term id=8,z=3,bounds(1,2,300,200)]
 ///   checkpoint.node_id = 8，与 snapshot 中的 Term 节点匹配
 ///   checkpoint cols=90、rows=25，shell="/bin/sh"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. CanvasStore::save_snapshot(snapshot)
 ///   2. Runtime::load_canvas_snapshot(store) → 恢复 document，但 live_len=0
 ///   3. restore_live_sessions([checkpoint]) → 为 node_id=8 spawn live terminal
 ///   4. node_view(8) → 应返回 Term 快照，而不是 None
-///
 /// 预期结果：
 ///   - 正断言：恢复数量为 1，live_len=1，node_view(8) 为 Some
 ///   - 正断言：终端尺寸来自 checkpoint 的 90x25
@@ -280,17 +268,14 @@ fn test_runtime_restore_live_sessions_rebinds_terminal_to_existing_node_id() {
 }
 
 /// RS-5: checkpoint 指向不存在的节点时，Runtime 不应创建孤儿 live node。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [Rect id=8]，没有 Terminal/Agent 节点
 ///   checkpoint.node_id = 99，document 中不存在
 ///   初始 live_len = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. restore_canvas_snapshot(snapshot) → document 只有 Rect id=8
 ///   2. restore_live_sessions([node_id=99]) → checkpoint 找不到目标节点，应跳过
 ///   3. 查询 live_len、node_view(99)、document.node(99)
-///
 /// 预期结果：
 ///   - 正断言：恢复数量为 0，Rect id=8 仍存在
 ///   - 负断言：live_len 不应增加，node_id=99 不应出现在 document 或 live map
@@ -347,17 +332,14 @@ fn test_runtime_restore_live_sessions_skips_missing_checkpoint_node() {
 }
 
 /// RS-6: 缺少 checkpoint 的旧库布局，也应按默认终端参数恢复可交互 live node。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [Term id=4]
 ///   checkpoints = []，模拟旧库只有 canvas_snapshots、没有 session_checkpoints
 ///   默认终端尺寸 = 80x24，用于避免旧库显示 session gone
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. restore_canvas_snapshot(snapshot) → document 有 Term id=4，live_len=0
 ///   2. restore_live_sessions([]) → 对缺失 checkpoint 的 Term 节点走默认恢复
 ///   3. node_view(4) → 应返回 Term 快照
-///
 /// 预期结果：
 ///   - 正断言：恢复数量为 1，node_view(4) 为 Some
 ///   - 正断言：默认尺寸为 80x24
@@ -406,14 +388,11 @@ fn test_runtime_restore_live_sessions_uses_default_for_legacy_terminal_without_c
 
 /// RS-8: restore_live_sessions_with_node_sessions 当 NodeSession.session_id = None 时，
 /// 不追加 --resume，使用原始 agent 命令。
-///
-/// 数据构造（含关键数值推导）：
-///   NodeSession { kind: Agent, session_id: None }
+/// 数据构造：NodeSession { kind: Agent, session_id: None }
 ///
 /// 执行过程：
 ///   1. 调用 build_agent_restore_command_for_test(session, Claude, None)
 ///   2. 检查返回的 PtyCommand.args 不含 "--resume"
-///
 /// 预期结果：
 ///   - 负断言：session_id=None 时 args 不应包含 "--resume"
 #[test]
@@ -441,14 +420,11 @@ fn test_restore_agent_no_session_id_omits_resume() {
 
 /// RS-9: restore_live_sessions_with_node_sessions 当 cwd = None 时不报错，
 /// terminal 使用默认 shell 命令（无 cwd 覆盖）。
-///
-/// 数据构造（含关键数值推导）：
-///   NodeSession { kind: Terminal, cwd: None, session_id: None }
+/// 数据构造：NodeSession { kind: Terminal, cwd: None, session_id: None }
 ///
 /// 执行过程：
 ///   1. 调用 build_terminal_restore_command_for_test(session, "/bin/zsh")
 ///   2. 检查返回的 PtyCommand.cwd 为 None
-///
 /// 预期结果：
 ///   - 正断言：cwd=None 时 PtyCommand.cwd 也应为 None（回退到 workspace_root）
 #[test]

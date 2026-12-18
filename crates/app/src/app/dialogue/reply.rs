@@ -1,4 +1,4 @@
-//! Stub reply synthesis and assistant playback for Plan 01.
+//! Assistant reply synthesis and playback.
 
 use crate::app::voice::playback::{
     default_assistant_audio_sink, default_preview_audio_sink, interrupt_assistant_playback,

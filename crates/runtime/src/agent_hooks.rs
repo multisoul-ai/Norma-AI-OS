@@ -153,17 +153,14 @@ mod tests {
     use super::*;
 
     /// OpenCode Agent nodes should receive the same hook bridge environment as Claude/Codex.
-    ///
     /// Data setup:
     ///   node_id = 77, representing one OpenCode Agent card.
     ///   profile = OpenCode, so NORMA_AGENT_PROFILE should be "opencode".
     ///   endpoint/token come from AgentHookRuntimeConfig started by the app-local hook server.
-    ///
     /// Execution:
     ///   1. Create Runtime and set AgentHookRuntimeConfig.
     ///   2. Request agent_hook_env(node_id, OpenCode).
     ///   3. Inspect the returned AgentHookEnv fields.
-    ///
     /// Expected:
     ///   - Positive: env exists for OpenCode so the OpenCode plugin can POST status events.
     ///   - Positive: profile remains OpenCode and endpoint/token are preserved.
@@ -245,18 +242,15 @@ mod tests {
     }
 
     /// Agent 启动上下文必须显式绑定所属 Norma socket，不能依赖全局安装 CLI 的构建类型。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Agent node = Codex/42(1)
     ///   owning socket = /tmp/multisoul-norma-dev.sock(1)
     ///   foreign socket = /tmp/multisoul-norma.sock(1)
     ///   workspace identity = workspace-alpha + route-alpha-7(2 fields)
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 为开发版 Workspace 构造包含所属 socket 的 AgentHookRuntimeConfig。
     ///   2. 从 Runtime 解析 Codex AgentHookEnv。
     ///   3. 将该环境应用到实际 PtyCommand，并检查最终进程环境。
-    ///
     /// 预期结果：
     ///   - 正断言：命令精确包含 `NORMA_SOCKET=/tmp/multisoul-norma-dev.sock`。
     ///   - 正断言：Workspace ID 与 route ID 仍同时注入。
@@ -309,17 +303,14 @@ mod tests {
 
     /// 启动时清掉继承身份后，普通子进程也不得再看到来源卡片的变量。
     /// macOS 的 `ps eww` 仍显示 exec 时的环境，不能用来判断 `remove_var`。
-    ///
     /// 数据构造：
     ///   `INHERITED_AGENT_IDENTITY_ENV` 的每个键都写成哨兵 `900001`（9 个键）。
     ///   探测命令是 `/bin/sh`，按同一顺序打印 `${KEY-unset}`。
-    ///
     /// 执行过程：
     ///   1. 写入哨兵，先 spawn 一次，确认子进程看得到 `900001`。
     ///   2. 调用 `clear_inherited_agent_identity`。
     ///   3. 再 spawn 一次，读取每个键。
     ///   4. Drop 恢复测试前的环境。
-    ///
     /// 预期结果：
     ///   - 正断言：清除后 9 个键在子进程里都是 `unset`。
     ///   - 负断言：清除前 `NORMA_NODE_ID` 必须是 `900001`，否则没有证明清除生效。

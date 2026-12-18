@@ -3,8 +3,7 @@ import XCTest
 
 final class WireTests: XCTestCase {
     /// 手机解码 Mac 的全项目授权来源，同时保持旧版逐项目 grant 的兼容边界。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   两份各含 1 个项目的 grant：旧版无模式字段，新版有 all_projects_access=control。
     ///   反例把新版模式写成 control、项目权限写成 read，形成 1 处矛盾。
     ///

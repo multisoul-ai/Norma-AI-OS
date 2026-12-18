@@ -4,18 +4,15 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// STREAM-1: drop PcmStreamSession 应停止 capture thread 并关闭 chunk stream。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   pcm queue capacity = 1（测试不发送样本，只验证关闭路径）
 ///   chunk queue capacity = 1（测试不发送 chunk，只观察 sender drop 后 Receiver::Closed）
 ///   stop_count expected = 1（drop 只应发送一次停止信号）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个 fake capture thread，收到 stop_rx 后标记 stopped=true 并 drop pcm_tx
 ///   2. 构造 forward thread，运行生产 forward_pcm_events(pcm_rx, chunk_tx)
 ///   3. 将两个 thread handle 放入 PcmStreamSession
 ///   4. drop session，触发 stop signal、join capture、join forward
-///
 /// 预期结果：
 ///   - 正断言：stopped=true，说明 drop 停止了 capture 所有权路径
 ///   - 正断言：chunk_rx 变为 Closed，说明 stream sender 随 forward thread 退出而关闭
@@ -69,16 +66,13 @@ fn test_drop_pcm_stream_session_stops_capture_and_closes_stream() {
 }
 
 /// STREAM-2: cancel(self) 应通过所有权消费保证重复取消安全。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   stop_count expected = 1（一次 cancel 只停止一次 capture）
 ///   cancel receiver capacity = std::sync::mpsc 默认无界（只发送一个 stop signal）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造只含 fake capture thread 的 PcmStreamSession
 ///   2. 调用 session.cancel()，该方法按签名消费 self
 ///   3. 读取 stream.rs 源码，确认公开签名是 cancel(self) 而不是 cancel(&mut self)
-///
 /// 预期结果：
 ///   - 正断言：cancel 后 capture thread 收到 1 次 stop
 ///   - 正断言：源码签名消费 self，调用者无法对同一个 session 再调用第二次 cancel
@@ -123,18 +117,15 @@ fn test_cancel_consumes_session_and_stops_capture_once() {
 }
 
 /// STREAM-3: start_pcm_stream 仍必须先检查麦克风权限，且不得创建 sherpa recognizer。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   auth call = ensure_microphone_authorized()?（统一 macOS 麦克风授权入口）
 ///   stream path = spawn_capture_thread / AudioCapture::start（开始访问真实输入设备）
 ///   recognizer symbols = build_recognizer_config / OnlineRecognizer（one-shot 专用）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 stream.rs 源码
 ///   2. 定位 ensure_microphone_authorized()? 与 capture 启动位置
 ///   3. 确认授权检查在 capture 启动之前
 ///   4. 确认 stream.rs 不包含 sherpa recognizer 构造符号
-///
 /// 预期结果：
 ///   - 正断言：start_pcm_stream 的 stream path 之前有麦克风权限检查
 ///   - 负断言：stream path 不应创建 recognizer 或解析 sherpa model
@@ -166,11 +157,10 @@ fn test_start_pcm_stream_requires_microphone_authorization_without_recognizer() 
 
 /// STREAM-4：双工网络发送暂慢时，麦克风队列应保留最新音频而非旧音频。
 ///
-/// 数据构造（含关键数值的推导过程）：输出队列容量 2，连续输入 3 个 PCM chunk；
+/// 数据构造：输出队列容量 2，连续输入 3 个 PCM chunk；
 ///   每个 chunk 为 320 采样 × 2 字节 = 640 字节 ≈ 20 毫秒；
 ///   饱和后应保留第 2、3 个 chunk，丢弃第 1 个旧 chunk。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 网络消费者暂不取音频，依次送入 0.1、0.2、0.3 的采样。
 ///   2. 前向线程把前两段放入容量为 2 的队列。
 ///   3. 第三段到达时移除最旧段，再放入最新段。
@@ -206,18 +196,15 @@ fn test_duplex_pcm_queue_discards_stale_audio_when_network_lags() {
 }
 
 /// STREAM-4：完整 PcmStreamSession 启动后必须把 AVAudioEngine tap 数据转发到异步队列。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   input device       = None（使用系统默认麦克风，与当前 App 配置一致）
 ///   poll interval      = 10ms
 ///   max polls          = 200
 ///   total timeout      = 10ms × 200 = 2,000ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用生产 `start(None)`，创建 capture thread、AVAudioEngine 与 forward thread。
 ///   2. 每 10ms 从异步 PCM receiver 读取一次，最多等待 200 次。
 ///   3. 收到首块 PCM 后取消 session，确保 capture/forward thread 正常回收。
-///
 /// 预期结果：
 ///   - 正断言：2 秒内至少收到一块非空 PCM，证明完整实时链路持续产出。
 ///   - 负断言：不得只报告 AVAudioEngine started，却始终没有 PCM chunk。
@@ -251,10 +238,9 @@ fn test_pcm_stream_session_forwards_microphone_chunks() {
 
 /// STREAM-5：豆包关闭后重开，两个会话都必须向 ASR 提供真实 PCM。
 ///
-/// 数据构造（含关键数值的推导过程）：16 kHz 单声道 PCM16 为 32,000 字节/秒；
+/// 数据构造：16 kHz 单声道 PCM16 为 32,000 字节/秒；
 /// 每次轮询 10 ms，最多 200 次 = 每个会话 2 秒；两次分别至少收到一段非空音频。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用系统默认麦克风启动豆包专用流，接收首段 PCM 后取消并等待线程退出。
 ///   2. 再次启动同一入口，接收新会话首段 PCM 后取消并等待线程退出。
 ///
@@ -314,13 +300,11 @@ fn test_duplex_pcm_stream_restarts_with_live_audio() {
 }
 
 /// STREAM-6：关闭后重建回声消除引擎，两次采集都必须产生经过 Voice Processing 的 PCM。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   两次采集都传入 voice_processing=true；不允许以原始麦克风回退冒充成功。
 ///   每次最多等待 800 ms，与生产 DUPLEX_CAPTURE_READY_TIMEOUT 相同。
 ///   队列容量为 1：只检查首块 PCM，后续音频可丢弃，不积压录音。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用生产 capture owner 线程启动 Voice Processing，等待首块 PCM。
 ///   2. 发送 stop 并 join，确保旧引擎已退出，再以同样设置启动第二次。
 ///   3. 分别检查首次与重开结果，防止普通采集掩盖 AEC 失效。
@@ -370,10 +354,9 @@ fn test_voice_processing_capture_restarts_without_raw_fallback() {
 
 /// STREAM-7：没有收到 AEC 音频时必须返回启动错误，不能把会话标记为可用。
 ///
-/// 数据构造（含关键数值的推导过程）：sent_chunks 初始为 0；timeout=0 表示已到截止时间，
+/// 数据构造：sent_chunks 初始为 0；timeout=0 表示已到截止时间，
 ///   测试无需真实等待；记录一次成功回调后 sent_chunks=0+1=1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对零回调的采集执行生产就绪检查，模拟重开后引擎不产出 PCM。
 ///   2. 记录一块经过 Voice Processing 的 PCM，再次检查就绪状态。
 ///

@@ -232,11 +232,9 @@ fn toggle_brain_trace_shortcut_is_configurable_and_conflict_free() {
 ///       互换后 ShowWorkspaceDirectory 未改键，新默认 ⇧⌘K 与 NewBrowser 的自定义键同键，且目录顺序更靠前。
 ///   乙：用户把 ShowWorkspaceDirectory 改为 ⌃⌥H（释放旧默认 ⇧⌘↑），再把 NewTerminal 设为 ⇧⌘↑。
 ///       互换后 SwitchWorkspace 未改键，新默认 ⇧⌘↑ 与 NewTerminal 的自定义键同键，且目录顺序更靠前。
-///
 /// 执行过程：
 ///   1. 分别用甲、乙偏好构造 ShortcutSettingsState。
 ///   2. 让冲突键位经过 command_for_keystroke 分派。
-///
 /// 预期结果：
 ///   - 甲：⇧⌘K 命中用户自定义的 NewBrowser，而不是新默认的 ShowWorkspaceDirectory。
 ///   - 乙：⇧⌘↑ 命中用户自定义的 NewTerminal，而不是新默认的 SwitchWorkspace。

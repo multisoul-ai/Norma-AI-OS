@@ -11,19 +11,16 @@ use tar::{Builder, Header};
 const TEST_MODEL_ID: &str = "test-streaming-zh-int8-2026-07-11";
 
 /// ASR-INSTALLER-1：安装器必须验证归档哈希并以原子目录产生 Ready 安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required file count = 3，encoder + decoder + tokens
 ///   file payload bytes  = 3 + 3 + 6 = 12 bytes
 ///   archive layout      = bundle/<required file>，验证顶层目录可被去除
 ///   valid hash length   = 64 个十六进制字符
 ///   invalid hash        = 64 个 '0'，与真实归档哈希不同
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 生成只含 3 个必要文件的 tar.bz2 归档并写入临时文件
 ///   2. 使用真实哈希安装 → 校验、提取、写清单、原子 rename
 ///   3. 使用错误哈希安装到另一根目录 → 在解压前失败
-///
 /// 预期结果：
 ///   - 正断言：成功安装只包含必要文件与 installation.json
 ///   - 负断言：错误哈希不产生模型目录或安装清单
@@ -85,17 +82,14 @@ fn test_install_archive_is_atomic_and_rejects_hash_mismatch() {
 }
 
 /// ASR-INSTALLER-2：缺少必要文件的归档不得产生最终安装或清单。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files = 3（encoder + decoder + tokens）
 ///   archived files = 2（encoder + decoder）
 ///   missing files  = 3 - 2 = 1（tokens.txt）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 生成哈希正确但缺少 tokens.txt 的 tar.bz2
 ///   2. install_model_archive 解压到临时目录并校验必要文件
 ///   3. 校验失败后检查最终模型 ID 目录与 installation.json
-///
 /// 预期结果：
 ///   - 正断言：返回 MissingRequiredFile(tokens.txt)
 ///   - 负断言：最终目录和清单均不存在，不能污染 Ready 安装
@@ -132,17 +126,14 @@ fn test_install_archive_missing_required_file_never_becomes_ready() {
 }
 
 /// ASR-INSTALLER-3：归档中的 `..` 路径不得逃逸受管临时目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files = 3（encoder + decoder + tokens）
 ///   traversal depth = 2（`../../escaped/tokens.txt`）
 ///   escaped writes expected = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 生成两个正常模型条目和一个带两级 `..` 的 tokens 条目
 ///   2. 安装器只按受控必要文件 basename 写入临时根
 ///   3. 检查最终 tokens 与模型根外的 escaped 路径
-///
 /// 预期结果：
 ///   - 正断言：受控安装根得到 tokens.txt 并能完成安装
 ///   - 负断言：`escaped/tokens.txt` 不得在模型根外出现

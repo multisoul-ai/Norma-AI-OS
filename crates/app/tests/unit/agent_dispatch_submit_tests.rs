@@ -63,21 +63,18 @@ fn created_agent_node_id(result: &Result<CardCommandResult, String>) -> u64 {
 }
 
 /// ART-7b：新激活 Agent 先等待就绪，收到 SessionStart 后自动写入正文与真实 Enter。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definition = Alan/Codex 1 条
 ///   task text = "开发贪吃蛇"，5 个汉字 × 3 UTF-8 bytes = 15 bytes
 ///   CLI ready events = 先 0 次，随后注入 1 次 Codex SessionStart
 ///   waiting PTY writes = 0 次；ready PTY writes = 正文 1 次 + Enter CR(0x0d) 1 次 = 2 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用记录每次 write(bytes) 的 PTY 后端启动 headless App
 ///   2. 通过生产 execute_agent_card_command 创建并激活 Alan
 ///   3. 通过同一生产入口执行 dispatch_agent_tasks
 ///   4. 不注入 SessionStart，立即读取公开回执与 PTY 写入记录
 ///   5. 注入同一 node 的 Codex SessionStart，并调用生产 pending 提交入口
 ///   6. 再读取 PTY 分段写入，区分正文与真实 Enter
-///
 /// 预期结果：
 ///   - 正断言：任务回执为 Queued，表示仍在等待 CLI 就绪
 ///   - 正断言：等待阶段 PTY 写入次数为 0
@@ -214,20 +211,17 @@ fn test_new_agent_dispatch_waits_then_submits_after_session_start() {
 }
 
 /// ART-7d：Enter 写入失败且清行成功时，必须自动重写同一任务并重试提交。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first task writes = 正文 1 次成功 + Enter 1 次注入失败
 ///   retry writes      = 同一正文 1 次成功 + Enter 1 次成功
 ///   recovery write    = Ctrl+U 1 次，用于清除未提交的 first 正文
 ///   expected successful writes = first 正文 + Ctrl+U + retry 正文 + retry Enter，共 4 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan，并让测试 PTY 仅在第一次 Enter 写入时返回错误；
 ///   2. 派发 "第一次任务" → 回执保持 Queued，正文进入 PTY；
 ///   3. 推进 Enter 阶段，制造失败并用 Ctrl+U 清行；
 ///   4. 推进自动重试的正文与 Enter 两阶段；
 ///   5. 读取公开回执和成功写入记录。
-///
 /// 预期结果：
 ///   - 正断言：初始回执为 Queued，失败后同一任务自动重写并最终提交；
 ///   - 正断言：Enter 失败后先写 Ctrl+U，再写原正文与 Enter，证明旧正文不会污染重试；
@@ -339,20 +333,17 @@ fn test_agent_dispatch_enter_failure_queues_and_automatically_retries() {
 }
 
 /// ART-7c：忙碌 Agent 的排队任务自动推进时，也必须写入正文后发送真实 Enter。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definition = Alan/Codex 1 条，Hook server 使其使用 managed queue
 ///   task-1 = "先检查项目"，5 个汉字 × 3 UTF-8 bytes = 15 bytes
 ///   task-2 = "再开发贪吃蛇"，6 个汉字 × 3 UTF-8 bytes = 18 bytes
 ///   每个已提交任务 = 正文 write 1 次 + Enter CR(0x0d) write 1 次
 ///   expected PTY writes = 2 tasks × 2 writes/task = 4 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活 Alan，第一次 dispatch 立即提交 task-1，使 Alan 进入 busy
 ///   2. 第二次 dispatch task-2 → managed coordinator 将其标为 Queued，不写 PTY
 ///   3. 调用生产队列完成边界 advance_agent_task_queue → 取出 task-2 并自动提交
 ///   4. 读取 PTY 分段写入，验证两项任务都使用正文与真实 Enter 的相同协议
-///
 /// 预期结果：
 ///   - 正断言：task-1 为 Submitted、task-2 初始为 Queued，队列推进返回 true
 ///   - 正断言：四次写入依次为 task-1、CR、task-2、CR

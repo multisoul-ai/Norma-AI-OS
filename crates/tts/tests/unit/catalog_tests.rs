@@ -1,19 +1,16 @@
 use crate::{builtin_model_catalog, TtsBackend, TtsReleaseGate};
 
 /// TTS-CATALOG-1：内置轻量模型必须声明 Matcha 中英双语包的完整安装契约。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog models   = 4（Matcha zh-en + Kokoro multi-language + ZipVoice experimental + Qwen3-TTS）
 ///   archive bytes    = 79,033,838（已下载发布包的 Content-Length）
 ///   vocoder bytes    = 53,882,848（已下载 16 kHz Vocos 的 Content-Length）
 ///   download total   = 79,033,838 + 53,882,848 = 132,916,686 bytes
 ///   sample rate      = 16,000 Hz（模型发布页与实际推理输出一致）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过公共目录 API 查找 `matcha-icefall-zh-en`；
 ///   2. 读取语言、采样率、归档文件与辅助声码器元数据；
 ///   3. 检查旧的 `matcha-icefall-zh-baker` 不再暴露给用户选择。
-///
 /// 预期结果：
 ///   - 正断言：zh-en 模型及其中英能力、16 kHz Vocos 和 eSpeak 数据契约完整存在；
 ///   - 负断言：旧中文 Baker 模型和它的 dict 文件契约不得继续出现在产品目录中。
@@ -192,19 +189,16 @@ fn test_builtin_catalog_declares_matcha_zh_en_installation_contract() {
 }
 
 /// TTS-CATALOG-3：内置目录必须声明 ZipVoice-Distill INT8 的完整实验性安装契约。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   archive bytes    = 109,162,785（GitHub `tts-models` release asset size）
 ///   vocoder bytes    = 54,157,409（GitHub `vocoder-models` release asset size）
 ///   download total   = 109,162,785 + 54,157,409 = 163,320,194 bytes
 ///   sample rate      = 24,000 Hz（官方 ZipVoice Rust 示例使用 24 kHz Vocos）
 ///   reference inputs = 2（16 kHz mono PCM + exact transcript）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过公共目录 API 查找固定 ZipVoice 模型 ID；
 ///   2. 读取模型能力、归档文件与 24 kHz Vocos 元数据；
 ///   3. 检查模型仍为实验性且明确要求参考声音，不会成为默认推荐。
-///
 /// 预期结果：
 ///   - 正断言：中英能力、参考声音要求、INT8 encoder/decoder 与 Vocos 契约完整存在；
 ///   - 负断言：ZipVoice 不得标记为推荐，也不得回退成无需参考声音的固定 Voice 模型。
@@ -344,18 +338,15 @@ fn test_builtin_catalog_declares_zipvoice_distill_int8_experimental_contract() {
 }
 
 /// TTS-CATALOG-2：切换到不包含当前 Voice 的模型时必须回退到该模型推荐 Voice。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog models = 3（中英双语 Matcha + 多 Voice Kokoro + 实验性 ZipVoice）
 ///   current voice  = "af_heart"（只属于 Kokoro）
 ///   Matcha voices  = 1（"default"）
 ///   fallback count = 1（不兼容 Voice → 推荐 Voice）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从内置目录查找 Matcha 模型；
 ///   2. 请求保留仅属于 Kokoro 的 "af_heart"；
 ///   3. 通过目录公共 API 解析切换后的有效 Voice。
-///
 /// 预期结果：
 ///   - 正断言：结果为 Matcha 的 "default" 推荐 Voice；
 ///   - 负断言：结果不得保留不存在的 "af_heart"。
@@ -381,19 +372,16 @@ fn test_model_switch_falls_back_to_recommended_voice() {
 }
 
 /// TTS-CATALOG-4：语音设置只能展示已核对的本机模型与音色。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog models = 4
 ///   Matcha zh-en voices = 1（default / Default Bilingual Voice）
 ///   Kokoro voices = 2（af_heart / Heart，af_bella / Bella）
 ///   ZipVoice voices = 1（cloned_reference / Cloned Reference Voice）
 ///   Qwen3-TTS voices = 9（CustomVoice 预置说话人）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取内置目录的模型 ID 与每个模型的 Voice ID、显示名；
 ///   2. 对照设置页允许展示的精确映射；
 ///   3. 检查原型里未进目录的模型与音色。
-///
 /// 预期结果：
 ///   - 正断言：三套模型的 Voice ID 与显示名与包内契约一致；
 ///   - 负断言：不得出现 matcha-icefall-zh-baker，Kokoro 不得有 default，ZipVoice 不得有独立预设音色。
@@ -453,14 +441,12 @@ fn test_settings_surface_uses_only_verified_local_voices() {
 }
 
 /// TTS-CATALOG-QWEN3：Qwen3-TTS 以固定 HuggingFace revision 的逐文件清单安装，复用 A1 引擎推理。
-///
 /// 数据构造：
 ///   files          = 12（主模型、speech_tokenizer 及配置，来自 revision 049ef77f 的实际快照）
 ///   download total = 1,973,572,801 bytes（12 个文件 Content-Length 之和）
 ///   sample rate    = 24,000 Hz（mlx-audio Qwen3-TTS 实测输出）
 ///
 /// 执行过程：查找目录项，读取后端、采样率、音色、逐文件清单与下载地址。
-///
 /// 预期结果：
 ///   - 正断言：后端为 Qwen3，9 个预置音色，推荐 vivian，下载总量等于逐文件之和；
 ///   - 负断言：下载地址不得使用可变的 main 分支，归档清单不得为空。

@@ -1,16 +1,13 @@
 use super::*;
 
 /// 初始化遮罩全不透明时，Terminal 卡片必须进入 IntroOnly 且不读取 live view。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   intro.content_opacity = 0.0（前 806ms 真实内容完全不可见）
 ///   crossfade.content_opacity = 0.5（186ms 交叉淡入的中点）
 ///   initialization = None（动画结束，真实内容完全可见）
-///
 /// 执行过程：
 ///   1. 分别将 content_opacity=0.0、0.5 和 None 交给 terminal_content_mode。
 ///   2. 检查三种模式是否需要读取 runtime live view。
-///
 /// 预期结果：
 ///   - 正断言：0.0 是 IntroOnly，不需要 live view。
 ///   - 正断言：0.5 是 Crossfade，None 是 ContentOnly，两者都需要 live view。

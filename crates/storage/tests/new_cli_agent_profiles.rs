@@ -2,17 +2,14 @@ use canvas::AgentProfile;
 use storage::{AgentDefinitionStore, NewAgentDefinition};
 
 /// Kimi、ZCode、Pi、Hermes、Antigravity Agent 定义：Storage 必须以稳定小写值完成创建和读取往返。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions 初始数量 = 0
 ///   依次创建 5 条定义（Kimi / ZCode / Pi / Hermes / Antigravity），数量 = 0 + 5 = 5
 ///   数据库稳定值：`kimi`、`zcode`、`pi`、`hermes`、`antigravity`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建临时项目数据库和 `AgentDefinitionStore`
 ///   2. 为每个新增 profile 创建一条定义
 ///   3. 通过公开 `list` 接口重新读取全部定义
-///
 /// 预期结果：
 ///   - 正断言：恰好读回 5 条，且每条 profile 与创建时一致
 ///   - 负断言：任何一条都不得被解码为 Grok 或 Codex

@@ -39,19 +39,16 @@ fn screen_point(viewport: Viewport, canvas_x: f32, canvas_y: f32) -> Vec2 {
 }
 
 /// 已选 Preview 正文区命中时，滚轮应归 Preview 内部滚动而不是画布 viewport。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   preview bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   node_top_screen_y = 50*2 + 10 = 110
 ///   title_bottom_screen_y = 110 + TITLE_BAR_H(32)*2 = 174
 ///   正文命中点 canvas=(130,100) → screen=(130*2+20, 100*2+10)=(280,210)
 ///   210 > 174，因此命中正文区而非标题栏
-///
 /// 执行过程：
 ///   1. add Preview 节点并 select_only(preview)
 ///   2. wheel_scroll_owner_for_point 用 screen=(280,170) 做命中归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 NativeElement(preview)，Preview 的 GPUI overflow_scroll 可消费 wheel
 ///   - 负断言：不应归属 CanvasViewport，否则滚轮会继续平移画布
@@ -81,19 +78,16 @@ fn test_selected_preview_body_scroll_belongs_to_native_element() {
 }
 
 /// 已选 Preview 标题栏命中时，滚轮仍应归画布而不是 Preview 正文滚动。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   preview bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   node_top_screen_y = 50*2 + 10 = 110
 ///   title_bottom_screen_y = 110 + 32*2 = 174
 ///   标题栏命中点 canvas=(130,60) → screen=(280,130)
 ///   130 <= 174，因此命中标题栏区域
-///
 /// 执行过程：
 ///   1. add Preview 节点并 select_only(preview)
 ///   2. 对标题栏 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 CanvasViewport，标题栏保留画布/拖拽语义
 ///   - 负断言：不应归属 NativeElement(preview)，否则标题栏也会吞掉画布滚轮
@@ -123,17 +117,14 @@ fn test_selected_preview_title_bar_scroll_belongs_to_canvas() {
 }
 
 /// 未选 Preview 正文区命中时，滚轮应保持画布 viewport 语义。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   preview bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   正文命中点 canvas=(130,80) → screen=(280,170)，位于标题栏下方
 ///   selection 为空，因此 Preview 未被用户选中
-///
 /// 执行过程：
 ///   1. add Preview 节点但不 select
 ///   2. 对正文 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 CanvasViewport，未选卡片不抢全局滚轮
 ///   - 负断言：不应归属 NativeElement(preview)，否则 hover 到未选卡片也会改变滚轮语义
@@ -163,17 +154,14 @@ fn test_unselected_preview_body_scroll_belongs_to_canvas() {
 }
 
 /// 已选非 Preview 卡片正文区命中时，滚轮应仍归画布。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   rect bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   正文命中点 canvas=(130,80) → screen=(280,170)
 ///   Rect card 的 wheel_scroll_mode 默认为 CanvasViewport
-///
 /// 执行过程：
 ///   1. add Rect 节点并 select_only(rect)
 ///   2. 对正文 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 CanvasViewport，非滚动卡片不改变画布滚轮
 ///   - 负断言：不应归属 TerminalScrollback(rect)，否则普通卡片会吞掉画布滚动
@@ -206,17 +194,14 @@ fn test_selected_non_preview_body_scroll_belongs_to_canvas() {
 }
 
 /// 已选 Preview 但指针在卡片外时，滚轮应继续归画布 viewport。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   preview bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   外部点 canvas=(10,10) → screen=(40,30)
 ///   preview 覆盖 x∈[100,400), y∈[50,270)，canvas=(10,10) 不在范围内
-///
 /// 执行过程：
 ///   1. add Preview 节点并 select_only(preview)
 ///   2. 对卡片外 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 CanvasViewport，卡片外保持全局画布滚轮
 ///   - 负断言：不应归属 NativeElement(preview)，否则选中后会全局吞滚轮
@@ -246,18 +231,15 @@ fn test_selected_preview_outside_scroll_belongs_to_canvas() {
 }
 
 /// 已选 Terminal 正文区命中时，滚轮应归 terminal scrollback。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   terminal bounds = origin(100,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   node_top_screen_y = 50*2 + 10 = 110
 ///   title_bottom_screen_y = 110 + 32*2 = 174
 ///   正文命中点 canvas=(130,100) → screen=(280,210)，210 > 174
-///
 /// 执行过程：
 ///   1. add Term 节点并 select_only(term)
 ///   2. 对正文 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：归属为 TerminalScrollback(term)，滚轮查看终端历史
 ///   - 负断言：不应归属 CanvasViewport，否则终端正文滚轮仍会滚动画布
@@ -287,20 +269,17 @@ fn test_selected_terminal_body_scroll_belongs_to_terminal_scrollback() {
 }
 
 /// 已选 Claude/Codex/OpenCode Agent 正文区命中时，滚轮应同样归 terminal-owned wheel。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   Claude bounds = origin(100,50) size(300x220)
 ///   Codex bounds  = origin(500,50) size(300x220)
 ///   OpenCode bounds = origin(900,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   正文 y=100 → screen_y = 100*2 + 10 = 210
 ///   title_bottom_screen_y = 50*2 + 10 + 32*2 = 174，因此三个点都在正文区
-///
 /// 执行过程：
 ///   1. add Claude/Codex/OpenCode 三个 Agent 节点
 ///   2. 分别 select_only 并命中各自正文点
 ///   3. 对三个 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：Claude 归属 TerminalScrollback(claude)
 ///   - 正断言：Codex 归属 TerminalScrollback(codex)
@@ -376,19 +355,16 @@ fn test_selected_agent_bodies_scroll_belong_to_terminal_scrollback() {
 }
 
 /// 未选 Terminal/Agent 正文区命中时，滚轮仍应归画布 viewport。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   terminal bounds = origin(100,50) size(300x220)
 ///   OpenCode bounds = origin(500,50) size(300x220)
 ///   viewport.pan=(20,10), zoom=2
 ///   正文 y=80 → screen_y = 170 > title_bottom_screen_y 162
 ///   selection 为空，因此两个 terminal-backed 卡片都未选中
-///
 /// 执行过程：
 ///   1. add Terminal 与 OpenCode Agent
 ///   2. 不选择任何节点
 ///   3. 对两个正文 screen point 做滚轮归属判断
-///
 /// 预期结果：
 ///   - 正断言：Terminal/OpenCode 都归 CanvasViewport
 ///   - 负断言：未选卡片不应归 TerminalScrollback，否则 hover 就会抢画布滚轮
@@ -436,18 +412,15 @@ fn test_unselected_terminal_and_agent_body_scroll_belongs_to_canvas() {
 }
 
 /// wheel 像素 delta 应转换为至少一行的 terminal scrollback 行数。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   约定 TERM_SCROLL_PX_PER_LINE = 16px
 ///   +32px → ceil(32 / 16) = 2 行，正数表示回看更旧历史
 ///   -32px → -ceil(32 / 16) = -2 行，负数表示回到底部
 ///   +1px  → ceil(1 / 16) = 1 行，避免触控板小 delta 被吞
 ///   0px   → 0 行，不触发 runtime scroll
-///
 /// 执行过程：
 ///   1. 分别转换 +32、-32、+1、0
 ///   2. 检查符号和最小行数
-///
 /// 预期结果：
 ///   - 正断言：正 delta 转为正行数，负 delta 转为负行数
 ///   - 正断言：非零小 delta 至少为 1 行

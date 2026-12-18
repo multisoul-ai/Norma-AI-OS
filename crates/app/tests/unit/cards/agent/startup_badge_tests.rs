@@ -2,14 +2,11 @@ use super::*;
 use canvas::CanvasRect;
 
 /// 场景：启动静默超时且没有任务态时，卡片标题栏显示「启动较慢」警告徽标。
-///
 /// 数据构造：
 ///   state = None（Agent 尚未经 hook 上报任何任务态）、progress = None、preparing = false
 ///   startup_stalled = true（runtime 看门狗已判定 15s 未收到启动 hook）
-///
 /// 执行过程：
 ///   1. 调用 chrome_task_badge(None, None, false, true)
-///
 /// 预期结果：
 ///   - 正断言：返回 Some 徽标，tone 为 Warning，label 等于 i18n 文案 cards.agent.startup_slow
 ///   - 负断言：label 不为空，也不是任务态词汇「待开始」
@@ -70,17 +67,14 @@ fn task_state_badge_takes_priority_over_startup_hint() {
 }
 
 /// 场景：静默卡住的 Agent 卡片经 `chrome()` 端到端显示徽标，Terminal 卡片不显示。
-///
 /// 数据构造：
 ///   注入 echo 假 PTY 的 Runtime，配置 hook 通道并声明 Codex 的 hook 已安装（满足武装条件）；
 ///   Agent(Codex) 与 Terminal 各 1 张，均不发送任何 hook；
 ///   tick 时刻 = 现在 + 16s（15s 限值 + 1s 余量），两个节点均越过阈值。
-///
 /// 执行过程：
 ///   1. 启动 Agent 与 Terminal 节点
 ///   2. tick_startup_stalls(now + 16s) → 两个节点都进入 stalled
 ///   3. 分别读取 Agent 卡片与 Terminal 卡片的 chrome
-///
 /// 预期结果：
 ///   - 正断言：runtime 层 Agent stalled
 ///   - 负断言：runtime 层 Terminal 不 stalled（看门狗只服务 Agent 节点）

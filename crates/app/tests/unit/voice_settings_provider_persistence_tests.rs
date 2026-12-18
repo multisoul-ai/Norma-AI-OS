@@ -36,17 +36,14 @@ fn test_agent_provider_persistence_is_deferred_until_background_write_executes()
 }
 
 /// VS-11：已有旧版 Ollama 配置的用户升级后应保留 Provider，不被新默认值改写
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   canonical active provider = 0（旧版本尚未保存此键）
 ///   legacy Ollama endpoint = 1
 ///   legacy dialogue model = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造仅包含旧版 endpoint/model 的 SavedVoiceSettings
 ///   2. 解析新双 Provider 配置结构
 ///   3. 读取 active provider 与保留的模型
-///
 /// 预期结果：
 ///   - 正断言：升级用户继续使用 Ollama 和原模型
 ///   - 负断言：OpenAI-compatible 只适用于真正的全新配置，不能覆盖旧用户

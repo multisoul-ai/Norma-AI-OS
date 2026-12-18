@@ -18,17 +18,14 @@ fn idle_alan() -> AgentRosterEntry {
 }
 
 /// AC-6：尚未按 Enter 提交的 active task 取消后必须直接终止，并提升下一项等待任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Alan 初始 busy=false；dispatch tasks=2
 ///   task 1 = active 但尚未提交，task 2 = queued
 ///   cancel operations=1（只取消 task 1）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续派发两项，使第一项占用 active、第二项进入 FIFO
 ///   2. 对第一项调用 cancel_unsubmitted_task
 ///   3. 检查取消终态、提升回执和协调器当前任务
-///
 /// 预期结果：
 ///   - 正断言：第一项立即 Cancelled，第二项提升为 SubmittedManaged
 ///   - 负断言：第一项不再是 running/cancel_requested，队列中不残留第二项副本

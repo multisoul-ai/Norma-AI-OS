@@ -49,7 +49,6 @@ fn install_failed(provider: OrchestrationProvider) -> ProviderIntegration {
 
 /// [场景描述]：幕僚用 engine 标识派发时，宿主只在已启用的同类型里选，并优先名册里更靠前的空闲项。
 /// 可派类型来自编排里注册成功的引擎，不是名册字母序。
-///
 /// 数据构造：
 ///   编排就绪 = Codex、Claude（OrchestrationProvider::ALL 里 Codex 在 Claude 前）
 ///   id=1 Chloe / Claude / 停用
@@ -57,13 +56,11 @@ fn install_failed(provider: OrchestrationProvider) -> ProviderIntegration {
 ///   id=3 Zoe  / Claude / 启用
 ///   id=4 Alan / Codex  / 启用
 ///   四条都没有进行中的卡片，busy 全是 false，排序保持名册顺序。
-///
 /// 执行过程：
 ///   1. resolve("claude")：停用的 Chloe 被滤掉，Bella、Zoe 都匹配，取名册里更靠前的 Bella
 ///   2. resolve("CODEX")：大小写不同，仍命中 Alan
 ///   3. resolve("Bella")：旧的具名智能体名仍命中，且其引擎已注册
 ///   4. resolve("Chloe")：名字对上但已停用，不能因为还有别的 Claude 就选中她
-///
 /// 预期结果：
 ///   - "claude" 选中 Bella（id=2），显示名是编排里的 "Claude Code"，不是 Debug 名 "Claude"
 ///   - "CODEX" 与 "Bella" 分别选中 Alan、Bella
@@ -135,7 +132,6 @@ fn resolve_staff_entry_picks_an_enabled_engine_and_keeps_old_names() {
 }
 
 /// [场景描述]：建议指派的可选类型只看编排里注册成功的引擎，不看画布卡片，也不看名册名字。
-///
 /// 数据构造：
 ///   编排就绪 = Codex、Claude、Grok（ALL 顺序：Codex、Claude、Cursor、OpenCode、InfCode、Grok）
 ///   Cursor 安装失败，Hermes 未写入编排（视为未安装）
@@ -145,12 +141,10 @@ fn resolve_staff_entry_picks_an_enabled_engine_and_keeps_old_names() {
 ///     id=3 Alan / Codex / 启用
 ///   画布：一张 Hermes 卡片，没有对应名册，也没有注册
 ///   Grok 注册成功，但名册和画布都没有 Grok
-///
 /// 执行过程：
 ///   1. 读取建议指派的可选类型
 ///   2. 用 "codex" 解析类型和执行者
 ///   3. 用 "grok"、"cursor"、"CursorCard"、"hermes" 分别解析
-///
 /// 预期结果：
 ///   - 可选项正好是 codex、claude、grok，顺序同编排页
 ///   - 不包含 cursor（注册失败）和 hermes（画布上有卡片但未注册）

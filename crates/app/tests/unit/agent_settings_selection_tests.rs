@@ -20,17 +20,14 @@ fn make_agent_definition_store(workspace_name: &str) -> storage::AgentDefinition
 }
 
 /// AS-13: 绑定 project store 后，Agents 详情应自动选中第一条 definition；空项目进入新建草稿模式。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   populated store definitions = 2 条，按 store.list() 顺序返回
 ///   empty store definitions     = 0 条
 ///   selected id expected        = first.id（第一条 definition）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 populated project store，并写入 "First" 与 "Second"
 ///   2. bind_project_store(populated) 后读取 selected_definition_id() 与 draft()
 ///   3. 创建 empty project store，bind 后再次读取 selected_definition_id() 与 draft()
-///
 /// 预期结果：
 ///   - 正断言：有 definitions 时自动选中第一条 definition
 ///   - 正断言：选中后 draft 内容来自第一条 definition
@@ -88,18 +85,15 @@ fn test_agent_definitions_state_bind_selects_first_definition_or_new_mode() {
 }
 
 /// AS-14: 详情草稿变脏后，切换选择或新建应被阻止，避免用户未保存的 workflow 被覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions              = 2 条，first.id 与 second.id 都存在
 ///   dirty edit               = draft.name 从 "First" 改成 "Unsaved Name"
 ///   expected selected id     = first.id，切换失败后仍保持原选中项
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 project store 并写入两条 definition
 ///   2. bind 后自动选中 first，再修改 draft.name 形成 dirty 状态
 ///   3. 调用 select_definition(second.id) 与 begin_new_definition()
 ///   4. 读取 selected_definition_id()、draft()、status()
-///
 /// 预期结果：
 ///   - 正断言：dirty 状态为 true
 ///   - 正断言：切换到 second 返回 false
@@ -167,18 +161,15 @@ fn test_agent_definitions_state_dirty_draft_blocks_selection_and_new_agent() {
 }
 
 /// AS-15: 保存新建草稿后，应选中新建出的 definition，而不是清空右侧详情。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial definitions       = 0 条
 ///   draft name                = "New Detail Agent"，长度 16 <= 80
 ///   draft workflow            = "New detail workflow"，长度 19 <= 2000
 ///   final definitions         = 1 条，新建后应被选中
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建空 project store 并 bind
 ///   2. 设置合法新建草稿字段后调用 save_draft()
 ///   3. 读取 definitions()、selected_definition_id() 与 draft()
-///
 /// 预期结果：
 ///   - 正断言：save_draft() 返回 true
 ///   - 正断言：definitions 中有 1 条新记录
@@ -223,17 +214,14 @@ fn test_agent_definitions_state_save_new_draft_selects_created_definition() {
 }
 
 /// AS-16: Revert 应恢复当前选中 definition 的持久化字段，并清除 dirty 状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   seeded definition name     = "Persisted"
 ///   dirty draft name           = "Temporary Name"
 ///   expected reverted name     = "Persisted"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 project store 并写入 1 条 definition
 ///   2. bind 后修改 draft.name，让详情变 dirty
 ///   3. 调用 revert_draft()，读取 draft() 与 is_dirty()
-///
 /// 预期结果：
 ///   - 正断言：revert_draft() 返回 true
 ///   - 正断言：draft 名称恢复为持久化名称
@@ -281,19 +269,16 @@ fn test_agent_definitions_state_revert_restores_selected_definition() {
 }
 
 /// AS-17: 删除选中 Agent 必须先打开确认态；确认删除后选择下一条可用 definition。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions before delete = 2 条，Delete 与 Keep
 ///   open dialog               = 只设置 Confirm 状态，不删除
 ///   confirm click             = 删除 Delete
 ///   definitions after delete  = 1 条，Keep Me 被选中
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 project store 并写入 Delete 与 Keep
 ///   2. bind 后选中 Delete
 ///   3. 调用 open_delete_dialog(Delete.id, false)，检查确认态后再 confirm_delete_from_dialog
 ///   4. 读取 definitions()、selected_definition_id() 与 draft()
-///
 /// 预期结果：
 ///   - 正断言：打开确认态成功且不删除记录
 ///   - 正断言：确认动作返回 true 且删除目标记录
@@ -371,19 +356,16 @@ fn test_agent_definitions_state_delete_requires_confirmation_and_selects_next() 
 }
 
 /// AS-19: 点击 + New 应创建未保存草稿，并预填名称池中的下一个名称与 Codex profile。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial definitions       = 0 条
 ///   default name              = "Alan"，名称池中第 1 个未占用名称
 ///   default profile           = Codex
 ///   default workflow          = ""，可选字段保持为空
 ///   final persisted rows      = 0 条，保存前不得落库
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建空 project store 并 bind
 ///   2. 调用 create_new_card()
 ///   3. 读取 definitions()、draft()、is_creating_new() 与 store.list()
-///
 /// 预期结果：
 ///   - 正断言：create_new_card() 返回 true
 ///   - 正断言：草稿预填 Alan、Codex 与空 workflow

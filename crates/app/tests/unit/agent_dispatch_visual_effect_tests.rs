@@ -25,19 +25,16 @@ impl PtyBackend for RejectTaskWritePtyBackend {
 }
 
 /// DR-T-1：Norma 来源的可接受 dispatch receipt 必须创建命中同一 Agent Card 的视觉事件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan/Codex）
 ///   assignments = 1（给 Alan 的任务）
 ///   target Agent cards = 1
 ///   expected receipts = 1；expected visual effects = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App 并进入临时 Canvas workspace。
 ///   2. 通过生产命令入口创建并激活 Alan Agent Card。
 ///   3. 通过同一入口执行 `DispatchAgentTasks`，得到最终 Queued receipt。
 ///   4. 从 MotionStore 的公开 presentation seam 读取可见 dispatch effect。
-///
 /// 预期结果：
 ///   - 正断言：业务返回唯一 Queued receipt，视觉层也只有一个 effect。
 ///   - 正断言：视觉 effect 的目标 node_id 与真实 receipt 完全一致。
@@ -129,19 +126,16 @@ fn test_norma_accepted_dispatch_receipt_spawns_one_visual_effect_for_same_target
 }
 
 /// DR-T-2：非 Norma 来源即使得到 Queued receipt，也不能伪装成 Norma 派发特效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan/Codex）
 ///   manual assignments = 1
 ///   accepted business receipts = 1
 ///   expected dispatch visual effects = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App，创建并激活 Alan Agent Card。
 ///   2. 通过高层协调入口传入 `AgentDispatchSource::manual()`。
 ///   3. 确认业务层仍接受任务并返回 Queued receipt。
 ///   4. 读取 MotionStore 的 dispatch presentations。
-///
 /// 预期结果：
 ///   - 正断言：manual 派发继续产生真实 Queued receipt，不改变业务行为。
 ///   - 负断言：MotionStore 中不得创建任何 Norma dispatch receipt effect。
@@ -219,20 +213,17 @@ fn test_manual_dispatch_receipt_does_not_spawn_norma_visual_effect() {
 }
 
 /// DR-T-3：Norma 派发写入失败时必须保留 Failed 业务回执，且不播放成功命中特效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent cards = 1（Alan/Codex）
 ///   ready nodes = 1
 ///   task writes = 1，注入失败数 = 1
 ///   同目标 assignments = 2；首条写入失败 → 两条 Failed receipts，待发送项 = 0。
 ///   expected visual effects = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用拒绝全部 task write 的 PTY backend 创建 Alan Agent Card。
 ///   2. 显式把 Agent 标记为 ready，使任务立即进入真实输入提交路径。
 ///   3. 从 Norma 入口同时派发两条任务，得到两条 Failed receipt。
 ///   4. 读取 MotionStore presentations，确认失败没有被包装为成功动画。
-///
 /// 预期结果：
 ///   - 正断言：两条任务均为 Failed，错误语义不被视觉层篡改。
 ///   - 负断言：不得留下待发送项，避免报告失败后仍向 CLI 投递。
@@ -329,18 +320,15 @@ fn test_failed_norma_dispatch_receipt_does_not_spawn_success_visual_effect() {
 }
 
 /// DR-T-4：非 Canvas 和离屏目标必须保留业务 receipt，但拒绝创建旧特效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent cards = 1（Alan/Codex）
 ///   accepted dispatches = Launchpad(1) + offscreen area(1) = 2
 ///   fake visible area = (5000, 5000, 800, 600)，与卡片当前 rect 无交集
 ///   expected unavailable skips = 2；expected visual effects = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 Canvas 创建 Alan 后切到 Launchpad 派发第一条任务。
 ///   2. 返回 Canvas，并向完全离屏的可见区域派发第二条任务。
 ///   3. 读取两次业务结果、Motion presentation 与结构化诊断。
-///
 /// 预期结果：
 ///   - 正断言：两次任务均继续返回真实业务 receipt，不被视觉门禁阻塞。
 ///   - 正断言：两种不可播放上下文各记录一次 unavailable skip。

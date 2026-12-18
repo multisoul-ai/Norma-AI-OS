@@ -1,17 +1,14 @@
 use super::*;
 
 /// Workspace 切换：旧工作区的活动轮次与待播回执必须一次性清空。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node-1 = 已排队 `Raya, Done`
 ///   node-2 = 已打开但尚未终结的活动轮次
 ///   reset count = 1 次 workspace 成功切换
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建一条旧工作区待播回执，并保留另一个活动轮次。
 ///   2. 调用 workspace reset → 同时清空 pending 与 rounds。
 ///   3. 注入复用 node-2 的进程 Error → 不得继承旧工作区活动资格。
-///
 /// 预期结果：
 ///   - 负断言：旧工作区 `Raya, Done` 不再可取。
 ///   - 负断言：复用 node id 的进程 Error 不生成 `Codex, Failed`。
@@ -61,17 +58,14 @@ fn test_workspace_reset_clears_pending_and_active_rounds() {
 }
 
 /// TTS 配置切换：共享 runtime 必须释放旧模型/Voice client，下一轮重新创建。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cached clients = 1 个 FakeTtsClient
 ///   configuration changes = 1 次
 ///   expected cached clients after invalidation = 1 - 1 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向共享 runtime 注入一个代表旧模型/Voice 的缓存 client。
 ///   2. 执行 Dialogue 配置切换失效操作并替换 resident runtime。
 ///   3. 检查新 runtime 为空，旧 runtime handle 仍持有 client、可整体移到后台释放。
-///
 /// 预期结果：
 ///   - 正断言：失效前共享 runtime 恰好有一个 client。
 ///   - 正断言：失效操作返回旧 runtime handle，供调用方移到后台线程释放。

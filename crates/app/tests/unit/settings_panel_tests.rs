@@ -1,18 +1,12 @@
 use super::*;
 
 /// 设置面板默认态：新建状态应关闭，并把 NormaPersona 作为首次打开的可配置分组。
-///
-/// 数据构造（含关键数值的推导过程）：
-///   initial open = false（启动后不应遮挡画布）
-///   visible section count = 10（Norma 3 项 + 外观 3 项 + 输入 1 项 + 智能体/连接 3 项）
-///   hidden mock count = 2（Runtime / Skills，不应作为首次页面）
+/// 数据构造：initial open = false（启动后不应遮挡画布）
 ///   default section = NormaPersona（Norma 中排列最前的人设页面）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 SettingsPanelState::default() 构造初始状态
 ///   2. 读取 open 与 active_section
 ///   3. 确认默认分组不是 NormaMemory 或 Wallpaper，证明人设是首次打开的 Norma 入口
-///
 /// 预期结果：
 ///   - 正断言：open 为 false，active_section 为 NormaPersona
 ///   - 负断言：active_section 不应为 NormaMemory 或 Wallpaper
@@ -42,17 +36,14 @@ fn test_settings_panel_defaults_closed_on_first_visible_section() {
 }
 
 /// Settings 外壳的两个不透明子面必须各自绘制外侧圆角，不能只依赖父级矩形 overflow 裁剪。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   panel radius = 24px；Sidebar 模式下 navigation 位于左侧、content 位于右侧；
 ///   TopBar 模式下 navigation 位于顶部、content 位于底部。
 ///   GPUI 0.2.2 的 ContentMask 为矩形，因此子面若无自身 24px 外侧圆角，会填平方角。
-///
 /// 执行过程：
 ///   1. 读取 Settings panel 生产渲染源码。
 ///   2. 检查 Sidebar/CompactSidebar 为 navigation 设置 left radius、content 设置 right radius。
 ///   3. 检查 TopBar 为 navigation 设置 top radius、content 设置 bottom radius。
-///
 /// 预期结果：
 ///   - 正断言：四种外侧圆角修饰均存在，所有响应式布局都保持 24px 外轮廓。
 ///   - 负断言：不应只依赖 settings-panel 的 overflow_hidden + rounded 组合裁剪子面。
@@ -77,8 +68,7 @@ fn test_settings_panel_children_own_their_outer_corner_radii() {
 }
 
 /// 设置面板响应式布局：小窗口和极窄窗口都不应把面板或侧栏推出 viewport。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   常见小窗口 = 420×360；紧凑边距 = 12px，因此面板 = 396×336。
 ///   极窄窗口 = 120×100；紧凑边距 = 12px，因此面板 = 96×76，侧栏上限 = 96×45%=43.2px。
 ///
@@ -109,19 +99,16 @@ fn test_settings_panel_layout_stays_inside_small_viewports() {
 }
 
 /// Keyboard Shortcuts 页面：Settings 应把侧栏占位升级为真实可点击页面，并渲染可编辑命令与只读输入行为。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = settings_panel.rs + settings_content.rs + settings_keyboard.rs + shortcuts.rs
 ///   editable anchors = settings-shortcut-new-terminal / settings-shortcut-toggle-settings
 ///                      / settings-shortcut-delete-card / settings-shortcut-voice-interaction
 ///   read-only anchors = Paste / Arrow Navigation / Space Pan / Terminal Input
 ///   restore anchors = settings-shortcuts-restore-all / settings-shortcut-restore-delete-card / Restore
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 拼接 Settings 生产渲染源码
 ///   2. 检查 Keyboard 分组、页面标题、可编辑行、只读行与恢复入口
 ///   3. 检查 Keyboard Shortcuts 不再以 sidebar_child disabled 占位形式存在
-///
 /// 预期结果：
 ///   - 正断言：Keyboard Shortcuts 页面关键锚点都存在
 ///   - 正断言：SettingsSection::Keyboard 可被 select
@@ -174,16 +161,13 @@ fn test_keyboard_shortcuts_settings_page_contains_editable_and_read_only_rows() 
 }
 
 /// Orchestration 页面锚点：Settings 应提供四组件状态和 Provider 安装入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = settings_panel.rs + settings_content.rs + settings_orchestration.rs
 ///   nav anchor = Orchestration
 ///   action anchors = Codex / Claude / Cursor / OpenCode / Grok 五个 Provider action id
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 拼接 Settings 生产渲染源码。
 ///   2. 检查 Orchestration 导航、四组件和 Provider action id，并排除旧 Grok 不支持提示。
-///
 /// 预期结果：
 ///   - 正断言：Orchestration 与五个 Provider、四组件、安装/修复/卸载操作都存在。
 ///   - 负断言：不得保留第二个 Agent Hooks 导航或直接前台安装入口。
@@ -240,18 +224,15 @@ fn test_orchestration_settings_panel_contains_provider_components_and_actions() 
 }
 
 /// 设置面板开关：open / close / toggle 应只改变可见性，不重置当前分组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial open = false
 ///   selected section = Agents（先切到非默认分组，用来验证关闭不会重置选择）
 ///   toggle count = 2（第一次打开，第二次关闭）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 默认状态 select(Agents) → active_section = Agents
 ///   2. open() → open = true
 ///   3. close() → open = false，active_section 仍是 Agents
 ///   4. toggle() 两次 → true 再 false
-///
 /// 预期结果：
 ///   - 正断言：open / close / toggle 按预期改变 open
 ///   - 正断言：关闭后 Agents 选择保留
@@ -284,18 +265,15 @@ fn test_settings_panel_open_close_toggle_preserve_section() {
 }
 
 /// 设置面板分组选择：点击 Runtime / Voice / Skills 应切换右侧内容并保持弹窗打开。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   section count = 8（Themes / Wallpaper / Keyboard / Runtime / Voice / Agents / Skills / Hooks）
 ///   initial open = true（模拟用户已经打开设置弹窗）
 ///   target sequence = Runtime → Voice → Skills（覆盖三个非默认分组）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. open() 打开设置面板
 ///   2. select(Runtime) → active_section = Runtime，open 仍为 true
 ///   3. select(Voice) → active_section = Voice，open 仍为 true
 ///   4. select(Skills) → active_section = Skills，open 仍为 true
-///
 /// 预期结果：
 ///   - 正断言：Runtime / Voice / Skills 都能成为 active_section
 ///   - 正断言：切换分组不会关闭弹窗
@@ -341,17 +319,14 @@ fn test_settings_panel_selects_sections_without_closing() {
 }
 
 /// Settings 内容路由承载合并后的十个页面，并继续隐藏 Runtime/Skills mock 分组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = panel.rs + navigation.rs + content.rs（生产导航与内容路由）；
 ///   visible sections = 通用 3 + Norma 3 + 输入 1 + 自动化 3 = 10 个；
 ///   hidden mock sections = Runtime + Skills，共 2 个。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取生产导航与内容路由源码
 ///   2. 检查 10 个页面仍接入内容路由
 ///   3. 检查内容路由明确把 2 个旧 mock 分组收敛为空白 fallback
-///
 /// 预期结果：
 ///   - 正断言：所有实际可配置页面均在侧栏和内容路由中存在
 ///   - 负断言：旧 mock 页面不得重新接入内容渲染
@@ -396,11 +371,9 @@ fn test_settings_sidebar_exposes_only_implemented_configuration_pages() {
 ///
 /// 数据来源：将 panel.rs / content.rs / wallpaper.rs 三个源文件拼接为单一
 /// source 字符串，逐一检查下列 anchor 子串是否存在。
-///
 /// 执行过程：
 ///   1. include_str! 拼接三处源码 → src
 ///   2. 遍历 required anchors，断言每个都出现在 src 中
-///
 /// 预期结果：
 ///   - "SettingsSection::Wallpaper"：枚举新增 Wallpaper 变体
 ///   - "\"settings.wallpaper\""：title()/content_title() 返回 Wallpaper
@@ -431,19 +404,16 @@ fn test_settings_has_wallpaper_section() {
 }
 
 /// 检查更新入口收口到左下角品牌卡片，不再占用独立 Settings 导航与内容页面。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   独立更新页面数 = 0；
 ///   左下角品牌卡片 = 1；
 ///   检查更新按钮 = 1；
 ///   Sparkle 调用入口 = 1（`crate::updater::check_for_updates`）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Settings 导航、内容分发与模块声明源码。
 ///   2. 确认品牌卡片右侧渲染带 tooltip 的更新图标按钮。
 ///   3. 确认按钮复用 App-global Sparkle 检查入口。
 ///   4. 排除 Software Update section、页面函数和独立下载实现。
-///
 /// 预期结果：
 ///   - 正断言：品牌卡片、版本号、更新按钮与 Sparkle 调用同时存在。
 ///   - 正断言：按钮使用生产 AssetSource 可加载的循环箭头图标，并提供可访问 tooltip。

@@ -6,17 +6,14 @@ use std::time::Duration;
 /// 从通道收到含该文本的输出，最终收到 Exited。
 ///
 /// 说明：这是真实进程 + 真实 PTY 的集成测试（非纯逻辑单测），在本机 macOS 有 TTY 环境下稳定。
-///
 /// 数据构造：
 ///   命令通过 stdin 写入 sh：`printf 'hello-pty'; exit\n`
 ///   输出预期包含 "hello-pty"（printf 不加换行，PTY 原样输出）
-///
 /// 执行过程：
 ///   1. spawn /bin/sh → 读线程启动
 ///   2. write `printf 'hello-pty'; exit\n` → sh 执行命令
 ///   3. printf 输出 "hello-pty" → Output 事件入通道
 ///   4. exit → sh 退出 → 读线程读到 EOF → Exited 入通道
-///
 /// 预期结果：
 ///   - 正断言：累积输出字节中包含子串 "hello-pty"
 ///   - 正断言：在 3 秒内收到至少一个 Exited 事件
@@ -54,17 +51,14 @@ fn test_spawn_echo_emits_output_and_exit() {
 }
 
 /// spawn_command 为子进程补充 true color 终端环境变量。
-///
 /// 数据构造：
 ///   command = /bin/sh -c "printf '%s/%s' \"$TERM\" \"$COLORTERM\""
 ///   终端尺寸：80 列 × 24 行
 ///   预期环境：TERM=xterm-256color，COLORTERM=truecolor
-///
 /// 执行过程：
 ///   1. spawn_command(command, 80, 24) → PtyHandle 创建 PTY 并启动 /bin/sh
 ///   2. sh 读取 TERM/COLORTERM 并输出 "xterm-256color/truecolor"
 ///   3. 读线程把输出写入 Output 事件，进程退出后写入 Exited
-///
 /// 预期结果：
 ///   - 正断言：输出包含 "xterm-256color/truecolor"
 ///   - 负断言：输出不应包含 "/\r" 或 "/" 后为空，否则 COLORTERM 未注入
@@ -105,18 +99,15 @@ fn test_spawn_command_sets_truecolor_terminal_environment() {
 }
 
 /// spawn_command 将 PtyCommand.cwd 传给子进程工作目录。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   cwd = std::env::temp_dir()/multisoul-pty-cwd-{pid}
 ///   command = /bin/sh -c "printf '%s' \"$PWD\""
 ///   cols/rows = 120×24，120 列足够容纳 temp cwd 路径，避免换行影响断言
-///
 /// 执行过程：
 ///   1. 创建 cwd 目录
 ///   2. PtyCommand::new("/bin/sh").args(...).cwd(cwd)
 ///   3. spawn_command → CommandBuilder::cwd(cwd) → 子进程从 cwd 启动
 ///   4. 收集 Output 直到 Exited
-///
 /// 预期结果：
 ///   - 正断言：输出包含 canonical cwd
 ///   - 负断言：输出不应等于当前测试进程工作目录
@@ -169,20 +160,17 @@ fn test_spawn_command_uses_configured_cwd() {
 }
 
 /// zsh login shell：先读取 .zprofile 补 PATH，再执行 .zshrc 中的 zoxide 初始化。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   zdotdir = temp/multisoul-zsh-login-{pid}
 ///   PATH = /usr/bin:/bin:/usr/sbin:/sbin（不包含 zdotdir/bin）
 ///   fake zoxide = zdotdir/bin/zoxide，输出 `printf PROFILE_ZOXIDE_OK\n`
 ///   .zprofile: export PATH="$ZDOTDIR/bin:$PATH" → zoxide 变为可查找
 ///   .zshrc: eval "$(zoxide init zsh)"; exit → 若未读 .zprofile 会报 command not found
-///
 /// 执行过程：
 ///   1. 创建隔离 ZDOTDIR、fake zoxide、.zprofile、.zshrc
 ///   2. spawn_command(/bin/zsh -l, ZDOTDIR=zdotdir, PATH=最小系统 PATH)
 ///   3. zsh -l 读取 .zprofile → PATH 增加 zdotdir/bin
 ///   4. zsh 读取 .zshrc → 找到 fake zoxide → eval 后输出 PROFILE_ZOXIDE_OK → exit
-///
 /// 预期结果：
 ///   - 正断言：输出包含 PROFILE_ZOXIDE_OK，证明 .zprofile 的 PATH 在 .zshrc 前生效
 ///   - 负断言：输出不应包含 "command not found"，否则复现 GUI 环境下 zoxide 缺失
@@ -256,17 +244,14 @@ fn test_zsh_login_shell_loads_profile_path_before_zshrc_zoxide_init() {
 }
 
 /// `env_remove` 必须在 spawn 时从子进程环境删掉父进程同名变量。
-///
 /// 数据构造：
 ///   父进程 `NORMA_NODE_ID=424`，模拟卡片终端里启动的 App 继承了来源节点。
 ///   被移除的命令：`/bin/sh -c 'printf %s "${NORMA_NODE_ID-unset}"'`
 ///   对照命令不调用 `env_remove`，仍应看到 424。
-///
 /// 执行过程：
 ///   1. 设置父进程变量并记下原值，测试结束恢复。
 ///   2. spawn 带 `env_remove("NORMA_NODE_ID")` 的命令，读到退出。
 ///   3. spawn 不移除该变量的对照命令。
-///
 /// 预期结果：
 ///   - 正断言：移除后子进程输出 `unset`。
 ///   - 负断言：不移除时子进程输出 `424`，证明变量确实从父进程继承，是 `env_remove` 把它删掉的。

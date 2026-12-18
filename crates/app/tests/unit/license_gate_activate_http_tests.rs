@@ -32,17 +32,14 @@ fn serve_keygate_error_once(
 }
 
 /// 错误 License Key：Keygate 返回 404 业务错误时不得显示为网络故障。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   HTTP status = 404（Keygate 对不存在 License Key 的实际响应）
 ///   error code  = LICENSE_NOT_FOUND
 ///   message     = "license not found"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地 HTTP 服务接收 activate 请求 → 返回 Keygate 格式的 404 JSON
 ///   2. activate_license 解析 HTTP 响应 → 将非 2xx 分类为 API 业务错误
 ///   3. 生成用户可见文本 → 保留服务端的 license not found 信息
-///
 /// 预期结果：
 ///   - 正断言：错误类型为 Api 且 status 为 404
 ///   - 正断言：用户可见文本为“激活失败：License Key 不存在”

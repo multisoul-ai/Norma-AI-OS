@@ -192,7 +192,7 @@ fn capture_inner(
     let mut total = 0;
     for (path, state) in paths {
         check_deadline(deadline)?;
-        // ponytail: one Git blob process per changed file; use cat-file --batch if128-file captures hit the deadline.
+        // Each changed file needs one Git blob process.
         let saved_file = start.and_then(|s| s.files.iter().find(|f| f.path == path));
         let before = if let Some(saved) = saved_file {
             saved.after.clone()

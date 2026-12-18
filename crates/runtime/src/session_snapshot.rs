@@ -71,7 +71,6 @@ pub fn find_agent_session_id(workspace_root: &Path) -> Option<String> {
     find_agent_session_id_inner(workspace_root, Path::new(&home))
 }
 
-/// Testable inner function that accepts an explicit home directory.
 pub fn find_agent_session_id_inner(workspace_root: &Path, home: &Path) -> Option<String> {
     let encoded = encode_claude_path(workspace_root.to_str()?);
     let projects_dir = home.join(".claude").join("projects").join(encoded);
@@ -136,7 +135,7 @@ pub fn find_agent_session_id_for_profile(
         AgentProfile::Claude => find_agent_session_id(workspace_root),
         AgentProfile::Codex => find_codex_session_id(workspace_root),
         AgentProfile::Grok => find_grok_session_id(workspace_root),
-        // Pi 会话 ID 只来自 hook 缓存，不扫描 ~/.pi；Kimi/ZCode/Hermes 的会话发现待各自实测后接入，未验证前不猜目录结构。
+        // Pi 只用 hook 缓存中的会话 ID。未验证存储布局的 CLI 也不扫描目录。
         AgentProfile::Cursor
         | AgentProfile::OpenCode
         | AgentProfile::InfCode
@@ -148,7 +147,6 @@ pub fn find_agent_session_id_for_profile(
     }
 }
 
-/// Testable inner function that accepts an explicit CODEX_HOME directory.
 pub fn find_codex_session_id_inner(workspace_root: &Path, codex_home: &Path) -> Option<String> {
     let sessions_dir = codex_home.join("sessions");
     let canonical_workspace = workspace_root.canonicalize().ok()?;
@@ -168,7 +166,6 @@ pub fn find_codex_session_id_inner(workspace_root: &Path, codex_home: &Path) -> 
     best.map(|(_, session_id)| session_id)
 }
 
-/// Testable Grok discovery with an explicit provider home directory.
 pub fn find_grok_session_id_inner(workspace_root: &Path, grok_home: &Path) -> Option<String> {
     let encoded_workspace = encode_uri_component(workspace_root.to_str()?);
     let workspace_sessions = grok_home.join("sessions").join(encoded_workspace);

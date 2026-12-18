@@ -2,18 +2,15 @@ use super::*;
 use crate::NodeInput;
 
 /// 恢复 Codex 原卡时，带 fast 服务标记的真实页脚必须允许 iOS 消息提交并取得准确回执。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   1 张桌面原卡保存 session-fast；80×24 是原生终端默认网格。
 ///   首屏 5 行 < 24 行，只有 GPT-6-Sol xhigh fast · /tmp 页脚，没有 model: 头部。
 ///   正文为“连接测试”；绘制后的 Enter 间隔为 100ms，推进 101ms = 100ms + 1ms。
-///
 /// 执行过程：
 ///   1. 恢复原卡与保存的会话，启动 echo PTY，不发送 SessionStart Hook。
 ///   2. 加载中的原卡拒收消息；输出带 fast 页脚的已加载首屏后应变为 ready。
 ///   3. 经 send_workspace_message 提交正文，绘制粘贴后推进 Enter。
 ///   4. 仅在准确 UserPromptSubmit Hook 到达后取得原卡、原会话、原运行的回执。
-///
 /// 预期结果：
 ///   - 正断言：fast 首屏就绪，原卡接受消息，回执对应 session-fast / turn-fast。
 ///   - 负断言：加载中不能接收；粘贴或 Enter 不能伪造成功；不得另建 PTY 或旋转身份。

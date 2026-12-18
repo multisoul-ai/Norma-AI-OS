@@ -19,18 +19,15 @@ fn update(node_id: NodeId, to: AgentTaskState, provider_event: &str) -> AgentTas
 }
 
 /// 手动中断后的旧 Hook 不得重新激活 Agent；只有下一条用户 prompt 才能开始新任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1，由 `spawn_agent_with_command` 创建。
 ///   第一轮 UserPromptSubmit → Thinking，表示运行特效已经启动。
 ///   ManualInterrupt → Ended，表示用户已按 Ctrl+C；随后 PostToolUse 是可能晚到的旧 Hook。
 ///   第二轮 UserPromptSubmit 是用户明确发起的新任务，允许从 Ended 重新进入 Thinking。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入 Thinking，再写入 ManualInterrupt/Ended。
 ///   2. 尝试写入晚到的 PostToolUse/Thinking。
 ///   3. 写入下一轮 UserPromptSubmit/Thinking。
-///
 /// 预期结果：
 ///   - 正断言：ManualInterrupt 后状态为 Ended。
 ///   - 正断言：晚到的 PostToolUse 被忽略，状态仍为 Ended。

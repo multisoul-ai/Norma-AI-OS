@@ -139,14 +139,12 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     /// 本进程在判定时刻之后拉起的 sleep 必须被看成回合后代；未来时间点则没有。
-    ///
     /// 数据构造：
     ///   父进程 = 当前测试进程
     ///   子进程 = `sleep 30`
     ///   not_before = 启动前 5 秒；future = 现在 + 3600 秒
     ///
     /// 执行过程：spawn → 最多重试 10 次、每次 50ms → 再拿未来时间点查询 → Drop 时杀掉 sleep。
-    ///
     /// 预期结果：
     ///   - 正断言：启动后的查询为 true，且进程仍存活。
     ///   - 负断言：not_before 在未来时为 false。

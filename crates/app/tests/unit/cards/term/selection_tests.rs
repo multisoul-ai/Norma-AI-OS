@@ -41,18 +41,15 @@ fn snapshot_from_lines(lines: &[&str], cols: usize) -> GridSnapshot {
 }
 
 /// terminal point 映射：正文局部坐标应按 cell 尺寸 clamp 到合法 grid 坐标。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   metrics.cell_width = 8px，line_height = 16px
 ///   point = (19px, 33px)
 ///   col = floor(19 / 8) = 2；row = floor(33 / 16) = 2
 ///   snapshot cols=5, lines=3，因此 row=2/col=2 均合法
-///
 /// 执行过程：
 ///   1. 构造 5x3 snapshot 与 metrics
 ///   2. terminal_point_for_local_position(point=(19,33))
 ///   3. 检查返回 TextPoint
-///
 /// 预期结果：
 ///   - 正断言：返回 row=2,col=2
 ///   - 负断言：不应四舍五入成 col=3 或 row clamp 到 1
@@ -81,17 +78,14 @@ fn test_terminal_point_for_local_position_floors_and_clamps_to_grid() {
 }
 
 /// terminal 单行复制：只返回选中列，并裁掉右侧填充空格。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row 0 = "abcdef" + 4 个 terminal padding 空格，cols=10
 ///   range = row 0 col 1 → row 0 col 4
 ///   选中字符为 b,c,d，因此结果应为 "bcd"
-///
 /// 执行过程：
 ///   1. 构造一行 snapshot
 ///   2. terminal_selected_text(range=1..4)
 ///   3. 检查复制文本
-///
 /// 预期结果：
 ///   - 正断言：复制结果是 "bcd"
 ///   - 负断言：不应复制整行 "abcdef" 或包含右侧 padding
@@ -114,17 +108,14 @@ fn test_terminal_selected_text_copies_single_line_columns_only() {
 }
 
 /// terminal 跨行复制：跨行选择应保留换行，并裁掉每行右侧填充。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row 0 = "abcde"，row 1 = "xy"，row 2 = "12345"，cols=8
 ///   range = row 0 col 2 → row 2 col 3
 ///   row0 复制 cde；row1 复制 xy；row2 复制 123
-///
 /// 执行过程：
 ///   1. 构造三行 snapshot
 ///   2. terminal_selected_text(range=(0,2)..(2,3))
 ///   3. 检查换行和裁剪结果
-///
 /// 预期结果：
 ///   - 正断言：结果为 "cde\nxy\n123"
 ///   - 负断言：中间行不应丢失，结果不应带 padding 空格
@@ -150,17 +141,14 @@ fn test_terminal_selected_text_copies_multiline_range_with_newlines() {
 }
 
 /// terminal 复制：wide-char spacer 必须跳过，不能在字符之间插入空格。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   可见文本 = "12345"，共 5 个字符
 ///   每个字符被网格标成宽字符，后随 1 个 wide_char_spacer
 ///   因此 row 有 5 * 2 = 10 格：1,spacer,2,spacer,3,spacer,4,spacer,5,spacer
 ///   range = row 0 col 0 → row 0 col 10，覆盖全部格子
-///
 /// 执行过程：
 ///   1. 构造带 spacer 的 snapshot
 ///   2. terminal_selected_text(range=0..10)
-///
 /// 预期结果：
 ///   - 正断言：复制结果是连续 "12345"
 ///   - 负断言：不应变成 "1 2 3 4 5"
@@ -206,17 +194,14 @@ fn test_terminal_selected_text_skips_wide_char_spacers_between_characters() {
 }
 
 /// terminal 宽字符 spacer：wide-char spacer 不应重复复制前一个宽字符，也不应变成空格。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row = ['界', spacer, 'A', ' ']，cols=4
 ///   spacer 位于 col 1，表示 col 0 的宽字符占位
 ///   range = row 0 col 0 → row 0 col 3
-///
 /// 执行过程：
 ///   1. 构造带 wide_char_spacer 的 row
 ///   2. terminal_selected_text(range=0..3)
 ///   3. 检查复制文本
-///
 /// 预期结果：
 ///   - 正断言：结果为 "界A"
 ///   - 负断言：结果不应重复为 "界界A"，也不应插入空格变成 "界 A"
@@ -266,20 +251,17 @@ fn test_terminal_selected_text_does_not_duplicate_wide_char_spacer() {
 
 /// terminal_text_from_absolute_rows：从完整 scrollback 行数据构造选中文本，
 /// 即使选中范围横跨 scrollback 与可见行也应完整返回。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   rows 共 5 行，代表绝对行 0..=4：
 ///     abs 0 = "aa"、abs 1 = "bb"、abs 2 = "cc"、abs 3 = "dd"、abs 4 = "ee"
 ///   cols = 4（每行右侧有 padding 空格）
 ///   base_abs = 0（rows[0] 对应绝对行 0）
 ///   range = 绝对行 1 col 1 → 绝对行 3 col 2
 ///   预期：行1 取 [1,4]→"b " 裁尾"b"；行2 取 [0,4]→"cc"；行3 取 [0,2]→"dd"→"dd"[0,2]="dd"
-///
 /// 执行过程：
 ///   1. 构造 5 行 scrollback 行数据
 ///   2. terminal_text_from_absolute_rows(range=(1,1)..(3,2))
 ///   3. 检查拼接结果
-///
 /// 预期结果：
 ///   - 正断言：结果为 "b\ncc\ndd"
 ///   - 负断言：不应只返回可见部分或缺失中间行
@@ -311,18 +293,15 @@ fn test_terminal_text_from_absolute_rows_spans_scrollback() {
 }
 
 /// terminal_selection_spans：绝对行坐标应裁剪到当前视口并转成视口相对行。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   snapshot: rows 2 行、history_size=3、display_offset=1
 ///   视口顶绝对行 = history_size - display_offset = 2；视口覆盖绝对行 2..3
 ///   range = 绝对行 1 col 0 → 绝对行 3 col 2
 ///   spans_for_columns 产出行 1(0..cols)、行2(0..cols)、行3(0..2)
 ///   裁剪后：行1 不在视口被丢弃；行2 → 视口行0；行3 → 视口行1
-///
 /// 执行过程：
 ///   1. 构造带 scrollback 的 snapshot
 ///   2. terminal_selection_spans(range=(1,0)..(3,2))
-///
 /// 预期结果：
 ///   - 正断言：返回 2 个 span，视口行 0 和 1
 ///   - 负断言：绝对行 1（视口上方）不应出现
@@ -354,17 +333,14 @@ fn test_terminal_selection_spans_clip_to_viewport() {
 }
 
 /// 真实 grid 复制：ASCII 与中文经 alacritty 解析后，复制文本不得插入 spacer 空格。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   grid = 80 cols × 24 lines
 ///   ASCII 输入 = b"12345"，5 个窄字符，应占 col 0..5
 ///   中文输入 = "你好"，每个汉字宽 2 列，应占 col 0..4，中间夹 wide_char_spacer
-///
 /// 执行过程：
 ///   1. TerminalGrid::advance 写入 ASCII / 中文
 ///   2. terminal_selected_text 复制对应列范围
 ///   3. terminal_text_from_absolute_rows 再走 Cmd+C 的 scrollback 路径
-///
 /// 预期结果：
 ///   - 正断言：ASCII 复制为 "12345"
 ///   - 正断言：中文复制为 "你好"

@@ -60,16 +60,13 @@ fn update_task(app: &mut MultisoulApp, node_id: NodeId, state: AgentTaskState, e
 }
 
 /// 取消后迟到的 Stop：豆包播报必须服从协调器的中断终态，不能把原始 Done 当作成功。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Chloe 卡片 1 张，定义 id=1；真实协调器派出 1 个任务，再对同一 task_id 请求取消。
 ///   卡片矩形 640×360 仅提供合法几何；本地输出通道替代网络，不启动 PTY 或麦克风。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 派出任务并打开 UserPromptSubmit 回合，确认没有终态播报。
 ///   2. 请求取消，随后注入迟到的 Stop/Done；先处理真实 RuntimeEvent，覆盖无 Hook 推进路径。
 ///   3. 再通过生产队列推进确认 interrupted，读取豆包输出并再次处理空事件批次。
-///
 /// 预期结果：
 ///   - 正断言：协调器终态为 interrupted，豆包输出为 Chloe, Interrupted。
 ///   - 负断言：不能播报 Done，也不能在下一轮重复播报同一个终态。
@@ -137,12 +134,10 @@ fn doubao_cancelled_task_does_not_announce_late_done() {
 ///
 /// 数据构造：Chloe 卡片 1 张、真实运行任务 1 个，本地汇报通道代替网络；
 ///   卡片 640×360 提供合法几何，不创建 PTY 或麦克风。
-///
 /// 执行过程：
 ///   1. 派出任务，注入 UserPromptSubmit 开始回合。
 ///   2. 注入 SessionEnd/Ended，并通过生产队列推进收口任务。
 ///   3. 处理真实 RuntimeEvent，确认播报并推进下一帧。
-///
 /// 预期结果：
 ///   - 正断言：任务为 interrupted，播报 Chloe, Interrupted。
 ///   - 负断言：不播报 Done，不重复播报中断。
@@ -197,12 +192,10 @@ fn doubao_session_end_announces_interrupted_task() {
 ///
 /// 数据构造：Chloe 卡片 1 张；任务 A 运行、任务 B 排队，共 2 个 task_id；
 ///   本地汇报通道代替网络，卡片 640×360 提供合法几何。
-///
 /// 执行过程：
 ///   1. 派出 A 并打开回合，再排队 B。
 ///   2. 取消 B，空事件帧必须播报 Cancelled；确认播放完成。
 ///   3. 注入 A 的 Stop/Done，通过生产队列推进，再处理真实 RuntimeEvent。
-///
 /// 预期结果：
 ///   - 正断言：B 为 cancelled，A 仍 running；随后 A 成功并播报 Done。
 ///   - 负断言：A 不能被 B 的取消误判或抑制，下一帧不能重复播报。
@@ -306,11 +299,9 @@ fn doubao_queued_cancellation_preserves_active_task_completion() {
 ///
 /// 数据构造：真实协调器派出 1 个任务，卡片边界发出 turn/started、turn/completed；
 ///   协调器暂时仍为 running，本地汇报通道代替网络。
-///
 /// 执行过程：
 ///   1. 派工后打开原生回合，再处理真实完成事件；故意不手动推进协调器。
 ///   2. 确认播报完成，再让协调器追上 succeeded 并处理空事件帧。
-///
 /// 预期结果：
 ///   - 正断言：卡片终态立即播报 Chloe, Done。
 ///   - 负断言：协调器迟到的同任务终态不能再次播报。
@@ -365,12 +356,10 @@ fn doubao_native_completion_does_not_require_hook_queue_transition() {
 ///
 /// 数据构造：协调任务 1 个，先被中断；随后无 task_id 的续聊回合 1 个，
 ///   同批事件为 Ended → turn/started → item/started，共 3 个边界/中间态事件。
-///
 /// 执行过程：
 ///   1. 中断旧任务并收口协调器，在处理事件前启动新续聊及工具调用。
 ///   2. 处理整批事件，确认旧 Interrupted 播报已完成。
 ///   3. 完成新续聊，检查独立 Done 播报。
-///
 /// 预期结果：
 ///   - 正断言：旧 Interrupted 和新 Done 各播报一次。
 ///   - 负断言：新回合不能被工具中间态或旧终态抢占，不重复播报旧 Interrupted。

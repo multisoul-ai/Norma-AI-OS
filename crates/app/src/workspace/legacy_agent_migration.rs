@@ -201,17 +201,14 @@ mod tests {
     }
 
     /// 真正旧卡片在内置名称用尽时使用备用名称，重新加载迁移不得重复创建定义。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   已有定义 = 30 个内置名称 + AgentA = 31；下一个可用备用名称为 AgentB。
     ///   旧卡片 = 1 张 Codex，非法 alias="Code Reviewer"，非手机端且无 definition_id。
     ///   迁移后定义 = 31 + 1 = 32；再次从磁盘恢复后新增定义 = 0。
-    ///
     /// 执行过程：
     ///   1. 填满名称池并创建旧卡片，执行真实迁移并保存快照。
     ///   2. 用新 Runtime 从磁盘加载，再次执行迁移。
     ///   3. 检查正式名称、稳定绑定与定义总数。
-    ///
     /// 预期结果：
     ///   - 正断言：旧卡片绑定 AgentB，首次迁移 1 张，重开后绑定不变。
     ///   - 负断言：不得使用已占用的 AgentA，不得再次新增定义或保留非法名称。
@@ -290,18 +287,15 @@ mod tests {
     }
 
     /// 旧 alias-only Agent 卡片首次打开时应创建定义并回写稳定绑定，第二次迁移不得重复创建。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   legacy cards = 2：合法 alias="小安"、非法 alias="Code Reviewer"
     ///   existing definitions = 0
     ///   第一次迁移新增定义 = 2；第二次迁移新增定义 = 0
     ///   非法 alias 回退名称池首项 = Alan
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 建立临时 project store，并向 Runtime document 放入两张 definition_id=None 卡片
     ///   2. migrate_legacy_agent_cards → 保留小安，为非法 alias 分配 Alan，并保存 snapshot
     ///   3. 再次执行迁移并读取 definitions、nodes 与持久化 snapshot
-    ///
     /// 预期结果：
     ///   - 正断言：第一次迁移 2 张、第二次 0 张，定义总数保持 2
     ///   - 正断言：两张卡片均有 definition_id，名称分别为小安与 Alan
@@ -389,15 +383,12 @@ mod tests {
     }
 
     /// 打开项目时清理泄漏的 QuickCard 定义，保留仍有卡片绑定的定义，内置名称随之归还。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
-    ///   QuickCard Alan 有卡片（live），QuickCard Bella 无卡片（泄漏）；初始 2 条，清理 1 条后剩 1 条。
+    /// 数据构造：QuickCard Alan 有卡片（live），QuickCard Bella 无卡片（泄漏）；初始 2 条，清理 1 条后剩 1 条。
     ///
     /// 执行过程：
     ///   1. 创建两条 quick 定义，画布只放置绑定 Alan 的卡片。
     ///   2. 执行 migrate_legacy_agent_cards（内部先清理泄漏定义）。
     ///   3. 读取定义列表。
-    ///
     /// 预期结果：
     ///   - 正断言：Alan 保留且卡片绑定不变。
     ///   - 负断言：Bella 被清理，不再占用内置名称。

@@ -6,18 +6,15 @@ use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
 
 /// App 全局 Socket 所有权：第二个入口不得删除或替换正在工作的 Norma socket。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   socket paths      = 1 个共享路径
 ///   listener attempts = first(1) + second(1) = 2 次
 ///   expected owners   = 1 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 第一个 listener 获取 lease 并绑定共享路径。
 ///   2. 第二个 listener 尝试绑定同一路径。
 ///   3. 再次连接共享路径，验证第一位所有者仍可达。
 ///   4. 释放第一位所有者，验证它清理自己的 socket。
-///
 /// 预期结果：
 ///   - 正断言：第二次绑定明确返回 `AddrInUse`。
 ///   - 正断言：第二次绑定失败后，原 socket 仍可连接。
@@ -53,17 +50,14 @@ fn second_listener_cannot_unlink_a_live_norma_socket() {
 }
 
 /// App 全局 Socket 路径安全：普通文件不能被当作 stale socket 删除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   occupied paths = 1 个普通文件
 ///   file bytes     = len("user-data") = 9 bytes
 ///   bind attempts  = 1 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在目标 socket 路径写入 9 字节用户文件。
 ///   2. 尝试启动 Norma listener。
 ///   3. 重新读取目标路径内容。
-///
 /// 预期结果：
 ///   - 正断言：绑定返回 `AddrInUse`。
 ///   - 正断言：原文件内容完整保留。
@@ -94,18 +88,15 @@ fn listener_refuses_to_replace_a_regular_file() {
 }
 
 /// Workspace 路由隔离：稳定 ID 精确选项目，旧 route 不能命中新窗口代次。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspaces = alpha(1) + beta(1) = 2 个
 ///   shared node IDs = node 7 × 2（刻意碰撞，但不参与路由）
 ///   alpha routes = old(1) + reopened(1) = 2 个代次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注册 alpha/route-a1 与 beta/route-b1，两个 payload 都含 node 7。
 ///   2. 按 beta 的稳定 ID 和 route 精确解析。
 ///   3. 注销 alpha/route-a1，再以 route-a2 重新注册 alpha。
 ///   4. 分别用旧 route-a1 和新 route-a2 解析 alpha。
-///
 /// 预期结果：
 ///   - 正断言：beta 解析只返回 beta payload。
 ///   - 正断言：重开后的 alpha 只接受 route-a2。
@@ -157,17 +148,14 @@ fn workspace_routes_are_exact_and_reject_closed_generations() {
 }
 
 /// 协议门禁：受管命令必须在副作用前拒绝旧版或未来版本客户端。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   current protocol = 3
 ///   tested versions  = old(1) + current(3) + future(4) = 3 个
 ///   command classes  = managed(true) + neutral(false) = 2 类
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对受管命令检查 v1、v3、v4。
 ///   2. 对非编排命令检查旧 v1 兼容路径。
 ///   3. 比较结构化错误码，不执行任何 Runtime 命令。
-///
 /// 预期结果：
 ///   - 正断言：v1 返回 client_upgrade_required，v4 返回 protocol_version_mismatch。
 ///   - 正断言：当前 v3 通过，非编排 v1 保持兼容。

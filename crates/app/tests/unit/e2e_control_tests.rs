@@ -36,7 +36,6 @@ fn control_selects_a_native_window_without_product_state() {
 /// 一条 token 只差最后一位的同样请求。
 ///
 /// 执行过程：分别调用 `parse_request`。
-///
 /// 预期结果：
 ///   - 正断言：正确 token 解析为 `Command::Mouse`，坐标 (120, 48)。
 ///   - 负断言：错误 token 返回错误，不产生任何命令。
@@ -78,7 +77,6 @@ fn malformed_or_tokenless_request_is_rejected() {
 /// 数据构造：32 字符 token（最短允许长度）；31 字符 token；缺 socket；空 socket。
 ///
 /// 执行过程：调用 `control_config`。
-///
 /// 预期结果：
 ///   - 正断言：socket + 32 字符 token 返回配置，路径与 token 原样保留。
 ///   - 负断言：31 字符 token、缺 socket、空 socket 都不启用。
@@ -117,7 +115,6 @@ fn channel_requires_socket_and_long_token() {
 /// 在 (310, 205) 处按住左键移动；在 (310, 205) 处抬起。
 ///
 /// 执行过程：调用 `mouse_input` 生成 `PlatformInput`。
-///
 /// 预期结果：
 ///   - 按下：左键、位置 (300, 200)、click_count 2、platform 修饰、不是 first_mouse。
 ///   - 按住移动：pressed_button 为左键；未按住时为 None。
@@ -226,7 +223,6 @@ fn scroll_command_uses_pixel_delta() {
 /// 数据构造：文本 "Ab/抽"。
 ///
 /// 执行过程：调用 `text_keystrokes`。
-///
 /// 预期结果：
 ///   - 4 个按键，key_char 依次为 "A" "b" "/" "抽"。
 ///   - "A" 的 key 为 "a" 且带 shift；"b" 不带 shift。
@@ -255,7 +251,6 @@ fn text_splits_into_typed_keystrokes() {
 /// 数据构造：成功响应带窗口 7、尺寸 1280×800、缩放 2；失败响应带错误文字。
 ///
 /// 执行过程：序列化两者。
-///
 /// 预期结果：
 ///   - 成功响应含 ok=true 与 window.number=7，且不含 error 字段、不含换行。
 ///   - 失败响应含 ok=false 与错误文字，且不含 window 字段。
@@ -292,7 +287,6 @@ fn responses_serialize_as_single_lines() {
 ///   一条缺少 text 字段的同类请求。
 ///
 /// 执行过程：分别调用 `parse_request`。
-///
 /// 预期结果：
 ///   - 正断言：解析为 `Command::DoubaoTranscript`，文本逐字相同。
 ///   - 负断言：缺少 text 的请求返回错误，不产生命令。

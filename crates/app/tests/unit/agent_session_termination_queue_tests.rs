@@ -50,21 +50,18 @@ fn dispatch(
 }
 
 /// Agent 会话直接终止：必须清除当前任务、等待队列和 pending，随后 Norma 新派发可立即执行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan/Codex），active cards = 1；
 ///   终止前任务 = task-1（当前）+ task-2（等待）= 2 项；
 ///   终止后新任务 = task-3 = 1 项；
 ///   每项真正提交 = 正文 write 1 次 + Enter CR(0x0d) write 1 次；
 ///   expected writes = task-1 的 2 次 + task-3 的 2 次 = 4 次，task-2 为 0 次。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活 Alan，标记 CLI Ready，经生产 Norma command seam 派发并提交 task-1；
 ///   2. 在 task-1 占用 Agent 时派发 task-2，使其进入 managed FIFO 等待队列；
 ///   3. 注入生产 SessionEnd Hook，并调用生产终态收口 advance_agent_task_queue；
 ///   4. 再经同一 Norma seam 派发 task-3，并推进 pending 的 Enter 阶段；
 ///   5. 检查公开回执、pending 状态和真实 PTY 写入顺序。
-///
 /// 预期结果：
 ///   - 正断言：终止收口发生变化，且 task-3 成为当前可提交任务；
 ///   - 正断言：PTY 只收到 task-1 与 task-3，各自正文和 Enter，共 4 次；
@@ -205,12 +202,10 @@ fn test_session_end_clears_waiting_tasks_before_next_norma_dispatch() {
 ///
 /// 数据构造：Alan 当前 task-1，等待 task-2。先把 runtime 写成 Done，再写成 Ended。
 /// 结算按发布顺序：第一条用 Done 和结果文本 "shipped"，第二条用 Ended。
-///
 /// 执行过程：
 ///   1. 派发并提交 task-1，task-2 进入等待队列。
 ///   2. 注入 Stop 与 SessionEnd，使实时状态停在 Ended。
 ///   3. 用发布当时的 Done 结算，再用 Ended 结算。
-///
 /// 预期结果：
 ///   - 正断言：task-1 状态是 succeeded，结果文本是 shipped。
 ///   - 正断言：task-2 状态是 interrupted。

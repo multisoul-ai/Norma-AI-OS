@@ -1,16 +1,13 @@
 use agent::{builtin_agent_names, AgentName, AgentNameRegistry};
 
 /// AN-1：Agent 呼叫名应接受规格内的纯英文与纯中文名称，并产生稳定匹配键。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   english = "Alan"，字符数 = 4，满足英文 2..=16 个 ASCII 字母
 ///   chinese = "小安"，字符数 = 2，满足中文 2..=8 个汉字
 ///   英文匹配键应按大小写不敏感规则得到 "alan"；中文匹配键保持 "小安"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. AgentName::parse("Alan") → 校验纯英文并保存显示名与小写匹配键
 ///   2. AgentName::parse("小安") → 校验纯中文并保存原文匹配键
-///
 /// 预期结果：
 ///   - 正断言：英文显示名为 Alan，匹配键为 alan
 ///   - 正断言：中文显示名和匹配键均为小安
@@ -44,16 +41,13 @@ fn agent_name_accepts_supported_english_and_chinese_names() {
 }
 
 /// AN-5：Master 固定身份名 Norma 必须保留，不能被 Canvas AgentCard 占用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   reserved names = 1（Norma，大小写不敏感）
 ///   attempts = 2（"Norma" + "norma"）
 ///   expected accepted = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 尝试解析显示名 Norma
 ///   2. 再以小写 norma 尝试绕过保留规则
-///
 /// 预期结果：
 ///   - 正断言：两种大小写都返回名称错误
 ///   - 负断言：任何 AgentCard 都不能获得 Master 的固定身份名
@@ -78,16 +72,13 @@ fn norma_identity_is_reserved_for_the_master_agent() {
 }
 
 /// AN-2：内置名称目录应固定提供 30 组英文正式名与中文语音别名。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   规格名称对数量 = 30
 ///   首项 = Alan / 艾伦，末项 = Rowan / 罗文
 ///   可自动分配索引范围 = 0..29，共 30 个候选
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. builtin_agent_names() → 返回固定顺序的只读目录
 ///   2. 读取索引 0 和索引 29 → 验证目录顺序及双语映射
-///
 /// 预期结果：
 ///   - 正断言：目录恰好有 30 项，首项和末项符合规格
 ///   - 正断言：Alan 的中文语音别名为艾伦，Rowan 的中文语音别名为罗文
@@ -129,18 +120,15 @@ fn builtin_agent_name_catalog_has_fixed_bilingual_entries() {
 }
 
 /// AN-3：自动命名应同时避开正式名称与内置中文语音别名占用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fixed order 前 3 项 = Alan、Bella、Bruno
 ///   occupied = ["艾伦", "Bella"]，共占用 2 个候选的匹配空间
 ///   Alan 的键集合 = ["alan", "艾伦"]，因“艾伦”冲突必须跳过
 ///   Bella 的键集合 = ["bella", "贝拉"]，因“Bella”冲突必须跳过
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. AgentNameRegistry::from_names 构建当前项目的占用键集合
 ///   2. next_available_builtin() 按固定目录依次预检 Alan、Bella、Bruno
 ///   3. 前两项冲突，第三项无冲突 → 返回 Bruno
-///
 /// 预期结果：
 ///   - 正断言：下一个名称是 Bruno，语音别名是布鲁诺
 ///   - 负断言：不能返回 Alan，否则中文别名唯一性未生效
@@ -176,18 +164,15 @@ fn builtin_allocator_skips_canonical_and_speech_alias_conflicts() {
 }
 
 /// AN-4：30 个内置名称全部占用后，自动命名必须继续生成合法唯一名称而不是形成角色上限。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   builtin occupied = 30 条（Alan..Rowan 全部占用）
 ///   generated occupied = 1 条（AgentA 已占用）
 ///   Total occupied = 30 + 1 = 31 条
 ///   首个后备候选 = AgentA，因冲突跳过；第二个后备候选 = AgentB
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 30 个内置正式名和 AgentA 建立占用表。
 ///   2. `next_available_name()` 先检查内置池，确认已无空位。
 ///   3. 后备生成器依次检查 AgentA、AgentB，并返回首个未占用的 AgentB。
-///
 /// 预期结果：
 ///   - 正断言：第 32 个角色名称为合法且唯一的 AgentB。
 ///   - 正断言：AgentB 可通过 AgentName 规则解析。

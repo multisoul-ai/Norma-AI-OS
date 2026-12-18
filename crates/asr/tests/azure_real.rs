@@ -6,19 +6,16 @@ use audio::{PcmAudioChunk, PcmFormat};
 use std::path::{Path, PathBuf};
 
 /// L3-AZURE-REAL-1：用户提供的真实 M4A 必须通过公开 RecognitionPipeline 识别。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   normalized audio = 16,000 samples/s × 2 bytes × mono
 ///   pipeline chunk    = 3,200 bytes = 100 ms PCM
 ///   request timeout   = 30 s（Azure short-audio client 固定上限）
 ///   stable fragments  = 4（Java / 创建一个项目 / 打开Java项目 / 我正在学习Java）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ffmpeg 将真实 M4A 标准化为 16 kHz mono PCM16
 ///   2. 通过公开 RecognitionPipeline 分 100 ms chunk 推送全部 PCM
 ///   3. 以 User 原因结束输入，Azure Cloud Provider 提交 WAV
 ///   4. 从统一事件流读取唯一 Final 并匹配稳定片段
-///
 /// 预期结果：
 ///   - 正断言：四个稳定片段均出现在真实 Final 中
 ///   - 负断言：不得返回 Failed/Cancelled，也不得把通道关闭当作成功

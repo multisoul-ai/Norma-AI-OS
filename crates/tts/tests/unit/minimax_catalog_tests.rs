@@ -14,17 +14,14 @@ impl MiniMaxVoiceApi for FakeVoiceApi {
 }
 
 /// MiniMax 账户音色被规范化为 System、Cloned、Generated 三个明确分组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   system voices = 1
 ///   cloned voices = 1
 ///   generated voices = 1
 ///   total = 1 + 1 + 1 = 3
-///
 /// 执行过程：
 ///   1. 通过 Provider 公共 query_voices seam 注入成功的 get_voice 响应。
 ///   2. 读取规范化目录及每个分组。
-///
 /// 预期结果：
 ///   - 正断言：三个具体 Voice ID 各自在正确分组中。
 ///   - 负断言：Cloned 与 Generated 不会被错误归入 System。
@@ -92,14 +89,11 @@ fn query_voices_normalizes_three_provider_groups_without_merging() {
 }
 
 /// MiniMax Provider 的 Debug 输出不包含用户 API Key。
-///
-/// 数据构造（含关键数值的推导过程）：
-///   secret occurrences allowed in Debug = 0
+/// 数据构造：secret occurrences allowed in Debug = 0
 ///
 /// 执行过程：
 ///   1. 用明显的测试密钥构造 Provider。
 ///   2. 生成 Debug 字符串。
-///
 /// 预期结果：
 ///   - 正断言：输出仍可识别为 MiniMaxProvider。
 ///   - 负断言：密钥原文不出现。

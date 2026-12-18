@@ -3,16 +3,13 @@ use agent::{MemoryKind, MemoryScope};
 use storage::{DatabasePaths, MemoryStore};
 
 /// 表单编辑能通过生产解析器，保留中文、引号、类别和已有修改信息。
-///
 /// 数据构造：
 ///   - 名称包含中文、冒号与双引号；描述为空，验证可选用途。
 ///   - type=feedback，modified=2026-10-03；正文为两行中文，含 Markdown 分隔线。
 ///   - 空个人范围只预览 1 条，不实际发布。
-///
 /// 执行过程：
 ///   1. 将字段编码为 Markdown，送入 MemoryStore 的真实导入校验。
 ///   2. 核对解析后的字段，再剥离 frontmatter 验证正文完整。
-///
 /// 预期结果：
 ///   - 正断言：字段、类型、修改信息和正文保持原值。
 ///   - 负断言：预览不发布主题，正文不包含内部 frontmatter。

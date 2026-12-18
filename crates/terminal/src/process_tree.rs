@@ -248,18 +248,15 @@ mod tests {
     }
 
     /// 已退出 PTY 的 PID 被复用时，旧身份不得终止复用该 PID 的无关进程。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   sentinel = `/bin/sleep 30`，30s 远大于测试 50ms 的观测窗口
     ///   stale identity = sentinel 的真实 PID + 人为改变的启动微秒
     ///   fallback calls 初始值 = 0
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 启动树外 sentinel 并捕获真实进程身份
     ///   2. 只改变身份中的启动时间，模拟旧 PTY PID 已被 sentinel 复用
     ///   3. 请求终止 stale identity，等待 50ms 观察信号结果
     ///   4. 清理 sentinel，避免测试留下进程
-    ///
     /// 预期结果：
     ///   - 正断言：sentinel 仍存活，证明 PID 相同但身份不同时不会误杀
     ///   - 负断言：fallback kill 调用次数仍为 0，不能绕过身份保护按裸 PID 终止

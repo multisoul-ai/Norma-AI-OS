@@ -56,8 +56,7 @@ fn run(
         if page.direction == "newer" {
             read.cursor = page.cursor.clone();
         }
-        // ponytail: Codex sends the changed recent20-turn page; use Provider item deltas if bandwidth
-        // is measured to dominate. Claude already advances its exact full-record cursor.
+        // Codex resends the latest 20 turns on change. Claude advances its full-record cursor.
         let event = projection.update(page)?;
         if event.page.is_some() || sent_at.elapsed() >= Duration::from_secs(2) {
             if conversation::verify_live(shared, request, scope, device_id, token)?

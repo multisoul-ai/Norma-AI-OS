@@ -308,7 +308,7 @@ fn permission_input_matches(event: &AgentHookEvent, original: &Value) -> bool {
         })
 }
 
-// ponytail: observed Codex 0.153.4 local Bash menu only; unknown layout/tool remains desktop-only.
+// Observed Codex 0.153.4 local Bash menu only; unknown layout/tool remains desktop-only.
 fn codex_dialog_keys(
     lines: &[String],
     command: &str,
@@ -370,8 +370,7 @@ fn codex_choices(tail: &[String]) -> Option<(terminal::Key, terminal::Key)> {
     Some((terminal::Key::Char('y'), terminal::Key::Escape))
 }
 
-// ponytail: Claude 2.1.202 native Bash dialog only. Unknown layouts/tools fail closed;
-// replace this small contract with a Provider request-response API when native CLI exposes one.
+// Only the Claude 2.1.202 native Bash dialog is supported. Unknown layouts and tools fail closed.
 fn dialog_keys(lines: &[String], command: &str, description: &str) -> Option<(char, char)> {
     if command.is_empty() || command.len() > 2048 || command.chars().any(char::is_control) {
         return None;
@@ -432,7 +431,7 @@ fn claude_choices(tail: &[String], expected_footer: &str) -> Option<(char, char)
     }
 }
 
-// ponytail: accept only the complete native Create file preview; clipped or wrapped diffs stay on desktop.
+// Accept only the complete native Create file preview; clipped or wrapped diffs stay on desktop.
 pub(super) fn write_dialog_keys(
     lines: &[String],
     input: &Value,

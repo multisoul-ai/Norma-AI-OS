@@ -1,10 +1,8 @@
 /// Working Snake 不应挂在 CanvasSurface 子树内，且仍使用圆角路径 segment。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   GPUI overflow_hidden 只生成矩形 ContentMask，不会按 rounded radius 裁剪子元素。
 ///   因此任何 top/left/right/bottom 直线 chase layer 都会在圆角区域画出直角线。
 ///   正确路径是通过 PathBuilder::stroke 画圆角矩形路径上的短 segment。
-///
 /// 执行过程：
 ///   1. 读取 canvas/view.rs 与 canvas/working_snakes.rs 源码
 ///   2. 检查不再导入/调用 chase_border_layer
@@ -13,7 +11,6 @@
 ///   5. 检查 tooltip、queue panel 与 dispatch effect 位于 Snake 之后，避免被边框穿透覆盖。
 ///   6. 检查 cards/snake/view.rs 由局部 Entity 调用 render_working_snake_border。
 ///   7. 读取 cards/snake.rs，检查使用 PathBuilder::stroke 和 arc_to 画圆角路径。
-///
 /// 预期结果：
 ///   - 正断言：node_div 仍保留 rounded + overflow_hidden 的自身圆角结构
 ///   - 负断言：不应导入/调用 chase_border_layer
@@ -106,16 +103,13 @@ fn test_working_state_does_not_mount_chase_border_layer() {
 }
 
 /// 卡片顶部不应再绘制独立的白色高光线，避免玻璃标题栏上方出现突兀横线。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   原高光为 height = 1px，left/right = node_card_radius_px(1.0) = 22px。
 ///   它横跨标题栏顶部的中间区域，在浅色壁纸和 Ended 状态下会呈现为明显白线。
-///
 /// 执行过程：
 ///   1. 读取 Canvas 卡片的生产渲染源码。
 ///   2. 检查不再构造 edge_highlight 子元素。
 ///   3. 检查卡片子树不再挂载该独立高光层。
-///
 /// 预期结果：
 ///   - 正断言：卡片仍保留圆角外壳、标题分界和状态边框。
 ///   - 负断言：不得存在 1px 的 edge_highlight 横线或其 child 挂载点。

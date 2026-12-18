@@ -128,8 +128,7 @@ impl MemoryStore {
             revision: current.revision,
             manifest_sha256: digest.clone(),
         });
-        // ponytail: rollback walks the immutable ancestry; add an authenticated
-        // history index only when long-lived collections make this measurably slow.
+        // Rollback follows the immutable ancestry.
         while let Some(current) = pointer {
             if current.revision == target {
                 return self.load_revision(scope, directory, &current);
@@ -182,8 +181,7 @@ impl MemoryStore {
         };
         let topics = prepared.child("topics", true)?;
         let mut records = BTreeMap::new();
-        // ponytail: copy the bounded collection for each commit; share unchanged
-        // immutable files only if real memory volumes make these copies expensive.
+        // Each commit copies the bounded collection.
         for (id, entry) in entries {
             topics.write_new(&format!("{}.md", id.as_str()), entry.markdown.as_bytes())?;
             records.insert(

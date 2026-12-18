@@ -38,8 +38,7 @@ final class CloudInvitationLinkTests: XCTestCase {
     }
 
     /// 邀请深链只接受 Norma 自有 scheme 和固定 invite 主机，不能把外部链接当作云服务配置。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   32 字节随机邀请以 base64url 表示为 43 字符；测试用 43 个 A 模拟合法编码长度。
     ///   另给出 2 个错误目的地：外部 HTTPS 主机和 Norma 内的其他路径。
     ///

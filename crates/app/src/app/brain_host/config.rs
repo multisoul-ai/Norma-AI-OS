@@ -64,7 +64,6 @@ pub(crate) struct BrainSettings {
     pub summary: SummaryEvery,
     pub autonomy: Autonomy,
     pub slow_reminder: SlowReminder,
-    /// 多个审批同时到达时并行判断。
     pub parallel_approvals: bool,
     /// 大脑的汇报是否出声；关闭后大脑照常工作，只是不说话。
     pub speak: bool,
@@ -75,7 +74,6 @@ pub(crate) struct BrainSettings {
 }
 
 impl BrainSettings {
-    /// 所选后端要用的模型。
     pub(crate) fn models_for(&self, kind: BackendKind) -> ModelPair {
         match kind {
             BackendKind::ClaudeCode => ModelPair {

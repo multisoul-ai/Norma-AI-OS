@@ -5,18 +5,15 @@ use gpui::TestAppContext;
 use std::sync::{mpsc, Arc, Mutex};
 
 /// STR-BACKLOG-1：单个模型 delta 产生九个完整语音段时不得触发旧 staging queue 错误。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   complete sentences  = 9（每句不少于 8 字，均可立即形成独立 segment）
 ///   old staging slots   = 8
 ///   overflow            = 9 - 8 = 1 segment
 ///   active characters   < 9 × 60 = 540 < 10,000
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离 App 实例中配置 Fake TTS 与 Recording playback，进入 Thinking。
 ///   2. 开始 reply stream，并一次注入含九个完整句子的模型 delta。
 ///   3. 结束模型文本流并推进前台/后台任务直到稳定，再读取显示文本和错误状态。
-///
 /// 预期结果：
 ///   - 正断言：完整九句显示文本必须保留，并最终完成 reply 生命周期。
 ///   - 正断言：九个 segment 均处于 10,000 active-character 容量范围内。
@@ -92,20 +89,17 @@ fn test_one_delta_with_nine_segments_does_not_fail_bounded_reply_queue() {
 }
 
 /// STR-BACKLOG-2：慢速 Provider 面对四十个 60 字 segment 时必须完整消费 backlog 后再 finish。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   speech segments       = 40
 ///   characters/segment    = 60
 ///   active characters     = 40 × 60 = 2,400
 ///   old pending envelope  = 16 × 60 = 960
 ///   new remaining budget  = 10,000 - 2,400 = 7,600
 ///   Provider permits      = 40（每个 push_text 恰好消费 1 个）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 给单个 App runtime 注入可控 GatedTtsClient，并让第一个 push 等待 permit。
 ///   2. 连续注入四十个 60 字 delta 后结束模型流，使 command channel 和 backlog 同时积压。
 ///   3. 读取 active backlog，随后释放四十个 permit 并推进任务直到播放完成。
-///
 /// 预期结果：
 ///   - 正断言：active backlog 在 Provider 停滞时保留全部 2,400 字。
 ///   - 正断言：首段、中段和尾段严格按序各 push 一次，尾段之后恰好 finish 一次。
@@ -266,19 +260,16 @@ fn test_slow_provider_drains_forty_segments_before_finish_without_truncation() {
 }
 
 /// STR-BACKLOG-3：active speech 超过 10,000 字时必须保留完整显示文本并排空已接受前缀。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   full segments        = 166 × 60 + 40 = 10,000 active characters
 ///   overflow sentence    = 10 characters，令 attempted active = 10,010
 ///   accepted pushes      = 166 + 1 tail = 167
 ///   rejected pushes      = 1 overflow sentence + 1 later visible sentence
 ///   Provider permits     = 167（只对应已接受前缀）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 gated Provider 尚未消费时填满恰好 10,000 active characters。
 ///   2. 注入 overflow 与后续文字 → 继续扩展显示文本，但关闭本轮 speech input。
 ///   3. 释放 167 个 permit → 已接受前缀完整 push、finish 和播放，拒绝段不进入 TTS。
-///
 /// 预期结果：
 ///   - 正断言：容量消息立即可见，完整文字包含 overflow 后的最终句。
 ///   - 正断言：已接受的首段和第 167 段尾部均播报，随后恰好 finish 一次。

@@ -7,19 +7,16 @@ use norma::protocol::{
 };
 
 /// DR-A2A-T-1：同 Workspace 的 Agent CLI 委派成功后，视觉回执必须从来源 Agent 指向目标 Agent。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 2（浩宇/Codex + 老乔/Claude）
 ///   active source roots = 1（浩宇正在执行用户根任务）
 ///   delegated assignments = 1（浩宇 → 老乔）
 ///   expected business receipts = 1；expected visual effects = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App，在同一 Canvas 创建并激活浩宇与老乔两张 Agent Card。
 ///   2. 为浩宇注册一个真实外部根任务，使 CLI 子委派具有可信 parent lineage。
 ///   3. 通过生产高层入口以 `AgentDispatchSource::agent(浩宇)` 向老乔派发任务。
 ///   4. 同时读取业务 receipt 与 MotionStore 的公开 presentation seam。
-///
 /// 预期结果：
 ///   - 正断言：业务层仍返回唯一 Queued receipt，目标是老乔节点。
 ///   - 正断言：视觉层只创建一个 effect，来源是浩宇节点、目标是老乔节点。
@@ -151,19 +148,16 @@ fn test_agent_dispatch_receipt_spawns_visual_effect_from_source_agent_to_target_
 }
 
 /// DR-A2A-T-2：来源 Agent Card 离开可见 Canvas 时只跳过视觉副作用，业务指派仍须成功。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 2（浩宇/Codex + 老乔/Claude）
 ///   source bounds = (-10_000, -10_000, 240, 160)，中心 = (-9_880, -9_920)
 ///   delegated assignments = 1；expected business receipts = 1
 ///   expected visual effects = 0；expected unavailable skips = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活浩宇、老乔，为浩宇注册可信根任务。
 ///   2. 保留业务节点身份，但把浩宇 presentation rect 移到 viewport 外。
 ///   3. 继续通过生产高层入口从浩宇向可见的老乔派发任务。
 ///   4. 分别读取业务 receipt、视觉 presentation 与 unavailable 诊断。
-///
 /// 预期结果：
 ///   - 正断言：业务层仍返回唯一 Queued receipt，目标仍是老乔。
 ///   - 正断言：视觉层记录一次来源不可见跳过。

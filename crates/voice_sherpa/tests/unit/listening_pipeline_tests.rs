@@ -11,18 +11,15 @@ use std::sync::{mpsc, Mutex, OnceLock};
 static VAD_PATH_ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 /// LP-UT-1: ASR 安装完整但缺失真实 VAD 时，启动入口必须同步返回可见错误。
-///
 /// 数据构造：
 ///   model_dir = 临时受管目录，含 3 个 ASR 占位文件与匹配清单，但不含 Silero VAD；
 ///   MULTISOUL_SILERO_VAD_MODEL_DIR = model_dir/missing-vad（不存在，屏蔽开发资源回退）；
 ///   PCM 与事件通道均为空，确保失败只来自模型初始化。
-///
 /// 执行过程：
 ///   1. 领域校验先把完整 ASR 占位安装转换成 AvailableAsrModel；
 ///   2. 以进程级互斥锁临时指定不存在的 VAD 路径，隔离本机 assets/models/silero_vad 回退；
 ///   3. 调用公开的 spawn_listening_pipeline_loop，随后立即恢复环境变量；
 ///   4. 检查启动结果，不等待后台线程或依赖麦克风。
-///
 /// 预期结果：
 ///   - 正断言：返回 SpeechError::ModelNotFound；
 ///   - 负断言：不得返回 Ok(JoinHandle)，否则 app 会误进入 Listening 后静默失效。
@@ -68,18 +65,15 @@ fn test_listening_pipeline_start_reports_missing_models_before_spawning() {
 }
 
 /// LP-UT-2: 官方 16kHz 测试语音必须走通真实 VAD→流式 ASR→DialogueSession。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   WAV = assets/models/paraformer/test_wavs/0.wav，16kHz/mono/PCM16；
 ///   chunk = 512 samples = 1024 bytes，与 Silero VAD window_size 对齐；
 ///   尾部静音 = 16_000 samples = 1 秒，用于超过 0.25 秒 endpoint 阈值。
-///
 /// 执行过程：
 ///   1. 用真实 Paraformer + Silero 构造 SherpaListeningPipeline；
 ///   2. 逐块送入 WAV，再送入 1 秒静音；
 ///   3. 收集 SpeechStart、partial 与 FinalTranscript；
 ///   4. 将 final 应用到已进入 Listening 的 DialogueSession。
-///
 /// 预期结果：
 ///   - 正断言：至少出现一次 SpeechStart 与非空 FinalTranscript；
 ///   - 正断言：DialogueSession 从 Listening 进入 Thinking 并保存 transcript；
@@ -124,18 +118,15 @@ fn test_real_wav_reaches_final_transcript_and_thinking() {
 }
 
 /// LP-UT-3：Zipformer 官方工件必须通过统一 Transducer factory 产生 partial 与 final。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model ID = zipformer-streaming-zh-int8-2025-06-30（固定官方工件）
 ///   WAV = assets/models/paraformer/test_wavs/0.wav，16kHz/mono/PCM16
 ///   chunk = 512 samples = 1024 bytes
 ///   尾部静音 = 16_000 samples = 1 秒
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从 Application Support 受管目录校验 Zipformer 安装
 ///   2. 统一 factory 构造 Online Transducer pipeline
 ///   3. 逐块输入真实 WAV 与 1 秒静音，收集事件
-///
 /// 预期结果：
 ///   - 正断言：Zipformer 至少产生一个非空 partial 与一个非空 final
 ///   - 负断言：不得只触发 SpeechStart 而没有可提交文本

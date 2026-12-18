@@ -58,16 +58,13 @@ fn blue(question: &norma::protocol::PendingQuestion) -> Vec<QuestionAnswer> {
 }
 
 /// 场景：Grok 岛内作答必须是顶层 deny，不能照抄 Claude 的 allow+updatedInput。
-///
 /// 数据构造：
 ///   工具名 ask_user_question（实机 ev-00），双 casing 同时存在
 ///   选项 Blue/Green，选择第 0 项 Blue
-///
 /// 执行过程：
 ///   1. from_profile(Grok) 解析 PreToolUse
 ///   2. answer_output 生成桥接 JSON
 ///   3. sanitize_hook_response 去掉 answers，得到 hook stdout
-///
 /// 预期结果：
 ///   - 正断言：stdout 为 decision=deny，reason 含 Blue
 ///   - 负断言：不得出现 permissionDecision=allow 或 updatedInput

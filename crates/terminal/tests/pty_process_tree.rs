@@ -50,18 +50,15 @@ fn stop_sentinel(sentinel: &mut Child) {
 }
 
 /// PTY 进程树 helper：直接子进程忽略 SIGHUP，并派生一个独立 session 的孙进程。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   root helper = 当前 integration-test binary
 ///   grandchild  = 同一 binary 的 ignored helper
 ///   sleep       = 60s，远大于父测试最多 3s 的观测窗口，确保不会自行退出
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. root helper 忽略 SIGHUP，模拟 Codex launcher 不响应 clone_killer
 ///   2. 派生 grandchild helper → grandchild 调用 setsid() 脱离 root process group
 ///   3. 把 grandchild PID 写入父测试指定的文件
 ///   4. root 保持存活，等待被 PtyHandle::kill 清理
-///
 /// 预期结果：
 ///   - 正断言由父测试完成：root 与 grandchild 都会被清理
 ///   - 负断言由父测试完成：树外 sentinel 不会被清理
@@ -97,15 +94,12 @@ fn pty_process_tree_root_helper() {
 }
 
 /// PTY 孙进程 helper：创建独立 session/process group，验证清理不只依赖根 PGID。
+/// 数据构造：sleep = 60s，远大于父测试 kill 后 500ms 的稳定窗口
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   sleep = 60s，远大于父测试 kill 后 500ms 的稳定窗口
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. grandchild 调用 setsid()，不再属于 PTY root 的 process group
 ///   2. 忽略 SIGHUP，避免依赖终端默认挂断行为自行退出
 ///   3. 持续存活，直到受管进程树清理明确终止它
-///
 /// 预期结果：
 ///   - 正断言由父测试完成：调用 PtyHandle::kill 后该 PID 消失
 ///   - 负断言由父测试完成：不能因为只杀根 PGID 而继续存活
@@ -125,21 +119,18 @@ fn pty_process_tree_grandchild_helper() {
 }
 
 /// 关闭真实 PTY 时，必须终止忽略 SIGHUP 的直接子进程和独立 PGID 孙进程，且不误杀树外进程。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PTY root      = ignored root helper，忽略 SIGHUP
 ///   grandchild    = ignored grandchild helper，setsid() + 忽略 SIGHUP
 ///   sentinel      = `/bin/sleep 30`，由父测试直接启动，不属于 PTY root 后代
 ///   helper ready  = 最多等待 2s = 100 次 × 20ms 文件轮询
 ///   kill settle   = 500ms，足够完成本机信号投递，同时远小于 helper/sentinel 的 30～60s 自然退出时间
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动树外 sentinel，并记录其 PID
 ///   2. 通过 PtyHandle::spawn_command 启动 root helper
 ///   3. root 派生独立 session 的 grandchild，并通过文件发布 PID
 ///   4. 调用 PtyHandle::kill，等待 500ms 后检查三个 PID
 ///   5. 无论断言结果如何都强制清理 helper/sentinel，避免测试自身留下进程
-///
 /// 预期结果：
 ///   - 正断言：root PID 不再存在
 ///   - 正断言：grandchild PID 不再存在

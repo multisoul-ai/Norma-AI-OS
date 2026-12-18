@@ -2,19 +2,16 @@ use super::*;
 use workspace::WorkspaceSource;
 
 /// R-1: RecentStore 以 SQLite 持久化最近项目，并按路径去重和时间倒序。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first path = temp/alpha-workspace，真实目录
 ///   second path = temp/beta-workspace，真实目录
 ///   record count = first 打开 2 次 + second 打开 1 次，但按 path 去重后应为 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. RecentStore::new(app.sqlite)
 ///   2. record_opened(first, Open) → SQLite upsert 最近项目记录
 ///   3. record_opened(second, Open) → 写入第二条记录
 ///   4. record_opened(first, Clone) → first 去重更新为最新记录
 ///   5. load() → 按 last_opened_at_unix 倒序读取
-///
 /// 预期结果：
 ///   - 正断言：最终 records.len() == 2，第一条是 first
 ///   - 正断言：first 的 source 更新为 Clone
@@ -61,17 +58,14 @@ fn test_record_opened_persists_sqlite_and_dedupes_by_path() {
 }
 
 /// R-2: save/load 往返保留固定时间和 Clone 来源。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   record.path = /tmp/saved-workspace
 ///   last_opened_at_unix = 42（固定时间，避免依赖系统时钟）
 ///   source = Clone（覆盖非 Open 分支）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 RecentWorkspaces{records:[record]}
 ///   2. save() 删除旧表内容并插入 record
 ///   3. load() 从 SQLite 读回 record
-///
 /// 预期结果：
 ///   - 正断言：读回 records 与写入 records 完全一致
 ///   - 负断言：source 不应退化为 Open
@@ -104,18 +98,15 @@ fn test_save_and_load_round_trips_recent_records() {
 }
 
 /// R-3: 删除最近项目必须从 SQLite 持久化表移除精确路径，且不影响其它项目。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   alpha path = temp/alpha-workspace，真实目录
 ///   beta path  = temp/beta-workspace，真实目录
 ///   初始记录数 = 2；删除目标数 = 1；预期持久化剩余数 = 2 - 1 = 1
 ///   beta 目录在删除 Recent 记录前被移除，因此 canonicalize(beta) 会失败
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. record_opened(alpha) 与 record_opened(beta) 写入 app.sqlite。
 ///   2. 删除 beta 目录，再以已存的 canonical path 从 recent_workspaces 删除 beta。
 ///   3. 重新 load()，确认删除跨 store 调用仍已持久化。
-///
 /// 预期结果：
 ///   - 正断言：即使 beta 文件夹已不存在，第一次 remove 仍返回 true，重新读取只保留 alpha。
 ///   - 负断言：beta 不应残留在 SQLite，第二次 remove 应返回 false。

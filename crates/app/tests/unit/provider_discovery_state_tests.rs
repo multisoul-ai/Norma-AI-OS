@@ -5,17 +5,14 @@ use super::super::{
 use crate::settings::voice::{VoiceRequirement, VoiceRequirementState};
 
 /// Provider 目录失败回退：只有目录能力缺失才开放手动模型，并且验证成功前保持未就绪
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 硬门槛数量 = 1
 ///   模型目录结果 = 0 models（ModelListUnavailable）
 ///   手动模型 = custom-model-v1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 fresh Voice state 并记录“模型目录不可用”分类错误
 ///   2. 检查 UI 状态进入 ManualRequired，但 Provider 门槛仍为 Failed
 ///   3. 模拟后台对手动模型的真实请求验证成功并记录结果
-///
 /// 预期结果：
 ///   - 正断言：目录失败展示手动回退，验证后 Provider 变为 Ready
 ///   - 负断言：仅填写模型名不能绕过验证提前 Ready
@@ -63,17 +60,14 @@ fn manual_provider_model_requires_explicit_validation_before_ready() {
 }
 
 /// Provider 模型目录成功：目录成员资格不能替代真实聊天请求验证
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 返回模型数 = 2
 ///   用户选择模型数 = 1（gpt-test）
 ///   真实验证调用数 = 0（本测试只覆盖目录与选择状态）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 记录 `/models` 返回的两个模型
 ///   2. 从目录中选择 gpt-test 并保存为当前模型
 ///   3. 在真实验证结果尚未返回前读取 Provider 硬门槛
-///
 /// 预期结果：
 ///   - 正断言：目录和选择结果被保留，便于后续发起真实验证
 ///   - 负断言：仅列出或选择模型均不得把 Provider 标记为 Ready
@@ -110,17 +104,14 @@ fn discovered_model_stays_unready_until_real_request_validation() {
 }
 
 /// Provider 异步代次：旧连接结果不得覆盖用户发起的新配置
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   首次 generation = N
 ///   重置后 generation = N + 1（wrapping_add）
 ///   可接受旧结果数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 开始第一次 Provider discovery 并保存 generation
 ///   2. 模拟用户编辑配置，使 discovery 重置并推进 generation
 ///   3. 分别检查旧、新 generation 的接收条件
-///
 /// 预期结果：
 ///   - 正断言：当前 generation 可被接收
 ///   - 负断言：第一次异步结果必须被拒绝，不能覆盖新配置
@@ -149,17 +140,14 @@ fn stale_provider_discovery_generation_is_rejected_after_reset() {
 }
 
 /// 已完成的 AI Connection 遭遇临时网络故障：配置与 API Key 状态必须保持就绪。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   completed setup = 1
 ///   saved OpenAI-compatible profile = 1（base URL + model + credential ref + secret）
 ///   catalog failures = 1（Connection，代表离线、DNS 或服务暂时不可达）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从已完成 setup 的 OpenAI-compatible 配置构造 Voice state。
 ///   2. 注入 ProviderCatalogError::Connection，模拟刷新模型目录时发生网络故障。
 ///   3. 读取 API Key 配置标记、内存 secret、错误详情与 Provider requirement。
-///
 /// 预期结果：
 ///   - 正断言：连接错误详情仍被保留，便于界面提示用户重试。
 ///   - 正断言：API Key、model 与 Provider 配置门槛继续保持 Ready。

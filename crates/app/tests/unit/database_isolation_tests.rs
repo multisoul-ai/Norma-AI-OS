@@ -11,18 +11,15 @@ fn echo_factory() -> runtime::PtyFactory {
 }
 
 /// DBI-0：每个自动化 App 实例都必须获得独占临时数据库根，并由 Guard 回收。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   自动化数据库实例数 = first(1) + second(1) = 2
 ///   每个实例 app DB 数 = 1
 ///   预期唯一数据库路径数 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续创建两个自动化测试数据库生命周期对象。
 ///   2. 比较两个 app DB 路径，并检查各自父目录已经创建。
 ///   3. 释放 first Guard，检查仅 first 根被删除，second 根仍存在。
 ///   4. 释放 second Guard，检查 second 根也被删除。
-///
 /// 预期结果：
 ///   - 正断言：两个实例拥有不同且已创建的临时根。
 ///   - 正断言：释放各自 Guard 后，对应临时根被删除。
@@ -78,17 +75,14 @@ fn test_isolated_automation_database_lifetime_is_unique_and_guarded() {
 }
 
 /// DBI-0B：运行模式只能由打包编译标记决定，本地构建默认进入 Test。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home = /Users/tester
 ///   compile marker cases = disabled(1) + enabled(1) = 2
 ///   预期模式 = Test(1) + Production(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对相同 HOME 关闭 production-data 标记解析路径。
 ///   2. 对相同 HOME 开启 production-data 标记解析路径。
 ///   3. 比较两种模式和 app DB 物理路径。
-///
 /// 预期结果：
 ///   - 正断言：未带标记的 cargo run 语义使用固定 Test 路径。
 ///   - 正断言：带标记的正式打包语义使用 Production 路径。
@@ -128,17 +122,14 @@ fn test_compile_marker_selects_production_while_local_build_defaults_to_test() {
 }
 
 /// DBI-0D：独立进程测试根只能覆盖 Test 路径，不能把 Production 重定向。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home = /Users/tester
 ///   L3 test root = /tmp/norma-l3
 ///   mode cases = Test(1) + Production(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Test 模式携带显式 L3 根解析数据库路径。
 ///   2. Production 模式携带相同 L3 根解析数据库路径。
 ///   3. 分别与 L3 临时路径和正式 Application Support 路径比较。
-///
 /// 预期结果：
 ///   - 正断言：Test 模式 app DB 位于 L3 临时根。
 ///   - 正断言：Production 仍使用正式路径。
@@ -172,18 +163,15 @@ fn test_external_test_root_overrides_only_test_mode() {
 }
 
 /// DBI-0E：外部 Test 根不得直接或经符号链接解析到 Production 数据目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home = temp/home
 ///   Production root = home/Library/Application Support/Norma OS
 ///   冲突入口 = direct root(1) + symlink alias(1) + symlink/..(1) = 3
 ///   三个入口最终候选 app DB 均 = Production root/app.sqlite
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Production 数据目录、child 目录和两条绝对符号链接。
 ///   2. 分别把 Production 目录、直接符号链接、`child` 链接后的 `..` 作为 Test 根。
 ///   3. 检查三次解析都明确失败，且错误保留各自的调用方路径。
-///
 /// 预期结果：
 ///   - 正断言：直接根、符号链接根与链接后的 `..` 都返回 InvalidTestDataRoot。
 ///   - 负断言：任一路径都不得生成指向 Production app.sqlite 的 Test DatabasePaths。
@@ -241,18 +229,15 @@ fn test_external_test_root_rejects_direct_and_symlinked_production_directory() {
 }
 
 /// DBI-1：显式 Test DatabasePaths 构造 App 时，所有启动设置必须来自 Test app DB。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Production app DB = production/app.sqlite，主题为 `sapphire-night`
 ///   Test app DB = test/app.sqlite，主题为 `forest-mint`
 ///   App launches = 1，候选数据库 = Production(1) + Test(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别向 Production 与 Test SettingsStore 写入不同主题哨兵。
 ///   2. 用显式 Test DatabasePaths 和测试 PTY 构造 headless MultisoulApp。
 ///   3. 通过公开 Settings snapshot 读取启动后的有效主题。
 ///   4. 比较 Production SQLite 原始字节并重新读取主题，确认启动过程未改写它。
-///
 /// 预期结果：
 ///   - 正断言：App 启动主题为 Test 哨兵迁移后的 `deep-petrol`。
 ///   - 正断言：Production 哨兵仍为 `sapphire-night`。
@@ -313,17 +298,14 @@ fn test_app_bootstrap_reads_only_the_explicit_test_app_database() {
 }
 
 /// DBI-2：显式 Test App 进入 workspace 后只能绑定并迁移 `project.test.sqlite`。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Test app DB = temp/data/app.sqlite
 ///   workspace = temp/workspace
 ///   候选项目库 = project.sqlite(Production) + project.test.sqlite(Test) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用显式 Test DatabasePaths 构造 headless App。
 ///   2. 通过公开 `enter_canvas_for_test` 进入临时 workspace。
 ///   3. 检查全局项目数据库文件及项目目录。
-///
 /// 预期结果：
 ///   - 正断言：Test 项目数据库被创建并可用于后续持久化。
 ///   - 负断言：Production `project.sqlite` 不得被创建。
@@ -357,21 +339,18 @@ fn test_app_workspace_binding_uses_only_the_test_project_database() {
 }
 
 /// DBI-3：真实 workspace 打开与保存必须恢复 Test 哨兵并保持 Production 快照不变。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Test app DB = temp/data/app.sqlite
 ///   workspace = temp/workspace
 ///   Production snapshot = Rect node_id=101, color=0x111111
 ///   Test snapshot = Rect node_id=202, color=0x222222
 ///   App 新增 Test 节点 = 1，因此保存后 Test 节点数 = 1 + 1 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别向 `project.sqlite` 与 `project.test.sqlite` 写入不同快照哨兵。
 ///   2. 用显式 Test DatabasePaths 构造 App，并走真实 workspace 打开流程。
 ///   3. 检查 Runtime 只恢复 node_id=202，不恢复 node_id=101。
 ///   4. 向 Runtime 新增一个 Rect、标记 Canvas dirty 并同步 flush。
 ///   5. 分别重读 Production 与 Test 快照。
-///
 /// 预期结果：
 ///   - 正断言：Runtime 恢复 Test 哨兵且保存后 Test 快照包含 2 个节点。
 ///   - 正断言：Production 快照仍只包含 node_id=101。

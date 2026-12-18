@@ -6,20 +6,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tempfile::tempdir;
 
 /// Grok Build 会话发现：只在当前 workspace 的 URL 编码目录中选择最近活动的 session。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace = `/Users/alan/Norma 项目`
 ///   encodeURIComponent(workspace) = `%2FUsers%2Falan%2FNorma%20%E9%A1%B9%E7%9B%AE`
 ///   当前 workspace session 数 = 2：`grok-old` + `grok-new`
 ///   foreign workspace session 数 = 1：`grok-foreign`
 ///   old updates.jsonl mtime = now - 2s；new updates.jsonl mtime = now
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离 GROK_HOME 下创建当前 workspace 的 old/new session 目录；
 ///   2. 把 old 的活动文件时间回拨 2 秒，并在另一个 workspace 创建更新文件；
 ///   3. 调用 `find_grok_session_id_inner`，只扫描当前 workspace 的一级 session 目录；
 ///   4. 比较每个 session 的已知活动文件 mtime，选择最近的 UUID 目录名。
-///
 /// 预期结果：
 ///   - 正断言：返回当前 workspace 最近活动的 `grok-new`；
 ///   - 负断言：不得返回更旧的 `grok-old`；

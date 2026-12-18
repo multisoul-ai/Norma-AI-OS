@@ -11,19 +11,16 @@ use storage::{
 };
 
 /// 打开已有 workspace：app 层应先进入 Canvas，并把 live terminal 恢复延后执行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace path = temp/restored-live-terminal，真实目录
 ///   canvas snapshot = [Term id=6,bounds(10,20,640,360)]
 ///   session checkpoint = node_id=6，shell="/bin/sh"，cols=88，rows=26
 ///   初始 runtime.live_len = 0，打开后仍为 0；pending restore node 数 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ProjectStore 写入 canvas snapshot 与 session checkpoint
 ///   2. enter_workspace_for_path(workspace)
 ///      → load_canvas_snapshot 恢复 document，但不同步 spawn terminal
 ///   3. 查询 pending restore，再手动执行 node_id=6 的单点恢复
-///
 /// 预期结果：
 ///   - 正断言：打开成功，screen == Canvas，pending restore 包含 1 个 node
 ///   - 正断言：手动执行单点 restore 后 node_view(6) 是 Term 且尺寸为 88x26
@@ -146,17 +143,14 @@ fn test_enter_workspace_defers_live_terminal_restore_for_saved_card() {
 }
 
 /// 打开已有 workspace：恢复的 Terminal、Codex 与 Claude Code 卡片应立即登记各自初始化覆盖层。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   canvas snapshot = 3 张可运行卡片：Terminal(id=6)、Codex(id=7)、Claude(id=8)。
 ///   三张卡片均为 640×360px；没有 checkpoint，因此本测试只验证首帧视觉状态，
 ///   不依赖异步 PTY 恢复。初始化首帧 index=0，overlay=1.0，content=0.0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入包含 Terminal、Codex 与 Claude Code 的 canvas snapshot。
 ///   2. 调用 enter_workspace_for_path()，它读取 snapshot 并重建 runtime/document。
 ///   3. 从 MotionStore 读取三个 node 的初始化 presentation 和对应资源名。
-///
 /// 预期结果：
 ///   - 断言 A：Terminal 使用 ghostty-terminal-16-47，保留既有终端开场画面。
 ///   - 断言 B：Codex 使用 codex-brand-ascii，不能回退到通用 Norma ASCII。
@@ -311,19 +305,16 @@ fn test_enter_workspace_starts_profile_specific_intro_for_restored_live_cards() 
 }
 
 /// 打开已有 workspace：app 层应恢复保存的 master/detail layout state。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   canvas snapshot = Rect A(id=1,bounds 10/20/100/80), Rect B(id=2,bounds 140/20/100/80)
 ///   layout_state = MasterDetail(master_id=2)，original_bounds 记录 A/B 进入 master 前 bounds
 ///   初始 master_layout inactive，打开后应 active 且 master_id=2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ProjectStore 写入 canvas snapshot 与 layout_state
 ///   2. enter_workspace_for_path(workspace)
 ///      → load_canvas_snapshot 恢复 document
 ///      → load_state + restore_from_snapshot 恢复 MasterLayoutState
 ///   3. 查询 master_layout.master_id()
-///
 /// 预期结果：
 ///   - 正断言：打开成功，screen == Canvas，master_layout active master 为 2
 ///   - 正断言：runtime document 仍包含 A/B

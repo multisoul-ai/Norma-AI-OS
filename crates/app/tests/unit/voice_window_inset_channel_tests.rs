@@ -1,17 +1,14 @@
 use super::*;
 
 /// VWI-7：同一显示帧前到达的多个 TTS 事件必须保序，但只产生一个合并唤醒。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   wake channel capacity = 1
 ///   queued semantic events = Started + Finished + Interrupted = 3
 ///   expected wake signals = min(3 events, channel capacity 1) = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 Assistant 来源创建事件 sink，连续写入三个有序语义事件。
 ///   2. 在消费任何事件前读取 wake channel 两次。
 ///   3. 一次性 drain 语义队列，并再次读取活动状态。
-///
 /// 预期结果：
 ///   - 正断言：第一次读取获得唯一 wake，三个语义事件仍按原顺序完整存在。
 ///   - 负断言：第二次读取不得再获得 wake，证明同一帧前的通知已合并。

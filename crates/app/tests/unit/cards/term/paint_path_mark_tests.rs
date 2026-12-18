@@ -55,17 +55,14 @@ fn layout_with_state(text: &str, state: PathState) -> (TerminalLayout, TerminalP
 }
 
 /// 项目内已确认存在的路径：青色文字 + 文本自带实线下划线，不产生虚线层。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   row0 = "src/main.rs"，11 个 cell，整段为一个 Strong 路径候选
 ///   状态 = Exists{outside_project:false} → LinkMark::Solid
 ///   show_cursor=false，因此不会出现光标层
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. PathMarks::build 对该路径给出 Solid。
 ///   2. build_layout_with_marks 把整段合并为 1 个 text run，样式带 Cyan + underline。
 ///   3. paint_layer_order 只应包含 TextRuns。
-///
 /// 预期结果：
 ///   - 正断言：1 个 run，文本 "src/main.rs"，fg=Cyan，underline=true。
 ///   - 负断言：path_dashes 为空，paint_layer_order 不含 PathDashes。
@@ -95,16 +92,13 @@ fn test_build_layout_marks_existing_project_path_with_solid_underline() {
 }
 
 /// 项目外已确认存在的路径：青色文字、文本无下划线，另由 PathDashes 层画虚线。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   row0 = "src/main.rs"，11 个 cell；状态 = Exists{outside_project:true} → LinkMark::Dashed
 ///   预期虚线区间 = row0 的 cols 0..11，共 1 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Dashed 标记使文字变青但 underline=false（避免与虚线重叠成实线）。
 ///   2. layout.path_dashes 记录 (row0, 0..11)。
 ///   3. paint_layer_order：TextRuns 之后紧跟 PathDashes。
-///
 /// 预期结果：
 ///   - 正断言：fg=Cyan、underline=false；path_dashes 恰好 1 条且区间正确。
 ///   - 正断言：图层顺序为 [TextRuns, PathDashes]。
@@ -145,7 +139,6 @@ fn test_build_layout_marks_outside_project_path_with_dashes_not_solid() {
 /// 已确认不存在的路径：保持普通前景色，没有任何下划线。
 ///
 /// 数据构造：row0 = "src/main.rs"（Strong），状态 = Missing → underline_decision 返回 None。
-///
 /// 预期结果：
 ///   - 正断言：fg=Foreground，underline=false。
 ///   - 负断言：path_dashes 为空，fg 不得为 Cyan。

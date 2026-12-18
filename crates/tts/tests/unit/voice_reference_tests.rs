@@ -6,21 +6,18 @@ use std::fs;
 use std::path::Path;
 
 /// TTS-REFERENCE-1：合法参考声音必须被复制、持久加载，并能连同转写一起移除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   sample rate    = 16,000 Hz
 ///   channels       = 1
 ///   bits per sample = 16（PCM signed integer）
 ///   duration       = 3 s
 ///   sample count   = 16,000 × 3 × 1 = 48,000 samples
 ///   PCM bytes      = 48,000 × 2 = 96,000 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在外部临时目录创建满足 v1 契约的 WAV 与准确转写；
 ///   2. 导入到模型根目录，确认返回路径不再指向源文件；
 ///   3. 从受控目录重新加载浮点 PCM 与转写；
 ///   4. 移除参考声音并再次检查受控音频和转写文件。
-///
 /// 预期结果：
 ///   - 正断言：导入副本、48,000 个样本、16 kHz 和准确转写均存在；
 ///   - 负断言：副本不得等于源路径，移除后音频和转写不得残留。
@@ -74,19 +71,16 @@ fn test_valid_zipvoice_reference_import_load_and_remove_lifecycle() {
 }
 
 /// TTS-REFERENCE-2：不满足格式或转写要求的导入不得覆盖已有有效参考声音。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   valid samples   = 16,000 Hz × 3 s × 1 channel = 48,000
 ///   invalid samples = 44,100 Hz × 3 s × 2 channels = 264,600
 ///   valid transcript length   > 0
 ///   invalid transcript length = 0（trim 后为空）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先导入合法 16 kHz 单声道参考声音作为旧配置；
 ///   2. 尝试导入 44.1 kHz 双声道 WAV，预期在复制前失败；
 ///   3. 尝试用空白转写导入合法 WAV，预期在复制前失败；
 ///   4. 重新加载受控配置，核对仍是第一次的音频与转写。
-///
 /// 预期结果：
 ///   - 正断言：两次无效导入分别返回格式错误和空转写错误；
 ///   - 负断言：旧转写和 48,000 个样本不得被无效输入替换。
@@ -132,19 +126,16 @@ fn test_invalid_zipvoice_reference_does_not_replace_existing_configuration() {
 }
 
 /// TTS-REFERENCE-3：超过 15 秒的 WAV 必须仅凭 header 在读取 PCM 前被拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   sample rate      = 16,000 Hz
 ///   declared seconds = 16 s（比允许上限 15 s 多 1 s）
 ///   declared samples = 16,000 × 16 × 1 = 256,000 samples
 ///   declared bytes   = 256,000 × 2 = 512,000 PCM bytes
 ///   actual PCM bytes = 0（文件仅包含 44-byte WAV header）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入声明 16 秒 data chunk、但不附带 PCM payload 的合法格式 header；
 ///   2. 尝试导入参考声音；
 ///   3. 检查系统在枚举样本前按声明时长拒绝文件。
-///
 /// 预期结果：
 ///   - 正断言：返回 UnsupportedDuration，并报告 16,000 ms；
 ///   - 负断言：不得先读取缺失 payload 后返回 WAV 解码错误，也不得创建受控副本。
@@ -174,18 +165,15 @@ fn test_oversized_zipvoice_reference_rejects_header_before_reading_pcm_payload()
 }
 
 /// TTS-REFERENCE-4：中断删除留下的 tombstone 必须在下一次正常加载扫描中彻底清理。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active files       = reference.wav(1) + reference.txt(1) = 2
 ///   simulated rename   = active root → sibling `.removing`（1 次原子目录移动）
 ///   expected remnants = 0 active roots + 0 tombstones
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 导入一份合法参考配置；
 ///   2. 手动把完整配置目录改名为 `.removing`，模拟进程在提交删除后中断；
 ///   3. 直接执行正常加载，让启动扫描使用的恢复路径清理 tombstone；
 ///   4. 检查加载结果和两个目录状态。
-///
 /// 预期结果：
 ///   - 正断言：正常加载明确返回 NotConfigured，并自动清理 tombstone；
 ///   - 负断言：正式目录与 `.removing` tombstone 均不得残留。

@@ -122,7 +122,7 @@ fn run(shared: &Shared) -> Result<()> {
             delivery.relay.as_ref().map(|r| r.config.environment)
         };
         let Some(environment) = config else {
-            // ponytail: one 1Hz idle worker after disabling; use a wake channel if power measurements require it.
+            // Disabling push leaves one idle worker polling at 1 Hz.
             std::thread::sleep(Duration::from_secs(1));
             continue;
         };
@@ -266,7 +266,7 @@ fn run(shared: &Shared) -> Result<()> {
                             if attempted.contains(&identity) {
                                 continue;
                             }
-                            // ponytail: at most 4096 active approval/device pairs; resolved approvals are
+                            // At most 4096 active approval/device pairs; resolved approvals are
                             // pruned after a successful source read. Terminal events advance a durable cursor.
                             ensure!(
                                 attempted.len() < 4096,

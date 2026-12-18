@@ -80,18 +80,15 @@ fn assert_theme_palette_contrast(theme_id: ThemeId, label: &str) {
 }
 
 /// FG-THEME-1：六套主题的导览语义颜色必须让所有 10–12px 文字达到 WCAG AA。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   selectable themes = light(3) + dark(3) = 6
 ///   required text roles = supporting + metadata + accent = 3
 ///   primary interaction states = default + hover + active = 3
 ///   minimum contrast = WCAG AA small text 4.5:1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别从六套真实 Theme token 构造 FeatureGuidePalette。
 ///   2. 将三种小字号文字合成到各自的 panel_high 背景后计算对比度。
 ///   3. 检查主按钮三种交互背景与同一 on-accent 前景的对比度。
-///
 /// 预期结果：
 ///   - 正断言：六套主题的六种关键颜色组合全部不低于 4.5:1。
 ///   - 负断言：Deep Petrol 不得继续使用固定白色主按钮文字。
@@ -120,17 +117,14 @@ fn feature_guide_palette_keeps_small_text_readable_in_every_theme() {
 }
 
 /// 首次项目导览资格：仅真正的新用户应在首个 Canvas 稳定后自动看到导览。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fresh recent workspaces = 0
 ///   existing recent workspaces = 1（只需一个历史项目即可判定不是首次使用）
 ///   persisted guide records = 0（两者均模拟升级前没有导览设置）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别加载“无最近项目”和“已有最近项目”的默认导览状态。
 ///   2. 两个状态都收到一次 workspace opened 事件。
 ///   3. 两个状态都在无阻塞层时收到 Canvas ready 事件。
-///
 /// 预期结果：
 ///   - 正断言：新用户进入 Visible，并标记为 InProgress。
 ///   - 负断言：已有项目的用户仍为 Idle，不能在升级后被自动打扰。
@@ -166,17 +160,14 @@ fn first_project_auto_guide_is_limited_to_fresh_users() {
 }
 
 /// 高优先级界面协调：导览在 Settings 等阻塞层出现时暂停，阻塞消失后恢复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   visible guide = 1
 ///   blocker flags = settings_open(1) + voice_active(0) + confirmation(0) + error(0)
 ///   remaining blockers after close = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 手动打开导览，使其立即进入 Visible。
 ///   2. 同步 Settings 打开状态，导览转入 Suspended。
 ///   3. 清空全部 blocker，导览恢复 Visible。
-///
 /// 预期结果：
 ///   - 正断言：Settings 打开时导览必须暂停而不是与其争抢层级。
 ///   - 正断言：Settings 关闭后同一次导览可恢复。
@@ -217,18 +208,15 @@ fn guide_suspends_for_priority_overlay_and_resumes_afterward() {
 }
 
 /// 首次展示延迟：Canvas ready 时若 Settings 正在显示，导览保持 Pending 并在关闭后出现。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace opened events = 1
 ///   canvas ready events = 1
 ///   blockers at ready = settings_open(1)
 ///   blockers after Settings close = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 新用户状态收到 workspace opened，进入 Pending。
 ///   2. Canvas ready 时 Settings 仍打开，导览不展示。
 ///   3. Settings 关闭后同步空 blocker，复用同一次 Pending 请求展示。
-///
 /// 预期结果：
 ///   - 正断言：有 blocker 时保持 Pending，关闭后进入 Visible/InProgress。
 ///   - 负断言：等待过程中不能变成 ClosedForSession 或丢失自动展示机会。
@@ -267,16 +255,13 @@ fn pending_auto_guide_waits_for_settings_to_close() {
 }
 
 /// 用户决策持久语义：跳过与完成均停止自动展示，但保存不同状态和最后主题。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   guide instances = skip path(1) + complete path(1) = 2
 ///   selectable topics = orchestration(1) + website demos(5) = 6；测试选中第 6 个 AgentNotifications
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 两个实例都手动打开并选择 AgentNotifications。
 ///   2. 第一个执行 suppress，第二个执行 complete。
 ///   3. 读取状态与主题的稳定序列化值。
-///
 /// 预期结果：
 ///   - 正断言：跳过保存 suppressed，完成保存 completed。
 ///   - 正断言：最后主题保存 chief_of_staff，便于 Help 下次定位。
@@ -319,17 +304,14 @@ fn skip_and_complete_preserve_distinct_persisted_outcomes() {
 }
 
 /// 设置持久化批次：导览状态和最后主题必须通过同一原子变更批次写入 app Settings。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   persisted fields = status(1) + topic(1) = 2
 ///   queued snapshots = 1
 ///   unexpected legacy keys = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用无存储记录的新 SettingsStore 加载导览设置。
 ///   2. 用户选择顺延后的第 5 个 WorkspaceLayouts 主题并执行 Skip。
 ///   3. 将当前快照排队并取出一次待写批次。
-///
 /// 预期结果：
 ///   - 正断言：同一批次严格包含 status=suppressed 与 topic=workspace_layouts。
 ///   - 正断言：取出后 running 状态为 true，避免并发写入乱序。
@@ -377,17 +359,14 @@ fn settings_batch_persists_status_and_topic_atomically() {
 }
 
 /// 当前会话关闭：用户关闭导览后，再打开另一个项目也不能自动重新弹出。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fresh user = 1（无最近项目，因此具备首次自动展示资格）
 ///   workspace opened events = first project(1) + second project(1) = 2
 ///   explicit close events = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 新用户打开第一个项目并在 Canvas ready 后看到导览。
 ///   2. 用户关闭当前会话的导览，使表现层进入 ClosedForSession。
 ///   3. 同一 App 会话再打开第二个项目，重新发送 workspace opened。
-///
 /// 预期结果：
 ///   - 正断言：第二次打开项目后仍保持 ClosedForSession。
 ///   - 正断言：进度继续保持 InProgress，供下次启动或 Help 手动恢复。

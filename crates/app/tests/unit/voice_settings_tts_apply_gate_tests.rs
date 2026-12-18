@@ -1,18 +1,15 @@
 use super::*;
 
 /// TTS-PICKER-5：ZipVoice 在参考 WAV 与准确转写都就绪之前不能应用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model = zipvoice-distill-int8-zh-en-emilia
 ///   voice = cloned_reference
 ///   WAV = 16 kHz × 3 s × 1 ch × 16 bit = 48,000 samples
 ///   transcript = 「这是准确的参考音频转写。」
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 打开选择器并选中已安装的 ZipVoice 克隆音色；
 ///   2. 在参考声音未就绪时读取 tts_picker_ready；
 ///   3. 导入合法 WAV 与转写后再读取。
-///
 /// 预期结果：
 ///   - 正断言：参考声音导入后选择器变为可应用；
 ///   - 负断言：只有模型、没有参考 WAV 与转写时不得可应用，当前生效音色不变。
@@ -77,17 +74,14 @@ fn test_zipvoice_draft_stays_unready_until_reference_wav_and_transcript_exist() 
 }
 
 /// TTS-PICKER-6：手动 MiniMax Voice ID 在验证之前不能提交。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   account voices = 1（catalog_voice，不是用户输入的 manual_voice）
 ///   manual voice = manual_voice
 ///   validation proofs = 0，直到 mark_tts_picker_minimax_validated
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连接已保存凭据并打开 MiniMax 选择器；
 ///   2. 写入不在目录中的手动 Voice ID，尝试提交；
 ///   3. 标记该草稿已验证后再提交。
-///
 /// 预期结果：
 ///   - 正断言：验证后 readiness 为 Ready，提交保存 manual_voice；
 ///   - 负断言：未验证时不得 Ready，也不得写入已保存 Profile。

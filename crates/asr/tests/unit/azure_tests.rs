@@ -7,17 +7,14 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 /// AZ-1：Azure 配置应由 region 推导 STT Endpoint，且 Debug 不泄露密钥。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   region = eastus
 ///   locale = zh-CN
 ///   secret = 可辨识 fake 值，仅用于检查脱敏
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 region、locale 和 secret 构造配置
 ///   2. 读取推导后的 Endpoint
 ///   3. 格式化配置 Debug 文本
-///
 /// 预期结果：
 ///   - Endpoint 应为 eastus 专用 STT 域名
 ///   - Debug 应包含 REDACTED
@@ -52,18 +49,15 @@ fn azure_config_derives_public_stt_endpoint_and_redacts_secret() {
 }
 
 /// AZ-2：Azure Recognizer 应把标准 PCM 封装为 WAV 并返回服务端最终文本。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM = 20 ms × 16,000 samples/s × 2 bytes/sample = 640 bytes
 ///   WAV = 44 bytes header + 640 bytes PCM = 684 bytes
 ///   fake response = Success + “打开 Java 项目。”
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. fake Azure 接收一次 HTTP POST 并返回成功 JSON
 ///   2. recognizer 接收 640 bytes PCM，不产生 partial
 ///   3. finish 把 PCM 封装为 WAV 并请求 fake Azure
 ///   4. 测试检查请求和返回文本
-///
 /// 预期结果：
 ///   - accept_pcm 不应产生 partial
 ///   - finish 应返回具体最终文本
@@ -155,17 +149,14 @@ fn azure_recognizer_buffers_pcm_as_wav_and_returns_final_text() {
 }
 
 /// AZ-3：Azure 凭据验证只要求服务接受认证，不要求静音样本产生文本。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   validation PCM = 1,600 samples × 2 bytes = 3,200 bytes（100 ms 静音）
 ///   WAV body        = 44 + 3,200 = 3,244 bytes
 ///   fake status     = InitialSilenceTimeout（认证成功但没有语音）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. fake Azure 接收验证请求并返回 HTTP 200 + InitialSilenceTimeout
 ///   2. client 运行 validate_credentials
 ///   3. 测试检查验证结果和固定短静音 WAV
-///
 /// 预期结果：
 ///   - 正断言：HTTP 层认证成功应判定配置可用
 ///   - 负断言：验证不应要求伪造 Final transcript
@@ -230,15 +221,12 @@ fn azure_credential_validation_accepts_authenticated_silence_response() {
 }
 
 /// AZ-4：Azure Success 但空 DisplayText 应映射为 Empty，而不是伪造文本。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM = 20 ms × 16,000 samples/s × 2 bytes/sample = 640 bytes
 ///   fake response = HTTP 200 + Success + 空 DisplayText
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. fake Azure 返回成功但空文本
 ///   2. recognizer 缓冲 20ms PCM 并 finish
-///
 /// 预期结果：
 ///   - 正断言：finish 返回 None，供公共 pipeline 映射为 Empty
 ///   - 负断言：不得返回空字符串形式的伪 Final
@@ -270,17 +258,14 @@ fn azure_success_with_empty_display_text_returns_none() {
 }
 
 /// AZ-5：Azure 非 Success 识别状态应成为明确 Provider 错误且保持密钥脱敏。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   WAV bytes = 44 bytes header（零 PCM）
 ///   fake response = HTTP 200 + NoMatch
 ///   secret marker = fake-nomatch-key
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 直接提交最小 WAV 到 fake Azure
 ///   2. client 解析 RecognitionStatus
 ///   3. 格式化返回错误
-///
 /// 预期结果：
 ///   - 正断言：错误包含 NoMatch，便于用户理解供应商结果
 ///   - 负断言：错误不得包含 API Key，也不得被当作空成功
@@ -309,17 +294,14 @@ fn azure_non_success_status_is_explicit_and_secret_free() {
 }
 
 /// AZ-6：Azure HTTP 认证失败应映射为明确网络错误且不泄露密钥。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   HTTP status = 401 Unauthorized
 ///   request body = 4 bytes（仅用于触发 transport）
 ///   secret marker = fake-auth-key
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. fake Azure 接收请求并返回 401
 ///   2. client 在 JSON 解码前检查 HTTP 状态
 ///   3. 测试读取映射后的错误文本
-///
 /// 预期结果：
 ///   - 正断言：错误包含 401
 ///   - 负断言：错误不得包含订阅密钥或成功文本
@@ -346,17 +328,14 @@ fn azure_auth_failure_maps_http_status_without_secret() {
 }
 
 /// AZ-7：进行中的 Azure HTTP 请求必须能被 RecognitionCancellation 主动中断。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM = 20 ms × 16,000 × 2 = 640 bytes
 ///   server response delay = 2 s（大于取消验收 1 s）
 ///   client timeout = 30 s（取消必须早于全局超时）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. pipeline 以 User 原因提交 20ms PCM，fake server 接受后阻塞
 ///   2. 测试从 session 取消句柄发出取消
 ///   3. pipeline 丢弃 HTTP future 并收集终态
-///
 /// 预期结果：
 ///   - 正断言：1 秒内得到 InputEnded(User) + Cancelled
 ///   - 负断言：不得等待 2 秒响应，也不得产生 Failed/Final

@@ -2,16 +2,13 @@ use super::*;
 use std::path::PathBuf;
 
 /// CPU-B-1：未显式设置 scenario 时不得改变正常业务启动。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   scenario = None（0 个 benchmark 环境值）
 ///   workspace = Some("/tmp/norma-cpu")
 ///   expected config = None（workspace 单独存在不能启用 benchmark）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将空 scenario 与一个 workspace 路径交给纯解析 seam。
 ///   2. 读取解析结果。
-///
 /// 预期结果：
 ///   - 正断言：结果为 None，正常启动路径不创建任何测试卡片。
 ///   - 负断言：不得仅因 workspace 值存在就启用 benchmark。
@@ -35,18 +32,15 @@ fn test_cpu_benchmark_is_opt_in_and_does_not_change_normal_startup() {
 }
 
 /// CPU-B-2：四个固定场景必须映射为精确的 7 卡片与活动源数量。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   idle/background = idle terminals 7 + active terminals 0 = total 7
 ///   one-active      = idle terminals 6 + active terminals 1 = total 7
 ///   two-active      = idle terminals 5 + active terminals 2 = total 7
 ///   workspace = "/tmp/norma-cpu"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐个解析四个 canonical scenario。
 ///   2. 从配置读取 idle/active/total 数量。
 ///   3. 逐项比较固定值。
-///
 /// 预期结果：
 ///   - 正断言：每个场景 total 都为 7。
 ///   - 正断言：活动源分别为 0/0/1/2。
@@ -95,17 +89,14 @@ fn test_cpu_benchmark_scenarios_define_seven_cards_and_exact_activity() {
 }
 
 /// CPU-B-3：未知场景或缺失 workspace 必须显式失败。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   invalid scenario = "lighter-scene"（不在 4 个 canonical 值中）
 ///   missing workspace = None
 ///   invalid cases = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用未知场景和有效路径解析。
 ///   2. 用有效场景和缺失路径解析。
 ///   3. 检查两条错误分别包含 scenario/workspace 语义。
-///
 /// 预期结果：
 ///   - 正断言：两种无效输入都返回 Err。
 ///   - 负断言：不得静默回退到 idle 场景制造虚假性能结果。

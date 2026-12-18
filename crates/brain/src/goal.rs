@@ -6,7 +6,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// 最多保留几条目标。
 const MAX_GOALS: usize = 5;
 /// 太短的话（“好的”“继续”）不是目标。
 const MIN_CHARS: usize = 6;

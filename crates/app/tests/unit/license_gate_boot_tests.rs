@@ -2,16 +2,13 @@ use super::boot::{decide_boot_phase, BootPhase};
 use license::{LicenseInvalidReason, LocalLicenseStatus};
 
 /// License 功能开关关闭：即使本地凭证缺失，也必须直接进入工作台。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   licenses_enabled = false（构建时显式关闭 Cargo feature `licenses`）
 ///   skip_license     = false（未使用 `NORMA_SKIP_LICENSE` 逃生开关）
 ///   local status     = Invalid(Missing)（模拟首次安装且没有离线凭证）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动决策先读取 licenses 功能开关 → 关闭
 ///   2. 功能关闭优先于本地凭证状态 → 直接选择 Workbench
-///
 /// 预期结果：
 ///   - 正断言：启动阶段为 Workbench
 ///   - 负断言：启动阶段不是 Activation，用户不会看到 License 激活页
@@ -35,16 +32,13 @@ fn test_disabled_license_gate_forces_workbench_even_when_invalid() {
 }
 
 /// License 功能开启但 skip=true：无效凭证仍必须进入工作台。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   licenses_enabled = true（启用 License 硬门控）
 ///   skip_license     = true（启用开发逃生开关）
 ///   local status     = Invalid(Missing)（本地没有离线凭证）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动决策确认 licenses 功能已开启
 ///   2. skip_license 覆盖无效凭证状态 → 选择 Workbench
-///
 /// 预期结果：
 ///   - 正断言：启动阶段为 Workbench
 ///   - 负断言：启动阶段不是 Activation
@@ -68,17 +62,14 @@ fn test_skip_forces_workbench_even_when_invalid() {
 }
 
 /// License 功能开启且本地凭证有效：未使用 skip 也必须进入工作台。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   licenses_enabled = true（启用 License 硬门控）
 ///   skip_license     = false（不使用开发逃生开关）
 ///   license_id       = "lic-1"（已激活凭证的稳定标识）
 ///   exp              = 9_999_999_999（远大于当前 Unix 时间，模拟未过期）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动决策确认 licenses 功能已开启且未 skip
 ///   2. 本地状态为 Activated → 选择 Workbench
-///
 /// 预期结果：
 ///   - 正断言：启动阶段为 Workbench
 ///   - 负断言：启动阶段不是 Activation
@@ -99,16 +90,13 @@ fn test_activated_without_skip_opens_workbench() {
 }
 
 /// License 功能开启且未 skip：每一种无效凭证都必须进入激活页。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   licenses_enabled = true（启用 License 硬门控）
 ///   skip_license     = false（不使用开发逃生开关）
 ///   invalid reasons  = Missing / Expired / DidMismatch / BadSignature
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别构造四种明确的无效本地凭证状态
 ///   2. 每次启动决策都执行有效性分支 → 选择 Activation
-///
 /// 预期结果：
 ///   - 正断言：四种无效原因都分别进入 Activation
 ///   - 负断言：四种无效原因都不得进入 Workbench

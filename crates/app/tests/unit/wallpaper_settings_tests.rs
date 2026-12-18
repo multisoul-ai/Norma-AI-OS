@@ -1,16 +1,3 @@
-//! Task 4: WallpaperSettingsState persistence tests.
-//!
-//! These tests exercise the persistent wallpaper selection state that mirrors the
-//! voice settings pattern. Each test passes an explicit tempdir-backed
-//! `SettingsStore`, so the production app database is never touched.
-//!
-//! Concurrency note: `MULTISOUL_TEST_DATA_ROOT` is a process-global env var and
-//! cargo executes tests in parallel threads within the same process. To avoid
-//! races between tests that mutate this var, every test acquires a process-wide
-//! [`TEST_ROOT_LOCK`] Mutex guard before setting the env var, and the guard
-//! clears the var on drop. This serializes the (small number of) wallpaper
-//! persistence tests while leaving all other crate tests fully parallel.
-
 use super::dirs::custom_wallpapers_dir;
 use super::import::ImportResult;
 use super::state::{WallpaperSelection, WallpaperSettingsState};
@@ -53,17 +40,14 @@ impl Drop for TestRootGuard {
     }
 }
 
-/// T-W1: load_default 在无偏好时返回首页地球壁纸。
-///
+/// T-W1: 无偏好时使用默认循环视频。
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT → app.sqlite 不存在
 ///   custom wallpapers dir = tempdir/wallpapers（不存在）
 ///   settings_store 表无 wallpaper.kind / wallpaper.value 记录
-///
 /// 执行过程：
 ///   1. WallpaperSettingsState::load_from_store(tempdir/app.sqlite)
-///   2. SavedWallpaper::load 读取两条 KEY → 均 None → 回退默认 selection
-///
+///   2. 读取两条 KEY → 均 None → 回退默认 selection
 /// 预期结果：
 ///   - 正断言：默认 selection 是 Builtin{wallpapers/norma-awake.mp4}（开机动画末帧起播的循环）
 ///   - 正断言：current_kind() == Video（默认壁纸是 MP4）
@@ -83,20 +67,17 @@ fn test_load_default_falls_back_to_default_wallpaper() {
 }
 
 /// T-W2: select_builtin 持久化后，新建 state 读取应还原同一选择。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT → 两个独立 WallpaperSettingsState 实例
 ///     共享同一个 app.sqlite（同一路径，settings_store 每次重新打开连接）
 ///   select_builtin("wallpapers/220240.gif") → 写入两条 KEY
-///
 /// 执行过程：
 ///   1. s = load_from_store(tempdir/app.sqlite) → 默认壁纸
 ///   2. s.select_builtin("wallpapers/220240.gif") → 持久化 kind=builtin,value=wallpapers/220240.gif
 ///   3. s2 = load_from_store(同一路径) → 重新打开 store 读取 → 还原 Builtin{220240.gif}
-///
 /// 预期结果：
 ///   - 正断言：s2.selection == Builtin{rel == "wallpapers/220240.gif"}
-///   - 负断言：s2.selection 不应仍是默认地球图
+///   - 负断言：s2.selection 不应仍是默认壁纸
 #[test]
 fn test_builtin_selection_round_trips_through_persistence() {
     let _g = TestRootGuard::new();
@@ -116,17 +97,14 @@ fn test_builtin_selection_round_trips_through_persistence() {
 }
 
 /// T-W3: delete_custom 删除当前选中的自定义项后，selection 回退默认；文件确实被删。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT
 ///   custom dir = tempdir/wallpapers/，预写入 mine.png（内容 b"fake"）
 ///   select_custom("mine.png") → selection=Custom{mine.png}，持久化两条 KEY
-///
 /// 执行过程：
 ///   1. s.select_custom("mine.png") → selection=Custom 且两条 KEY 写盘
 ///   2. s.delete_custom("mine.png") → 删 tempdir/wallpapers/mine.png；因 custom 是当前选中
 ///      → 回退默认 Builtin{wallpapers/norma-awake.mp4} 并持久化
-///
 /// 预期结果：
 ///   - 正断言：删后 selection 是 Builtin{wallpapers/norma-awake.mp4}
 ///   - 正断言：mine.png 文件已从磁盘移除
@@ -154,16 +132,13 @@ fn test_delete_custom_falls_back_to_default_and_removes_file() {
 }
 
 /// T-W4: select_custom 持久化后新 state 也应还原 Custom 选择。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT
 ///   custom dir = tempdir/wallpapers/，预写入 night.jpg
 ///   select_custom("night.jpg") 持久化两条 KEY
-///
 /// 执行过程：
 ///   1. s.select_custom("night.jpg") → 持久化 kind=custom,value=night.jpg
 ///   2. s2 = load_from_store(同一路径) → 重读 → 还原 Custom{night.jpg}
-///
 /// 预期结果：
 ///   - 正断言：s2.selection == Custom{filename == "night.jpg"}
 ///   - 正断言：s2.current_kind() == Static（.jpg 扩展名归类为 Static）
@@ -191,16 +166,13 @@ fn test_custom_selection_round_trips_through_persistence() {
 }
 
 /// T-W5: 内置与自定义 selection 都通过磁盘路径解析，缺失文件返回 None。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT
-///   builtin files = default WebP + GIF + MP4 = 3 个真实资源路径
+///   builtin files = default MP4 + GIF + MP4 = 3 个真实资源路径
 ///   custom files  = mine.png(存在) + ghost.png(缺失) = 2 个候选路径
-///
 /// 执行过程：
-///   1. 分别选择默认 WebP、内置 GIF 与内置 MP4，调用 resolve_path
+///   1. 分别选择默认 MP4、内置 GIF 与内置 MP4，调用 resolve_path
 ///   2. 选择存在的 mine.png 与缺失的 ghost.png，调用 resolve_path
-///
 /// 预期结果：
 ///   - 正断言：3 个内置资源分别解析到对应磁盘文件
 ///   - 存在的 custom：resolve_path 返回 Some 且 ends_with("mine.png")
@@ -213,7 +185,6 @@ fn test_resolve_path_uses_disk_resources_for_builtin_and_custom_wallpapers() {
     fs::create_dir_all(&dir).expect("create custom wallpapers dir");
     fs::write(dir.join("mine.png"), b"fake").expect("write fake custom wallpaper");
 
-    // Default Video builtin.
     let s_default = WallpaperSettingsState::load_from_store(_g.settings_store());
     let default_path = s_default
         .resolve_path()
@@ -223,7 +194,6 @@ fn test_resolve_path_uses_disk_resources_for_builtin_and_custom_wallpapers() {
         "default Video builtin must resolve to wallpapers/norma-awake.mp4; got {default_path:?}"
     );
 
-    // Gif builtin.
     let mut s_gif = WallpaperSettingsState::load_from_store(_g.settings_store());
     s_gif.select_builtin("wallpapers/220240.gif");
     let gif_path = s_gif
@@ -272,16 +242,13 @@ fn test_resolve_path_uses_disk_resources_for_builtin_and_custom_wallpapers() {
 }
 
 /// T-W6: list_custom 扫描数据目录并按扩展名过滤；delete 非选中的 custom 不影响当前 selection。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT
 ///   custom dir 写入：valid.png, anim.gif, clip.mp4, ignore.txt
-///
 /// 执行过程：
 ///   1. list_custom() → 返回 valid.png / anim.gif / clip.mp4，不含 ignore.txt
 ///   2. selection 选 valid.png（custom）
 ///   3. delete_custom("anim.gif")（非当前选中文件）→ 删 anim.gif，selection 仍是 valid.png
-///
 /// 预期结果：
 ///   - 正断言：list_custom 包含 valid.png / anim.gif / clip.mp4
 ///   - 负断言：list_custom 不包含 ignore.txt
@@ -336,12 +303,10 @@ fn test_list_custom_filters_and_delete_non_current_keeps_selection() {
 }
 
 /// T-W7: import_custom 把一个 png 拷到数据目录，列表出现，selection 切到它。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT → custom dir = tempdir/wallpapers（不存在）
 ///   额外独立 tempdir 提供 src.png（内容 b"fakepng"），与壁纸目录隔离避免污染
 ///   WallpaperSettingsState::load_from_store(tempdir/app.sqlite) → 默认 builtin 选择
-///
 /// 执行过程：
 ///   1. s.import_custom(src.png)
 ///      → 扩展 png → Static ✓
@@ -350,7 +315,6 @@ fn test_list_custom_filters_and_delete_non_current_keeps_selection() {
 ///      → fs::copy(src → dest) 成功
 ///      → select_custom("src.png") 持久化
 ///   2. list_custom() 扫描 tempdir/wallpapers → [src.png]
-///
 /// 预期结果：
 ///   - 正断言：返回 ImportResult::Imported(_)
 ///   - 正断言：list_custom 长度 1
@@ -390,17 +354,14 @@ fn test_import_custom_copies_and_selects() {
 }
 
 /// T-W8: import_custom 拒绝非图片/非视频扩展（.txt），返回 Rejected 且不污染目录。
-///
 /// 数据构造：
 ///   tempdir 作为 MULTISOUL_TEST_DATA_ROOT
 ///   独立 src.tmp/notes.txt（内容 b"nope"）
 ///   load_from_store(tempdir/app.sqlite) → 默认 builtin
-///
 /// 执行过程：
 ///   s.import_custom(notes.txt)
 ///     → 扩展 txt → WallpaperKind::from_extension 返回 None
 ///     → 立即返回 Rejected，不触 create_dir_all/copy
-///
 /// 预期结果：
 ///   - 正断言：返回 ImportResult::Rejected(_)
 ///   - 正断言：list_custom 为空（无文件残留）
@@ -433,10 +394,6 @@ fn test_import_custom_rejects_unknown_extension() {
 /// 数据构造：view.rs + cells.rs 两个源文件，构成完整页面与缩略图控件。
 /// 执行过程：检查网格、导入、删除标识，以及单帧缓存渲染约定。
 /// 预期结果：上述入口保持存在；缩略图不会改为逐帧动画渲染。
-///
-/// 这是结构性的源码锚点测试，避免 view 被误重构时丢失关键交互元素。
-/// T-W10（render_id_key 契约）见 wallpaper_render_id_tests.rs，独立文件以守住 500 行上限。
-
 #[test]
 fn test_wallpaper_view_has_grid_import_and_builtin_nodelete() {
     let src = concat!(

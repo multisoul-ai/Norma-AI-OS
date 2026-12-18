@@ -5,18 +5,15 @@ use super::{
 };
 
 /// 全局任务幂等：相同 operation/参数只占一个 task ref，不同参数明确冲突。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   operation IDs = 1 个固定 operation-7
 ///   fingerprints  = same(hash-a) × 2 + conflict(hash-b) × 1 = 3 次预留
 ///   expected rows = 1 行（UNIQUE operation_id）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 operation-7/hash-a 预留 global-task-7。
 ///   2. 完成记录，写入目标本地 task ref 与序列化结果。
 ///   3. 用相同 operation/hash-a 重放，再用 operation/hash-b 尝试冲突提交。
 ///   4. 重新构造 Store，按 global task ref 验证持久结果。
-///
 /// 预期结果：
 ///   - 正断言：首次为 New，相同参数为 Replay，重启后仍可读取目标路由。
 ///   - 正断言：不同参数为 Conflict，不产生第二个 global task ref。
@@ -97,17 +94,14 @@ fn operation_id_reservation_is_idempotent_persistent_and_conflict_safe() {
 }
 
 /// 全局任务结果持久化：终态回复必须与派发幂等回执分栏保存并按 task_ref 重读。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   global task rows = 1，task_ref = "global-result-1"
 ///   JSON 字段 = 派发回执(1) + Agent 最终结果(1) = 2 个不同用途的持久字段
 ///   result.text 字符数 = 5 < 1200 上限 → truncated=false
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预留并完成一条 queued 的跨 Workspace 派发路由。
 ///   2. 以同一 global task_ref 更新状态为 done，并写入 Agent 最终结果 JSON。
 ///   3. 重建 Store，按 global task_ref 读取终态记录。
-///
 /// 预期结果：
 ///   - 正断言：状态为 done，task_result_json 保留 available 回复与截断标记。
 ///   - 正断言：原 result_json 仍是首次派发幂等回执。
@@ -177,18 +171,15 @@ fn terminal_result_is_persisted_separately_from_dispatch_replay() {
 }
 
 /// 跨 Workspace lineage：目标本地 task ref 必须反查全局父任务并持久化同一根。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   global tasks = root(1) + child(1) = 2 条
 ///   Workspace hops = A→B(1) + B→C(1) = 2 跳
 ///   root refs = 1 个 global-root，child parent refs = 1 个 global-root
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预留 A→B 根任务，并绑定 B 的本地 task ref `runtime-b:3`。
 ///   2. 用 B + `runtime-b:3` 反查来源 Agent 当前全局任务。
 ///   3. 预留 B→C 子任务，写入 parent=global-root、root=global-root。
 ///   4. 重新读取子任务并检查 lineage。
-///
 /// 预期结果：
 ///   - 正断言：本地 task ref 只命中 B 中的 global-root。
 ///   - 正断言：child 保留父任务与根任务，供循环和后代预算校验。
@@ -275,20 +266,17 @@ fn target_runtime_task_lookup_preserves_cross_workspace_parent_and_root() {
 }
 
 /// 全局 lineage 门禁：自派发、祖先循环和第 33 个未完成后代必须在预留阶段拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   root = A11→B22（1 条）
 ///   safe descendants = 32 条（预算上限 32）
 ///   overflow attempt = 32 + 1 = 第 33 条
 ///   cycle attempt = B22→A11（目标回到祖先来源）
 ///   self attempt = B22→B22（来源与目标同一主体）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预留根任务，建立 A11、B22 的祖先主体。
 ///   2. 尝试 B22→B22 与 B22→A11，分别触发自派发和祖先循环。
 ///   3. 以 root 为父任务预留 32 个不同目标的安全后代。
 ///   4. 尝试第 33 个未完成后代。
-///
 /// 预期结果：
 ///   - 正断言：自派发、循环、超预算分别返回稳定领域拒绝。
 ///   - 正断言：前 32 个安全后代都能预留。
@@ -425,18 +413,15 @@ fn lineage_reservation_rejects_self_cycle_and_descendant_budget_before_side_effe
 }
 
 /// 取消幂等账本：同一 operation/fingerprint 只执行一次，不同参数冲突并可重放首次结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   operation IDs = 1 个 cancel-operation-7
 ///   fingerprints = same(cancel-task-7) × 2 + conflict(cancel-task-8) × 1 = 3 次预留
 ///   persisted results = 1 个 cancelled JSON
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 首次预留 cancel-operation-7/cancel-task-7。
 ///   2. 持久化第一次取消响应。
 ///   3. 用相同 fingerprint 重放，再用不同 fingerprint 尝试冲突。
 ///   4. 检查 replay 返回首次结果且没有第二次副作用身份。
-///
 /// 预期结果：
 ///   - 正断言：首次为 New、同参数为 Replay、不同参数为 Conflict。
 ///   - 正断言：Replay 保留首次 cancelled JSON。

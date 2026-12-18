@@ -4,15 +4,12 @@ use gpui::{Keystroke, Modifiers};
 use runtime::{InputMode, Runtime};
 
 /// active selection 复制：没有文本选区时 Cmd+C 的文本来源应为空。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime = Runtime::new()，没有 live terminal view
 ///   active_text_selection = None，表示用户没有拖选任何文本
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 copy_text_for_active_selection(runtime, None)
 ///   2. 读取返回值
-///
 /// 预期结果：
 ///   - 正断言：返回 None，调用方不会写剪贴板
 ///   - 负断言：不应退化为 Some("") 或整卡 fallback
@@ -34,16 +31,13 @@ fn test_copy_text_for_active_selection_returns_none_without_selection() {
 }
 
 /// active selection 复制：非 terminal/agent 的选区不应触发旧整卡复制 fallback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   rect node_id = 1，普通 Rect 没有 runtime live node view
 ///   selection anchor=(0,0), head=(0,4)，模拟误把非文本卡片放进 active selection
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 Runtime document 中创建 Rect node
 ///   2. 构造 TextSelection(node_id=rect, range=0..4)
 ///   3. 调用 copy_text_for_active_selection
-///
 /// 预期结果：
 ///   - 正断言：返回 None，非 terminal view 不复制
 ///   - 负断言：不应返回 Rect/Preview 的整卡文本 fallback
@@ -74,19 +68,16 @@ fn test_copy_text_for_active_selection_ignores_non_terminal_nodes() {
 }
 
 /// 当前卡片复制目标：节点聚焦优先于画布选择，避免 Cmd+C 复制到旧选中卡片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A node_id = 1（Document 首个节点）
 ///   B node_id = 2（Document 第二个节点）
 ///   selection = {1}
 ///   focus = NodeFocused(2)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 A/B 两张普通卡片
 ///   2. selection.select_only(A) → 画布仍选中 A
 ///   3. focus.focus_node(B) → 用户当前正在 B 卡片内操作
 ///   4. current_copy_node_id(runtime) → 应选择当前聚焦的 B
-///
 /// 预期结果：
 ///   - 正断言：返回 Some(B)，Cmd+C 的复制来源是当前聚焦卡片
 ///   - 负断言：不返回 Some(A)，避免复制旧 selection 内容
@@ -119,18 +110,15 @@ fn test_current_copy_node_id_prefers_focused_card_over_selection() {
 }
 
 /// Terminal 可见文本复制：复制内容应去掉每行右侧填充空格和末尾空白行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   rows = 3, cols = 6
 ///   row0 = "COPY  "（4 个可见字符 + 2 个 terminal 填充空格）
 ///   row1 = "OK    "（2 个可见字符 + 4 个 terminal 填充空格）
 ///   row2 = "      "（整行空白，属于 terminal 可视区域填充）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 GridSnapshot，模拟 terminal renderer 当前可见区域
 ///   2. terminal_snapshot_copy_text(snapshot)
 ///   3. 对比复制文本与原始 terminal cell 矩阵
-///
 /// 预期结果：
 ///   - 正断言：复制文本为 "COPY\nOK"
 ///   - 负断言：不保留右侧填充空格
@@ -182,17 +170,14 @@ fn test_terminal_snapshot_copy_text_trims_padding_and_blank_tail() {
 }
 
 /// 方向键识别：只有裸方向键进入画布卡片导航，带修饰键时不抢系统/终端快捷键。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   key="right"，modifiers=default() → 裸方向键
 ///   key="right"，modifiers.shift=true → 带 Shift 的方向键
 ///   key="a"，modifiers=default() → 普通字符键
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. canvas_navigation_direction("right", default) → Some(Right)
 ///   2. canvas_navigation_direction("right", shift) → None
 ///   3. canvas_navigation_direction("a", default) → None
-///
 /// 预期结果：
 ///   - 正断言：裸 right 映射为 NavigationDirection::Right
 ///   - 负断言：Shift+right 不映射，避免覆盖组合快捷键
@@ -223,18 +208,15 @@ fn test_canvas_navigation_direction_only_accepts_unmodified_arrow_keys() {
 }
 
 /// 当前选择目标解析：只有单选且节点仍存在时，才作为方向导航的起点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A node_id=1，B node_id=2
 ///   single selection={1}
 ///   multi selection={1,2}
 ///   stale selection={99}，但 document 中不存在 id=99
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 单选 A → current_selection_node_id 返回 Some(A)
 ///   2. 多选 A+B → 返回 None，让导航回退视口中心
 ///   3. 旧选择 99 → 返回 None，让导航回退视口中心
-///
 /// 预期结果：
 ///   - 正断言：单选存在节点时返回 Some(A)
 ///   - 负断言：多选不返回任一节点
@@ -276,17 +258,14 @@ fn test_current_selection_node_id_requires_single_existing_selection() {
 }
 
 /// 方向键选中的可聚焦卡片：后续内容输入前应能解析为自动聚焦目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   terminal id=1，spawn_terminal 会注册 live node，因此 node_caps(1).focusable=true
 ///   rect id=2，普通 Rect 没有 live node，因此 node_caps(2).focusable=false
 ///   keyboard_selected_node=Some(terminal) 表示刚由方向键选中 terminal
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. selection={terminal} 且 keyboard_selected_node=terminal → 解析自动聚焦目标
 ///   2. selection={rect} 且 keyboard_selected_node=rect → 解析自动聚焦目标
 ///   3. selection={terminal} 但 keyboard_selected_node=None → 解析自动聚焦目标
-///
 /// 预期结果：
 ///   - 正断言：方向键选中的 terminal 返回 Some(terminal)
 ///   - 负断言：普通 rect 不返回目标，避免把文本输入塞给不可输入卡片
@@ -338,19 +317,16 @@ fn test_keyboard_selected_focus_target_requires_keyboard_selected_focusable_card
 }
 
 /// 自动聚焦触发键：内容输入会触发，方向键、空格拖拽和平台快捷键不会触发。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   printable: key="a", key_char=Some("a") → IME/文本输入内容
 ///   enter: key="enter" → terminal 控制输入内容
 ///   arrow: key="right" → 已由画布导航使用
 ///   space: key="space" → CanvasSelect 下保留给空格拖拽
 ///   cmd_c: platform=true,key="c" → app 复制快捷键
 ///   cmd_v: platform=true,key="v" → paste 内容输入
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别调用 should_auto_focus_keyboard_selection
 ///   2. 比较内容键与交互/快捷键的返回值
-///
 /// 预期结果：
 ///   - 正断言：printable/enter/cmd_v 返回 true
 ///   - 负断言：arrow/space/cmd_c 返回 false
@@ -402,8 +378,7 @@ fn test_should_auto_focus_keyboard_selection_accepts_content_but_not_navigation_
 }
 
 /// ✚ 菜单 Esc 拦截判定：菜单展开 + 裸 Esc → true；其余组合 → false。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   open=true, key="escape", mods={}
 ///     platform/control/alt/shift/function 全为 false → true
 ///   open=true, key="escape", mods={platform:true}
@@ -416,11 +391,9 @@ fn test_should_auto_focus_keyboard_selection_accepts_content_but_not_navigation_
 ///     含 control 修饰 → false
 ///   open=true, key="escape", mods={shift:true}
 ///     含 shift 修饰 → false
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. should_close_new_menu_on_escape(open, key, mods) 读 bool 菜单状态、key 与 5 个修饰位
 ///   2. 仅当 open=true 且 key="escape" 且所有修饰位 false 时返回 true
-///
 /// 预期结果：
 ///   - 正断言：open+裸Esc → true（应优先关菜单）
 ///   - 负断言：Cmd+Esc / 菜单关闭 / space / control+Esc / shift+Esc 均 false

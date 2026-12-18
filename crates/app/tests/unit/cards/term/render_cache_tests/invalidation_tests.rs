@@ -2,18 +2,15 @@ use super::*;
 use crate::canvas::text_selection::{TextPoint, TextRange};
 
 /// TRC-3：terminal revision 变化必须替换 prepared frame，相同新 revision 随后应命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 103；revision sequence = 7 → 8 → 8
 ///   metrics/theme/selection changes = 0
 ///   expected prepares = rev7 miss(1) + rev8 miss(1) + rev8 hit(0) = 2
 ///   prepared markers = 41 / 42 / 43（43 是不应执行的负对照）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve revision 7，生成 marker 41。
 ///   2. 仅把 revision 改为 8，resolve 生成 marker 42。
 ///   3. 使用相同 revision 8 再 resolve，负对照闭包返回 marker 43。
-///
 /// 预期结果：
 ///   - 正断言：revision 7/8 都是 Miss 且 Arc 不同，第二次 revision 8 为 Hit。
 ///   - 正断言：最终 marker 为 42，prepare count 精确为 2。
@@ -66,18 +63,15 @@ fn test_terminal_render_cache_misses_when_revision_changes() {
 }
 
 /// TRC-4：zoom 导致 terminal metrics 变化时必须失效；稳定 metrics 随后应命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 104；revision = 10
 ///   zoom 1.0 → 13px font / 16px line / 8px cell
 ///   zoom 1.25 → 16.25px font / 20px line / 10px cell
 ///   expected prepares = zoom1 miss(1) + zoom1.25 miss(1) + same zoom hit(0) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 固定 node/revision/theme/selection，以 zoom 1.0 resolve marker 51。
 ///   2. 仅把 metrics 改为 zoom 1.25，resolve marker 52。
 ///   3. 用相同 zoom 1.25 再 resolve，负对照闭包返回 marker 53。
-///
 /// 预期结果：
 ///   - 正断言：metrics 改变为 Miss/新 Arc，稳定 metrics 为 Hit/同 Arc。
 ///   - 正断言：最终 marker=52 且 prepare count=2。
@@ -126,18 +120,15 @@ fn test_terminal_render_cache_misses_when_metrics_change_after_zoom() {
 }
 
 /// TRC-5：terminal 相关主题 token 变化必须失效；相同新主题随后应命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 105；revision = 11；zoom = 1.0；selection=None
 ///   theme sequence = PaperBlue → DeepPetrol → DeepPetrol
 ///   terminal key token changes ≥ term_fg/term_bg/focused_stroke
 ///   expected prepares = old theme miss(1) + new theme miss(1) + same theme hit(0) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 PaperBlue resolve marker 61。
 ///   2. 仅改为 DeepPetrol resolve marker 62。
 ///   3. 相同 DeepPetrol 再 resolve，负对照闭包返回 marker 63。
-///
 /// 预期结果：
 ///   - 正断言：主题 token 变化为 Miss/新 Arc，稳定主题为 Hit/同 Arc。
 ///   - 正断言：最终 marker=62 且 prepare count=2。
@@ -186,18 +177,15 @@ fn test_terminal_render_cache_misses_when_terminal_theme_tokens_change() {
 }
 
 /// TRC-6：terminal 文本 selection 变化必须失效；稳定 selection 随后应命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 106；revision = 12；zoom = 1.0；theme = PaperBlue
 ///   selection sequence = None → row0[col0..col2] → same range
 ///   selected columns = end(2) - start(0) = 2
 ///   expected prepares = no-selection miss(1) + selection miss(1) + same selection hit(0) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 无 selection resolve marker 71。
 ///   2. 仅增加 row0[col0..col2] selection，resolve marker 72。
 ///   3. 相同 selection 再 resolve，负对照闭包返回 marker 73。
-///
 /// 预期结果：
 ///   - 正断言：selection 变化为 Miss/新 Arc，稳定 selection 为 Hit/同 Arc。
 ///   - 正断言：最终 marker=72 且 prepare count=2。

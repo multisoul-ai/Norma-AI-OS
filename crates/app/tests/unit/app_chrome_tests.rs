@@ -1,15 +1,12 @@
 use super::*;
 
 /// 左侧菜单列表：临时隐藏期间不应渲染 workspace 左侧纵向菜单。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace_left_rail_visible() = false（临时隐藏开关；后续恢复时只需改回 true）
 ///   左侧菜单位置 = left 24px, top 178px, width 46px（当前被开关包住，不进入渲染树）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 workspace_left_rail_visible()
 ///   2. false → render_workspace_chrome 跳过左侧菜单列表分支
-///
 /// 预期结果：
 ///   - 正断言：左侧菜单开关为 false，表示列表应被隐藏
 ///   - 负断言：左侧菜单开关不应为 true，否则用户仍会看到暂时隐藏的菜单列表
@@ -28,17 +25,14 @@ fn test_workspace_left_rail_is_temporarily_hidden() {
 }
 
 /// 底部语音状态条：保持可见并提示快捷键，但不得成为第二个语音激活入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   bottom_voice_bar_visible() = true（voice_sherpa 接入后恢复显示）
 ///   app_voice.rs 源码 = include_str!("../../src/app/voice/mod.rs")
 ///   voice_bar.rs 源码 = include_str!("../../src/app/voice/bar.rs")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 bottom_voice_bar_visible() → true，render_workspace_chrome 挂载底部语音菜单
 ///   2. 检查 voice_bar.rs 显示当前配置的语音快捷键标签
 ///   3. 检查 app_voice.rs 不再注册底栏 mouse down/up 激活处理
-///
 /// 预期结果：
 ///   - 正断言：底部语音菜单开关为 true（voice_sherpa 接入后已启用）
 ///   - 正断言：底栏保持状态反馈与快捷键提示
@@ -67,20 +61,17 @@ fn test_bottom_voice_bar_is_visible_with_sherpa_provider() {
 }
 
 /// 右上角反馈入口：workspace chrome 不应再挂载反馈按钮。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = include_str!("../../src/app/chrome/dock.rs")（检查 Command Dock 源码）
 ///   render_source = source 中 #[cfg(test)] 前的生产渲染区，避免测试注释误命中
 ///   toolbar id = "toolbar" + "-settings"（应继续存在，证明顶部工具栏没有被误删）
 ///   forbidden label = "Feed" + "back"（用户要求删除的按钮文案）
 ///   forbidden id = "workspace-" + "feedback"（旧按钮命中 id）
 ///   forbidden handler = "on_" + "feedback" + "_click"（旧按钮点击处理入口）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 app_chrome.rs 的生产渲染源码
 ///   2. 确认 toolbar-settings 仍存在 → chrome 基本结构仍在
 ///   3. 搜索旧反馈按钮的文案、id、点击 handler
-///
 /// 预期结果：
 ///   - 正断言：设置按钮仍存在
 ///   - 负断言：旧反馈文案、id、handler 不应继续出现在 chrome 渲染源码中
@@ -112,19 +103,16 @@ fn test_workspace_chrome_omits_feedback_entry() {
 }
 
 /// 底部 Dock 设置入口：齿轮由 SVG 图标 ToolbarIcon::Settings 渲染，旧 ⚙ glyph 不再使用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = include_str!("../../src/app/chrome/dock.rs")（检查 Command Dock 渲染源码）
 ///   render_source = source 中 #[cfg(test)] 前的生产渲染区，避免测试注释误命中
 ///   expected id        = "toolbar" + "-settings"
 ///   expected icon form = "ToolbarIcon::Settings"（SVG 图标变体）
 ///   forbidden glyph    = "\"⚙\""（第三步前使用的 Unicode 字符）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 app_chrome.rs 的生产渲染源码
 ///   2. 确认 toolbar-settings 与 ToolbarIcon::Settings 出现在底部 Dock
 ///   3. 搜索旧 ⚙ glyph literal，确认已被移除
-///
 /// 预期结果：
 ///   - 正断言：设置按钮 id 与 Settings 图标变体同时存在
 ///   - 负断言：旧 ⚙ glyph literal 不应继续出现
@@ -155,8 +143,7 @@ fn test_top_toolbar_includes_settings_icon_entry() {
 }
 
 /// Command Dock 不再提供 Select/Scroll 画布模式按钮，其余入口保持不变。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = include_str!("../../src/app/chrome/dock.rs")（检查 Command Dock 渲染源码）
 ///   render_source = source 中 #[cfg(test)] 前的生产渲染区
 ///   forbidden id       = "toolbar" + "-canvas-scroll"
@@ -164,12 +151,10 @@ fn test_top_toolbar_includes_settings_icon_entry() {
 ///   forbidden icons    = "ToolbarIcon::Scroll"、"ToolbarIcon::Cursor"（仅该按钮使用）
 ///   forbidden tooltips = "Select mode"、"Scroll mode"
 ///   existing ids       = toolbar-settings、toolbar-settings、toolbar-layout
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 dock.rs 的生产渲染源码
 ///   2. 确认画布模式按钮 id、点击 handler、图标变体与 tooltip 文案均不存在
 ///   3. 确认指令输入、Settings、Layout 入口仍存在
-///
 /// 预期结果：
 ///   - 负断言：toolbar-canvas-scroll、on_toolbar_canvas_scroll、Scroll/Cursor 图标、Select/Scroll mode 文案不再出现
 ///   - 正断言：指令输入、Settings、Layout 入口仍存在
@@ -239,16 +224,13 @@ fn test_wallpaper_img_has_source_derived_id() {
 }
 
 /// 视频壁纸 live 路径必须使用 420f CVPixelBuffer + surface。
-///
 /// 数据构造：
 ///   render_src = chrome.rs 生产渲染区；video_src = video_wallpaper.rs live 壁纸生产源码
 ///   正锚点：WallpaperKind::Video、render_video_wallpaper_surface、surface(、background_executor、spawn
 ///   反锚点：render_video_wallpaper_image、RenderImage、render_image_from_rgba、next_frame_rgba
-///
 /// 执行过程：
 ///   1. 读取 chrome.rs，确认 Video 分支存在且调用 surface 渲染入口
 ///   2. 读取 video_wallpaper.rs，确认 live 帧后台解码并通过 surface(CVPixelBuffer) 渲染
-///
 /// 预期结果：
 ///   - 正断言：Video 分支调用 render_video_wallpaper_surface，后台解码，且使用 surface(
 ///   - 负断言：live 视频壁纸不应通过 RenderImage / RGBA / img(frame) 路径每帧上屏

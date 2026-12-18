@@ -50,17 +50,14 @@ fn norma_prompt_keeps_task_artifact_open_without_preview_tool() {
 }
 
 /// Norma 路由应把“创建 Agent 并执行任务”合并为一次 agent_create 调用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   User intents = 2（创建卡片 + 执行任务）
 ///   Required model tool calls = 1（`agent_create` with `task`）
 ///   Forbidden follow-up calls = 1（额外 `agent_assign`）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用空画布与空 Agent 名册构建生产 system prompt。
 ///   2. 检查新建且带任务的明确路由规则。
 ///   3. 检查该规则是否禁止紧接着再次派发同一任务。
-///
 /// 预期结果：
 ///   - 正断言：提示词要求把完整任务放进 `agent_create.task`。
 ///   - 正断言：提示词明确限定整个新建场景只调用一次工具。
@@ -91,18 +88,15 @@ fn norma_prompt_routes_create_and_task_to_one_tool_call() {
 }
 
 /// Norma 创建 Agent 时携带任务，应通过一次 typed tool 调用抵达 Adapter。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Tool calls = 1（`agent_create`）
 ///   Requested Agent profiles = 1（Codex）
 ///   Attached tasks = 1（检查技术栈）
 ///   Expected Adapter commands = 1 + 0 additional assignment calls = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 检查生产 schema 将 `task` 声明为可选非空字符串。
 ///   2. 使用 `profile=codex` 与非空 `task` 调用生产 `NormaToolRuntime`。
 ///   3. Runtime 合并参数为一个命令，RecordingAdapter 记录并返回 accepted 回执。
-///
 /// 预期结果：
 ///   - 正断言：schema 暴露可选 task，同时仍只强制要求 profile。
 ///   - 正断言：工具调用成功并保留 Adapter 的 accepted 状态。

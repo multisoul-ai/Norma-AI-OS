@@ -323,7 +323,7 @@ fn strip_prefix<'a>(text: &'a str, prefixes: &[&str]) -> &'a str {
 }
 
 fn phrase_choices(query: &str, themes: &[CommandTheme]) -> Vec<CommandSuggestion> {
-    // ponytail: 有限的单动作语法；自由描述需另行接入 AI，不能靠包含关键词猜测执行。
+    // 有限的单动作语法；自由描述需另行接入 AI，不能靠包含关键词猜测执行。
     let query = strip_prefix(query, &["请帮我", "帮我", "请"]);
     let theme = strip_prefix(
         query,

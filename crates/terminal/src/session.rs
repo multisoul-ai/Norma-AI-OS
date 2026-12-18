@@ -216,12 +216,10 @@ mod tests {
     use std::time::{Duration, Instant};
 
     /// 集成：spawn sh，写入命令，drain 后快照含命令输出，exit 后 status=Exited。
-    ///
     /// 数据构造：
     ///   终端尺寸：80 列 × 24 行
     ///   写入命令：b"printf ABC; exit\n"
     ///   子进程：/bin/sh（macOS 原生 shell）
-    ///
     /// 执行过程：
     ///   1. spawn("/bin/sh", 80, 24) → 内部创建 crossbeam 通道，PtyHandle 启动读线程
     ///      session.status = Running
@@ -231,7 +229,6 @@ mod tests {
     ///      - sh 退出 → 读线程投递 Exited{code} → drain 更新 status → dirty=true
     ///   4. 检测 status==Exited 后提前退出循环
     ///   5. snapshot() → grid 当前屏幕快照
-    ///
     /// 预期结果：
     ///   - 正断言：至少一次 drain 返回 dirty=true（有实际输出）
     ///   - 正断言：快照首行包含 'A' 'B' 'C'（printf 输出被 grid 解析并落盘）
@@ -280,21 +277,18 @@ mod tests {
     }
 
     /// spawn_command 将程序参数传给子进程，命令输出进入 grid 并退出。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   PtyCommand:
     ///     program = "/bin/sh"
     ///     args    = ["-lc", "printf ARG_OK; exit"]
     ///   终端尺寸：80 列 × 24 行
     ///   session_id = 5（固定值，验证构造路径不改写 id）
-    ///
     /// 执行过程：
     ///   1. spawn_command(5, command, 80, 24) → CommandBuilder 以 /bin/sh 为 argv[0]
     ///   2. CommandBuilder 追加 "-lc" 和 "printf ARG_OK; exit"
     ///   3. 子进程执行 printf，PTY 读线程投递 Output(bytes)
     ///   4. 循环 drain 直到 status=Exited 或 3 秒超时
     ///   5. snapshot() 汇总屏幕文本
-    ///
     /// 预期结果：
     ///   - 正断言：session.id == 5
     ///   - 正断言：屏幕文本包含 "ARG_OK"（证明参数命令实际执行）
@@ -341,16 +335,13 @@ mod tests {
     }
 
     /// write_input 经 encode 写 PTY：Enter 不报错（编码路径打通的最小验证）。
-    ///
     /// 数据构造：
     ///   KeyInput { key: Key::Enter, ctrl: false, alt: false, shift: false }
     ///   encode(Enter) → [0x0d]（CR 字节）
-    ///
     /// 执行过程：
     ///   1. spawn("/bin/sh", 80, 24) → 会话就绪
     ///   2. write_input(Enter) → encode 产出 [0x0d] → pty.write([0x0d]) → flush
     ///   3. kill() → 确保不留僵尸进程
-    ///
     /// 预期结果：
     ///   - 正断言：write_input(Enter) 返回 Ok（写入路径全程无错误）
     ///   - 负断言：返回不是 Err（PTY 已启动，写入不应失败）
@@ -372,17 +363,14 @@ mod tests {
     }
 
     /// drain 在通道为空时返回 false（无数据 → 无需 repaint）。
-    ///
     /// 数据构造：
     ///   spawn 后立刻 drain（shell 启动需要时间，通常通道尚空）
     ///   注意：shell 可能已经产出提示符，所以我们先 kill 再等待通道耗尽后测试
-    ///
     /// 执行过程：
     ///   1. spawn("/bin/sh", 80, 24) → 通道可能已有初始输出
     ///   2. kill() → 让读线程尽快结束
     ///   3. 等待通道耗尽（最多 500ms drain 循环，直到 status=Exited）
     ///   4. 再次 drain() → 通道已空 + 已 Exited → 返回 false
-    ///
     /// 预期结果：
     ///   - 正断言：耗尽后再次 drain 返回 false（无新数据）
     ///   - 正断言：status 为 Exited（kill 后通道断开被感知）
@@ -415,15 +403,12 @@ mod tests {
     }
 
     /// resize 同步更新 cols/rows 字段，不 panic。
-    ///
-    /// 数据构造：
-    ///   初始尺寸 80×24，resize 到 120×40
+    /// 数据构造：初始尺寸 80×24，resize 到 120×40
     ///
     /// 执行过程：
     ///   1. spawn("/bin/sh", 80, 24)
     ///   2. resize(120, 40) → 更新 session.cols/rows + grid.resize + pty.resize
     ///   3. snapshot() → 确认快照尺寸已更新
-    ///
     /// 预期结果：
     ///   - 正断言：session.cols == 120，session.rows == 40
     ///   - 正断言：snapshot().cols == 120，snapshot().lines == 40
@@ -445,9 +430,7 @@ mod tests {
     }
 
     /// session id 字段被正确存储。
-    ///
-    /// 数据构造：
-    ///   用 id=42 创建 session
+    /// 数据构造：用 id=42 创建 session
     ///
     /// 预期结果：
     ///   - 正断言：session.id == 42
@@ -461,18 +444,15 @@ mod tests {
     }
 
     /// T-PID-1: spawn_command 成功后 child_pid 应为 Some(非零值)。
-    ///
     /// 数据构造：
     ///   command = "sleep 100"（保证进程存活足够长，避免 PID 在读取前消失）
     ///   cols = 80, rows = 24（标准终端尺寸）
     ///   session_id = 1
-    ///
     /// 执行过程：
     ///   1. spawn_command(id=1, PtyCommand::new("sleep").args(["100"]), 80, 24)
     ///      → PtyHandle::spawn_command 在 clone_killer() 前调用 child.process_id()
     ///      → child_pid 被捕获并存入 PtyHandle.child_pid
     ///   2. session.child_pid() 委托给 self.pty.child_pid 返回 Option<u32>
-    ///
     /// 预期结果：
     ///   - 正断言：child_pid 是 Some(pid)，spawn 成功后 PID 必须存在
     ///   - 正断言：pid > 0，OS 分配的进程 ID 始终大于 0

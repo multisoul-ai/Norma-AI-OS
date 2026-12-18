@@ -1,18 +1,15 @@
 use super::*;
 
 /// DR-A2A-M-1：来源 Agent Card 被删除后，相关飞行必须取消且不得误在目标处爆发。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source node = 971；target node = 972
 ///   active effects before retain = 1
 ///   retained live nodes = {972}（目标仍在、来源已删）
 ///   removed effects = 1 - 0 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建一条来源 971 指向目标 972 的 Agent-to-Agent Flight。
 ///   2. 调用 retain_nodes([972]) 模拟来源卡片在飞行中被删除。
 ///   3. 读取 presentation、取消计数和 Canvas 动画活动。
-///
 /// 预期结果：
 ///   - 正断言：删除前 presentation 精确保留 AgentNode(971) 与目标 972。
 ///   - 正断言：删除来源后取消计数精确增加一次。

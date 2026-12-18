@@ -35,15 +35,12 @@ impl LegacyTtsChunkSink for CollectingTtsChunkSink {
 }
 
 /// SPEECH-1：播报文本应移除展示格式，并以固定提示替换不可自然朗读的内容。
-///
 /// 数据构造：
 ///   原文同时包含 Markdown 加粗、列表符、行内 code、代码块与 HTTPS 链接；
 ///   文本结论「已创建 terminal」与数字「3」属于用户应听到的事实。
-///
 /// 执行过程：
 ///   1. 调用 `SpokenTextNormalizer::normalize` 生成独立的播报文本；
 ///   2. 不修改调用方持有的原始展示文本。
-///
 /// 预期结果：
 ///   - 正断言：事实文本与数字保留；
 ///   - 正断言：代码块和链接各替换为一条可播报提示；
@@ -82,13 +79,10 @@ fn test_spoken_text_normalizer_preserves_facts_and_replaces_display_only_content
 }
 
 /// SPEECH-2：Markdown 标题和列表前缀只服务展示，不能成为播报内容。
-///
-/// 数据构造：
-///   两行文本分别以 `## ` 与 `- ` 作为展示前缀，正文为「状态」和「正常」。
+/// 数据构造：两行文本分别以 `## ` 与 `- ` 作为展示前缀，正文为「状态」和「正常」。
 ///
 /// 执行过程：
 ///   1. 调用 `SpokenTextNormalizer::normalize`。
-///
 /// 预期结果：
 ///   - 正断言：正文按自然空格连接；
 ///   - 负断言：结果不含 `#` 或列表连字符前缀。
@@ -107,16 +101,13 @@ fn test_spoken_text_normalizer_removes_heading_and_list_prefixes() {
 }
 
 /// SPEECH-3：短确认句后快速到达的后文必须合并，避免 Matcha 为每句重新起调。
-///
 /// 数据构造：
 ///   第一段「好的。」长度 = 3 个字符，小于最小发声段 8 个字符；
 ///   第二段「正在处理。」在 100ms 后到达，小于 250ms 合并窗口。
-///
 /// 执行过程：
 ///   1. 0ms 推入第一段；
 ///   2. 100ms 推入第二段；
 ///   3. 读取本次可提交的发声段。
-///
 /// 预期结果：
 ///   - 正断言：只产生一个含两句的完整发声段；
 ///   - 负断言：第一段不能在后文到达前被单独提交。
@@ -143,16 +134,13 @@ fn test_utterance_committer_merges_short_sentence_when_following_text_arrives_wi
 }
 
 /// SPEECH-4：达到最小语境的完整中文句应立即提交，未完成后文必须继续缓冲。
-///
 /// 数据构造：
 ///   「这是一条足够长的完整句。」共 11 个字符，超过最小发声段 8 字；
 ///   「后文仍在生成」没有强标点，不能与前句一起提交。
-///
 /// 执行过程：
 ///   1. 单次推入完整句与未完成后文；
 ///   2. 读取即时提交结果；
 ///   3. 调用 `finish` 刷新剩余后文。
-///
 /// 预期结果：
 ///   - 正断言：即时结果只含完整句；
 ///   - 正断言：finish 后才得到未完成后文；
@@ -182,16 +170,13 @@ fn test_utterance_committer_keeps_unfinished_chinese_tail_buffered() {
 }
 
 /// SPEECH-5：没有后文的短确认句在 250ms 合并窗口到期后必须独立提交。
-///
 /// 数据构造：
 ///   「好的。」长度 = 3 个字符，小于 8 字最小发声段；
 ///   到期前检查点 = 249ms；到期检查点 = 250ms。
-///
 /// 执行过程：
 ///   1. 0ms 推入短句；
 ///   2. 249ms 调用 `on_idle`；
 ///   3. 250ms 再次调用 `on_idle`。
-///
 /// 预期结果：
 ///   - 正断言：250ms 恰好到期时提交「好的。」；
 ///   - 负断言：249ms 时不得过早提交；
@@ -222,15 +207,12 @@ fn test_utterance_committer_flushes_short_sentence_when_merge_window_expires() {
 }
 
 /// SPEECH-6：模型长时间不输出标点时，发声段必须在硬上限处提交以保证首响。
-///
 /// 数据构造：
 ///   输入由 `MAX_SPEECH_SEGMENT_CHARS` 个「甲」组成，不含任何强标点；
 ///   60 字上限避免等待模型生成无限长的段落。
-///
 /// 执行过程：
 ///   1. 单次推入正好达到硬上限的文本；
 ///   2. 读取即时提交结果。
-///
 /// 预期结果：
 ///   - 正断言：即时产生一个等长发声段；
 ///   - 负断言：不得因缺少句号而继续无限缓冲。
@@ -254,16 +236,13 @@ fn test_utterance_committer_forces_commit_at_maximum_segment_length() {
 }
 
 /// SPEECH-7：流式模型的思考块不得进入 TTS，思考结论与最终答案不得重复播报。
-///
 /// 数据构造：
 ///   开始标签被拆成 `<thi` 与 `nk>`，结束标签被拆成 `</thi` 与 `nk>`；
 ///   思考块和最终答案都包含「应该重启服务」，用于复现用户听到的部分重复。
-///
 /// 执行过程：
 ///   1. 按真实流式顺序推入三个 delta；
 ///   2. 收集每次即时提交的 TTS 段；
 ///   3. 模型结束后调用 `finish` 刷出可见尾段。
-///
 /// 预期结果：
 ///   - 正断言：只产生一次最终答案「最终回答：应该重启服务。」；
 ///   - 负断言：结果不含 `<think>`、内部分析或第二次「应该重启服务」。
@@ -298,18 +277,15 @@ fn test_utterance_committer_suppresses_split_thinking_block_and_repeated_conclus
 }
 
 /// SPEECH-7b：跨越 60 字分段边界的 Markdown 代码块不能吞掉代码块后的回复结论。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   prefix              =「下面是诊断过程。」（8 个字符，达到即时提交下限）；
 ///   code payload        = 65 个 `x`，大于 60 字硬分段上限；
 ///   forced code chunks  = 至少 1 个，因此 opening fence 与 closing fence 落在不同分段；
 ///   visible tail        =「最后结论必须完整朗读。」（用户应听到的后半段正文）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 单次推入前缀、跨分段代码块和代码块后的结论；
 ///   2. 收集即时提交的 speech segment；
 ///   3. 调用 `finish` 刷出最后不足 60 字的尾段，并合并实际播报文本。
-///
 /// 预期结果：
 ///   - 正断言：播报中保留代码块前的诊断前缀；
 ///   - 正断言：代码块只转换为一次屏幕提示；
@@ -346,15 +322,12 @@ fn test_utterance_committer_preserves_visible_tail_after_cross_segment_code_bloc
 }
 
 /// SPEECH-8：旧式整句 TTS 实现通过默认适配仍可向流式播放端交付 PCM。
-///
 /// 数据构造：
 ///   `OneChunkTts` 对任意文本返回 16kHz/mono/PCM16 的单帧静音块；
 ///   `CollectingTtsChunkSink` 记录收到的块且从不取消。
-///
 /// 执行过程：
 ///   1. 调用公开的 `TtsClient::synthesize_stream`；
 ///   2. 读取 sink 中的音频块。
-///
 /// 预期结果：
 ///   - 正断言：调用成功且 sink 收到一块原始 PCM；
 ///   - 负断言：默认适配不得丢弃旧实现的整句结果。

@@ -1,17 +1,14 @@
 /// Product UI Command Dock：3 个图标按钮 + 2 个分隔符，并嵌入 Voice 状态单元。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = include_str!("../../src/app/chrome/dock.rs")
 ///   render_source = source 中 #[cfg(test)] 前的生产渲染区
 ///   dock_start = `fn render_command_dock`
 ///   dock_end = `fn render_desktop_overview_dock`
 ///   分隔符调用次数 = 2；图标按钮调用次数 = Workspace + Layout + Settings = 3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 截取 Command Dock 函数区段。
 ///   2. 确认 Dock 含 3 个 chrome_icon_button、2 个 chrome_divider 和稳定 selector。
 ///   3. 确认 Voice 嵌入 Dock，旧文字按钮、旧 glyph 与 Select/Scroll 模式按钮不再出现。
-///
 /// 预期结果：
 ///   - 正断言：Dock 含 3 个图标按钮、2 个分隔符、指令输入与 Voice。
 ///   - 负断言：Dock 不含旧 chrome_button、CANVAS、+、⚙ 或 ↕ 字面量。
@@ -63,20 +60,17 @@ fn test_product_ui_command_dock_uses_grouped_icons_and_embedded_voice() {
 }
 
 /// Product UI 启动主题：应用必须恢复已保存主题，并在没有保存值时使用默认主题。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   bootstrap source = `app/bootstrap.rs` + `app/bootstrap/stored.rs`
 ///   selection source = `settings/theme_selection.rs`
 ///   主题 id 初始化数 = 1；该 id 会同时影响 Launchpad、Canvas 卡片与 Settings
 ///   持久化优先级 = 已保存合法 ThemeId > `ThemeId::default()`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取生产 bootstrap 源码。
 ///   2. 检查启动时通过共享 `SettingsStore` 调用
 ///      `ThemeSettingsState::load_from_store()`，同时恢复主题与持久化状态。
 ///   3. 检查无合法保存值时使用 `unwrap_or_default()` 回退默认主题。
 ///   4. 排除 `Theme::dark()`，避免主题选择被硬编码暗色覆盖。
-///
 /// 预期结果：
 ///   - 正断言：bootstrap 使用恢复出的主题 id 构造主题，缺省值跟随默认主题。
 ///   - 负断言：bootstrap 不得硬编码 `Theme::dark()` 或跳过持久化恢复。
@@ -107,15 +101,12 @@ fn test_product_ui_bootstrap_restores_saved_theme_or_uses_default() {
 }
 
 /// Product UI 细节对齐：顶部路径和 Dock 选中态必须保持稳定可辨。
+/// 数据构造：顶部标题与路径 gap = 6px；路径字号 = 9px；Dock mode fill = accent_cyan 0x28（≈16%）。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   顶部标题与路径 gap = 6px；路径字号 = 9px；Dock mode fill = accent_cyan 0x28（≈16%）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 top_bar 与 Dock 生产源码。
 ///   2. 检查顶部路径具备 gap、Menlo、9px 与截断保护。
 ///   3. 检查 Dock mode hover/pressed 保持渐进 cyan 状态面，输入框有独立焦点反馈。
-///
 /// 预期结果：
 ///   - 正断言：顶部路径与 Dock mode 反馈均存在。
 ///   - 负断言：Dock mode 不得回退为白色主操作。

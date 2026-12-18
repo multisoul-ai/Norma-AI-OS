@@ -8,18 +8,15 @@ use runtime::{AgentTaskState, AgentTaskUpdate, CardAttentionKind, CardAttentionS
 use storage::{NewAgentDefinition, ProjectStore, RecentStore};
 
 /// 壁纸主题隔离：原图完整绘制，主题切换不得追加任何环境色覆盖层。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   image opacity = 1.0（先保留完整壁纸像素）
 ///   wallpaper layer = 1 层
 ///   theme overlay layers = 0 层
 ///   overlay angle = 135°（旧实现；必须不存在）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 渲染壁纸图片 → 使用 WALLPAPER_IMAGE_OPACITY=1.0。
 ///   2. 读取 `render_workspace_backdrop` 生产源码。
 ///   3. 确认背景挂载壁纸层，但不读取 canvas overlay token 或构造旧 135° 遮罩。
-///
 /// 预期结果：
 ///   - 正断言：图片 opacity 为 1.0。
 ///   - 正断言：工作台背景仍挂载真实壁纸层。
@@ -54,17 +51,14 @@ fn test_wallpaper_renders_fully_opaque_without_theme_overlay() {
 }
 
 /// 运行态光标动画应与 Canvas ambient 共用不超过 15fps 的 repaint cadence。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   target fps = 15fps → repaint 预算 = ceil(1000ms / 15fps) = 67ms
 ///   app frame loop tick = 12ms
 ///   前 5 tick 累计 12/24/36/48/60ms < 67ms；第 6 tick 累计 72ms → repaint
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 断言 cursor 使用共享 67ms ambient 常量，而不是旧 33ms 常量。
 ///   2. 创建默认 FrameThrottle，连续输入六个 12ms tick。
 ///   3. 逐一读取每一步返回的 repaint delta。
-///
 /// 预期结果：
 ///   - 正断言：cursor repaint interval 精确为 67ms。
 ///   - 负断言：前五个 12ms tick 都不得提前触发 repaint。
@@ -116,18 +110,15 @@ fn test_frame_throttle_batches_cursor_repaint_to_at_most_15fps() {
     );
 }
 /// 卡片查看 helper：用户选择/聚焦卡片时应把未查看完成提醒标记为已查看。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1，profile=Codex
 ///   AgentTaskState::Done → runtime 创建 AgentTaskDone attention(viewed=false)
 ///   mark_runtime_node_viewed_if_needed(node_id) 模拟鼠标点击或方向键选中该卡片
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime document 加入 Codex Agent node
 ///   2. apply_agent_task_update(Done) 创建未查看 attention
 ///   3. mark_runtime_node_viewed_if_needed(node_id)
 ///   4. 再次 mark_runtime_node_viewed_if_needed(node_id)
-///
 /// 预期结果：
 ///   - 正断言：首次 helper 返回 true，并把 viewed 改为 true
 ///   - 正断言：attention kind 保持 AgentTaskDone
@@ -182,8 +173,7 @@ fn test_mark_runtime_node_viewed_if_needed_marks_done_attention_viewed() {
 }
 
 /// 删除中间卡片后，剩余卡片应立即按默认的每行三张布局策略重排。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   area = origin(0,0), size(1200x900)
 ///   zoom = 1.0
 ///   默认策略 = 按行向下 + 每行 3 张 + 适应可视区域
@@ -193,12 +183,10 @@ fn test_mark_runtime_node_viewed_if_needed_marks_done_attention_viewed() {
 ///   C 位于第三列：x = 96 + 8 + 2*(1040/3+8)，y = 86 + 8 = 94
 ///   删除中间节点后 rows = ceil(2/3) = 1，cols = 3，尺寸不变
 ///   C 移到第二列：x = 96 + 8 + (1040/3+8)，y = 94
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 A/B/C 三张普通卡片，并手动放到默认的一行三列布局位置
 ///   2. close_node_and_reflow_for_area(B) → 删除 B，并用剩余顺序 [A,C] 重新计算布局
 ///   3. 查询 A/B/C 的 document bounds
-///
 /// 预期结果：
 ///   - 正断言：B 被删除，返回 true
 ///   - 正断言：A 仍位于默认布局的第一列第一行，尺寸不变
@@ -282,14 +270,12 @@ fn test_close_node_reflows_remaining_cards_with_default_layout_strategy() {
 }
 
 /// 打开已有 workspace：app 层应记录最近项目、切换到 Canvas，并把 agent state 绑定到该项目的本地定义库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace path = temp/launchpad-opened，真实目录，因此 path.is_dir() = true
 ///   project-local agent defs = 1 条，name = "Workspace"
 ///   storage path = temp/state/app.sqlite
 ///   初始 screen = Launchpad，runtime.workspace_root = None，recent count = 0，agent_definitions 未绑定
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先为 workspace 创建并 migrate ProjectStore，写入 1 条项目本地 agent definition
 ///   2. 构造 Runtime::new()、MotionStore::new(true)、AppScreen::Launchpad、AgentDefinitionsState::default()
 ///   3. WorkspaceState::load_from_storage(storage)
@@ -299,7 +285,6 @@ fn test_close_node_reflows_remaining_cards_with_default_layout_strategy() {
 ///      → agent_definitions.bind_project_store(project_store.agent_definition_store())
 ///      → screen = Canvas
 ///   5. 查询 screen/runtime/workspace_state/agent_definitions
-///
 /// 预期结果：
 ///   - 正断言：返回 Ok 且 screen == Canvas
 ///   - 正断言：runtime.workspace_root/current_root/recent[0].path 都是 canonical workspace
@@ -402,18 +387,15 @@ fn test_enter_workspace_records_recent_and_switches_to_canvas() {
 }
 
 /// 场景：打开不存在的 workspace 路径时，app 应返回错误并保持 Launchpad 界面不切换到 Canvas。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   missing path = temp/missing-recent，未创建，因此 path.is_dir() = false
 ///   初始 screen = Launchpad
 ///   初始 runtime.workspace_root = None
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造空 runtime/motion/workspace_state
 ///   2. enter_workspace_for_path(missing)
 ///   3. WorkspaceState::open_workspace 发现目录不存在并返回 Err
 ///   4. 查询 screen/runtime/error/recent
-///
 /// 预期结果：
 ///   - 正断言：返回 Err，screen 仍为 Launchpad
 ///   - 正断言：error 包含 missing-recent

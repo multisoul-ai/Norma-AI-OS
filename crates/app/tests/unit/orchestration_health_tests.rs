@@ -15,17 +15,14 @@ fn ready_integration(provider: OrchestrationProvider) -> ProviderIntegration {
 }
 
 /// 全局健康检查代次：多个窗口注册只能启动一次扫描，并共享同一最终阶段。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   window registrations = first(1) + second(1) = 2 次
 ///   refresh starts = 1 次（2 次注册折叠为 1 次全局扫描）
 ///   providers = Ready Codex(1) + Missing Claude(1) = 2 个代表状态
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 checking 状态并连续请求两次 begin_refresh。
 ///   2. 用全部 Ready 集成计算 ready 阶段。
 ///   3. 把一个 Provider 的 Hook 改为 Missing，计算 degraded 阶段。
-///
 /// 预期结果：
 ///   - 正断言：首次注册取得扫描权，第二次不会重复启动扫描。
 ///   - 正断言：全部组件 Ready 时为 ready，任一受支持 Provider 缺组件时为 degraded。
@@ -88,20 +85,17 @@ fn global_health_refresh_is_single_flight_and_classifies_one_shared_snapshot() {
 }
 
 /// 全局健康快照代次：较新的发布结果必须阻止旧后台扫描回写覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   background refresh generations = stale(1)
 ///   explicit publish generations = current(1)
 ///   Total generations = 1 + 1 = 2，current 必须严格大于 stale
 ///   current providers = Ready Codex(1)
 ///   stale providers = Missing Codex(1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 begin_refresh，模拟 CTA 触发的后台扫描并记录 stale generation。
 ///   2. 在扫描结束前调用 begin_publish，模拟安装完成后的较新共享快照。
 ///   3. 先提交 current Ready 快照，再让 stale Missing 扫描迟到完成。
 ///   4. 读取全局阶段与保存的 Codex 状态。
-///
 /// 预期结果：
 ///   - 正断言：current 发布被接受并保持 Ready。
 ///   - 正断言：stale 完成返回 None，不通知订阅窗口。

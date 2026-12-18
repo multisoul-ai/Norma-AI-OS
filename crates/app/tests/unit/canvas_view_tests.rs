@@ -24,16 +24,13 @@ fn embedded_desktop_canvas_only_shows_agent_and_terminal() {
 }
 
 /// 画布交互状态：默认应关闭滚轮/触控板画布滚动。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   InteractionState::default() 来自 app 启动默认状态
 ///   canvas_scroll_enabled = false（用户要求画布模块默认关闭滚动）
 ///   space_held = false，panning = false（未按空格、未拖拽）
-///
 /// 执行过程：
 ///   1. 构造 InteractionState::default()
 ///   2. 读取 canvas_scroll_enabled 与其他初始交互标记
-///
 /// 预期结果：
 ///   - 正断言：canvas_scroll_enabled 为 false
 ///   - 负断言：space_held/panning 不应随默认滚动关闭而变成 true
@@ -57,18 +54,15 @@ fn test_interaction_state_disables_canvas_scroll_by_default() {
 }
 
 /// 画布滚动开启：wheel pixel delta 应平移 viewport.pan，且不再改变 zoom。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   viewport.pan = (20,10)，zoom = 2.0
 ///   wheel delta = (12,-24)
 ///   画布滚动采用 pan -= delta，因此 new pan = (20-12, 10-(-24)) = (8,34)
 ///   zoom 保持 2.0，因为滚轮默认行为已从缩放改为平移
-///
 /// 执行过程：
 ///   1. 构造 viewport(pan=(20,10), zoom=2)
 ///   2. apply_canvas_wheel_scroll(enabled=true, delta=(12,-24))
 ///   3. 检查返回值、pan、zoom
-///
 /// 预期结果：
 ///   - 正断言：返回 true 且 pan 更新为 (8,34)
 ///   - 正断言：zoom 仍为 2.0
@@ -109,18 +103,15 @@ fn test_canvas_wheel_scroll_pans_viewport_without_zooming_when_enabled() {
 }
 
 /// 画布滚动关闭：画布层 wheel 应被忽略，不改变 pan 或 zoom。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   viewport.pan = (20,10)，zoom = 1.5
 ///   wheel delta = (8,16)
 ///   canvas_scroll_enabled = false → 不应用 pan -= delta
 ///   因此 pan 仍为 (20,10)，zoom 仍为 1.5
-///
 /// 执行过程：
 ///   1. 构造 viewport(pan=(20,10), zoom=1.5)
 ///   2. apply_canvas_wheel_scroll(enabled=false, delta=(8,16))
 ///   3. 检查返回值、pan、zoom
-///
 /// 预期结果：
 ///   - 正断言：返回 false 且 pan/zoom 保持原值
 ///   - 负断言：pan 不应变成 (12,-6)，zoom 不应改变
@@ -160,19 +151,16 @@ fn test_canvas_wheel_scroll_does_not_move_viewport_when_disabled() {
 }
 
 /// terminal 正文局部坐标：screen 坐标应扣除节点位置、标题栏和正文 padding。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_top_left = (80,40)
 ///   screen = (100,132)
 ///   zoom = 2，因此标题栏高度 = TITLE_BAR_H(32) * 2 = 64
 ///   TERM_PADDING_PX = 8
 ///   local_x = 100 - 80 - 8 = 12
 ///   local_y = 132 - 40 - 64 - 8 = 20
-///
 /// 执行过程：
 ///   1. terminal_content_local_position(screen, node_top_left, zoom=2)
 ///   2. 读取返回的 Point<Pixels>
-///
 /// 预期结果：
 ///   - 正断言：local=(12px,20px)
 ///   - 负断言：local_y 不应忘记扣标题栏而变成 72px
@@ -199,17 +187,14 @@ fn test_terminal_content_local_position_offsets_title_bar_and_padding() {
 }
 
 /// 标题栏文本：稳定名称不可收缩，长 task_title 只能在独立区域单行截断。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   TITLE_BAR_H = 32px；标题栏高度固定为 TITLE_BAR_H * zoom
 ///   Agent 名称最长 = 16 个英文字母或 8 个汉字；task_title 最长可达 60 字
 ///   可收缩区数量 = 1（仅 title_detail）；稳定名称收缩次数 = 0
-///
 /// 执行过程：
 ///   1. 读取 canvas/view.rs 与 cards/chrome.rs 的生产渲染源码。
 ///   2. 确认 Canvas 把 title/title_detail 一并交给共享标题渲染器。
 ///   3. 检查稳定名称与任务详情采用不同的 flex / truncate 契约。
-///
 /// 预期结果：
 ///   - 正断言：稳定名称使用 flex_none，不被长任务挤掉。
 ///   - 正断言：title_detail 使用 flex_1 + min_w(0) + truncate 单行截断。
@@ -240,18 +225,15 @@ fn test_canvas_title_keeps_identity_while_detail_truncates_in_single_line() {
 }
 
 /// 拖拽/平移渲染节流：高频 mouse move 不应每个事件都触发整画布 repaint。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   frame interval = 16ms（约 60fps）
 ///   first frame last=None → 应通知，保证拖拽立即有反馈
 ///   too_soon = first + 4ms，4 < 16 → 不应通知
 ///   next_frame = first + 16ms，16 >= 16 → 应通知
-///
 /// 执行过程：
 ///   1. should_notify_motion_frame(None, first)
 ///   2. should_notify_motion_frame(Some(first), first+4ms)
 ///   3. should_notify_motion_frame(Some(first), first+16ms)
-///
 /// 预期结果：
 ///   - 正断言：首帧和满 16ms 后返回 true
 ///   - 负断言：4ms 内返回 false，避免 mousemove 频率直接驱动整画布重绘
@@ -274,18 +256,15 @@ fn test_motion_frame_notify_is_throttled_to_frame_interval() {
 }
 
 /// render_canvas 应在 clone/chrome/body 前完成 viewport culling，避免离屏卡片参与重型渲染路径。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   source = canvas/view.rs 当前源码
 ///   cull marker = "viewport culling"
 ///   heavy clone marker = "let node = app.runtime.document.node(id).unwrap().clone()"
 ///   目标顺序：cull marker 的位置必须小于 heavy clone marker
-///
 /// 执行过程：
 ///   1. 读取 canvas/view.rs
 ///   2. 找到 culling 代码与 node clone 代码位置
 ///   3. 比较两者顺序
-///
 /// 预期结果：
 ///   - 正断言：culling 在 clone/chrome/body 之前
 ///   - 负断言：clone 不应继续早于 culling，否则离屏节点仍会消耗拖拽帧预算
@@ -311,17 +290,14 @@ fn test_canvas_render_culls_before_heavy_node_clone() {
 }
 
 /// 可聚焦卡片正文单击应进入节点聚焦，避免用户选中节点后无法输入。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node id = 7
 ///   click_count = 1（单击，不是双击）
 ///   is_focusable = true（命中可接收键盘输入的 live node）
 ///   is_title_bar = false（点击正文区，标题栏高度不参与拖拽）
-///
 /// 执行过程：
 ///   1. click_event_for_node(Some(7), true, false, 1) 生成输入事件
 ///   2. route(CanvasSelect, event) 按 runtime 纯路由解析
-///
 /// 预期结果：
 ///   - 正断言：正文单击被转换为 FocusNode(7)
 ///   - 负断言：正文单击不应只是 SelectNode(7)，否则后续按键会被画布忽略
@@ -343,17 +319,14 @@ fn test_focusable_body_single_click_focuses_node() {
 }
 
 /// 画布鼠标按下应把 GPUI root focus 拉回应用，保证 IME commit 能进入聚焦节点。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   Left = 正文/标题栏点击，会改变 runtime focus 或 selection
 ///   Middle = 画布 pan，也会让用户继续在画布中操作
 ///   Right = 当前没有画布输入语义，不应抢焦点
-///
 /// 执行过程：
 ///   1. should_focus_app_root_for_mouse_down(Left)
 ///   2. should_focus_app_root_for_mouse_down(Middle)
 ///   3. should_focus_app_root_for_mouse_down(Right)
-///
 /// 预期结果：
 ///   - 正断言：Left/Middle 返回 true，点击恢复后卡片时会重新激活 root FocusHandle
 ///   - 负断言：Right 返回 false，避免无语义右键抢走系统上下文焦点
@@ -378,17 +351,14 @@ fn test_canvas_mouse_down_requests_root_focus_for_primary_canvas_buttons() {
 }
 
 /// 可聚焦卡片标题栏单击仍只选中节点并保留拖拽语义。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node id = 7
 ///   click_count = 1（单击）
 ///   is_focusable = true（命中可接收键盘输入的 live node）
 ///   is_title_bar = true（screen_y 落在 node_top + TITLE_BAR_H * zoom 内）
-///
 /// 执行过程：
 ///   1. click_event_for_node(Some(7), true, true, 1) 生成输入事件
 ///   2. route(CanvasSelect, event) 按 runtime 纯路由解析
-///
 /// 预期结果：
 ///   - 正断言：标题栏单击保持 SelectNode(7)，供拖拽逻辑继续执行
 ///   - 负断言：标题栏单击不应进入 FocusNode(7)，否则点击标题栏会吞掉拖拽入口
@@ -410,18 +380,15 @@ fn test_terminal_title_single_click_selects_for_drag() {
 }
 
 /// 标题栏命中计算随 zoom 缩放，避免高缩放下正文被误判成标题栏。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_top_screen_y = 100
 ///   TITLE_BAR_H = 32
 ///   zoom = 2
 ///   title_bottom = 100 + 32 * 2 = 164
 ///   y=163.5 在标题栏内，y=165 已进入正文
-///
 /// 执行过程：
 ///   1. is_title_bar_hit(187.5, 100, 2) → true
 ///   2. is_title_bar_hit(189, 100, 2) → false
-///
 /// 预期结果：
 ///   - 正断言：187.5 被识别为标题栏
 ///   - 正断言：189 被识别为正文
@@ -436,16 +403,13 @@ fn test_title_bar_hit_scales_with_zoom() {
 }
 
 /// 紧凑卡片圆角随缩放变化，标题栏不会被 GPUI 高度限制截成另一条圆弧。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   base radius = 14px；标题栏高 32px，GPUI 半径上限 = 32 / 2 = 16px。
 ///   zoom=0.25 → radius = 14 × 0.25 = 3.5px，小于标题栏上限 8 / 2 = 4px。
 ///   zoom=1.00 → radius = 14px；zoom=2.00 → radius = 28px。
-///
 /// 执行过程：
 ///   1. 分别计算 zoom=0.25、1.0、2.0 的卡片圆角
 ///   2. 将缩小后的半径交给 GPUI 的真实圆角限制函数。
-///
 /// 预期结果：
 ///   - 正断言：半径为 3.5 / 14 / 28px，缩小后实际绘制半径仍为 3.5px。
 ///   - 负断言：常规大小不再使用旧 22px，缩小时不再强行保留 12px。

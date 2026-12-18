@@ -148,7 +148,6 @@ pub(super) fn on_mouse_down(
     }
     app.interaction.keyboard_selected_node = None;
 
-    // 中键 或 空格+左键 → 开始 pan。
     let want_pan = ev.button == MouseButton::Middle
         || (ev.button == MouseButton::Left && app.interaction.space_held);
     if want_pan {
@@ -256,7 +255,6 @@ pub(super) fn on_mouse_down(
             app.runtime.focus.exit_to_canvas();
             app.mark_node_viewed_if_needed(id);
             app.motion.set_pressed(id, true);
-            // 命中标题栏 → 开始拖拽。
             if is_title_bar {
                 app.interaction.drag = Some(DragState {
                     node: id,

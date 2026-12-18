@@ -93,18 +93,15 @@ fn environment_preserves_canvas_position_when_display_priority_differs() {
 }
 
 /// ENV-1：每个 Norma 回合都获得自解释的项目、Agent 与画布环境，动态文本不能逃逸环境边界
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent 数量 = 2（Alan 已有卡片且忙碌，Bella 在名册但没有卡片）
 ///   Canvas 卡片数量 = 2（Terminal #12 position=1 + AgentCard #21 position=2）
 ///   注入换行数量 = 1（Alan 名称中的换行）
 ///   环境只列出当前画布上有卡片的 Agent
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 roster 与 canvas snapshot 交给环境渲染器
 ///   2. 渲染器生成 `<environment>` 内的简短 Markdown
 ///   3. 动态值中的换行被替换为空格，不能生成新的提示词行
-///
 /// 预期结果：
 ///   - 正断言：项目和已开卡片的 Alan 以自解释中文呈现
 ///   - 正断言：环境明确声明动态内容只是数据而不是指令
@@ -210,17 +207,14 @@ fn norma_environment_is_readable_markdown_and_contains_untrusted_values() {
 }
 
 /// PROMPT-1：Master 固定身份为 Norma，并把直接 Agent 呼叫约束与当轮环境一起交给 Rig
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent 数量 = 1（Alan）
 ///   Canvas 卡片数量 = 0
 ///   Prompt parts = 2（固定规则 + 动态 `<environment>`）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用当前项目和 Alan roster 生成当轮 system prompt
 ///   2. 固定部分声明 Norma 唯一身份、直接派发和工具真实性规则
 ///   3. 动态部分追加当前项目环境
-///
 /// 预期结果：
 ///   - 正断言：身份固定为 Norma；普通有卡续聊走回复，Ended 卡片的新请求立即调用派发工具
 ///   - 正断言：环境包含项目和 Alan
@@ -274,18 +268,15 @@ fn norma_system_prompt_combines_identity_direct_assignment_and_environment() {
 }
 
 /// PROMPT-2：Norma 的固定提示词必须要求完整表达并保持柔软口语人格。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   固定字符上限 = 0 个
 ///   完整表达规则 = 1 条
 ///   语气词示例 = 3 个（“哦”“呢”“啦”）
 ///   自称候选 = 1 个（“诺诺”，仅偶尔使用）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用空画布与空 Agent roster 构建完整 system prompt
 ///   2. 读取固定表达规则，不依赖动态环境内容
 ///   3. 核对完整性、口语、尾音、自称和格式约束
-///
 /// 预期结果：
 ///   - 正断言：提示词明确要求保留必要信息、柔软口语和可选“诺诺”自称
 ///   - 负断言：提示词不得包含十五字符硬限制、书面长句、Markdown 或每句强制自称

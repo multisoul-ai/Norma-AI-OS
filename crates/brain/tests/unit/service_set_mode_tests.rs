@@ -5,12 +5,10 @@ use super::*;
 ///
 /// 数据构造：假适配器开启 FAKE_REJECT_SET_MODE，session/set_mode 一律回 -32602 Invalid params；
 /// 提交审批 a1（cargo test），审批会话照提示执行 brain decide。
-///
 /// 执行过程：
 ///   1. initialize、session/new 成功，拿到 sessionId
 ///   2. session/set_mode default → -32602，只记警告，继续
 ///   3. 会话可用：审批提示送达，decide 命令经权限请求被放行，本轮结束
-///
 /// 预期结果：
 ///   - 正断言：日志里出现过 `set_mode default`（确实发过且被拒）
 ///   - 正断言：日志里出现 decide 命令的 `allowed:`，并收到 ApprovalTurnEnded(a1)

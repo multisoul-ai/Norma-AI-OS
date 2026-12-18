@@ -66,18 +66,15 @@ fn concurrent_column_migration_rechecks_after_write_lock() {
 }
 
 /// M-1: App DB 与 Project DB migration 都可以重复执行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   app_db = temp/app.sqlite，初始不存在
 ///   project_db = temp/project.sqlite，初始不存在
 ///   migration count = 2，第二次执行应命中 CREATE TABLE IF NOT EXISTS
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. open_app_connection(app_db) → 创建 app 表并设置 user_version=1
 ///   2. 再次 open_app_connection(app_db) → 不应重复建表失败
 ///   3. open_project_connection(project_db) → 创建 project 表并设置 user_version=1
 ///   4. 再次 open_project_connection(project_db) → 不应重复建表失败
-///
 /// 预期结果：
 ///   - 正断言：两个 sqlite 文件都被创建
 ///   - 正断言：两个库的 user_version 都是 1

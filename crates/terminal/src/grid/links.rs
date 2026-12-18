@@ -95,7 +95,7 @@ impl GridSnapshot {
             return candidates;
         }
 
-        // ponytail: 无语义目标时只恢复最多 8 个可见行；更长/离屏目标应由 CLI 提供 OSC 8。
+        // 无语义目标时只恢复最多 8 个可见行；更长/离屏目标应由 CLI 提供 OSC 8。
         const MAX_ROWS: usize = 8;
         for first in row.saturating_sub(MAX_ROWS - 1)..=row {
             let Some(mut previous) = path_row_token(&self.rows[first], true) else {

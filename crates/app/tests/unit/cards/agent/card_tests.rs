@@ -2,14 +2,11 @@ use super::*;
 use canvas::{AgentProfile, AgentSpec, CanvasRect};
 
 /// DWS-05：Agent 卡片标题栏应同时显示项目和所选 worktree。
+/// 数据构造：项目目录 1 个、worktree 目录 1 个、Agent 卡片 1 张；显示位置 = 项目名 + worktree 名。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   项目目录 1 个、worktree 目录 1 个、Agent 卡片 1 张；显示位置 = 项目名 + worktree 名。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以项目目录创建 Runtime，注入可控 PTY。
 ///   2. 指定另一目录启动一张 Codex Agent 卡片并读取 chrome。
-///
 /// 预期结果：
 ///   - 正断言：标题详情同时包含 project 与 linked。
 ///   - 负断言：不会误显示为默认项目目录 worktree。
@@ -47,16 +44,14 @@ fn agent_card_chrome_shows_project_and_selected_worktree() {
         "不能误显示默认 worktree"
     );
 }
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   Claude node: id=1, kind=Agent(profile=Claude)
 ///   Codex node:  id=2, kind=Agent(profile=Codex)
 ///   OpenCode node: id=3, kind=Agent(profile=OpenCode)
 ///   profile display title 分别为 "Claude" / "Codex" / "OpenCode"
-///
 /// 执行过程：
 ///   1. 构造三个 CanvasNode
 ///   2. 调用 AgentCard.chrome
-///
 /// 预期结果：
 ///   - 正断言：Claude/Codex/OpenCode title 分别正确
 ///   - 负断言：Claude title 不应退化为 "Agent" 或 "Terminal"
@@ -127,16 +122,13 @@ fn test_agent_card_chrome_uses_profile_title() {
 }
 
 /// AgentCard chrome 应优先使用 alias，缺失 alias 时回退 profile。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_id=3，profile=Codex，alias=Alan
 ///   runtime 为空；chrome 标题只依赖 CanvasNodeKind::Agent
-///
 /// 执行过程：
 ///   1. 构造带 alias 的 Agent node
 ///   2. 调用 AgentCard.chrome
 ///   3. 检查 title
-///
 /// 预期结果：
 ///   - 正断言：title 为 Alan
 ///   - 负断言：title 不应是 Codex 或泛化 Agent
@@ -164,17 +156,14 @@ fn test_agent_card_chrome_prefers_alias_over_profile_title() {
 }
 
 /// AgentCard chrome 会把 runtime task state 映射成短 badge。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   runtime 添加 node_id=1 的 Codex Agent
 ///   task update: PreToolUse 等价状态 RunningTool(tool_name=shell)
 ///   没有待办进度时，badge 与右上角胶囊共用「运行中」
-///
 /// 执行过程：
 ///   1. 在 runtime.document 中添加 Agent node
 ///   2. apply_agent_task_update 写入 RunningTool
 ///   3. 调用 AgentCard.chrome 读取 badge
-///
 /// 预期结果：
 ///   - 正断言：badge 存在且 label 为「运行中」
 ///   - 负断言：badge 不应显示 Tool 或 Terminal，也不应退化为 None
@@ -224,15 +213,12 @@ fn test_agent_card_chrome_shows_task_badge() {
 }
 
 /// AgentCard chrome：task_title 存在时稳定名称与任务标题必须分开提供给布局层。
-///
 /// 数据构造：
 ///   node_id=1, profile=Claude, alias=None
 ///   runtime 写入 task_title = "帮我重构 user_service.rs"（首次 UserPromptSubmit 触发）
-///
 /// 执行过程：
 ///   1. apply_agent_task_update task_title=Some("帮我重构 user_service.rs"), to=Thinking
 ///   2. 调用 AgentCard.chrome()
-///
 /// 预期结果：
 ///   - 正断言：chrome.title = "Claude"，作为不可被任务正文挤掉的稳定名称。
 ///   - 正断言：chrome.title_detail = "帮我重构 user_service.rs"，作为可截断任务标题。
@@ -277,14 +263,11 @@ fn test_agent_card_chrome_uses_task_title_when_set() {
 }
 
 /// AgentCard chrome: task_title 未设置时，标题回退到 alias（若有）或 profile 名。
-///
-/// 数据构造：
-///   node_id=99, profile=Codex, alias=None；未发过 UserPromptSubmit
+/// 数据构造：node_id=99, profile=Codex, alias=None；未发过 UserPromptSubmit
 ///
 /// 执行过程：
 ///   1. 不调用 apply_agent_task_update（无 task_title）
 ///   2. 调用 AgentCard.chrome()
-///
 /// 预期结果：
 ///   - 正断言：chrome.title = "Codex"（回退到 profile 名）
 #[test]
@@ -313,15 +296,12 @@ fn test_agent_card_chrome_falls_back_to_profile_when_no_task_title() {
 }
 
 /// AgentCard chrome：alias 保持稳定名称，task_title 进入独立的可收缩详情。
-///
 /// 数据构造：
 ///   node_id=1, profile=Claude, alias=Some("Alan")
 ///   runtime 写入 task_title = "重构任务"
-///
 /// 执行过程：
 ///   1. apply_agent_task_update task_title=Some("重构任务"), to=Thinking
 ///   2. 调用 AgentCard.chrome()
-///
 /// 预期结果：
 ///   - 正断言：chrome.title = "Alan"，alias 不参与任务标题截断。
 ///   - 正断言：chrome.title_detail = "重构任务"。
@@ -366,17 +346,14 @@ fn test_agent_card_chrome_keeps_alias_separate_from_task_title() {
 }
 
 /// AgentCard chrome：长且多行的用户任务不能覆盖 Agent 名称，任务标题必须折叠为单行。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_id = 1；alias = "Alan"（4 个 ASCII 字符，作为稳定 Agent 身份）
 ///   task_title = 第一行 20 个汉字 + LF(1) + 第二行 16 个汉字 = 37 个 Unicode scalar
 ///   logical lines = 2；渲染标题允许的换行数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 runtime 写入包含显式 LF 的长 task_title，并进入 Thinking。
 ///   2. 调用 AgentCard.chrome() 构造标题栏展示模型。
 ///   3. 分别读取稳定名称 title 与可收缩任务 title_detail。
-///
 /// 预期结果：
 ///   - 正断言：title 精确为 "Alan"，长任务正文不能挤掉 Agent 名称。
 ///   - 正断言：title_detail 把 LF 折叠成一个空格并保留两段任务语义。

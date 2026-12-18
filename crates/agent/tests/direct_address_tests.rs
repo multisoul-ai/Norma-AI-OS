@@ -80,18 +80,15 @@ fn direct_address_active_agent_routes_to_session_reply_not_new_task() {
 }
 
 /// Ctrl+C 中断后的活跃 AgentCard 必须把新的可执行请求重新派发为任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan）；
 ///   active AgentCard = 1（node_id=11，卡片仍留在画布）；
 ///   task state = Ended（Ctrl+C 已中断会话）；
 ///   executable requests = 1（“检查 Ctrl+C 恢复路径”）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造仍有活跃卡片、但任务状态为 Ended 的 Alan。
 ///   2. 以句首点名向 Norma 发出一条自包含的可执行请求。
 ///   3. 读取直接寻址路由意图，确认它选择新任务派发而非旧会话回复。
-///
 /// 预期结果：
 ///   - 正断言：路由结果为 NewTask，且目标仍为 Alan、正文完整保留。
 ///   - 负断言：不得产生 SessionReply，否则消息会进入 Ended 卡片的回复队列并永久等待。
@@ -124,19 +121,16 @@ fn ended_active_agent_routes_new_request_to_new_task() {
 }
 
 /// Ctrl+C 后经真实 NormaSession 处理的点名请求必须只调用派发适配器命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan）；
 ///   active AgentCard = 1（node_id=11）；
 ///   task state = Ended（对应 Ctrl+C 终止）；
 ///   Norma input = 1（“Alan，检查恢复路径”）；
 ///   expected adapter commands = 1（AssignAgentTask）- 0（ReplyAgent）= 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建不需要联网的 NormaSession，并注入已中断的 Alan roster 快照。
 ///   2. 调用公开的 `NormaSession::turn`，直接寻址分支在模型调用之前执行。
 ///   3. RecordingAdapter 记录 Norma 实际下发的 typed AdapterCommand。
-///
 /// 预期结果：
 ///   - 正断言：回合成功返回，并且唯一命令为 Alan 的 AssignAgentTask。
 ///   - 负断言：命令集合中不得存在 ReplyAgent，避免消息进入 Ended 状态的回复队列。
@@ -200,18 +194,15 @@ async fn norma_session_assigns_ended_agent_instead_of_replying() {
 }
 
 /// 语音直接续聊必须把 Voice 来源完整传到真实 agent_reply Adapter 上下文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definitions = 1（Alan）；
 ///   active AgentCard   = 1（node_id=11，状态 Ready）；
 ///   streamed turns     = 1（source=Voice）；
 ///   expected commands  = 1（ReplyAgent）- 0（AssignAgentTask）= 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建无需联网的 NormaSession，并注入已有 Alan AgentCard 的 roster。
 ///   2. 以 AgentInputSource::Voice 执行一次流式直接寻址续聊。
 ///   3. RecordingAdapter 分别读取实际命令与 ToolContext.input_source。
-///
 /// 预期结果：
 ///   - 正断言：唯一命令为 Alan 的 ReplyAgent，唯一来源为 Voice。
 ///   - 负断言：不得退化成 AssignAgentTask，也不得把 Voice 丢失为 Other。

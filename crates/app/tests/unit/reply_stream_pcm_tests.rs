@@ -53,20 +53,17 @@ fn drain_until(receiver: &async_channel::Receiver<super::super::SpeechWorkerEven
 }
 
 /// STR-BURST-1：MiniMax 的 47 块 PCM 突发必须通过有界背压完整交付。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   chunk bytes       = 2,048（真实日志中的 PCM 块大小）
 ///   chunk duration    = 2,048 / 2 bytes per sample / 32,000 Hz = 32ms
 ///   channel capacity  = 16 chunks = 16 × 32ms = 512ms
 ///   incoming chunks   = 47（日志最高 chunk_sequence=46，因此 0..46 共 47 块）
 ///   overflow portion  = 47 - 16 = 31 chunks
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先发送 16 块填满真实 bounded channel，receiver 暂不 drain。
 ///   2. 后台 producer 尝试发送剩余 31 块；第 17 块应等待而不是返回 false。
 ///   3. receiver 开始 drain，释放容量并接收全部 47 块。
 ///   4. 读取 producer 的 31 次 send 结果并等待线程退出。
-///
 /// 预期结果：
 ///   - 正断言：初始 16 块和后续 31 块全部成功，receiver 恰好收到 47 块。
 ///   - 负断言：producer 不得在 receiver drain 前结束，也不得出现 false/Cancelled。
@@ -124,19 +121,16 @@ fn test_minimax_pcm_burst_backpressures_until_receiver_drains() {
 }
 
 /// STR-BURST-2：通道满时的后台发送必须响应真正的取消且不泄漏 PCM。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   channel capacity = 16 chunks（先填满）
 ///   waiting sends    = 1（第 17 块）
 ///   cancellation     = false → true（等待期间切换一次）
 ///   response ceiling = 1s = 500 × 2ms cancellation polls
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 填满 16-slot 通道并保持 receiver 不 drain。
 ///   2. 后台发送第 17 块，确认它进入背压等待。
 ///   3. 设置真实 cancellation flag，等待 producer 返回。
 ///   4. 检查返回值、通道长度和线程终态。
-///
 /// 预期结果：
 ///   - 正断言：取消后 producer 在 1 秒内退出，原 16 块仍保持有界。
 ///   - 负断言：第 17 块不得报告成功，也不得进入已满通道或造成线程死锁。

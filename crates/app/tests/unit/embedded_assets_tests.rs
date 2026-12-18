@@ -66,17 +66,14 @@ fn staff_compact_task_menu_icon_is_embedded() {
 }
 
 /// 旧版内置壁纸只由 bundle Resources 分发，不应重复嵌入主二进制。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   asset path = "wallpapers/1331865.webp"
 ///   WebP RIFF header = 12 bytes（RIFF + file size + WEBP）
 ///   packaged copy = Contents/Resources/wallpapers/1331865.webp
 ///   embedded copy = 0 bytes（避免与 packaged copy 重复）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. EmbeddedAssets.load("wallpapers/1331865.webp") → 返回 None
 ///   2. EmbeddedAssets.load("wallpapers/missing.png") → 返回 None
-///
 /// 预期结果：
 ///   - 正断言：旧版壁纸不由 EmbeddedAssets 返回
 ///   - 负断言：未知壁纸同样不应返回任何嵌入字节
@@ -101,17 +98,14 @@ fn test_embedded_assets_do_not_duplicate_packaged_wallpaper_bytes() {
 }
 
 /// 内置 App 图标资产：workspace 启动页 logo 应读取项目内圆角 PNG，而不是临时文件或代码绘制占位符。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   asset path = "icons/app-icon.png"
 ///   PNG signature = 8 bytes（89 50 4E 47 0D 0A 1A 0A）
 ///   source bytes = include_bytes!("../assets/icons/app-icon.png")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. EmbeddedAssets.load(APP_ICON_ASSET) → 返回 Some(bytes)
 ///   2. 检查 bytes 前 8 字节 → 匹配 PNG signature
 ///   3. EmbeddedAssets.load("icons/missing.png") → 返回 None
-///
 /// 预期结果：
 ///   - 正断言：App icon asset 存在且字节非空
 ///   - 正断言：App icon asset 是 PNG
@@ -140,15 +134,12 @@ fn test_embedded_assets_load_app_icon_png() {
 }
 
 /// 内置资产目录：图标和首页背景写入主二进制，壁纸由 bundle Resources 分发。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   root = "" → 2 个顶层目录（icons、home）
 ///   wallpapers embedded entries = 0（11 张图片均只保留 bundle copy）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. list root/icons/home/wallpapers
 ///   2. 校验 root 暴露 icons、home，icons 非空、home 恰有固定背景，wallpapers 为空
-///
 /// 预期结果：
 ///   - 正断言：root 精确包含 icons 和 home，且两个目录仍可枚举
 ///   - 负断言：root 不包含 wallpapers，wallpapers 不返回任何嵌入项
@@ -193,15 +184,12 @@ fn test_embedded_assets_list_only_binary_assets() {
 }
 
 /// 顶栏 SVG 图标资产：每个 icons/toolbar-*.svg 路径都应能通过 AssetSource 加载。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   toolbar 路径数 = 12 + 1 = 13；首非空白字节期望 = b'<'（ASCII 60）；
 ///   负样本路径 = "icons/toolbar-missing.svg"。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐一 load 13 条 toolbar 路径并检查首非空白字节
 ///   2. load 缺失路径并期望 None
-///
 /// 预期结果：
 ///   - 正断言：13 条路径均返回 Some 且首非空白字节为 b'<'
 ///   - 负断言：不存在的 toolbar-missing.svg 返回 None

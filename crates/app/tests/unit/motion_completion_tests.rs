@@ -5,18 +5,15 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> CanvasRect {
 }
 
 /// MC-1: 运行中的冷色呼吸进入 Done 时触发一次性“呼气落定”。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_id = 41，初始为空闲节点。
 ///   Cool 呼吸周期 = 2500ms，tick(625ms) 后 phase = 625 / 2500 = 0.25。
 ///   completion_settle 目标时长 = 520ms，tick(260ms) 后仍应有一半左右的落定余韵。
-///
 /// 执行过程：
 ///   1. ensure_node 创建节点
 ///   2. set_breathing_intent(Cool) 并 tick(625ms)，模拟运行中的专注呼吸
 ///   3. set_breathing_intent(Done)，模拟 agent 完成
 ///   4. 分别检查完成瞬间、260ms、520ms 后的视觉状态
-///
 /// 预期结果：
 ///   - 正断言：完成瞬间和 260ms 时 stroke 不应立即掉回静态色
 ///   - 正断言：520ms 后 stroke 回到静态色，status dot 保持 done green
@@ -65,16 +62,13 @@ fn test_done_after_cool_breathing_plays_settle_exhale_then_rests_green() {
 }
 
 /// MC-2: 没有先运行呼吸时进入 Done，不应凭空播放完成落定动效。
-///
 /// 数据构造：
 ///   node_id = 43，节点从 Inactive 直接收到 Done intent。
 ///   这种情况常见于恢复历史状态或首次渲染已完成任务。
-///
 /// 执行过程：
 ///   1. ensure_node 创建空闲节点
 ///   2. set_breathing_intent(Done)
 ///   3. 立即解析视觉状态
-///
 /// 预期结果：
 ///   - 正断言：stroke 保持静态色，避免无来源的完成闪动
 ///   - 正断言：status dot 仍表达 done green

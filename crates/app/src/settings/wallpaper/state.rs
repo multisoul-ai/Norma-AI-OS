@@ -1,15 +1,4 @@
-//! Wallpaper settings state: persistent wallpaper selection via SettingsStore.
-//!
-//! Mirrors [`crate::settings::voice::VoiceSettingsState`] in structure:
-//! - `KEY_*` constants hold storage row keys.
-//! - `load_from_store()` reconstructs the selection from the App composition
-//!   root's already-selected SettingsStore.
-//! - mutating methods update the in-memory selection and write through to the
-//!   SettingsStore; the caller (Task 5) is responsible for invoking
-//!   `cx.notify()` afterwards to refresh the rendered view.
-//!
-//! This module contains state + persistence + path resolution + custom dir
-//! listing + the import flow. The GPUI settings view lives in `view.rs`.
+//! Mutations persist the selection. Callers must call `cx.notify()` to refresh the view.
 
 use std::path::{Path, PathBuf};
 
@@ -30,12 +19,6 @@ const KEY_WALLPAPER_VALUE: &str = "wallpaper.value";
 const KIND_BUILTIN: &str = "builtin";
 const KIND_CUSTOM: &str = "custom";
 
-/// The user's wallpaper selection.
-///
-/// `Builtin` holds a `&'static str` because the set of builtins is fixed at
-/// compile time and the rel path must be one of the entries in
-/// [`builtin_wallpapers`]. `Custom` holds an owned `String` filename (basename
-/// only — the file lives under the custom wallpapers dir).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum WallpaperSelection {
     /// 内置壁纸：相对资源路径（必须出现在 `builtin_wallpapers()` 清单中）。
@@ -44,8 +27,6 @@ pub(crate) enum WallpaperSelection {
     Custom { filename: String },
 }
 
-/// Persistent wallpaper selection state.
-///
 /// `selection` is the authoritative in-memory state. `storage` is the
 /// SettingsStore (None only if the db could not be opened, in which case
 /// persistence becomes a no-op).
@@ -113,56 +94,31 @@ impl WallpaperSettingsState {
         }
     }
 
-    /// Select a builtin wallpaper by its static rel path and persist.
-    /// Caller must invoke `cx.notify()` to refresh the view.
     #[cfg(test)]
     pub(crate) fn select_builtin(&mut self, rel: &'static str) {
         self.selection = WallpaperSelection::Builtin { rel };
         self.persist();
     }
 
-    /// Select a custom wallpaper by filename (basename under the custom dir)
-    /// and persist. Caller must invoke `cx.notify()` to refresh the view.
     #[cfg(test)]
     pub(crate) fn select_custom(&mut self, filename: String) {
         self.selection = WallpaperSelection::Custom { filename };
         self.persist();
     }
 
-    /// Classify the current selection's kind. For an unknown builtin rel the
-    /// kind defaults to Static; an unknown custom extension also defaults to
-    /// Static.
     pub(crate) fn current_kind(&self) -> WallpaperKind {
         selection_kind(&self.selection)
     }
 
-    /// A stable key identifying the *currently rendered* wallpaper source.
-    ///
-    /// Used as the GPUI `img()` element id suffix so the element identity
-    /// changes when the wallpaper source changes. This is REQUIRED: GPUI 0.2.2
-    /// keeps `ImgState.frame_index` per-element-id across renders, and a
-    /// multi-frame GIF can advance `frame_index` past 1. If the user then
-    /// switches to a single-frame static image under the SAME id, the stale
-    /// `frame_index` indexes the new 1-frame `RenderImage.data` →
-    /// `index out of bounds` panic (gpui `assets.rs:79`). A source-derived id
-    /// forces GPUI to discard the old state and reset `frame_index` to 0.
-    ///
-    /// The key covers all render paths: builtins (incl. default fallback) and
-    /// customs; switching kind (e.g. video↔image) also changes the key.
+    /// A source-specific ID prevents GPUI from reusing a GIF frame index for a static image.
     pub(crate) fn render_id_key(&self) -> String {
         self.selection.render_id_key()
     }
 
-    /// Whether the given builtin rel path is the currently selected wallpaper.
-    /// Used by the grid view to render the highlight border without poking the
-    /// `selection` enum directly.
     pub(crate) fn is_selected_builtin(&self, rel: &str) -> bool {
         matches!(&self.selection, WallpaperSelection::Builtin { rel: r } if *r == rel)
     }
 
-    /// Whether the given custom filename is the currently selected wallpaper.
-    /// Used by the grid view to render the highlight border without poking the
-    /// `selection` enum directly.
     pub(crate) fn is_selected_custom(&self, filename: &str) -> bool {
         matches!(&self.selection, WallpaperSelection::Custom { filename: f } if f == filename)
     }
@@ -177,21 +133,8 @@ impl WallpaperSettingsState {
         resolve_selection_path(&self.selection)
     }
 
-    /// Build the GPUI [`ImageSource`] the chrome wallpaper layer should render.
-    ///
-    /// This is the single source of truth used by the chrome backdrop so the
-    /// render decision lives next to the persistent state instead of being
-    /// re-derived at the view layer:
-    ///
-    /// - Builtin Static/Gif → resolve the packaged resource to an absolute path
-    ///   and use `Resource::Path`; the bytes are not duplicated in the binary.
-    /// - Custom image → use the resolved file path through the same disk loader.
-    /// - Video selection → falls back to the default builtin image asset.
-    ///   Task 10 will replace this branch with the live video render path; in
-    ///   the meantime we never hand GPUI a video byte stream through `img()`.
-    /// - Anything unresolvable (deleted custom file, missing data root) →
-    ///   falls back to the default builtin image asset so the canvas never
-    ///   renders a blank backdrop.
+    /// Video frames use `surface()`. The image path falls back to the default still
+    /// for video or missing files so the canvas always has a backdrop.
     pub(crate) fn image_source_for_render(&self) -> gpui::ImageSource {
         Self::image_source_for_selection(&self.selection)
     }
@@ -228,7 +171,6 @@ impl WallpaperSettingsState {
                     return None;
                 }
                 let ext = path.extension().and_then(|e| e.to_str())?;
-                // Unknown extensions don't map to a WallpaperKind; bail to filter them out.
                 WallpaperKind::from_extension(ext)?;
                 path.file_name().and_then(|n| n.to_str()).map(str::to_owned)
             })
@@ -239,7 +181,6 @@ impl WallpaperSettingsState {
 
     /// Delete a custom wallpaper file from disk. If the deleted file was the
     /// current selection, reset to the default builtin and persist the change.
-    /// Caller must invoke `cx.notify()` to refresh the view.
     #[cfg(test)]
     pub(crate) fn delete_custom(&mut self, filename: &str) {
         if let Some(dir) = custom_wallpapers_dir() {
@@ -258,23 +199,6 @@ impl WallpaperSettingsState {
         }
     }
 
-    /// Import an arbitrary file as a custom wallpaper.
-    ///
-    /// Steps:
-    /// 1. Derive [`WallpaperKind`] from the source extension via
-    ///    [`WallpaperKind::from_extension`]. Unknown extension →
-    ///    [`ImportResult::Rejected`]; nothing is written to disk.
-    /// 2. Ensure [`custom_wallpapers_dir`] exists (`create_dir_all`).
-    /// 3. Pick a non-colliding basename: if a file with the same name already
-    ///    exists in the custom dir, append `_2`, `_3`, … before the extension
-    ///    until a free name is found.
-    /// 4. `fs::copy` the source into the custom dir. IO error →
-    ///    [`ImportResult::Rejected`] with the error message; the half-written
-    ///    destination (if any) is best-effort removed.
-    /// 5. [`select_custom`] the new filename (which persists the selection) and
-    ///    return [`ImportResult::Imported`] carrying the final filename.
-    ///
-    /// The caller must invoke `cx.notify()` to refresh the view.
     #[cfg(test)]
     pub(crate) fn import_custom(&mut self, src: &Path) -> ImportResult {
         let result = Self::copy_custom(src);
@@ -388,10 +312,7 @@ fn load_saved_selection(store: &SettingsStore) -> storage::StorageResult<Option<
     }))
 }
 
-/// Classify an arbitrary selection's WallpaperKind. Unknown builtin rel
-/// (shouldn't happen — builtins come from the registry) defaults to Static.
-/// Unknown custom extension also defaults to Static rather than being
-/// unrenderable, matching the strictest-but-safe behavior.
+/// Unknown builtins and custom extensions fall back to Static.
 pub(super) fn selection_kind(sel: &WallpaperSelection) -> WallpaperKind {
     match sel {
         WallpaperSelection::Builtin { rel } => builtin_wallpapers()
@@ -419,7 +340,6 @@ pub(crate) fn resolve_selection_path(selection: &WallpaperSelection) -> Option<P
     }
 }
 
-/// Whether the selection can be resolved to a real on-disk asset right now.
 /// Registered builtin choices remain valid while optional media is offline;
 /// custom entries need the file present in the custom dir. Used at load time to discard
 /// stale persisted selections (e.g. user deleted a custom file out of band).

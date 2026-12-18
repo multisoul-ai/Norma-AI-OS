@@ -3,18 +3,15 @@ use asr::{builtin_model_catalog, validate_installation, InstallationManifest};
 use std::fs;
 
 /// SHERPA-CONFIG-1：Paraformer 可用模型必须只填充 Paraformer 配置分支。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files       = 3，encoder.int8.onnx + decoder.int8.onnx + tokens.txt
 ///   Paraformer branches  = 1，只允许 paraformer 分支有路径
 ///   Transducer branches  = 0，encoder/decoder/joiner 均必须为 None
 ///   recognizer threads   = 2，保留现有本地 CPU 配置
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用受控 Paraformer descriptor 构造完整安装
 ///   2. validate_installation → AvailableAsrModel
 ///   3. build_online_recognizer_config → Sherpa OnlineRecognizerConfig
-///
 /// 预期结果：
 ///   - 正断言：Paraformer encoder/decoder/tokens 是已校验根目录下的精确路径
 ///   - 负断言：Transducer 不得残留任何路径，避免同时配置两种模型
@@ -82,18 +79,15 @@ fn test_paraformer_available_model_builds_only_paraformer_config() {
 }
 
 /// SHERPA-CONFIG-2：Zipformer 可用模型必须只填充 Transducer 配置分支。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files       = 4，encoder.int8.onnx + decoder.onnx + joiner.int8.onnx + tokens.txt
 ///   Transducer branches  = 3，encoder/decoder/joiner 均有精确路径
 ///   Paraformer branches  = 0，encoder/decoder 均必须为 None
 ///   recognizer threads   = 2，与现有本地 CPU 配置一致
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从受控模型库定位 Zipformer descriptor 并构造完整安装
 ///   2. validate_installation → AvailableAsrModel
 ///   3. build_online_recognizer_config → Sherpa OnlineRecognizerConfig
-///
 /// 预期结果：
 ///   - 正断言：Transducer 三个模型路径及 tokens 都来自已校验根目录
 ///   - 负断言：Paraformer 分支保持为空，避免错误适配
@@ -158,18 +152,15 @@ fn test_zipformer_available_model_builds_only_transducer_config() {
 }
 
 /// SHERPA-CONFIG-3：Zipformer CTC 可用模型必须只填充 Zipformer2 CTC 配置分支。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files       = 2，model.int8.onnx + tokens.txt
 ///   Zipformer2 CTC 分支  = 1，model 有精确路径
 ///   Paraformer/Transducer = 0，相关路径均必须为 None
 ///   recognizer threads   = 2，与现有本地 CPU 配置一致
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从受控模型库定位 Zipformer CTC descriptor 并构造完整安装
 ///   2. validate_installation → AvailableAsrModel
 ///   3. build_online_recognizer_config → Sherpa OnlineRecognizerConfig
-///
 /// 预期结果：
 ///   - 正断言：zipformer2_ctc.model 与 tokens 来自已校验根目录
 ///   - 负断言：不得填充 Paraformer 或 Transducer 分支
@@ -236,18 +227,15 @@ fn test_zipformer_ctc_available_model_builds_only_ctc_config() {
 }
 
 /// SHERPA-CONFIG-4：Zipformer Bilingual 可用模型必须使用其版本化文件名构造 Transducer。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files       = 5，int8 encoder + fp32 decoder + int8 joiner + tokens + bpe.vocab
 ///   Transducer branches  = 3，encoder/decoder/joiner 均有精确路径
 ///   non-target branches  = 0，Paraformer 与 Zipformer2 CTC 均必须为空
 ///   recognizer threads   = 2，与现有本地 CPU 配置一致
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从受控模型库定位 Zipformer Bilingual descriptor 并构造完整安装
 ///   2. validate_installation → AvailableAsrModel
 ///   3. build_online_recognizer_config → 使用双语工件文件名的 Sherpa Transducer 配置
-///
 /// 预期结果：
 ///   - 正断言：三个 Transducer 路径与 tokens 精确指向已校验的双语模型文件
 ///   - 负断言：不得填充 Paraformer 或 Zipformer2 CTC 分支
@@ -326,18 +314,15 @@ fn test_zipformer_bilingual_available_model_builds_versioned_transducer_config()
 }
 
 /// SHERPA-CONFIG-5：选择双语 Zipformer 时默认启用已验证的开发者热词参数。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required model files = 5，四个双语 Transducer 工件加 `bpe.vocab`；
 ///   hotword phrases      = 2，`JAVA` + `KOTLIN`，每行一个短语；
 ///   score                = 2.0，来自固定录音与公共集非劣实验的胜出参数；
 ///   max active paths     = 8，在准确率与解码延迟之间保留实验通过的搜索宽度。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造包含完整五文件安装清单的可用双语模型；
 ///   2. 调用公开的 `build_online_recognizer_config`；
 ///   3. 观察传给 Sherpa 的解码方法、分词模式、BPE 路径和热词参数。
-///
 /// 预期结果：
 ///   - 正断言：使用 `modified_beam_search`、`cjkchar+bpe`、score 2.0、paths 8；
 ///   - 正断言：热词缓冲区精确包含 `JAVA` 与 `KOTLIN`；

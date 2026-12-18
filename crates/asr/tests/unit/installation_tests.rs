@@ -5,15 +5,12 @@ use crate::{
 };
 
 /// ASR-INSTALL-ROOT-1：受管 ASR 模型必须落在应用数据根下的稳定专用目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   application data root = /tmp/Norma OS（测试注入，不访问真实用户目录）
 ///   appended segments     = 1，固定追加 models
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将注入的应用数据目录传入 model_installation_root
 ///   2. 读取返回路径，不创建目录也不扫描文件系统
-///
 /// 预期结果：
 ///   - 正断言：返回 /tmp/Norma OS/models
 ///   - 负断言：不得退回旧 assets/models/paraformer 路径
@@ -35,18 +32,15 @@ fn test_model_installation_root_is_stable_under_application_data() {
 use std::fs;
 
 /// ASR-INSTALL-1：只有清单与必要文件都匹配时，Paraformer 才是可用模型。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   schema version      = 1，首版安装清单
 ///   required file count = 3，encoder + decoder + tokens
 ///   model file bytes    = 每个 1 byte，本测试只验证存在性而不加载 ONNX
 ///   removal count       = 1，删除 decoder 制造明确的不完整安装
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入与 Paraformer descriptor 匹配的安装清单与 3 个必要文件
 ///   2. validate_installation → 生成 AvailableAsrModel
 ///   3. 删除 decoder.int8.onnx 后再验证 → 返回缺失文件错误
-///
 /// 预期结果：
 ///   - 正断言：完整安装返回 Paraformer 身份与精确根目录
 ///   - 负断言：缺少 decoder 后不再是可用模型
@@ -97,17 +91,14 @@ fn test_validate_installation_requires_matching_manifest_and_all_model_files() {
 }
 
 /// ASR-INSTALL-2：当前模型禁止删除，取消选择后才能完整移除安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ready installation = 1 个 Paraformer 目录
 ///   selected model     = 同一 Paraformer ID，因此删除必须被拒绝
 ///   unselected state   = None，表示用户已切换或清除选择
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造完整 Paraformer 安装与清单
 ///   2. 传入 selected Paraformer 删除 → 拒绝且目录保留
 ///   3. 传入 None 再删除 → 安装目录整体移除
-///
 /// 预期结果：
 ///   - 正断言：未选中的安装可被删除
 ///   - 负断言：当前模型的清单和文件不得被删除
@@ -149,17 +140,14 @@ fn test_remove_installation_protects_selected_model_then_removes_unselected_mode
 }
 
 /// ASR-INSTALL-3：旧版双语 Zipformer 四文件安装必须进入明确、可恢复的升级状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   current required files = 5（encoder + decoder + joiner + tokens + bpe.vocab）；
 ///   legacy installed files = 5 - 1 = 4（历史安装器尚未提取 bpe.vocab）；
 ///   matching manifest      = 1，模型 ID 与官方归档 SHA 均仍匹配当前 catalog。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入双语 Zipformer 的四个历史必要文件与匹配 installation.json；
 ///   2. 不写新增的 bpe.vocab，模拟从旧版 Norma OS 升级后的真实目录；
 ///   3. 调用 validate_installation，检查错误身份与面向用户的恢复动作。
-///
 /// 预期结果：
 ///   - 正断言：返回 UpgradeRequired，精确指出双语模型与 bpe.vocab；
 ///   - 正断言：错误消息明确提示在 Voice Settings 点击 Retry 完成受控重装；

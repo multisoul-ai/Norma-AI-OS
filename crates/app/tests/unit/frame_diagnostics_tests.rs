@@ -1,18 +1,15 @@
 use super::*;
 
 /// FD-1: frame 诊断日志默认关闭，显式打开后应保留触发 repaint 的关键原因。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   env unset        → 默认关闭，避免诊断日志本身在每帧制造额外 IO。
 ///   env "1"          → 显式打开，供用户复现掉帧时采集关键路径。
 ///   runtime_events=2 → 两条 runtime event 应直接进入 report，便于定位 hook/runtime 抖动。
 ///   elapsed=7ms      → 单 tick 的前台处理耗时，用于判断是否接近 12ms 帧循环预算。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 None / Some("1") 调用诊断开关解析函数。
 ///   2. 构造 FrameTickReport，runtime_changed=false 但 runtime_event_count=2。
 ///   3. 读取 should_notify 与 elapsed_ms。
-///
 /// 预期结果：
 ///   - 负断言：未设置环境变量时不应启用 frame diagnostics。
 ///   - 正断言："1" 应启用 frame diagnostics。
@@ -58,20 +55,17 @@ fn test_frame_diagnostics_env_gate_and_notify_reason_are_explicit() {
 }
 
 /// FD-2: frame_tick 诊断应输出可机器聚合的 notify reason bits 和可读 labels。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime_changed = true      → bit0 = 1
 ///   runtime_event_count = 3     → bit1 = 2
 ///   cursor_changed = true       → bit4 = 16
 ///   其余 reason = false         → 对应 bit 不应置位
 ///   notify_reason_bits = 1 + 2 + 16 = 19
 ///   notify_reason_labels 应包含 runtime_changed/runtime_events/cursor_changed 三项。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个同时包含 runtime、runtime events、cursor 三类触发源的 FrameTickReport。
 ///   2. 调用 notify_reason_bits，验证 bitmask 可直接按日志聚合。
 ///   3. 调用 notify_reason_labels，验证人读日志时能快速识别 repaint 来源。
-///
 /// 预期结果：
 ///   - 正断言：notify_reason_bits 精确等于 19。
 ///   - 正断言：labels 精确列出三类触发源。
@@ -113,20 +107,17 @@ fn test_frame_tick_report_exposes_notify_reason_bits_and_labels() {
 }
 
 /// FD-3：repaint 诊断必须区分 requested、coalesced 与 emitted，不能把合并当丢帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   requested = 3
 ///   first request coalesced = false
 ///   second/third request coalesced = true + true = 2
 ///   emitted = 1
 ///   pending age = 16ms
 ///   selected budget = 16ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建启用状态的纯诊断计数器。
 ///   2. 记录三次 request，其中后两次标记为被 gate 合并。
 ///   3. 记录一次 16ms 边界 emission 并读取 snapshot。
-///
 /// 预期结果：
 ///   - 正断言：requested/coalesced/emitted 分别精确为 3/2/1。
 ///   - 正断言：pending age 与 selected budget 都为 16ms。

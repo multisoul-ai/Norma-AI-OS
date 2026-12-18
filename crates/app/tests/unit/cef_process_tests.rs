@@ -1,16 +1,13 @@
 /// C-1: CEF feature 构建必须在库启动入口创建 UI 前接管 CEF 子进程。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   lib.rs         = 应用运行时入口，main.rs 只委托给 run_norma_os；
 ///   cef_process.rs = feature-gated CEF 子进程接管模块；
 ///   execute_process 返回值 >= 0 表示当前进程是 CEF 子进程，应立即退出。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 lib.rs，确认 run_norma_os 最早调用 exit_if_cef_subprocess()
 ///   2. 读取 cef_process.rs，确认普通主进程会先通过 is_cef_subprocess_arg() 过滤
 ///   3. 检查 feature 分支仅在 CEF 子进程参数存在时调用 cef::execute_process
 ///   4. 检查 execute_process 返回 >= 0 时是否 std::process::exit
-///
 /// 预期结果：
 ///   - 正断言：run_norma_os 在 tracing/Application 之前调用子进程接管入口
 ///   - 正断言：CEF feature 分支调用 cef::execute_process
@@ -58,19 +55,16 @@ fn test_cef_subprocess_handoff_runs_before_app_startup() {
 }
 
 /// C-2: CEF 子进程判定只接受 Chromium 子进程参数，普通 Norma 启动不能触发。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   "norma-os"              = 普通主进程 argv[0]，不是 CEF 子进程；
 ///   "--type=renderer"       = CEF renderer 子进程；
 ///   "--type=gpu-process"    = CEF GPU 子进程；
 ///   "--user-data-dir=/tmp"  = 普通 Chromium 参数但不代表子进程。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 is_cef_subprocess_arg("norma-os")
 ///   2. 调用 is_cef_subprocess_arg("--type=renderer")
 ///   3. 调用 is_cef_subprocess_arg("--type=gpu-process")
 ///   4. 调用 is_cef_subprocess_arg("--user-data-dir=/tmp")
-///
 /// 预期结果：
 ///   - 正断言：renderer/gpu-process 会触发 CEF handoff
 ///   - 负断言：普通 argv 和无关 Chromium 参数不会触发 CEF handoff
@@ -95,18 +89,15 @@ fn test_cef_subprocess_arg_detection_ignores_main_process_args() {
 }
 
 /// C-3: CEF 动态库必须早于任何 CEF API 调用被加载。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cef_process.rs = 子进程入口，首次危险 API 是 cef::execute_process；
 ///   cef_backend.rs = Browser 卡片入口，首次危险 API 是 CefString::from / cef::initialize；
 ///   PC=0 崩溃    = 未加载 framework 时调用 CEF 动态函数指针。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 cef_process.rs 的生产实现片段
 ///   2. 确认 load_cef_library() 出现在 cef::execute_process 之前
 ///   3. 读取 browser/cef_backend.rs 的生产实现片段
 ///   4. 确认 load_cef_library()? 出现在 Settings / CefString / initialize 之前
-///
 /// 预期结果：
 ///   - 正断言：子进程 handoff 先加载 CEF framework
 ///   - 正断言：Browser backend 初始化先加载 CEF framework
@@ -163,18 +154,15 @@ fn test_cef_framework_load_precedes_cef_api_calls() {
 }
 
 /// C-4: cargo run 裸二进制启动前必须准备 CEF GPU 运行时 dylib。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   target/debug/norma-os       = cargo run 使用的裸二进制，不在 .app bundle 内；
 ///   CEF Libraries/libEGL.dylib  = CEF GPU 进程依赖的 ANGLE EGL 动态库；
 ///   CEF Libraries/libGLESv2.dylib = 崩溃日志中缺失的 ANGLE GLES 动态库。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 cef_process.rs 的生产实现片段
 ///   2. 确认 load_cef_library 在 cef::load_library 前调用 prepare_cef_runtime_libraries
 ///   3. 确认准备列表包含 libEGL.dylib
 ///   4. 确认准备列表包含 libGLESv2.dylib
-///
 /// 预期结果：
 ///   - 正断言：GPU dylib 准备发生在 CEF framework 加载之前
 ///   - 正断言：libEGL.dylib 和 libGLESv2.dylib 都被纳入准备列表

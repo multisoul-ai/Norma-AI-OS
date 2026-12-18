@@ -299,7 +299,6 @@ fn reconcile_resolves_dispatching_by_task_ref_and_leaves_others_alone() {
 }
 
 /// 删除工作空间时想法级联删除。
-///
 /// 预期结果：
 ///   - 正断言：删除前能列出；删除后清单为空。
 ///   - 负断言：删除后不能再向已不存在的工作空间记想法。

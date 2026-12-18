@@ -1,15 +1,13 @@
 use super::*;
 
 /// spawn_agent_with_alias 应把 project agent 名称写入 AgentSpec.alias，同时默认 spawn_agent 仍保持 alias=None。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = CanvasRect::new(0, 0, 640, 400)
 ///   aliased profile = Codex，alias = "Code Reviewer"
 ///   default profile = Claude，alias = None
 ///   override command = /bin/sh -lc "printf AGENT_OK; exit"（测试替身，避免依赖真实 agent CLI）
 ///   cols=80, rows=24
 ///   两次 production spawn 后 document 应有 2 个 Agent 节点
-///
 /// 执行过程：
 ///   1. set_test_agent_spawn_command(/bin/sh -lc "printf AGENT_OK; exit")
 ///      → 让 production spawn_agent_with_alias/spawn_agent 复用测试命令而不是本机 agent CLI
@@ -18,7 +16,6 @@ use super::*;
 ///   3. spawn_agent(Claude, ...)
 ///      → 保持既有行为 document.add_node(AgentSpec{profile:Claude, alias:None})
 ///   4. 分别读取两个 document node 的 AgentSpec
-///
 /// 预期结果：
 ///   - 正断言：aliased 节点 alias == Some("Code Reviewer")
 ///   - 正断言：默认 spawn_agent 节点 alias == None
@@ -83,18 +80,15 @@ fn test_spawn_agent_with_alias_records_alias_and_default_spawn_keeps_none() {
 }
 
 /// 同一个 Agent 定义重复激活时应复用唯一活跃卡片，而不是再启动一个 CLI。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   definition_id = 7，对应同一条项目 Agent 定义
 ///   两次激活请求数量 = 2，但允许的活跃卡片上限 = 1
 ///   bounds = 640×400，grid = 80×24；尺寸不影响身份去重
 ///   override command = /bin/sh -lc "sleep 1"，避免依赖真实 Codex CLI
-///
 /// 执行过程：
 ///   1. spawn_agent_for_definition(7, "Alan") → 创建绑定 definition_id=7 的卡片
 ///   2. 再次 spawn_agent_for_definition(7, "Alan") → 扫描 document 并返回既有 node_id
 ///   3. 读取 document 节点数量和 AgentSpec 身份
-///
 /// 预期结果：
 ///   - 正断言：两次调用返回相同 node_id，卡片保存 definition_id=7
 ///   - 正断言：document 中只有 1 张卡片
@@ -143,16 +137,13 @@ fn test_spawn_agent_for_definition_reuses_single_active_card() {
 }
 
 /// iOS 从项目定义创建 Agent 时，卡片应同时保留定义身份与手机控制模式。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   definition_id = 17，名称 = Alan；bounds = 640×400，grid = 80×24。
 ///   测试命令 sleep 1 只提供可回收 PTY，不连接真实 Provider。
-///
 /// 执行过程：
 ///   1. 通过项目定义专用的手机入口创建 Codex 卡片。
 ///   2. 从 document 读取同一 node_id 的 AgentSpec。
 ///   3. 回收所有测试子进程。
-///
 /// 预期结果：
 ///   - 正断言：definition_id 精确为 17，alias 精确为 Alan。
 ///   - 正断言：mobile_control=true，手机后续可以在原卡片发起会话。
@@ -204,18 +195,15 @@ fn test_spawn_mobile_agent_for_definition_preserves_control_and_identity() {
 }
 
 /// 活跃 Agent 定义改名时应原位同步唯一卡片标题，不改变 definition 绑定或节点数量。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   definition_id = 11
 ///   original name = "Alan"，new name = "Robin"
 ///   active cards = 1，重命名后仍应为 1
 ///   override command = /bin/sh -lc "sleep 1"，避免依赖真实 Agent CLI
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn_agent_for_definition(11, "Alan") 创建绑定卡片
 ///   2. sync_agent_definition_name(11, "Robin") 原位更新 AgentSpec.alias
 ///   3. 读取同一 node_id 的 AgentSpec 与 document 节点数量
-///
 /// 预期结果：
 ///   - 正断言：同步返回 true，alias 变为 Robin
 ///   - 正断言：definition_id 仍为 11，document 仍只有 1 张卡片

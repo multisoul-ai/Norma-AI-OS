@@ -3,14 +3,11 @@ use crate::geometry::{CanvasRect, Vec2};
 use crate::node::{CanvasNodeKind, RectNode};
 
 /// add_node 分配递增 id 且 z_index 逐个抬升（后加的在上层）。
-///
-/// 数据构造：
-///   连续 add 两个 Rect 节点 A、B
+/// 数据构造：连续 add 两个 Rect 节点 A、B
 ///
 /// 执行过程：
 ///   1. add A → id=1, z_index=1（首个，基线 z=1）
 ///   2. add B → id=2, z_index=2（在 A 之上）
-///
 /// 预期结果：
 ///   - 正断言：A.id=1, B.id=2（id 递增、唯一）
 ///   - 正断言：B.z_index > A.z_index（新节点在上层）
@@ -37,13 +34,10 @@ fn test_add_node_assigns_incrementing_id_and_zindex() {
 }
 
 /// move_node 在画布坐标系下平移节点 bounds.origin，size 不变。
-///
 /// 数据构造：
 ///   节点 bounds = origin(10,10) size(100x80)
 ///   delta = (15, -5)
-///
-/// 执行过程：
-///   move_node(id, (15,-5)) → origin = (10+15, 10-5) = (25, 5)
+/// 执行过程：move_node(id, (15,-5)) → origin = (10+15, 10-5) = (25, 5)
 ///
 /// 预期结果：
 ///   - 正断言：origin == (25, 5)
@@ -78,18 +72,15 @@ fn test_move_node_translates_origin_keeps_size() {
 }
 
 /// set_node_bounds 只更新指定节点 bounds，不影响其它节点。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   A 初始 bounds = origin(0,0) size(100x80)
 ///   B 初始 bounds = origin(200,0) size(100x80)
 ///   A 新 bounds = origin(10,20) size(300x200)
-///
 /// 执行过程：
 ///   1. add A → id=1
 ///   2. add B → id=2
 ///   3. set_node_bounds(A, new_bounds) → 仅改 A.bounds
 ///   4. 读取 A/B 验证状态
-///
 /// 预期结果：
 ///   - 正断言：A bounds 更新为 new_bounds
 ///   - 正断言：B bounds 仍为原始值
@@ -124,18 +115,15 @@ fn test_set_node_bounds_updates_target_and_leaves_other_node_unchanged() {
 }
 
 /// from_snapshot 恢复节点、viewport，并让后续新增节点 id 接在历史最大 id 后面。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [id=4,z=7,bounds(10,20,300,200)]
 ///   viewport.pan = (12,34)，viewport.zoom = 1.5
 ///   恢复后 next_id 应为 max_id(4)+1 = 5
 ///   恢复后 max_z 应为 max_z(7)，新增节点 z_index 应为 8
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Document::from_snapshot(snapshot) → 构造 Document
 ///   2. 查询 id=4 节点与 viewport，确认状态来自快照
 ///   3. add_node(Rect) → 新节点应拿到 id=5 且 z_index=8
-///
 /// 预期结果：
 ///   - 正断言：恢复节点 id=4、bounds、viewport 均保留
 ///   - 正断言：新增节点 id=5，证明 next_id 按 max_id+1 推导
@@ -182,19 +170,16 @@ fn test_from_snapshot_restores_document_and_allocates_next_id_after_max() {
 }
 
 /// remove_node 移除指定节点并返回被移除的节点，其它节点保持原顺序与 bounds。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   A: id=1, color=0x4080ff, bounds=(0,0,100,80)
 ///   B: id=2, color=0xff8040, bounds=(200,0,120,90)
 ///   C: id=3, color=0x35d07f, bounds=(400,0,140,100)
 ///   add_node 从 1 递增，因此删除 B 后应只剩 id=1 与 id=3
-///
 /// 执行过程：
 ///   1. add A/B/C → document.nodes() = [1,2,3]
 ///   2. remove_node(B) → 从 Vec 中移除 id=2，并返回原 B 节点
 ///   3. 查询 A/B/C 与节点列表验证状态
 ///   4. remove_node(999) → 不存在的 id 不改变文档
-///
 /// 预期结果：
 ///   - 正断言：返回的 removed.id == B，且 B 已无法查询
 ///   - 正断言：A 与 C 仍存在，C bounds 保持原值
@@ -259,14 +244,11 @@ fn test_node_lookup_missing_returns_none() {
 }
 
 /// Normal swap: two distinct nodes exchange positions in the backing Vec; returns true.
-///
 /// Setup:
 ///   Three Rect nodes added in order A, B, C — they occupy Vec positions 0, 1, 2
 ///   with ids 1, 2, 3 respectively (add_node assigns ids starting at 1).
-///
 /// Execution:
 ///   swap_node_order(id_a, id_c) — swap the first and last node.
-///
 /// Expected:
 ///   - return value is true: both ids existed and were distinct
 ///   - Vec position 0 now holds id_c: the former-last node moved to front
@@ -313,13 +295,10 @@ fn test_swap_node_order_swaps_two_nodes_and_returns_true() {
 }
 
 /// Self-swap: passing the same id for both arguments is a no-op; returns false.
-///
 /// Setup:
 ///   Two nodes A and B added in order; Vec positions 0, 1 with ids 1, 2.
-///
 /// Execution:
 ///   swap_node_order(id_a, id_a) — both arguments are identical.
-///
 /// Expected:
 ///   - return value is false: a == b is treated as an invalid swap
 ///   - Vec order is unchanged: position 0 still id_a, position 1 still id_b
@@ -354,14 +333,11 @@ fn test_swap_node_order_self_swap_returns_false_and_leaves_order_unchanged() {
 }
 
 /// Unknown id: when one or both ids do not exist, returns false and leaves order unchanged.
-///
 /// Setup:
 ///   Two nodes A (id=1) and B (id=2) in the document.
 ///   Id 999 does not exist.
-///
 /// Execution:
 ///   swap_node_order(id_a, 999) — one valid id and one nonexistent id.
-///
 /// Expected:
 ///   - return value is false: the missing id prevents a valid swap
 ///   - Vec order is unchanged: position 0 still id_a, position 1 still id_b
@@ -378,7 +354,6 @@ fn test_swap_node_order_unknown_id_returns_false_and_leaves_order_unchanged() {
         CanvasRect::new(110.0, 0.0, 100.0, 80.0),
     );
 
-    // One valid id, one nonexistent id
     let result_one_missing = doc.swap_node_order(id_a, 999);
     assert!(
         !result_one_missing,
@@ -395,7 +370,6 @@ fn test_swap_node_order_unknown_id_returns_false_and_leaves_order_unchanged() {
         "Vec position 1 must remain id_b when the swap was rejected due to missing id"
     );
 
-    // Both ids nonexistent
     let result_both_missing = doc.swap_node_order(998, 999);
     assert!(
         !result_both_missing,

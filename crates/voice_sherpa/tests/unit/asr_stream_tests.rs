@@ -83,18 +83,15 @@ fn pcm_for_seconds(seconds: usize) -> PcmAudioChunk {
 }
 
 /// PASR-1：Continuous 适配器必须通过公共 RecognitionPipeline 执行时长上限。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   max duration = 1 s
 ///   input PCM = 2 s = 16,000 × 2 × 2 = 64,000 bytes
 ///   accepted PCM = 1 s = 32,000 bytes（其余由 pipeline 截断）
 ///   fake final = “统一管线结果”
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用只声明 1 秒上限的 fake factory 构造 continuous adapter
 ///   2. 一次推送 2 秒 PCM，触发公共 pipeline 自动 Finish(DurationLimit)
 ///   3. 再推送一秒 PCM，验证当前 utterance 已关闭
-///
 /// 预期结果：
 ///   - 正断言：首次事件含 DurationLimit 与唯一 Final
 ///   - 负断言：上限后的 PCM 不产生第二个 Final，factory 也不被隐式重建
@@ -133,17 +130,14 @@ fn continuous_adapter_uses_shared_pipeline_duration_limit() {
 }
 
 /// PASR-2：Continuous 供应商错误必须从公共 pipeline 返回给上层，而不是只写日志。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM = 1 s = 32,000 bytes
 ///   finish reason = Vad
 ///   provider result = AsrError::Provider("fake auth failure")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造无时长上限但 finish 必然失败的 fake recognizer
 ///   2. 推送 1 秒 PCM
 ///   3. 模拟 VAD SpeechEnd 调用 end_utterance
-///
 /// 预期结果：
 ///   - 正断言：错误文本明确包含 fake auth failure
 ///   - 负断言：失败不得被映射为空 transcript 或成功 Final
@@ -181,19 +175,16 @@ fn continuous_adapter_returns_provider_failure_to_event_loop() {
 }
 
 /// PASR-3：Continuous 重置分段后，外部稳定取消句柄仍必须取消当前 recognizer。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial sessions = 1
 ///   reset count = 1
 ///   total recognizer tokens = 1 + 1 = 2
 ///   external cancellation handles = 1（整个 Continuous worker 生命周期稳定复用）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 adapter，捕获第一段 recognizer 的 child token
 ///   2. 保存 worker 对外暴露的稳定父 cancellation
 ///   3. reset 创建第二段 recognizer，并捕获新的 child token
 ///   4. 调用旧有的外部句柄 cancel，父 token 级联取消当前 child token
-///
 /// 预期结果：
 ///   - 正断言：reset 后确实创建第二个、不同的当前分段 token
 ///   - 正断言：外部 cancel 后当前第二段 token 进入 cancelled

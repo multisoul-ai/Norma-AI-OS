@@ -197,7 +197,6 @@ async fn live_playback_lost_callback_holds_budget_until_confirmed_stop() {
 ///
 /// 执行过程：先用 enqueue_for 排满 5 秒，确认再入队会被拒绝。
 /// 然后用 enqueue_live 送入 600ms。放行 stop 后等待新包被 schedule。
-///
 /// 预期结果：
 ///   - enqueue_live 返回成功，错误通道没有播放失败。
 ///   - 新的 600ms 被 schedule，预算只剩这 600ms。

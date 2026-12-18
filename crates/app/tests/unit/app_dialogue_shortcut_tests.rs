@@ -8,15 +8,12 @@ fn mic_ok() -> Result<(), SpeechError> {
 }
 
 /// DLG-SETTINGS-1：持续聆听必须由新交互模式表达，不再依赖旧布尔开关。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   saved mode = ContinuousListening
 ///   legacy realtime keys = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve SavedVoiceSettings
 ///   2. 读取 interaction_mode()
-///
 /// 预期结果：
 ///   - 正断言：模式精确为 ContinuousListening
 ///   - 负断言：不得回退为 SingleVoiceCommand
@@ -45,14 +42,11 @@ fn test_dialogue_settings_resolve_continuous_listening_mode() {
 }
 
 /// DLG-15: 开启 Continuous Listening 后，Cmd+E 应进入实时对话而不是单次语音指令。
+/// 数据构造：dialogue 初始 Idle；分别传入 continuous_listening_enabled = true / false
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   dialogue 初始 Idle；分别传入 continuous_listening_enabled = true / false
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对开启配置计算快捷键 key-down action
 ///   2. 对关闭配置计算快捷键 key-down action
-///
 /// 预期结果：
 ///   - 正断言：开启时应启动 Continuous Listening shell
 ///   - 正断言：关闭时应开始 one-shot 长按录音
@@ -79,16 +73,13 @@ fn test_voice_shortcut_routes_to_dialogue_in_continuous_listening_mode() {
 }
 
 /// DLG-MODE-1：持续聆听会话运行时再次按 ⌘⇧V 必须请求停止会话。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   interaction mode = ContinuousListening
 ///   dialogue phase   = Listening（已启动长会话）
 ///   shortcut presses = 1（第二次显式用户动作）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造有效 Paraformer 安装并进入 Listening
 ///   2. 调用 voice_shortcut_key_down_action(true)
-///
 /// 预期结果：
 ///   - 正断言：返回 StopContinuousListening
 ///   - 负断言：运行中的会话不得忽略第二次快捷键
@@ -121,16 +112,13 @@ fn test_continuous_listening_shortcut_stops_an_active_session() {
 }
 
 /// DLG-16: 对话轮次失败后应恢复 Listening，下一句可清除旧错误并重新进入 Thinking。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   final transcripts = 2（首轮「你好」+ 恢复轮「再试一次」）
 ///   injected failures = 1（Ollama request failed）
 ///   recovery cycles   = 1（Thinking → Listening → Thinking）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. recover_reply_failure 记录错误并恢复 Listening
 ///   2. on_final_transcript("再试一次") 发起下一轮
-///
 /// 预期结果：
 ///   - 正断言：失败后 phase == Listening 且错误可见
 ///   - 正断言：下一句进入 Thinking，顶部 Voice 入口显示「再试一次」
@@ -189,17 +177,14 @@ fn test_dialogue_turn_failure_recovers_for_next_utterance() {
 }
 
 /// DLG-ERROR-SHORTCUT-1：持续聆听回合失败后，快捷键先清错并露出存活的 Listening。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   dialogue phase   = Listening（有效长会话）
 ///   failed turns     = 1（`recover_reply_failure`）
 ///   shortcut presses = 1（错误出现后的首次 ⌘E）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 Continuous Listening 并提交一句 final transcript。
 ///   2. 模拟 Agent 回合失败，状态机回到 Listening 并保留错误反馈。
 ///   3. 计算下一次 ⌘E 的类型安全 action。
-///
 /// 预期结果：
 ///   - 正断言：错误态首次快捷键返回 DismissError。
 ///   - 负断言：不得返回 StopContinuousListening，把存活的录音会话误停。
@@ -236,14 +221,11 @@ fn test_continuous_listening_error_shortcut_dismisses_feedback_without_stopping(
 }
 
 /// DLG-17: Speaking 时再次按 Cmd+Shift+V 应作为确认打断，停止回复并回 Listening。
-///
 /// 数据构造：
 ///   Continuous Listening session 经 Listening → Thinking → Speaking，使用 Recording sink。
-///
 /// 执行过程：
 ///   1. 读取 voice_shortcut_key_down_action(true)；
 ///   2. 执行 interrupt_assistant_reply_for_user_action。
-///
 /// 预期结果：
 ///   - 正断言：快捷键 action 为 InterruptAssistantReply；
 ///   - 正断言：sink 被 stop 且 phase 回 Listening；

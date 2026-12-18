@@ -135,7 +135,7 @@ impl Viewport {
 mod tests {
     use super::*;
 
-    /// f32 近似比较（坐标变换含乘除，需容差）。eps=1e-4 足够覆盖本切片像素级精度。
+    /// f32 近似比较（坐标变换含乘除，需容差）。eps=1e-4 足够覆盖像素级精度。
     fn approx(a: Vec2, b: Vec2) -> bool {
         (a.x - b.x).abs() < 1e-4 && (a.y - b.y).abs() < 1e-4
     }
@@ -150,7 +150,6 @@ mod tests {
     /// 执行过程（screen = canvas*zoom + pan）：
     ///   1. canvas_to_screen(P) = (10*2+100, 20*2+50) = (120, 90)
     ///   2. screen_to_canvas((120,90)) = ((120-100)/2, (90-50)/2) = (10, 20)
-    ///
     /// 预期结果：
     ///   - 正断言：canvas_to_screen(P) == (120, 90)
     ///   - 正断言：回程 screen_to_canvas 还原为原始 P (10,20)
@@ -184,7 +183,6 @@ mod tests {
     }
 
     /// 默认 Viewport（pan=0, zoom=1）下 canvas 与 screen 重合（恒等变换）。
-    ///
     /// 预期结果：
     ///   - 正断言：任意点经默认 viewport 变换后不变
     #[test]
@@ -198,12 +196,10 @@ mod tests {
     }
 
     /// 矩形命中：点在矩形内返回 true，在外返回 false（含正/负断言）。
-    ///
     /// 数据构造：
     ///   rect = origin(10,10) size(100x50) → 覆盖 x∈[10,110), y∈[10,60)
     ///   inside  = (50, 30)   （明显在内）
     ///   outside = (200, 30)  （x 超出右边界）
-    ///
     /// 预期结果：
     ///   - 正断言：contains(inside) == true
     ///   - 负断言：contains(outside) == false
@@ -221,18 +217,15 @@ mod tests {
     }
 
     /// 矩形相交：部分重叠返回 true，只共享边界或完全分离返回 false。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   base = origin(0,0) size(100x80) → 覆盖 x∈[0,100), y∈[0,80)
     ///   overlap = origin(80,40) size(50x50) → x∈[80,130), y∈[40,90)，与 base 重叠 20x40
     ///   touching = origin(100,0) size(20x80) → 左边界 x=100，刚好贴住 base 右边界，无面积重叠
     ///   separated = origin(130,0) size(20x80) → x 起点超过 base 右边界 30
-    ///
     /// 执行过程：
     ///   1. base.intersects(overlap) → 存在正面积重叠
     ///   2. base.intersects(touching) → 只共享边界，不算可见面积相交
     ///   3. base.intersects(separated) → 完全分离
-    ///
     /// 预期结果：
     ///   - 正断言：overlap 与 base 相交
     ///   - 负断言：touching 与 base 不相交
@@ -259,18 +252,15 @@ mod tests {
     }
 
     /// 矩形 inset：四边内缩相同距离，并在过大 gap 时将尺寸夹到 0。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   normal = origin(0,0) size(100x60)，inset=4
     ///   normal origin = (0+4, 0+4) = (4,4)
     ///   normal size = (100-4*2, 60-4*2) = (92,52)
     ///   tiny = origin(10,10) size(6x4)，inset=4
     ///   tiny raw size = (6-8, 4-8) = (-2,-4)，夹到 (0,0)
-    ///
     /// 执行过程：
     ///   1. normal.inset(4) → 保持正尺寸
     ///   2. tiny.inset(4) → origin 内移，size clamp 到 0
-    ///
     /// 预期结果：
     ///   - 正断言：normal inset 后为 (4,4,92,52)
     ///   - 正断言：tiny inset 后 size 为 0

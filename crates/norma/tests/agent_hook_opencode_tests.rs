@@ -7,18 +7,15 @@ use norma::protocol::AgentProfile;
 use serde_json::json;
 
 /// OpenCode hook JSON should normalize to the OpenCode Agent profile and existing task states.
-///
 /// Data setup:
 ///   source=OpenCode -> profile=AgentProfile::OpenCode
 ///   node_id=15
 ///   raw.hook_event_name="PreToolUse"
 ///   raw.tool_name="Edit"
 ///   raw.session_id="opencode-session-1"
-///
 /// Execution:
 ///   1. parse_hook_event(OpenCode, 15, raw)
 ///   2. task_state_for_provider_event(event)
-///
 /// Expected:
 ///   - Positive: profile is OpenCode and session_id/tool_name are preserved.
 ///   - Positive: PreToolUse maps to RunningTool(Some("Edit")).
@@ -59,18 +56,15 @@ fn test_opencode_pre_tool_use_maps_to_running_tool() {
 }
 
 /// OpenCode install writes a Norma-owned plugin file and uninstall removes only that plugin.
-///
 /// Data setup:
 ///   command_path=/tmp/norma-hook
 ///   opencode_plugin=<temp>/norma-hook.js
 ///   target=OpenCode, represented by one standalone JS plugin file.
-///
 /// Execution:
 ///   1. install_hook_config(OpenCode)
 ///   2. agent_hooks_installed_for_source(OpenCode) should become true.
 ///   3. Read plugin source and verify it forwards OpenCode events to Norma.
 ///   4. uninstall_hook_config(OpenCode)
-///
 /// Expected:
 ///   - Positive: plugin file exists after install and contains the Norma marker.
 ///   - Positive: installed detection toggles true then false.
@@ -147,17 +141,14 @@ fn test_opencode_install_writes_and_removes_plugin_file() {
 }
 
 /// OpenCode 用户插件冲突：同路径存在非 Norma 文件时安装不得覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   target path files  = 1
 ///   Norma marker count = 0
 ///   user source bytes  = "export const userPlugin = true;\n" = 32 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 Norma 目标插件路径预置无 marker 的用户文件。
 ///   2. 调用生产 install_hook_config(OpenCode)。
 ///   3. 重新读取同一路径。
-///
 /// 预期结果：
 ///   - 正断言：安装返回冲突错误，用户内容逐字保留。
 ///   - 负断言：不得静默写入 Norma marker 或覆盖用户插件。

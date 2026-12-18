@@ -4,15 +4,13 @@ use crossbeam_channel::unbounded;
 
 /// 注入式 e2e：spawn_with_backend + TestPtyBackend::echo(tx) 驱动 write→drain→snapshot，
 /// 验证 backend 注入路径闭环且不启动真实子进程。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   通道：unbounded() → (tx, rx) 一对
 ///   backend = TestPtyBackend::echo(tx)：write(bytes) 经 tx.send(Output(bytes)) 同步回吐
 ///   session = spawn_with_backend(7, 80, 24, Box::new(backend), rx)
 ///     —— backend 持 tx（write 走 tx），session 持 rx（drain 走 rx），共享通道闭环
 ///   写入：write_bytes(b"hi") = 2 字节
 ///     echo 模式 → emit(b"hi") → tx.send(Output(b"hi")) 同步成功 → rx 立即可取
-///
 /// 执行过程：
 ///   1. 建通道 (tx, rx)
 ///   2. echo(tx) 构造 backend，tx 所有权移入 backend
@@ -21,7 +19,6 @@ use crossbeam_channel::unbounded;
 ///   5. drain() 从 rx 取 Output(b"hi") → grid.advance → dirty=true，应返回 true
 ///   6. 再次 drain() 通道已空 → 返回 false
 ///   7. snapshot() 取 grid 当前屏幕
-///
 /// 预期结果：
 ///   - 正断言：首次 drain 返回 true（注入后端确实回吐了事件到通道）
 ///   - 正断言：快照首行包含 "hi"（echo 回吐的字节经 grid.advance 落盘）
@@ -105,15 +102,12 @@ fn output_stamps_last_output_at_and_exit_does_not() {
 }
 
 /// 已停止的 Agent 会话不得继续接受输入并报告派工成功。
+/// 数据构造：1 个 echo PTY 会话、会话 ID=10、终端尺寸=80×24；停止后尝试写入 1 条任务。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   1 个 echo PTY 会话、会话 ID=10、终端尺寸=80×24；停止后尝试写入 1 条任务。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建会话，调用 kill 结束其运行实例。
 ///   2. 向同一会话写入任务和 Enter。
 ///   3. 排空 PTY 输出并检查屏幕内容。
-///
 /// 预期结果：
 ///   - 正断言：会话状态为 Exited，两次输入都返回错误。
 ///   - 负断言：停止后的任务没有出现在屏幕上。
@@ -151,19 +145,16 @@ fn stopped_session_rejects_agent_input() {
 }
 
 /// Option+Enter：终端应用请求增强键盘协议后必须保留 Alt 修饰，不能退化为提交键。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   keyboard mode request = CSI > 7 u = ESC(1) + "[>7u"(4) = 5 bytes
 ///   Option/Alt modifier value = 1(default) + 2(alt bit) = 3
 ///   expected Option+Enter = CSI 13;3u = ESC(1) + "[13;3u"(6) = 7 bytes
 ///   forbidden plain Enter = CR = [0x0d] = 1 byte
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 recording backend 与 TerminalSession，保留协议输出 sender。
 ///   2. 从 PTY 输出侧注入 CSI > 7 u，并 drain 到 TerminalGrid 激活增强键盘模式。
 ///   3. 通过公开 `write_input` 写入 Key::Enter + alt=true，模拟 macOS Option+Enter。
 ///   4. 读取 recording backend 的真实 PTY 写入字节。
-///
 /// 预期结果：
 ///   - 正断言：协议声明被 drain，确保测试确实处于增强键盘模式。
 ///   - 正断言：PTY 精确收到 CSI 13;3u，保留 Option 修饰供 TUI 插入换行。
@@ -210,8 +201,7 @@ fn test_option_enter_uses_csi_u_when_enhanced_keyboard_is_enabled() {
 }
 
 /// Shift+Enter 在仅声明 bracketed paste 的 TUI 中插入换行，协议退出后恢复 legacy。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   80×24 为标准终端尺寸；session id=9 仅标识本测试。
 ///   paste newline = begin(6) + LF(1) + end(6) = 13 bytes。
 ///   Kitty Shift+Enter = ESC(1) + "[13;2u"(6) = 7 bytes；普通 Enter = CR(1)。
@@ -219,7 +209,6 @@ fn test_option_enter_uses_csi_u_when_enhanced_keyboard_is_enabled() {
 ///   1. 开启 bracketed paste，写 Shift+Enter 和 Enter，分别记录换行与提交。
 ///   2. 同时开启 Kitty，Shift+Enter 应优先保留原始按键协议。
 ///   3. 退出两个模式，再写 Shift+Enter，验证模式不会泄漏到 legacy shell。
-///
 /// 预期结果：
 ///   - 换行是单个 bracketed paste，不能成为裸 CR；普通 Enter 仍提交。
 ///   - Kitty 返回 CSI-u；关闭协议后返回 legacy CR。

@@ -1,17 +1,14 @@
 use super::{dictation_shortcut_action, DictationShortcutAction};
 
 /// KB-VOICE-1：Toggle 听写第二次按键停止，Hold 的重复 keydown 不承担停止语义。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   trigger variants = 2（Hold + Toggle）
 ///   recording states = 2（false + true）
 ///   checked combinations = 3（Toggle/idle、Toggle/recording、Hold/recording）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Toggle + idle → Start
 ///   2. Toggle + recording → Stop
 ///   3. Hold + recording → Start（重复启动会由 VoiceControlState 幂等拒绝）
-///
 /// 预期结果：
 ///   - 正断言：Toggle 的两次按键形成 Start/Stop
 ///   - 负断言：Hold 不得被错误映射成第二次按键停止

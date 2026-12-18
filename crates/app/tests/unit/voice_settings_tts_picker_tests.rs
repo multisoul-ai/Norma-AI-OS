@@ -1,19 +1,16 @@
 use super::*;
 
 /// TTS-PICKER-1：选择器中的候选 Provider、Model 与 Voice 必须与当前生效配置隔离。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   providers = 2（当前 On-device + 候选 MiniMax）
 ///   local active tuple = Kokoro + af_bella
 ///   saved MiniMax tuple = speech-2.8-turbo + saved_voice + Catalog
 ///   draft MiniMax tuple = speech-2.8-hd + candidate_voice + Manual
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 On-device 为 active，并预存一份可恢复的 MiniMax Profile。
 ///   2. 打开选择器，切换候选 Provider 到 MiniMax，再修改候选 Model 与 Voice。
 ///   3. 读取 active 与已保存 Profile，确认候选编辑尚未泄漏。
 ///   4. 取消选择器，再次读取 active、已保存 Profile 与临时草稿。
-///
 /// 预期结果：
 ///   - 正断言：选择器内可读取新的 MiniMax 候选 tuple。
 ///   - 正断言：取消前后 active 均保持 On-device，已保存 MiniMax tuple 保持原值。
@@ -116,17 +113,14 @@ fn test_tts_picker_cancel_discards_draft_without_changing_active_profiles() {
 }
 
 /// TTS-PICKER-4：取消选择器必须丢弃尚未 Connect 的 MiniMax API Key 候选。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   connected accounts = 1（saved-account）
 ///   credential candidates = 1（candidate-key）
 ///   successful Connect actions = 0（候选从未验证）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以已连接账户打开选择器并切换到 MiniMax。
 ///   2. 输入 replacement API Key，但不点击 Connect。
 ///   3. 点击 Cancel 后检查候选、已连接账户和账户状态。
-///
 /// 预期结果：
 ///   - 正断言：已连接账户与旧 secret 继续保留，状态仍为 Ready。
 ///   - 负断言：未验证 candidate-key 不得残留，也不得替换 saved-account。
@@ -188,17 +182,14 @@ fn test_tts_picker_cancel_discards_unconnected_minimax_credential_candidate() {
 }
 
 /// TTS-PICKER-5：激活失败回滚只能恢复 TTS tuple，不得覆盖并发修改的其他 Voice 设置。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   old TTS tuple = Matcha/default + On-device
 ///   candidate TTS tuple = Kokoro/af_heart + MiniMax（模拟激活期间的内存变更）
 ///   concurrent non-TTS changes = 1（Interaction: SingleVoiceCommand → ContinuousListening）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 捕获只属于 TTS 激活的 rollback 快照。
 ///   2. 修改候选 TTS tuple，同时模拟用户修改 Interaction。
 ///   3. 执行 TTS rollback，再读取 TTS 与 Interaction 的最终值。
-///
 /// 预期结果：
 ///   - 正断言：旧 Matcha/default 与 On-device Provider 被精确恢复。
 ///   - 正断言：并发修改的 ContinuousListening 继续保留。
@@ -270,19 +261,16 @@ fn test_tts_activation_rollback_preserves_concurrent_non_tts_changes() {
 }
 
 /// TTS-PICKER-2：已连接目录中的 MiniMax Voice 可提交为 Provider Profile，但不得提前激活。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active providers = 1（On-device）
 ///   MiniMax catalog Voices = 1（catalog_voice）
 ///   MiniMax draft tuple = speech-2.8-turbo + catalog_voice + Catalog
 ///   activation actions = 0（本测试只提交 Profile，不执行 Use This Voice 激活阶段）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 On-device 为 active，连接测试 MiniMax 凭据并加载一个目录 Voice。
 ///   2. 打开选择器，切到 MiniMax，将目录 Voice 写入候选 tuple。
 ///   3. 读取候选 readiness，再提交候选 Profile。
 ///   4. 读取已保存 MiniMax tuple 与 active Provider。
-///
 /// 预期结果：
 ///   - 正断言：目录匹配使候选达到 Ready，提交后 MiniMax Profile 保存精确 tuple。
 ///   - 正断言：active Provider 仍保持 On-device，等待独立激活动作。
@@ -376,18 +364,15 @@ fn test_tts_picker_commits_ready_catalog_profile_without_implicit_activation() {
 }
 
 /// TTS-PICKER-3：本地模型管理中的 Select/Use 必须只更新候选 tuple，取消后恢复当前配置。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active local tuple = Kokoro + af_bella
 ///   draft local tuple  = Matcha zh-en + default
 ///   activation actions = 0（未点击 Use This Voice）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 Kokoro/Bella 作为当前生效本地声音。
 ///   2. 打开选择器，把候选本地声音改为 Matcha/default。
 ///   3. 分别读取候选 tuple 和当前生效 tuple。
 ///   4. 取消选择器，确认临时候选被销毁。
-///
 /// 预期结果：
 ///   - 正断言：选择器必须保存 Matcha/default 候选。
 ///   - 正断言：取消前后当前配置都保持 Kokoro/Bella。

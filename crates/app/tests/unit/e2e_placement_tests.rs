@@ -6,7 +6,6 @@ use super::{display_request, flag_enabled};
 /// 前台、可见开关都关闭。
 ///
 /// 执行过程：分别调用 `display_request(false, false, Some(..))`。
-///
 /// 预期结果：
 ///   - 正断言：两者都解析为 Some(14)。
 ///   - 负断言：不会因空白退回 None（否则窗口会停靠在用户屏幕角落）。
@@ -78,7 +77,6 @@ fn missing_or_invalid_display_id_falls_back_to_parking() {
 /// 数据构造：Some("1")、Some("0")、Some("true")、Some("")、None。
 ///
 /// 执行过程：逐个调用 `flag_enabled`。
-///
 /// 预期结果：
 ///   - 正断言：只有 "1" 为 true。
 ///   - 负断言：其余都为 false，默认保持后台不抢焦点。

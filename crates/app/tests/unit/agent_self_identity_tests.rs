@@ -29,17 +29,14 @@ fn created_agent(result: &Result<CardCommandResult, String>) -> (i64, u64) {
 }
 
 /// A-1：活跃 Agent 节点在 Workspace 已建立时，必须解析出完整身份快照。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definition = Alan/Codex 1 条，激活卡片 1 张
 ///   workspace_id     = "workspace-test"
 ///   identity 字段    = 6 项
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 headless App + 临时 workspace 启动，进入画布。
 ///   2. 通过生产入口创建并激活 Alan 卡片。
 ///   3. 设置 Workspace ID，用 source = (definition_id, node_id) 解析身份。
-///
 /// 预期结果：
 ///   - 正断言：快照的 name 为 Alan、definition_id 与 node_id 与创建结果一致。
 ///   - 正断言：workspace_id 与 profile 与预期一致。
@@ -105,16 +102,13 @@ fn agent_identity_for_source_resolves_active_node() {
 }
 
 /// A-2：来源 node_id 不是该 definition 的活跃节点时，不得解析出身份快照。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent definition = Alan/Codex 1 条
 ///   source node      = 999（非任何活跃卡片）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活 Alan 卡片，取得真实 definition_id。
 ///   2. 用 node_id=999 构造来源。
 ///   3. 尝试解析身份快照。
-///
 /// 预期结果：
 ///   - 负断言：返回 None，不得按名称猜测或回退到其他节点身份。
 #[test]

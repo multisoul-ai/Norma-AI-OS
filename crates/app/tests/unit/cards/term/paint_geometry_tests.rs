@@ -51,20 +51,17 @@ fn test_snapshot_with_cursor(
 }
 
 /// cursor bounds 必须严格由 cursor_col/cursor_line 与 cell metrics 推导，避免输入位置错觉。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds.origin = (10, 20)
 ///   cursor_col = 2，cursor_line = 1
 ///   cell_width = 8，line_height = 16
 ///   x = 10 + 2 * 8 = 26
 ///   y = 20 + 1 * 16 = 36
 ///   width = 8，height = 16
-///
 /// 执行过程：
 ///   1. 构造 2 行 x 3 列快照，cursor 放在第 1 行第 2 列
 ///   2. build_layout 保留 cursor_line/cursor_col
 ///   3. cursor_paint_model 计算 cursor bounds
-///
 /// 预期结果：
 ///   - 正断言：cursor bounds origin == (26, 36)
 ///   - 正断言：cursor bounds size == (8, 16)
@@ -122,17 +119,14 @@ fn test_cursor_bounds_follow_grid_position() {
 }
 
 /// scrollback 回看历史时不应绘制 live cursor，避免历史 viewport 叠加实时输入光标。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   grid = 2 行 × 3 列
 ///   display_offset = 2，表示当前可见 rows 已经按 line - 2 读取历史内容
 ///   cursor_line = 1, cursor_col = 2 仍代表 live terminal 底部光标，而不是历史 viewport 光标
-///
 /// 执行过程：
 ///   1. 构造带 display_offset=2 的 GridSnapshot
 ///   2. build_layout 将 snapshot 转成 TerminalLayout
 ///   3. paint_layer_order 决定实际绘制层
-///
 /// 预期结果：
 ///   - 正断言：layout.cursor_visible 为 false，回看历史时不显示 live cursor
 ///   - 正断言：paint_layer_order 不包含 Cursor 层
@@ -177,17 +171,14 @@ fn test_scrollback_layout_hides_live_cursor() {
 }
 
 /// TUI 关闭硬件光标后，绘制层不得再包含 Norma 玻璃光标。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   display_offset = 0，表示当前是 live viewport
 ///   show_cursor = false，对应 CSI ?25l（Codex 等 TUI 会把硬件光标停在输入框左缘并隐藏）
 ///   cursor_line=0，cursor_col=0，正好是输入框左边框那一格
-///
 /// 执行过程：
 ///   1. 构造 show_cursor=false 的 snapshot
 ///   2. build_layout 决定 cursor_visible
 ///   3. paint_layer_order 决定是否包含 Cursor 层
-///
 /// 预期结果：
 ///   - 正断言：layout.cursor_visible 为 false
 ///   - 正断言：paint_layer_order 不含 Cursor
@@ -218,19 +209,16 @@ fn test_hidden_show_cursor_omits_cursor_paint_layer() {
 }
 
 /// canvas 文本原点应在行框内保留垂直余量，避免首行贴边后被裁剪。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds.origin = (10, 20)
 ///   run.row = 1，start_col = 2
 ///   metrics.cell_width = 8，line_height = 16，font_size = 13
 ///   x = 10 + 8 * 2 = 26
 ///   vertical_offset = (16 - 13) / 2 = 1.5
 ///   y = 20 + 16 * 1 + 1.5 = 37.5
-///
 /// 执行过程：
 ///   1. text_run_origin 根据 cell 网格定位 run 起点
 ///   2. vertical_text_offset 把 glyph 下移到行框内部
-///
 /// 预期结果：
 ///   - 正断言：x 精确落在第 2 列，即 26
 ///   - 正断言：y 包含 1.5px 垂直余量，即 37.5

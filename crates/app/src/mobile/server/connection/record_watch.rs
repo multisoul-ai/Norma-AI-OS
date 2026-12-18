@@ -59,8 +59,7 @@ fn run(
         grant.revision
     };
     let stream_id = crate::norma::endpoint::new_workspace_route_id().map_err(|_| "unavailable")?;
-    // ponytail: one bounded saved-record snapshot per peer; shared signals coalesce changes. Introduce
-    // record deltas only if measured traffic warrants it. Heartbeats contain no record text.
+    // One snapshot per peer. Shared signals coalesce changes. Heartbeats contain no record text.
     let mut previous: Option<Value> = None;
     let mut sequence = 0u64;
     let mut sent_at = Instant::now();

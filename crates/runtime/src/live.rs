@@ -130,15 +130,12 @@ mod tests {
     use super::*;
 
     /// Caps::TERM 描述 terminal-backed live node 的交互能力。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Caps::TERM 是常量能力集，不依赖运行时节点数量
     ///   focusable/accepts_key/term_resize 三个布尔位都应为 true
-    ///
     /// 执行过程：
     ///   1. 读取 Caps::TERM
     ///   2. 逐项检查它是否覆盖终端节点当前需要的能力
-    ///
     /// 预期结果：
     ///   - 正断言：TERM 可聚焦、可接收键盘、可按 terminal grid resize
     ///   - 负断言：TERM 不应等于 Caps::NONE

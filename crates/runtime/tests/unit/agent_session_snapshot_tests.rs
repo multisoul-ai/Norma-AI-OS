@@ -18,18 +18,15 @@ fn update(node_id: NodeId, to: AgentTaskState, provider_event: &str) -> AgentTas
 }
 
 /// Agent task update 应缓存 hook 提供的 session_id，关闭窗口保存 node_sessions 时不得再依赖扫磁盘发现。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1，由 spawn_agent_with_command 创建真实 live node
 ///   update.session_id="codex-session-from-hook"，来自 hook JSON 的 session_id 字段
 ///   runtime workspace_root=None，因此无法通过 ~/.codex discovery 兜底，保存结果只能来自缓存
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Codex Agent live node
 ///   2. apply_agent_task_update 写入 Thinking + session_id
 ///   3. save_node_sessions 写入临时 sqlite
 ///   4. load_sessions 读取保存的 node session
-///
 /// 预期结果：
 ///   - 正断言：runtime.agent_session_id(node_id)=Some("codex-session-from-hook")
 ///   - 正断言：node_sessions 中该 Agent 的 session_id 被保存
@@ -89,16 +86,13 @@ fn test_agent_task_update_caches_session_id_for_node_session_snapshot() {
 }
 
 /// DWS-05：两张 Agent 卡片可同时选择同一 worktree，启动目录和会话存档各自保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   项目根目录 = 1；共享执行目录 = 1；Agent 数 = 0 + 2 = 2。
 ///   预期 PTY 启动记录 = 2，node_sessions 中带共享 cwd 的 Agent = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 Runtime 注入测试 PTY 工厂并创建两个选同一 worktree 的 Codex Agent。
 ///   2. 保存 node_sessions 并重新读取。
 ///   3. 检查两个节点 ID、PTY cwd 和持久化 cwd。
-///
 /// 预期结果：
 ///   - 正断言：两个 Agent 均启动并保存相同执行目录。
 ///   - 负断言：第二次创建不得复用首个节点或被 worktree 锁拒绝。

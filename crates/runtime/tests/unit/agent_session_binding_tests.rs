@@ -24,17 +24,14 @@ fn agent_session(node_id: u64, session_id: &str) -> NodeSession {
 }
 
 /// 同一 Provider 的重复历史 session 不得绑定给多张 Agent 卡片，独立绑定仍应恢复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex Agent = 3 张，node_id 依次为 1、2、3；
 ///   node 1/2 的 session_id 都是 `shared-session`，冲突拥有者 = 2；
 ///   node 3 的 session_id 是 `unique-session`，唯一拥有者 = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 Runtime document 添加三张 Codex Agent 卡片；
 ///   2. hydrate_agent_session_bindings 一次性加载三条持久化记录；
 ///   3. Runtime 按 `(profile, session_id)` 检查所有权，再暴露每个节点的绑定。
-///
 /// 预期结果：
 ///   - 正断言：node 3 保留 `unique-session`，证明合法历史仍可恢复；
 ///   - 负断言：node 1 和 node 2 都不得绑定 `shared-session`，避免任意选中一张卡；
@@ -84,17 +81,14 @@ fn duplicate_provider_session_is_quarantined_for_every_conflicting_agent_card() 
 }
 
 /// Hook 只改变 session_id、任务状态保持不变时，也必须报告 Runtime 已变化。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex Agent = 1 张，node_id=1；
 ///   update A/B 的 task state 都是 Ready，状态变化次数 = 1（首次 None→Ready）；
 ///   session 依次为 `session-a`、`session-b`，绑定变化次数 = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 第一次 apply_agent_task_update 写入 Ready + session-a；
 ///   2. 第二次保持 Ready，只把 Provider session 更新为 session-b；
 ///   3. 检查第二次返回值和 Runtime 最终绑定。
-///
 /// 预期结果：
 ///   - 正断言：两次 update 都返回 changed=true；
 ///   - 正断言：最终绑定为 session-b；
@@ -136,19 +130,16 @@ fn session_only_hook_update_is_reported_as_runtime_change() {
 }
 
 /// 延迟恢复尚未创建 live PTY 时，保存不得删除历史 Agent 绑定或 Terminal CWD。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   document = Terminal(node 1) + Codex Agent(node 2)，live node 数 = 0；
 ///   已保存 Terminal cwd=`/saved/worktree`；
 ///   已保存 Agent session=`agent-session-2`；另有已删除 node 99 的陈旧记录；
 ///   保存前 session 行数 = 3，当前 document 对应行数 = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 ProjectStore 写入两条当前 node_sessions 和一条 node 99 陈旧记录；
 ///   2. Runtime 创建相同 document，并 hydrate Agent 绑定，但不启动任何 PTY；
 ///   3. 调用 Runtime::save_node_sessions，模拟延迟恢复期间的 dirty flush；
 ///   4. 通过 NodeSessionStore 公开接口重新加载结果。
-///
 /// 预期结果：
 ///   - 正断言：保存后仍有 2 条记录；
 ///   - 正断言：Terminal node 1 仍保留 `/saved/worktree`；
@@ -237,17 +228,14 @@ fn save_during_deferred_restore_preserves_agent_binding_and_terminal_cwd() {
 }
 
 /// Agent 恢复必须以 Canvas document 的 profile 为权威，不能让旧 checkpoint 改写 Provider。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   document profile = Codex；
 ///   checkpoint = Claude Agent(node 1)，模拟旧数据 profile 漂移；
 ///   Provider 候选数量 = 2，但 Canvas document 是当前节点类型的唯一权威来源。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造声明 Claude 的旧 Agent checkpoint；
 ///   2. 以 document_profile=Codex 解析实际恢复 Provider；
 ///   3. 比较解析结果与两个候选 profile。
-///
 /// 预期结果：
 ///   - 正断言：恢复 Provider 是 Codex；
 ///   - 负断言：恢复 Provider 不得采用旧 checkpoint 的 Claude。

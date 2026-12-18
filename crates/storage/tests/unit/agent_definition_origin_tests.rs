@@ -2,17 +2,14 @@ use super::*;
 use canvas::AgentProfile;
 
 /// AD-ORIGIN-1：显式创建与快速 Card 创建必须持久化不同的 Definition 生命周期来源。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   explicit definitions = 1 条：Alan / Codex，由 Settings 等显式入口创建
 ///   quick definitions    = 1 条：Bella / Claude，由快捷键或 `+ Agent` 快速入口创建
 ///   Total                = 1 + 1 = 2 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `store.create(Alan)` 走长期角色创建接口。
 ///   2. `store.create_quick(Bella)` 走临时 Card Definition 创建接口。
 ///   3. `store.list()` 重新从 SQLite 读取两条记录，避免只验证返回值缓存。
-///
 /// 预期结果：
 ///   - 正断言：Alan 的来源为 Explicit，关闭 Card 后应保留。
 ///   - 正断言：Bella 的来源为 QuickCard，关闭 Card 后允许清理。
@@ -68,19 +65,16 @@ fn test_agent_definition_store_distinguishes_explicit_and_quick_card_origins() {
 }
 
 /// AD-ORIGIN-2：生命周期清理只能删除 QuickCard Definition，必须原子保护 Explicit 长期角色。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   explicit definitions = 1 条：Alan
 ///   quick definitions    = 1 条：Bella
 ///   初始总数             = 1 + 1 = 2 条
 ///   清理请求             = Alan 1 次 + Bella 1 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别创建 Explicit Alan 与 QuickCard Bella。
 ///   2. 对 Alan 调用 `delete_if_quick`，来源不匹配，应零副作用返回 false。
 ///   3. 对 Bella 调用 `delete_if_quick`，来源匹配，应删除并返回 true。
 ///   4. 重新 `list()`，验证最终仅保留 Alan。
-///
 /// 预期结果：
 ///   - 正断言：QuickCard Bella 被清理，最终仅剩 1 条 Explicit Alan。
 ///   - 正断言：Explicit Alan 仍可读取，长期角色生命周期不受 Card 删除影响。
@@ -139,18 +133,15 @@ fn test_delete_if_quick_only_removes_quick_card_definitions() {
 }
 
 /// AD-ORIGIN-3：关闭 QuickCard 时，即使残留 conversation tail 也必须删掉 Definition 并释放名称。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   quick definitions = 1 条：Bella
 ///   conversation tails = 1 条：definition_id = Bella.id，node_id = 999（与真实卡片 id 不一致，
 ///   模拟按 node_id 删除 tail 时永远删不到的历史残留）
 ///   清理后 definitions = 1 - 1 = 0；tails = 1 - 1 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 QuickCard Bella，并写入引用它的 conversation tail。
 ///   2. 调用 `delete_if_quick`：外键开启，必须在同一事务内先删 tail，再删 Definition。
 ///   3. 重新读取 Definition 与 tail，并再次创建 Bella 验证名称已释放。
-///
 /// 预期结果：
 ///   - 正断言：`delete_if_quick` 返回 Ok(true)，Definition 列表为空，tail 列表为空。
 ///   - 正断言：同名 Bella 可再次创建，说明内置名称被归还。
@@ -214,7 +205,6 @@ fn test_delete_if_quick_removes_definition_even_with_lingering_conversation_tail
 /// 数据构造：Explicit Alan 1 条 + 引用它的 tail 1 条；删除后两者均为 0。
 ///
 /// 执行过程：写入 tail → `delete(alan.id)` → 读取 Definition 与 tail。
-///
 /// 预期结果：
 ///   - 正断言：`delete` 返回 Ok(true)，Definition 与 tail 均为空。
 ///   - 负断言：不得返回外键错误。
@@ -264,17 +254,14 @@ fn test_delete_removes_definition_with_conversation_tail() {
 }
 
 /// AD-ORIGIN-5：项目打开时清理已泄漏的 QuickCard Definition，只保留仍有画布卡片的记录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Explicit Alan 1 条；QuickCard Bella（有卡片，live）1 条；QuickCard Cora（无卡片，泄漏）1 条
 ///   初始总数 = 1 + 1 + 1 = 3；清理 1 条泄漏 → 剩余 3 - 1 = 2
 ///   Cora 另带 1 条 conversation tail（definition_id = Cora.id），验证外键不阻塞
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建三条 Definition 并给 Cora 写入 tail。
 ///   2. `purge_quick_except(&[Bella.id])` 一次性清理。
 ///   3. 重新 `list()`，并检查 tail。
-///
 /// 预期结果：
 ///   - 正断言：返回 1；剩余 Alan 与 Bella；Cora 的 tail 被删除。
 ///   - 负断言：Cora 不得残留；Explicit Alan 不得被清理（即使没有卡片）。

@@ -6,7 +6,7 @@
 #   release alive, finishes all local notarization work before requesting the
 #   short-lived GitHub App token, and publishes only after remote verification.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   GitHub installation token lifetime ≈ 1 hour
 #   potentially long pre-token work = Rust build + Apple notarization + appcast
 #   canonical remote assets = 3 (DMG + SHA-256 + appcast)

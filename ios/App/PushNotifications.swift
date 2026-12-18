@@ -150,7 +150,7 @@ import NormaCore
             // Let an existing registration finish first, so it cannot re-enable after cleanup.
             Task {
                 do { try await cleanup() }
-                catch { /* ponytail: one attempt; offline cleanup stays on Mac, without retaining credentials for retries. */ }
+                catch { /* One attempt; offline cleanup stays on Mac, without retaining credentials for retries. */ }
             }
         } else if renewAfterOperation.remove(machine) != nil { tokenChanged?() }
     }

@@ -171,12 +171,7 @@ impl VideoDecoder {
         }
     }
 
-    /// Single BGRA first-frame for thumbnails.
-    ///
-    /// SPIKE DEVIATION (documented): the brief suggested `AVAssetImageGenerator`.
-    /// We instead reuse `AVAssetReader` with `32BGRA` output, which avoids the
-    /// CGImage → bitmap-context conversion and is self-contained. The frozen
-    /// *signature* (returns `image::RgbaImage`) is unchanged.
+    /// Decoding the thumbnail as 32BGRA avoids a CGImage to bitmap-context conversion.
     pub(crate) fn first_frame_bgra(path: &Path) -> Result<RgbaImage> {
         // SAFETY: see open().
         let asset = unsafe { open_url_asset(path) }?;
@@ -216,10 +211,6 @@ impl VideoDecoder {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /// Open an AVURLAsset for the given file path.
 ///
 /// # SAFETY
@@ -235,11 +226,7 @@ unsafe fn open_url_asset(path: &Path) -> Result<Retained<AVURLAsset>> {
     Ok(AVURLAsset::URLAssetWithURL_options(&url, None))
 }
 
-/// First video track of `asset`. The deprecated sync `tracksWithMediaType:`
-/// is avoided (clippy `-D deprecated` + the repo's no-`#[allow]` rule); instead
-/// we pull ALL tracks via the non-deprecated `tracks` accessor and filter
-/// client-side by `AVAssetTrack::mediaType`. For local file-backed assets this
-/// is a synchronous, in-memory lookup, so blocking is safe here.
+/// Filter local tracks by media type to avoid the deprecated `tracksWithMediaType:`.
 fn first_video_track(asset: &AVURLAsset) -> Result<Retained<AVAssetTrack>> {
     // SAFETY: AVMediaTypeVideo is a process-lifetime extern NSString constant
     // populated by AVFoundation at framework load; reading it after the crate
@@ -255,7 +242,6 @@ fn first_video_track(asset: &AVURLAsset) -> Result<Retained<AVAssetTrack>> {
         let mt = unsafe { track.mediaType() };
         // Compare NSString *values* (not pointers) via isEqualToString:.
         if mt.isEqualToString(video_media_type) {
-            // FirstObject-equivalent: return the first video track encountered.
             return Ok(track);
         }
     }

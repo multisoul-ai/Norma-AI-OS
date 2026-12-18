@@ -102,9 +102,7 @@ pub fn realtime_command_authorized(command: &AdapterCommand, input: &str) -> boo
     {
         return false;
     }
-    // ponytail: conservative imperative prefixes cover the current Chinese/English speech UI;
-    // ambiguous phrasing stays a draft. Replace with a validated semantic gate if rejection
-    // examples justify it; never let a model-supplied boolean bypass the original user turn.
+    // Ambiguous Chinese or English requests stay drafts. A model flag cannot override the user’s words.
     let named_agent = action.starts_with("让");
     if let Some(delegated) = action.strip_prefix("让") {
         let target = match command {

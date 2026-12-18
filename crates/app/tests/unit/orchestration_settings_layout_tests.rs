@@ -6,8 +6,7 @@ use norma::orchestration::OrchestrationProvider;
 use ui::Theme;
 
 /// Canonical 展开态高度：五个 Provider 与 Cursor 四组件必须同时留在 golden 面板内。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   header = 119px
 ///   notice = 47px
 ///   provider rows = 92 + 84 + 80 + 85 + 85 = 426px
@@ -16,11 +15,9 @@ use ui::Theme;
 ///   total = 119 + 47 + 426 + 176 + 14 = 782px
 ///   logical panel height = 820px；remaining = 820 - 782 = 38px
 ///   0.854 display scale 下 outer = 820 × 0.854 ≈ 700px，与 699px golden 光栅外框一致。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 计算标题、提示、五个 Provider 行和四个详情行的固定高度。
 ///   2. 与 782px 精确逻辑预算及 820px Settings 面板上限比较。
-///
 /// 预期结果：
 ///   - 正断言：固定内容预算精确为 782px，光栅化后与 golden 行距一致。
 ///   - 负断言：不得超过 820px 并把 Grok 推出面板。
@@ -49,15 +46,12 @@ fn canonical_expanded_layout_keeps_grok_inside_golden_panel() {
 }
 
 /// 修复状态语义色：Needs repair 必须保持 warning orange，不能跟随主题主强调色变蓝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   canonical warning = glass-dark accent_orange = 0xff7932ff
 ///   SapphireNight primary accent = 0x54a2ffff
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 获取 Orchestration 的 warning status token。
 ///   2. 与 canonical orange 和 SapphireNight blue 分别比较。
-///
 /// 预期结果：
 ///   - 正断言：Needs repair 使用现有 glass-dark orange token。
 ///   - 负断言：warning 不得退化为 SapphireNight 的蓝色主强调色。
@@ -78,17 +72,14 @@ fn needs_repair_uses_semantic_orange_instead_of_primary_accent() {
 }
 
 /// Settings 标题栏固定高度：119px header 不得在纵向 flex 中被压回旧尺寸
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   canonical header = 119px。
 ///   old header = 118px；修正量 = 119 - 118 = 1px。
 ///   0.854 display scale 下 header = 119 × 0.854 ≈ 102px，与 golden 分隔线一致。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Settings content 的生产渲染源码。
 ///   2. 定位 `min_h(119)` 标题栏约束。
 ///   3. 验证该约束紧接 `flex_none()`，禁止父级在内容密集时收缩标题栏。
-///
 /// 预期结果：
 ///   - 正断言：119px 与不可收缩约束同时存在。
 ///   - 负断言：不得保留 118px 标题栏并让分隔线上移 1px。
@@ -126,8 +117,7 @@ fn provider_typography_uses_shared_settings_scale() {
 }
 
 /// Canonical Provider 横向列：状态左移、按钮右移后必须与 golden 锚点一致。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   row gap = 6px。
 ///   provider text gap = 0px（字体自身行高已提供间隔）。
 ///   status width = 259px。
@@ -135,11 +125,9 @@ fn provider_typography_uses_shared_settings_scale() {
 ///   section right inset = 7px；row outdent = 23px。
 ///   component label column = 152px。
 ///   effective row extension = 23 - 7 = 16px。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Provider 行间距、状态列宽、按钮宽度和左右出血量。
 ///   2. 计算行相对详情容器的右向扩展量。
-///
 /// 预期结果：
 ///   - 正断言：列 token 精确为 6/0/259/112/7/23/152px，扩展量为 16px。
 ///   - 负断言：不得恢复 18px gap、180px 状态列和 116px 按钮的向内挤压布局。
@@ -181,17 +169,14 @@ fn provider_columns_match_canonical_golden_anchors() {
 }
 
 /// Canonical Provider 纵向节奏：首三行必须在 Cursor 详情顶边前抵消累计偏移。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex = 92px；Claude = 84px；expanded Cursor = 80px。
 ///   OpenCode = 85px；Grok = 85px。
 ///   total = 92 + 84 + 80 + 85 + 85 = 426px。
 ///   相对等高方案 = 5 × 85 = 425px，净修正 = 426 - 425 = 1px。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取五个 Provider 在 canonical 展开态的行高。
 ///   2. 逐一比较首三行和末两行，再计算总高。
-///
 /// 预期结果：
 ///   - 正断言：行高精确为 92/84/80/85/85px，总高 426px。
 ///   - 负断言：不得回退为全部 85px 并在 Codex/Claude/Cursor 中累积 4–6px 双边。
@@ -214,17 +199,14 @@ fn provider_rows_follow_canonical_golden_vertical_rhythm() {
 }
 
 /// Canonical 文字对齐：副标题、组件内边距与状态字重必须消除最后可见双边。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   subtitle = 13px，统一由 Subtitle 角色控制。
 ///   component left padding = 20px；旧值 18px，位置补偿 = 20 - 18 = 2px。
 ///   provider/component status weight = MEDIUM，原型中语义色不以细字重呈现。
 ///   Cursor title raster offset = 1px；修正前上缘偏差 3px，修正后 = 3 - 1 = 2px。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Settings header 与 Orchestration 生产渲染源码。
 ///   2. 检查副标题字号、组件左内边距和两处状态字重。
-///
 /// 预期结果：
 ///   - 正断言：Subtitle 角色、20px 和两处 Label 角色约束都存在。
 ///   - 正断言：Cursor 标题存在 1px 光栅补偿。

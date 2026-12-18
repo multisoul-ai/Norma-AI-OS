@@ -150,7 +150,7 @@ pub(super) fn finish(
         )
         .map_err(failure)?;
     if finished > 0 && invalidate_catalog {
-        // ponytail: one global catalog epoch; use scope epochs if refreshing unrelated catalogs becomes costly.
+        // A single epoch invalidates all catalogs.
         super::preferences::invalidate_catalog(&connection)?;
     }
     connection.commit().map_err(failure)?;

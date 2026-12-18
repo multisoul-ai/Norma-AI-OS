@@ -3,18 +3,15 @@ use runtime::EgoTaskCommand;
 use std::collections::{HashMap, HashSet};
 
 /// Ego 持续预览源选择：只有 Agent 已确认运行时才使用 CDP，其余阶段必须使用可供用户观察的窗口流。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ego 节点 = 1（node_id 由 Runtime 分配）
 ///   状态采样 = ReadyForUser + AgentWorking + AwaitingUser = 3 次
 ///   CDP 允许次数 = AgentWorking(1)；CDP 禁止次数 = 3 - 1 = 2
 ///   Task Space ID = "source-policy-7"，Task Space 名称 = "Ego source policy"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. TaskSpaceReady 后收集预览目标 → 用户可操作但 Agent 未持有，CDP 目标必须为空。
 ///   2. PrepareAgent + AgentRunning 后再次收集 → Agent 已持有且运行，CDP 必须包含该节点。
 ///   3. AgentHandoff 后再次收集 → 控制权已交给用户，CDP 必须立即退出目标集合。
-///
 /// 预期结果：
 ///   - 正断言：AgentWorking 时唯一 Ego 节点进入 CDP 24 FPS 主源。
 ///   - 正断言：ReadyForUser 与 AwaitingUser 时节点保留在窗口实时捕获候选中。
@@ -99,18 +96,15 @@ fn test_cdp_capture_targets_require_confirmed_agent_ownership() {
 }
 
 /// Ego 无缝切源：主源开始重试时必须保留最后一张有效窗口帧，只有卡片不再可预览时才能释放。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已缓存窗口帧 = node 7("last-valid") + node 8("removed") = 2 帧
 ///   本轮仍可预览节点 = {7} = 1 个
 ///   本轮窗口捕获目标 = 0（模拟 CDP 主源正在尝试）
 ///   应保留帧数 = 2 - 已删除 node 8(1) = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. CDP 开始重试，但 node 7 仍是画布中的有效 Ego 目标。
 ///   2. 按全部可预览节点裁剪窗口帧，而不是按当前窗口捕获目标裁剪。
 ///   3. node 7 真正离开可预览集合后再次裁剪，释放最后有效帧。
-///
 /// 预期结果：
 ///   - 正断言：主源重试期间 node 7 的 "last-valid" 仍存在，画面不会退回另一尺寸的旧截图。
 ///   - 正断言：无关 node 8 被立即释放，避免缓存泄漏。

@@ -76,20 +76,17 @@ impl PtyBackend for RejectEnterAndClearPtyBackend {
 }
 
 /// ART-7h：等待 CLI Ready 的任务发生不安全提交失败时，必须给出可见错误并保持占用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   startup pending tasks = 1；Ready 前 PTY writes = 0；
 ///   Ready 后第 1 阶段 writes = 正文 1 次；第 2 阶段 Enter → CR(13 = 0x0d) 失败；
 ///   cleanup = Ctrl+U → ASCII `u`(0x75) & 0x1f = 0x15，也失败；
 ///   retry tasks = 1，因残留输入无法安全清理，新增 PTY writes = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建启动中的 Alan，并派发“旧正文”，得到 Queued；
 ///   2. 模拟 CLI Ready，生产 pending 第一次推进只写正文；
 ///   3. 第二次推进发送 Enter，但 Enter 与清行均失败；
 ///   4. 读取 workspace 可见错误；
 ///   5. 立即派发“重试正文”，检查协调器仍保持 busy。
-///
 /// 预期结果：
 ///   - 正断言：首次回执为 Queued，正文阶段成功、Enter 阶段失败，并显示“提交失败”错误；
 ///   - 正断言：重试仍为 Queued，等待用户处理不安全输入；
@@ -236,18 +233,15 @@ fn test_pending_unsafe_failure_is_visible_and_does_not_release_busy() {
 }
 
 /// ART-7f：Enter 与 Ctrl+U 都失败时，Agent 必须保持占用，禁止立即重试污染旧输入。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first task = 正文写入成功 1 次，Enter(0x0d) 失败，Ctrl+U(0x15) 也失败
 ///   retry task = 1 项；因节点输入状态不安全，只能 Queued，PTY 新写入数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan、显式标记 CLI Ready，并让测试 PTY 拒绝 Enter 与 Ctrl+U；
 ///   2. 派发 first，正文写入后得到 Queued；
 ///   3. 推进 Enter 阶段，制造 Enter 与 cleanup 同时失败；
 ///   4. 立即派发 retry，协调器检查 Alan 仍 busy；
 ///   5. 检查 retry 回执和 PTY 成功写入记录。
-///
 /// 预期结果：
 ///   - 正断言：first 为 Queued、Enter 阶段失败，retry 仍为 Queued；
 ///   - 正断言：成功写入只有 first 正文；
@@ -359,17 +353,14 @@ fn test_cleanup_failure_keeps_agent_busy_and_prevents_immediate_retry() {
 }
 
 /// ART-7g：同一 untracked Agent 不得在一个批次接收多项任务，避免两段正文先于 Enter 拼接。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   batch tasks = 2 项，目标均为无 Hook 的 Alan；
 ///   safe simultaneous capacity = 1，因此 2 > 1，整批必须在 PTY 写入前拒绝；
 ///   expected PTY writes = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 禁用 Hook，创建并标记 Alan Ready，使其使用 untracked 协调模式；
 ///   2. 同批派发两项任务；
 ///   3. 检查命令在任何正文写入前拒绝整批。
-///
 /// 预期结果：
 ///   - 正断言：批量派发返回 Err，明确无 Hook 时一次只能派发一项；
 ///   - 负断言：两项正文均不得写入 PTY。

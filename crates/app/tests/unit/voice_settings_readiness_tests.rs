@@ -2,20 +2,17 @@ use super::super::{EnvVoiceSettings, SavedVoiceSettings, VoiceSettingsState};
 use crate::settings::voice::{VoiceEntryState, VoiceRequirement, VoiceRequirementState};
 
 /// VoiceSettingsState 汇总四项真实配置：仅当麦克风、已安装 ASR、已验证 Provider、已安装 TTS 音色都可用时才 Ready
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   必需项总数 = 4
 ///   初始 Ready 项数 = 0
 ///   最终 Ready 项数 = 4
 ///   推荐 ASR = Zipformer Bilingual
 ///   推荐 TTS = Matcha Chinese-English + Default Bilingual Voice
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从空 saved/env 创建 state，确认首先缺麦克风
 ///   2. 将麦克风和 Provider 标记 Ready
 ///   3. 将推荐 ASR / TTS 标记安装完成并选中默认音色
 ///   4. 重新计算 readiness
-///
 /// 预期结果：
 ///   - 正断言：初始状态为 SetUp(Microphone)，最终状态为 Ready
 ///   - 负断言：TTS 未配置前不得提前 Ready
@@ -69,21 +66,18 @@ fn settings_state_requires_all_four_runtime_capabilities() {
 }
 
 /// Azure VAD 缓存：渲染读取 readiness 时只消费已校验状态，不重新访问模型文件
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Voice 必需项 = 4（麦克风 + Azure ASR + Agent Provider + Spoken Replies）
 ///   已配置项 = 3（麦克风 + Agent Provider + Spoken Replies）
 ///   VAD 缓存状态 = Missing → Installing(0 / 1) → Ready
 ///   模型根目录文件数 = 0（刻意不创建 silero_vad.onnx）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造已验证并激活的 Azure 配置，但模型根目录保持为空
 ///   2. 把麦克风、Agent Provider 与本地 TTS 标记 Ready
 ///   3. 读取初始 readiness → 因 VAD 缓存 Missing 而不可用
 ///   4. 开始后台完整性校验 → 入口显示 SettingUp 0%，而不是误报不可用
 ///   5. 模拟后台校验完成，把当前 generation 的 VAD 缓存更新为 Ready
 ///   6. 再次读取 readiness；渲染路径不得重新检查空目录
-///
 /// 预期结果：
 ///   - 正断言：后台校验结果被接纳后，Azure Voice 整体为 Ready
 ///   - 正断言：后台校验期间显示 SettingUp 0%
@@ -146,18 +140,15 @@ fn azure_readiness_uses_cached_vad_validation_without_render_time_file_access() 
 }
 
 /// Azure VAD 并发刷新：较早完成的后台任务不得覆盖较新的完整性结果
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   后台校验任务数 = 2
 ///   generation 增量 = 1，因此 second = first + 1（允许 u64 回绕）
 ///   旧任务结果 = Ready，新任务结果 = Failed
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续开始第 1 次和第 2 次 VAD 校验
 ///   2. 模拟第 1 次旧任务后完成并上报 Ready
 ///   3. 检查旧结果被拒绝，当前状态仍是第 2 次任务的 Installing
 ///   4. 模拟第 2 次当前任务完成并上报 Failed
-///
 /// 预期结果：
 ///   - 正断言：当前 generation 的 Failed 结果被接纳并成为最终状态
 ///   - 负断言：旧 generation 的 Ready 结果不得覆盖正在运行的新校验
@@ -206,17 +197,14 @@ fn stale_vad_validation_cannot_overwrite_newer_background_result() {
 }
 
 /// 独立模型安装进度：尚未选中的 TTS 下载也必须让底部入口显示 SettingUp
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   TTS total = Matcha catalog download_bytes
 ///   TTS completed = TTS total / 2
 ///   expected% = (TTS total / 2) * 100 / TTS total = 50%
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保持 ASR、TTS 都未选择
 ///   2. 从 Spoken Replies 独立启动 Matcha 下载并推进到一半
 ///   3. 从所有活跃模型任务计算入口进度
-///
 /// 预期结果：
 ///   - 正断言：入口显示 SettingUp 50%
 ///   - 负断言：不得因为模型尚未选中而退回 SetUp
@@ -257,19 +245,16 @@ fn unselected_independent_tts_install_projects_bottom_entry_progress() {
 }
 
 /// MiniMax 临时网络故障：已完成的 Voice 配置必须保留凭据与配置就绪状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Voice 必需项 = 4（麦克风 + ASR + Agent Provider + Spoken Replies）
 ///   初始 Ready 项 = 4
 ///   临时故障数 = 1（MiniMax Transport）
 ///   持久化凭据 = 1 组（credential ref + 内存中的 Keychain secret）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造已经完成 setup 的 MiniMax 配置，并把麦克风、ASR 与 Agent Provider 标记 Ready。
 ///   2. 用已保存的 API Key 完成 MiniMax 连接与手动 Voice 验证，使四项均 Ready。
 ///   3. 再次连接时注入 Transport 故障，模拟离线、DNS 或服务端暂时不可达。
 ///   4. 读取 MiniMax 账户状态、credential ref、secret 与 Voice 总体 readiness。
-///
 /// 预期结果：
 ///   - 正断言：MiniMax 细分状态为 TemporarilyUnavailable，供界面提示重试。
 ///   - 正断言：credential ref 与 secret 都继续存在，配置仍视为 Ready。

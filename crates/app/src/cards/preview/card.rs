@@ -1,5 +1,3 @@
-//! Preview card renderer.
-
 use crate::cards::chrome::CardChrome;
 use crate::cards::preview::image_viewer::render_image_viewer;
 use crate::cards::{Card, CardBodyContext};
@@ -339,17 +337,14 @@ mod tests {
     use super::*;
 
     /// Preview 阅读面应使用高不透明的 panel_high，避免壁纸穿透后破坏正文对比度。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Paper Blue panel_high = 0xfffefbd1
     ///   阅读面目标 alpha       = 0xf2（242 / 255 ≈ 94.9%）
     ///   旧实现 alpha           = 0x52（82 / 255 ≈ 32.2%）
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造 Paper Blue 主题。
     ///   2. 解析 Preview 正文阅读面的背景色。
     ///   3. 分别检查 RGB 来源、目标 alpha 与旧半透明背景的差异。
-    ///
     /// 预期结果：
     ///   - 正断言：RGB 必须来自 panel_high，保持主题一致性。
     ///   - 正断言：alpha 必须精确为 0xf2，形成稳定阅读底色。

@@ -11,19 +11,16 @@ use std::sync::{
 };
 
 /// Ego 实时捕获配置：大窗口必须缩到 1920 长边，并以 24 FPS、420f、双缓冲运行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   原始窗口 = 2_880×1_800 px
 ///   最大长边 = 1_920 px；缩放比 = 1_920 / 2_880 = 2/3
 ///   输出高度 = 1_800 × 2/3 = 1_200 px
 ///   帧率 = 24 FPS；最小帧间隔 = 1 / 24 s ≈ 41.67 ms
 ///   ScreenCaptureKit 队列深度 = 2，避免单缓冲抖动和多帧积压
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 2_880×1_800 的 Ego 窗口尺寸构造实时捕获配置。
 ///   2. 读取缩放后的偶数宽高、帧率、队列深度与像素格式。
 ///   3. 验证配置没有退回 1 FPS、BGRA 或超过 1_920 px 的 CPU 重路径。
-///
 /// 预期结果：
 ///   - 正断言：输出为 1_920×1_200、24 FPS、queue depth 2、420f。
 ///   - 负断言：帧率不得为旧实现的 1 FPS，长边不得超过 1_920 px。
@@ -68,19 +65,16 @@ fn test_ego_capture_config_targets_24fps_420f_with_bounded_dimensions() {
 }
 
 /// Ego 最新帧邮箱：消费者落后时只呈现最新序号，并拒绝晚到的旧帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   捕获帧序号 = 40、41、39、42，共 4 次推送
 ///   第一次消费前有效最新帧 = max(40, 41, 39) = 41
 ///   乱序帧 39 < 已接收序号 41，必须拒绝
 ///   第二次消费前新增帧 = 42，因此最新帧 = 42
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续推送序号 40 和 41，模拟 GPUI 一次 repaint 之前到达两帧。
 ///   2. 再推送晚到的序号 39，模拟异步回调乱序。
 ///   3. 消费一次并再次消费，验证邮箱只交付 41 且随后为空。
 ///   4. 推送 42 并消费，验证后续新帧仍能继续前进。
-///
 /// 预期结果：
 ///   - 正断言：依次交付 41、42，保证画面时间单调前进。
 ///   - 负断言：40 和 39 不得被呈现，第一次消费后不得残留旧帧。
@@ -130,19 +124,16 @@ fn test_latest_sequence_mailbox_drops_backlog_and_rejects_out_of_order_frames() 
 }
 
 /// Ego 展示节奏器：新 JPEG 解码较慢时，GPUI 仍按 24 FPS 复用最近有效帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   帧间隔 = 42ms，近似 1000 / 24 ≈ 41.67ms
 ///   首帧到达 = t=0ms；第二次轮询 = t=20ms < 42ms
 ///   第二个展示点 = t=42ms；新内容到达 = t=50ms
 ///   第三个展示点 = t=84ms = 42ms + 42ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. t=0 推入 frame-a 并立即轮询，得到展示序号 1。
 ///   2. t=20 轮询，尚未到下一节奏点，不应重复展示。
 ///   3. t=42 轮询，在没有新 JPEG 时复用 frame-a，得到序号 2。
 ///   4. t=50 推入 frame-b；t=84 轮询得到最新内容 frame-b 和序号 3。
-///
 /// 预期结果：
 ///   - 正断言：展示序号严格为 1、2、3，且新内容到达后替换旧内容。
 ///   - 负断言：t=20 不得提前出帧，t=84 不得继续复用已经过期的 frame-a。
@@ -182,22 +173,19 @@ fn test_frame_pacer_keeps_24fps_cadence_between_slow_jpeg_updates() {
 }
 
 /// Ego worker 生命周期：释放守卫必须非阻塞取消，并由 reaper 等待后台线程清理。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   worker 数量 = 1；Drop 调用线程 = 1；reaper 线程 = 1
 ///   started barrier parties = 测试线程 1 + worker 线程 1 = 2
 ///   cancel 初值 = false；退出标记初值 = false
 ///   Drop 非阻塞观察窗 = 50ms = 1ms 轮询 × 最多 50 次
 ///   worker 退出观察窗 = 1s = 1ms 轮询 × 最多 1000 次
 ///   清理 release channel = 1；测试在 Drop 返回后才允许 worker 退出
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. worker 与测试线程通过 2 方 barrier 确认线程已经运行。
 ///   2. 独立线程释放 `EgoWorkerGuard` → cancel 由 false 变为 true，JoinHandle 交给 reaper。
 ///   3. worker 观察到取消，但在 release channel 上等待，模拟 socket/子进程仍在清理。
 ///   4. 50ms 内确认 Drop 已返回且 worker 仍被阻塞，再放行 worker。
 ///   5. 最多等待 1s 观察 worker 退出，给 reaper 的异步调度留出确定性窗口。
-///
 /// 预期结果：
 ///   - 正断言：Drop 在 worker 清理完成前返回，随后 worker 确实退出。
 ///   - 负断言：Drop 不得在 GPUI 前台同步 join，也不得丢弃取消后的 worker。
@@ -260,19 +248,16 @@ fn test_worker_guard_reaps_cancelled_capture_thread_without_blocking_drop() {
 }
 
 /// Ego screencast 协议：只解析带前缀、正整数序号和非空 JPEG 负载的帧行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   输入行 = 有效 JPEG 1 + 有效重复帧 1 + 普通日志 1 + 缺分隔符 1 + 空负载 1 = 5 行
 ///   有效序号 = 42；有效负载 = `/9j/4AAQ`，长度 8
 ///   重复帧序号 = 43；JPEG 负载 = 0 bytes，复用上一张已解码 Arc
 ///   无效负载数 = 缺分隔符 1 + 空负载 1 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `NORMA_EGO_FRAME=42:/9j/4AAQ`，提取序号与 base64 文本。
 ///   2. 解析 `NORMA_EGO_REPEAT=43`，提取只复用上一张 RenderImage 的序号。
 ///   3. 解析普通 helper 日志，验证它被安全忽略。
 ///   4. 解析缺少冒号与空 JPEG 的协议行，验证两者都返回错误。
-///
 /// 预期结果：
 ///   - 正断言：JPEG 行得到序号 42 与原始 base64，重复帧得到序号 43，普通日志得到 None。
 ///   - 负断言：畸形协议不得伪装成帧，也不得把空数据送入图片解码器。
@@ -313,8 +298,7 @@ fn test_parse_screencast_frame_line_requires_sequence_and_nonempty_jpeg() {
 }
 
 /// Ego 隐藏页面脚本：单个持久进程必须启动 CDP screencast、确认每帧并限速到 24 FPS。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Task Space selector = `23`，共 1 个
 ///   目标帧率 = 24 FPS；帧间隔表达式 = 1000 / 24 ≈ 41.67 ms
 ///   隐藏页实测新合成帧 = 27 / 2.5s = 10.8 FPS
@@ -323,14 +307,12 @@ fn test_parse_screencast_frame_line_requires_sequence_and_nonempty_jpeg() {
 ///   CDP 生命周期 = startScreencast 1 + screencastFrameAck N + stopScreencast 1
 ///   socket 终态 = close/error 任一发生即退出循环，共 2 个监听入口
 ///   禁止的逐帧截图调用 = captureScreenshot 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 Task Space 23 生成一次长期运行的 Node 脚本。
 ///   2. 检查脚本启动 Page.startScreencast，并对每个事件发送 frame ack。
 ///   3. 检查 CDP 接收每一帧，再按 24 FPS 计算 socket 发帧间隔。
 ///   4. 检查帧发送后仍保留最近有效帧，后台页暂时没有新合成时也维持稳定画面。
 ///   5. 检查 socket 断开会退出循环并停止 screencast，且没有退回 captureScreenshot。
-///
 /// 预期结果：
 ///   - 正断言：脚本包含 Task Space、start/stop、ack、断连退出、最近帧和 24 FPS 节奏协议。
 ///   - 负断言：脚本不得无限忽略 socket 断连、隔帧或包含逐帧截图与 PNG 临时路径。
@@ -419,16 +401,13 @@ fn test_screencast_script_is_persistent_acknowledged_and_24fps() {
 }
 
 /// Ego 白色过渡帧：单帧质量拒绝不得把持久 CDP session 标记为断开。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   mailbox = 1 个；被拒绝的白帧 = 1 个；底层连接错误 = 0 个
 ///   可交付正常帧 = 0 个；预期 session 级失败 = 0 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建一个空的 CDP screencast mailbox，模拟已经建立的持久 session。
 ///   2. 报告一张“量化颜色 1 < 8”的白色过渡帧，模拟页面导航中间态。
 ///   3. 读取 mailbox 更新，确认本轮既没有新画面，也没有连接级失败。
-///
 /// 预期结果：
 ///   - 正断言：mailbox 返回 None，session 可以继续等待下一张正常帧。
 ///   - 负断言：不得返回 Failed，也不得伪造一张可呈现的白色 Frame。

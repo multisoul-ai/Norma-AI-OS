@@ -10,12 +10,10 @@ fn pending() -> PendingOpen {
 }
 
 /// 需要展开的目录链：文件只展开祖先；目录还要展开目录自身，使其子项可见。
-///
 /// 数据构造：
 ///   "a/b/c.rs" 是文件 → 祖先 a、a/b（2 层）
 ///   "a/b" 是目录     → a、a/b（2 层，含目录自身）
 ///   "top" 是根下目录  → 仅 top（1 层）
-///
 /// 预期结果：
 ///   - 正断言：文件链不含自身；目录链含自身。
 ///   - 负断言：文件 "a/b/c.rs" 的链不得含 "a/b/c.rs"。
@@ -43,13 +41,11 @@ fn test_expand_chain_includes_directory_itself_but_not_file() {
 }
 
 /// 待打开文件何时可以真正选中：目标项目已选中、其目录树已加载。
-///
 /// 数据构造：
 ///   pending.area_id = "area-a"
 ///   组合 saved_area / project_area / loaded 三个条件，每次只破坏其中一个。
 ///
 /// 执行过程：对每个组合调用 `PendingOpen::ready`。
-///
 /// 预期结果：
 ///   - 三个条件全满足 → true
 ///   - 工作台仍停在别的项目（saved_area=area-b）→ false，否则会把文件选进错误的项目
@@ -79,12 +75,9 @@ fn test_pending_open_ready_requires_matching_loaded_project() {
 }
 
 /// 待打开项的过期判断：用户在加载期间切走项目后，回来不得再跳到旧文件。
-///
-/// 数据构造：
-///   pending.area_id = "area-a"（点击时 saved_area 被设为 area-a）
+/// 数据构造：pending.area_id = "area-a"（点击时 saved_area 被设为 area-a）
 ///
 /// 执行过程：对不同的 saved_area 调用 `PendingOpen::is_stale`。
-///
 /// 预期结果：
 ///   - saved_area=area-a（仍停在目标项目）→ 未过期，继续等待加载。
 ///   - saved_area=area-b（用户已切到别的项目）→ 过期，应丢弃，避免切回 area-a 后意外跳转。
@@ -99,13 +92,10 @@ fn test_pending_open_is_stale_once_workbench_leaves_target_project() {
 }
 
 /// 展开祖先目录：只返回目录，不含文件本身。
-///
 /// 数据构造：
 ///   "a/b/c.rs" → 目录链 a、a/b（2 层）
 ///   "top.rs"   → 无目录（0 层）
 ///   "a//b.rs"  → 连续分隔符产生的空段被忽略 → ["a"]
-///
-/// 预期结果：见断言。
 #[test]
 fn test_expand_ancestors_lists_only_parent_directories() {
     assert_eq!(
@@ -125,12 +115,9 @@ fn test_expand_ancestors_lists_only_parent_directories() {
 }
 
 /// 行号换算：终端 1 起始 → 索引 0 起始，并夹在文本末行之内。
-///
 /// 数据构造：
 ///   text = "l1\nl2\nl3"，换行 2 个 → 3 行 → 最后索引 = 2
 ///   line=1 → 索引 0；line=3 → 索引 2；line=99 → 夹到 2；line=0（非法）→ 0
-///
-/// 预期结果：见断言。
 #[test]
 fn test_jump_index_converts_to_zero_based_and_clamps_to_last_line() {
     let text = "l1\nl2\nl3";

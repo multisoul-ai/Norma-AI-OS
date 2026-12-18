@@ -26,11 +26,9 @@ fn test_pcm_chunk() -> PcmAudioChunk {
 }
 
 /// PB-1: interrupt_assistant_playback 应调用 sink.stop。
-///
 /// 执行过程：
 ///   1. write_chunk 写入一块
 ///   2. interrupt_assistant_playback
-///
 /// 预期结果：
 ///   - 正断言：stopped == true
 ///   - 正断言：chunks_written == 1
@@ -100,14 +98,11 @@ fn test_recording_sink_emits_explicit_playback_completion() {
 }
 
 /// PB-3: macOS 默认 assistant sink 必须真正接受 PCM，而不是静默 Noop。
-///
-/// 数据构造：
-///   100ms、22.05kHz、mono PCM16 静音块，采样率与官方 Matcha 输出一致。
+/// 数据构造：100ms、22.05kHz、mono PCM16 静音块，采样率与官方 Matcha 输出一致。
 ///
 /// 执行过程：
 ///   1. 创建 default_assistant_audio_sink；
 ///   2. 调用 write_chunk 调度音频。
-///
 /// 预期结果：
 ///   - 正断言：返回 Ok 且调度时长为 100ms；
 ///   - 负断言：不得返回 playback backend unavailable。
@@ -132,17 +127,14 @@ fn test_macos_default_sink_schedules_matcha_pcm() {
 }
 
 /// PB-4: Agent 完成回执的真实 Matcha TTS 必须能由 macOS 默认 sink 完整播放。
-///
 /// 数据构造：
 ///   文本 = `Raya, Done`（Agent 完成回执的精确 V1 短语）；
 ///   TTS = scripts/download-matcha-tts-model.sh 安装的中文真实模型；
 ///   sink = default_assistant_audio_sink（AVFoundation 后端）。
-///
 /// 执行过程：
 ///   1. 生产 SherpaTtsClient 合成真实 22050Hz PCM；
 ///   2. 默认 sink 调度该 PCM；
 ///   3. 等待音频时长，确保硬件有机会完成播放。
-///
 /// 预期结果：
 ///   - 正断言：中文文本合成 PCM 非空且为 22050Hz；
 ///   - 正断言：sink 返回的播放时长大于零；
@@ -176,17 +168,14 @@ fn test_real_agent_done_utterance_plays_through_macos_default_sink() {
 }
 
 /// PB-L3-2: assistant 扬声器回声即使被麦克风/VAD 捕获，也不得截断正在播放的回复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   capture = 生产 AVAudioEngine 麦克风输入；VAD = 真实 Silero；
 ///   playback = 生产 Matcha 合成约数秒中文语音，再由 AVFoundation 默认 sink 播放；
 ///   监听窗口 = 完整播放时长 + 500ms，覆盖 AEC 收敛与 VAD 150ms 起说阈值。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保持 Continuous Listening pipeline 运行；
 ///   2. 通过设备扬声器播放 assistant TTS；
 ///   3. 将 pipeline 的原始 SpeechStart 按 UnclassifiedMicrophone 交给生产 speaking policy。
-///
 /// 预期结果：
 ///   - 正断言：TTS 完整调度、session 在完整监听窗口内保持 Speaking；
 ///   - 负断言：原始回声事件不得被编排层解释为已确认用户 barge-in。

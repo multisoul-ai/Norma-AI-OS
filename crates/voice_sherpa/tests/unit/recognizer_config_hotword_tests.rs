@@ -21,18 +21,15 @@ fn available_model(model_id: &str) -> (tempfile::TempDir, asr::AvailableAsrModel
 }
 
 /// SHERPA-HOTWORD-1：调用方可以覆盖默认开发者热词、分数与搜索宽度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   hotword phrases  = 3，`JAVA` + `KOTLIN` + `SPRING BOOT`；
 ///   score            = 2.5，用不同于默认 2.0 的值证明参数真正透传；
 ///   max active paths = 12，用不同于默认 8 的值证明搜索宽度真正透传；
 ///   model files      = 5，四个 Transducer 工件加热词所需 `bpe.vocab`。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造可用的双语 Zipformer 模型；
 ///   2. 创建自定义 `AsrHotwordConfig` 并把 paths 覆盖为 12；
 ///   3. 通过公开 factory 生成 Sherpa OnlineRecognizerConfig。
-///
 /// 预期结果：
 ///   - 正断言：文本、score 2.5、paths 12 和 BPE 解码参数全部精确透传；
 ///   - 负断言：不得静默退回默认 `JAVA/KOTLIN + 2.0 + 8`。
@@ -81,17 +78,14 @@ fn test_custom_hotword_parameters_are_forwarded_to_sherpa() {
 }
 
 /// SHERPA-HOTWORD-2：不支持热词的模型必须明确拒绝配置，不能静默忽略偏置。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model            = Paraformer Bilingual，支持热词分支数为 0；
 ///   hotword phrases  = 1，仅 `JAVA`；
 ///   score            = 2.0；max active paths = 默认 8。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造完整 Paraformer 占位安装并通过校验；
 ///   2. 向显式 recognizer builder 传入有效热词配置；
 ///   3. 检查返回错误包含模型 ID 与 unsupported 语义。
-///
 /// 预期结果：
 ///   - 正断言：返回明确“不支持 configured hotwords”的 Recognizer 错误；
 ///   - 负断言：不得成功构造一个实际忽略 JAVA 的 Paraformer 配置。
@@ -114,17 +108,14 @@ fn test_non_transducer_model_rejects_hotwords_explicitly() {
 }
 
 /// SHERPA-HOTWORD-3：双语 Zipformer 必须拒绝空文本、非法分数和零搜索宽度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   invalid text count = 1（仅空白）；
 ///   invalid scores     = 2（0.0 与 NaN，分别覆盖非正与非有限）；
 ///   invalid paths      = 1（0）；valid control = JAVA / 2.0 / 8。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造完整双语 Zipformer 占位安装；
 ///   2. 分别提交空文本、0 分、NaN 分数和 0 paths；
 ///   3. 对每个独立结果检查明确错误，并用有效控制证明模型本身可配置。
-///
 /// 预期结果：
 ///   - 正断言：四个非法配置逐一失败，有效 JAVA/2.0/8 成功；
 ///   - 负断言：NaN、零值或空白热词不得进入 Sherpa 配置。

@@ -116,7 +116,6 @@ fn decide_parses_the_three_decisions_and_requires_a_reason() {
 }
 
 /// agents、approvals、assign 子命令。
-///
 /// 预期结果：
 ///   - 正断言：agents 与 approvals 解析为对应操作；assign 带上 Agent 名和任务文字
 ///   - 负断言：任务文字为空白时解析失败（与现有 `agent task assign` 一致）

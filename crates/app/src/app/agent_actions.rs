@@ -385,18 +385,15 @@ mod tests {
     use super::*;
 
     /// Agent definition 映射：定义名称应复制到 AgentSpec.alias，runtime profile 应原样保留。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   definition.id = 7，仅用于模拟已持久化 project agent
     ///   definition.name = "Code Reviewer"，应成为 AgentSpec.alias
     ///   definition.runtime_profile = Codex，应成为 AgentSpec.profile
-    ///   workflow_description = "Review code."，Task 4 不应注入 AgentSpec
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    ///   workflow_description = "Review code."，不应注入 AgentSpec
+    /// 执行过程：
     ///   1. 构造 storage::AgentDefinition
     ///   2. agent_spec_from_definition(&definition)
     ///   3. 读取 spec.profile 与 spec.alias
-    ///
     /// 预期结果：
     ///   - 正断言：profile == Codex
     ///   - 正断言：alias == Some("Code Reviewer")

@@ -16,16 +16,13 @@ fn active_payload_json(exp: i64) -> String {
 }
 
 /// 有效 token 应离线验签通过并返回 license_id 与 exp。
-///
 /// 数据构造：
 ///   now = 1_700_000_000；exp = now + 3600（未过期）
 ///   payload.sts = "active"，payload.did = MACHINE_ID
 ///   使用本地 Ed25519 密钥对签名 base64url(payload) 字符串
-///
 /// 执行过程：
 ///   1. sign_token_json 构造 Keygate 格式 token
 ///   2. evaluate_local_license(Some(token), pubkey, MACHINE_ID, now)
-///
 /// 预期结果：
 ///   - 正断言：返回 Activated，license_id = Some("lic-1")，exp = Some(exp)
 ///   - 负断言：reason 不为 Missing/BadSignature/Expired
@@ -58,12 +55,9 @@ fn test_valid_token_activates() {
 }
 
 /// 篡改 payload 后签名不匹配，应拒绝。
+/// 数据构造：先对 sts=active 的 payload 签名，再把 b64 段替换为 sts=revoked 的 payload（保留旧签名）
 ///
-/// 数据构造：
-///   先对 sts=active 的 payload 签名，再把 b64 段替换为 sts=revoked 的 payload（保留旧签名）
-///
-/// 执行过程：
-///   evaluate_local_license 验签 base64 payload 字符串
+/// 执行过程：evaluate_local_license 验签 base64 payload 字符串
 ///
 /// 预期结果：
 ///   - 正断言：Invalid(BadSignature)
@@ -94,9 +88,7 @@ fn test_tampered_payload_rejected() {
 }
 
 /// 错误公钥无法验签通过。
-///
-/// 数据构造：
-///   token 由 signing_key_a 签发；evaluate 传入 signing_key_b 的公钥 hex
+/// 数据构造：token 由 signing_key_a 签发；evaluate 传入 signing_key_b 的公钥 hex
 ///
 /// 预期结果：
 ///   - 正断言：Invalid(BadSignature)
@@ -122,9 +114,7 @@ fn test_wrong_public_key_rejected() {
 }
 
 /// exp 早于 now_unix 时应过期拒绝。
-///
-/// 数据构造：
-///   now = 1_700_000_000；exp = now - 1（已过期 1 秒）
+/// 数据构造：now = 1_700_000_000；exp = now - 1（已过期 1 秒）
 ///
 /// 预期结果：
 ///   - 正断言：Invalid(Expired)
@@ -149,9 +139,7 @@ fn test_expired_token_rejected() {
 }
 
 /// payload.did 与 machine_id 不一致时应拒绝。
-///
-/// 数据构造：
-///   payload.did = "other-device"；machine_id = MACHINE_ID
+/// 数据构造：payload.did = "other-device"；machine_id = MACHINE_ID
 ///
 /// 预期结果：
 ///   - 正断言：Invalid(DidMismatch)
@@ -205,7 +193,6 @@ fn test_missing_did_rejected() {
 }
 
 /// 缺失 token（None 或空白）应 Missing。
-///
 /// 预期结果：
 ///   - 正断言：None → Missing；Some("") → Missing
 ///   - 负断言：不是 Activated
@@ -235,9 +222,7 @@ fn test_missing_token_rejected() {
 }
 
 /// sts 存在且非 active 时应 BadStatus。
-///
-/// 数据构造：
-///   payload.sts = "revoked"，签名有效，未过期，did 匹配
+/// 数据构造：payload.sts = "revoked"，签名有效，未过期，did 匹配
 ///
 /// 预期结果：
 ///   - 正断言：Invalid(BadStatus)

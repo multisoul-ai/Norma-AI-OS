@@ -1,16 +1,13 @@
 use super::{validate_clone_destination, CloneDestinationError};
 
 /// GC-D1：目标目录必须是现有父目录下尚不存在的直接子目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   临时父目录 = 1 个；候选项目目录 = parent/codex，初始不存在。
 ///   路径层级增量 = candidate.components - parent.components = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. canonicalize 现有父目录。
 ///   2. 校验 folder_name="codex" 是单个安全路径段。
 ///   3. 拼接但不创建目标目录。
-///
 /// 预期结果：
 ///   - 正断言：返回 canonical parent/codex。
 ///   - 负断言：校验过程不得提前创建目标目录。
@@ -48,16 +45,13 @@ fn clone_destination_accepts_new_direct_child_without_creating_it() {
 }
 
 /// GC-D2：已有目标和无效父目录应在启动 Git 前被分类拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   现有父目录 = 1；现有目标目录 = parent/existing；缺失父目录 = parent/missing。
 ///   Git 子进程启动数 = 0（本测试只验证前置校验）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 校验已存在的 parent/existing。
 ///   2. 校验尚不存在的 parent/missing 作为父目录。
 ///   3. 比较两条失败路径的错误分类。
-///
 /// 预期结果：
 ///   - 正断言：已有目标返回 TargetAlreadyExists。
 ///   - 正断言：缺失父目录返回 ParentDoesNotExist。
@@ -90,16 +84,13 @@ fn clone_destination_rejects_existing_target_and_missing_parent() {
 }
 
 /// GC-D3：目录名必须是安全的单一路径段，不能逃逸用户选择的父目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   父级逃逸(1) + 当前目录(1) + 绝对路径(1) + 含分隔符(1) + 空字符串(1)
 ///   = 5 个不安全目录名。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对五个候选名执行相同的路径段校验。
 ///   2. 在任何路径拼接或目录创建前拒绝不安全输入。
 ///   3. 检查统一的 InvalidFolderName 分类。
-///
 /// 预期结果：
 ///   - 正断言：父级逃逸与绝对路径均被拒绝。
 ///   - 负断言：任何输入都不得解析成父目录外的目标。

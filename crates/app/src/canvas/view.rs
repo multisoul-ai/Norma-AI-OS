@@ -219,7 +219,6 @@ pub fn render_canvas(
             node_div = node_div.cursor_pointer();
         }
 
-        // 标题栏
         let mut title_actions = div()
             .flex()
             .flex_row()

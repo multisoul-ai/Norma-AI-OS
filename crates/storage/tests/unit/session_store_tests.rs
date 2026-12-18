@@ -2,18 +2,15 @@ use super::*;
 use canvas::AgentProfile;
 
 /// Grok Agent checkpoint：关闭与恢复之间必须保留 Grok profile 和终端尺寸。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   checkpoint 数量 = 1
 ///   node_id = 15
 ///   grid = 100 列 × 28 行，共 2_800 个终端单元格
 ///   profile = Grok，shell = None（Agent 不使用普通 Terminal shell 字段）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保存 node_id=15 的 Grok Agent checkpoint
 ///   2. 从公开 `load_checkpoints` 接口读回全部 checkpoint
 ///   3. 对比 profile、尺寸与 shell 字段
-///
 /// 预期结果：
 ///   - 正断言：恰好读回 1 条 Grok checkpoint
 ///   - 正断言：100×28 尺寸完整保留
@@ -60,19 +57,16 @@ fn grok_session_checkpoint_round_trips_restore_metadata() {
 }
 
 /// SS-1: SessionStore 保存并读回重建 live session 所需的 checkpoint 元数据。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   terminal node_id = 7，cols=120，rows=31，shell="/bin/sh"
 ///   agent node_id = 8，cols=100，rows=28，profile=Codex
 ///   opencode node_id = 9，cols=100，rows=28，profile=OpenCode
 ///   三条记录 node_id 不同，因此 load_checkpoints 应按 node_id 读回 3 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_checkpoint(terminal) → 插入 Terminal checkpoint
 ///   2. save_checkpoint(agent) → 插入 Agent checkpoint
 ///   3. save_checkpoint(opencode) → 插入 OpenCode Agent checkpoint
 ///   4. load_checkpoints() → 读取全部 checkpoint
-///
 /// 预期结果：
 ///   - 正断言：读回 3 条 checkpoint，且 shell/profile/cols/rows 与保存值一致
 ///   - 负断言：Terminal 不应带 Agent profile，Agent 不应带 shell
@@ -150,18 +144,15 @@ fn test_session_checkpoint_round_trips_restore_metadata() {
 }
 
 /// SS-2: SessionStore 按 node_id 覆盖 checkpoint，不追加 terminal 输出 chunk。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 7
 ///   first cols/rows = 80x24，payload = "first checkpoint"
 ///   second cols/rows = 120x30，payload = "second checkpoint"
 ///   两次保存同一 node_id，PRIMARY KEY(node_id) 应让记录数保持为 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_checkpoint(first) → 插入 node_id=7
 ///   2. save_checkpoint(second) → 按 node_id 覆盖 payload/尺寸/shell
 ///   3. load_checkpoints() → 读取全部 checkpoint
-///
 /// 预期结果：
 ///   - 正断言：只存在 1 条 checkpoint
 ///   - 正断言：payload、cols、rows 是 second checkpoint
@@ -216,17 +207,14 @@ fn test_session_checkpoint_overwrites_by_node_id() {
 }
 
 /// SS-3: 旧 session_checkpoints 表缺少恢复字段时，migration 应补齐默认列。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy table columns = node_id/kind/payload/updated_at_unix
 ///   legacy node_id = 3，kind = terminal
 ///   默认终端尺寸 cols=80、rows=24，用于旧库缺失尺寸字段时安全重建
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 手动创建旧 schema 并插入 node_id=3
 ///   2. SessionStore::load_checkpoints() → open_project_connection 执行 migration
 ///   3. 读取 checkpoint，检查新增列默认值
-///
 /// 预期结果：
 ///   - 正断言：旧记录仍能读回，默认尺寸为 80x24
 ///   - 负断言：旧记录不应凭空获得 shell 或 Agent profile
@@ -285,18 +273,15 @@ fn test_session_checkpoint_migrates_legacy_table_with_defaults() {
 }
 
 /// SS-4: replace_all_checkpoints 应用当前 live node 集合替换整表，并删除已不存在节点的旧 checkpoint。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   旧 checkpoint stale: node_id=1, kind=Agent, profile=Claude
 ///   当前 checkpoint terminal: node_id=2, kind=Terminal, shell="/bin/zsh"
 ///   当前 checkpoint agent: node_id=3, kind=Agent, profile=Codex
 ///   replace_all 后应只有 node_id=2 和 3；node_id=1 不在当前集合，必须删除
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_checkpoint(stale) 模拟历史残留 checkpoint
 ///   2. replace_all_checkpoints([terminal, agent]) 写入当前集合
 ///   3. load_checkpoints() 按 node_id 读取全表
-///
 /// 预期结果：
 ///   - 正断言：只读回 2 条 checkpoint，分别是 node_id=2/3
 ///   - 正断言：node_id=3 的 agent_profile 为 Codex

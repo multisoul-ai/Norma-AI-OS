@@ -52,18 +52,15 @@ mod tests {
     use super::*;
 
     /// 未满限值时不应判定卡住，恰好到限值时判定一次且只一次。
-    ///
     /// 数据构造：
     ///   限值 STARTUP_SILENCE_LIMIT = 15s
     ///   t0 = 任意基准 Instant，spawned_at = t0
     ///   采样点：t0+14.9s（未满）、t0+15s（恰好满）、t0+30s（之后再次 tick）
-    ///
     /// 执行过程：
     ///   1. new(t0)，从未 note_hook_seen → 没有 hook
     ///   2. tick(t0+14.9s) → 14.9 < 15，不触发
     ///   3. tick(t0+15s)   → 15 >= 15，首次越界，返回 true 并置 stalled
     ///   4. tick(t0+30s)   → 已 stalled，不重复触发
-    ///
     /// 预期结果：
     ///   - 14.9s 时 tick 为 false 且 is_stalled 为 false
     ///   - 15s 时 tick 为 true 且 is_stalled 为 true
@@ -115,7 +112,6 @@ mod tests {
     /// 已 stalled 的节点收到 hook 后恢复，且不会再次误触发。
     ///
     /// 数据构造：t0 起无 hook 到 t0+15s 触发 stalled；之后 hook 到来；再在 t0+45s tick。
-    ///
     /// 执行过程：
     ///   1. tick(t0+15s) → true，stalled
     ///   2. note_hook_seen() → 恢复

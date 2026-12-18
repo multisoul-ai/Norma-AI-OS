@@ -12,20 +12,17 @@ fn echo_factory() -> runtime::PtyFactory {
 }
 
 /// Norma Adapter：按 Agent 语音别名关闭空闲 AgentCard，但保留显式 Agent 定义。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   显式 Agent 定义数      = 1（Chloe）
 ///   Chloe 活跃卡片数       = 1
 ///   关闭命令数             = 1
 ///   关闭后活跃卡片数        = 1 - 1 = 0
 ///   关闭后显式定义数         = 1（关闭卡片不删除身份）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过生产 Agent command 创建并激活显式 Chloe/Codex。
 ///   2. 记录 Chloe 的确定 node_id。
 ///   3. 通过 Norma Adapter 执行 `DeleteAgentCard { agent: "克洛伊" }`。
 ///   4. 查询 Runtime document 与 AgentDefinitionsState。
-///
 /// 预期结果：
 ///   - 正断言：语音别名关闭成功并返回 Chloe 的实际 node_id。
 ///   - 正断言：Chloe 显式定义仍存在，之后可以重新激活。
@@ -115,20 +112,17 @@ fn test_norma_adapter_closes_agent_card_by_speech_alias_and_preserves_definition
 }
 
 /// Norma Adapter：忙碌 Chloe 必须连续两次明确关闭，第一次不能中断或删除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Chloe AgentCard       = 1 张
 ///   派发任务              = 1 个 → coordinator busy=true
 ///   关闭请求              = 2 次
 ///   第一次后卡片数         = 1（仅进入确认）
 ///   第二次后卡片数         = 1 - 1 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活显式 Chloe/Codex。
 ///   2. 通过生产 Adapter 向 Chloe 派发一个任务，使其进入忙碌或排队状态。
 ///   3. 第一次执行 `DeleteAgentCard("Chloe")`，读取拒绝回执与卡片状态。
 ///   4. 第二次执行相同关闭命令，读取成功回执、卡片和定义状态。
-///
 /// 预期结果：
 ///   - 负断言：第一次关闭被拒绝，Chloe 卡片仍存在且定义未删除。
 ///   - 正断言：第二次关闭成功并返回 Chloe 的 node_id。
@@ -266,10 +260,9 @@ fn test_norma_adapter_requires_second_close_for_busy_named_agent() {
 
 /// 豆包关闭忙碌 AgentCard：用户语音删除应一次完成，显式 Agent 定义仍保留。
 ///
-/// 数据构造（含关键数值的推导过程）：Chloe 卡片 1 张、任务 1 个；
+/// 数据构造：Chloe 卡片 1 张、任务 1 个；
 /// 豆包关闭请求 1 次，预期卡片数 = 1 - 1 = 0，定义数保持 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并激活 Chloe/Codex，派发任务使 coordinator 标记忙碌。
 ///   2. 用 DoubaoVoice 来源执行一次 DeleteAgentCard。
 ///   3. 检查回执、卡片和定义状态。

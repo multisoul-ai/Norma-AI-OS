@@ -267,7 +267,7 @@ final class AvatarScene: NSObject, SCNSceneRendererDelegate, @unchecked Sendable
             let handOrientation = hand.simdOrientation
             // Milltina's flared skirt occupies the source capture's low hand workspace.
             // Rebase the captured trajectory above/in front of it; retain its timing and asymmetry.
-            // ponytail: calibrated to this 1.3 m avatar and outfit; re-fit paths if the model or clothing changes.
+            // Calibrated to this 1.3 m avatar and outfit; re-fit paths if the model or clothing changes.
             let lead: Float = side == "L" ? (talkClip == 1 ? 1 : 0.15) : (talkClip == 2 ? 1 : 0.15)
             // Rest down beside the apron; raise only the leading hand into the conversational workspace.
             let resting = SIMD3<Float>(captured.x*0.8, captured.y+0.09, hips.simdWorldPosition.z+0.17+captured.z*0.3)

@@ -21,10 +21,9 @@ fn validate_asr_ack(message: &Message) -> Result<(), LocalizedText> {
 
 /// L3：同一把本机方舟 Key 应通过 ASR 2.0、方舟 Chat 2.0 与 TTS 2.0 的真实服务。
 ///
-/// 数据构造（含关键数值的推导过程）：ASR 配置声明 16 kHz × 16 bit × 1 声道；
+/// 数据构造：ASR 配置声明 16 kHz × 16 bit × 1 声道；
 /// TTS 请求声明 24 kHz PCM，测试文字为两个汉字，未上传麦克风数据。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从本机 AppDB 读取用户在 Voice Setup 保存的方舟 Key，不写入日志。
 ///   2. 与 ASR 2.0 WebSocket 握手，以生产解码器验证配置确认，拒绝协议或 JSON 错误码。
 ///   3. 调用方舟 Chat 2.0 获取短回复，再请求 TTS 2.0 的音频流。

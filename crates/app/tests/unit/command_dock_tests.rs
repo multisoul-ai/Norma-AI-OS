@@ -429,7 +429,6 @@ fn command_dock_input_ime_execution_and_cancel() {
 ///
 /// 数据构造：/terminal 对应 1 条建议；展开 220ms，推进 220ms 后完全展开（高度 102px）。
 /// 执行过程：聚焦输入 → 输入 /terminal → 推进到完全展开 → 绘制 → 读取 Dock 与面板边界。
-///
 /// 预期结果：
 ///   - 面板左右边界与 Dock 外边界相同：融合后不能比 Dock 窄或偏移。
 ///   - 面板底边等于 Dock 顶边：两者之间不能留出缝隙。

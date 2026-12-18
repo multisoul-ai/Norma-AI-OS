@@ -3,7 +3,7 @@ import SwiftUI
 import NormaCore
 
 /// One App-owned media session, independent of the browsed computer and navigation identity.
-/// GPT/WebRTC and Doubao/PCM transports migrated from companion, sharing one call lifecycle.
+/// GPT/WebRTC and Doubao/PCM transports, sharing one call lifecycle.
 @MainActor final class VoiceCall: ObservableObject {
     static let serviceOrigin = VoiceAuthorization.serviceOrigin
     enum State: String { case idle = "随时可以聊聊", connecting = "正在接通", connected = "通话中", reconnecting = "正在重新连接", paused = "通话已暂停", failed = "未能接通" }

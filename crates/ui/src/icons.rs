@@ -3,7 +3,6 @@
 use gpui::{px, rgba, svg, SharedString, Styled};
 
 /// Color alpha helper: replace the low byte of a 0xRRGGBBAA color with `alpha`.
-/// Centralized here to replace the copies duplicated across app chrome modules.
 pub fn with_alpha(color: u32, alpha: u8) -> u32 {
     (color & 0xffffff00) | u32::from(alpha)
 }
@@ -60,8 +59,6 @@ impl ToolbarIcon {
 }
 
 /// Render a toolbar icon as a GPUI Svg element sized `size` px and tinted `color` (0xRRGGBBAA).
-///
-/// NOTE: gpui 0.2.2 `Styled` trait has no `.size()` method; sizing is via `.w()`/`.h()`.
 pub fn toolbar_icon(icon: ToolbarIcon, color: u32, size: f32) -> gpui::Svg {
     svg()
         .path(SharedString::from(icon.asset_path()))
@@ -75,35 +72,10 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    /// 顶栏图标 asset 路径：每个 ToolbarIcon 变体都映射到唯一的、命名规范的 SVG 路径。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
-    ///   变体总数 = 12（Layout / Scroll / Plus / Terminal / Browser / Claude / Codex / Cursor / Grok / OpenCode / Preview / Settings）
-    ///   命名前缀 = "icons/toolbar-"
-    ///   命名后缀 = ".svg"
-    ///   期望路径表（variant -> asset_path）：
-    ///     Layout    -> "icons/toolbar-layout.svg"
-    ///     Scroll    -> "icons/toolbar-scroll.svg"
-    ///     Plus      -> "icons/toolbar-plus.svg"
-    ///     Terminal  -> "icons/toolbar-terminal.svg"
-    ///     Browser   -> "icons/toolbar-browser.svg"
-    ///     Claude    -> "icons/toolbar-claude.svg"
-    ///     Codex     -> "icons/toolbar-codex.svg"
-    ///     OpenCode  -> "icons/toolbar-opencode.svg"
-    ///     Preview   -> "icons/toolbar-preview.svg"
-    ///     Settings  -> "icons/toolbar-settings.svg"
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
-    ///   1. 遍历 12 个变体，调用 `ToolbarIcon::asset_path(variant)` 取得 &str
-    ///   2. 对每条路径检查前缀 "icons/toolbar-" 与后缀 ".svg"
-    ///   3. 对每条路径与期望字面量做精确相等断言
-    ///   4. 将 12 条路径收集进 HashSet，断言去重后长度 == 17
-    ///
-    /// 预期结果：
-    ///   - 正断言：每个变体的路径以 "icons/toolbar-" 开头
-    ///   - 正断言：每个变体的路径以 ".svg" 结尾
-    ///   - 正断言：每个变体的路径精确等于其期望字面量
-    ///   - 负断言：13 个变体之间不存在重复路径（集合大小 == 13）
+    /// 工具栏图标必须分别指向唯一的 SVG。
+    /// 数据构造：取 variants 中的全部图标和 expected 中的对应路径。
+    /// 执行过程：逐项核对路径格式与精确值，再用 HashSet 去重。
+    /// 预期结果：路径符合 `icons/toolbar-<name>.svg`，去重后数量与图标数相等。
     #[test]
     fn toolbar_icon_asset_paths_are_unique_and_well_formed() {
         let variants = [
@@ -150,7 +122,6 @@ mod tests {
             (&ToolbarIcon::Workspaces, "icons/toolbar-workspaces.svg"),
         ];
 
-        // 前缀/后缀校验：每条路径都遵循 icons/toolbar-<name>.svg 规范。
         for v in &variants {
             let path = v.asset_path();
             assert!(
@@ -167,7 +138,6 @@ mod tests {
             );
         }
 
-        // 正断言：每个变体映射到其确切的期望路径（防错位/防默认占位）。
         for (variant, want) in expected.iter() {
             assert_eq!(
                 variant.asset_path(),
@@ -177,8 +147,6 @@ mod tests {
             );
         }
 
-        // 负断言：19 个变体之间无重复路径（任意两个变体不得共用同一 SVG）。
-        // 推导：variants.len() == 12 + 1 + 6；若集合大小 < 19 则存在重复。
         let set: HashSet<&'static str> = variants.iter().map(|v| v.asset_path()).collect();
         assert_eq!(
             set.len(),
@@ -190,30 +158,24 @@ mod tests {
     }
 
     /// with_alpha 颜色辅助：用新 alpha 替换 0xRRGGBBAA 的低字节，保留高位 RGB。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   base color  = 0x10203040 (R=0x10 G=0x20 B=0x30 A=0x40)
     ///   new alpha   = 0xFF
     ///   mask        = 0xffffff00 (清零低字节，保留高 24 位 = RRGGBB)
     ///   expected    = (0x10203040 & 0xffffff00) | 0xFF = 0x102030FF
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. with_alpha(0x10203040, 0xFF) → 位运算保留 RGB，替换 alpha 字节
     ///   2. 结果应为 0x102030FF
-    ///
     /// 预期结果：
     ///   - 正断言：替换后 RGB 分量不变（0x102030 保留）
     ///   - 正断言：alpha 字节被替换为 0xFF
     #[test]
     fn with_alpha_replaces_low_byte_preserving_rgb() {
-        // base = 0x10203040, alpha = 0xFF
-        // expected = 0x102030FF（推导见上方注释）
         let result = with_alpha(0x10203040, 0xFF);
         assert_eq!(
             result, 0x102030FF,
             "with_alpha must replace alpha byte (0x40 -> 0xFF) while keeping 0x102030 RGB"
         );
-        // 正断言：alpha=0x00 时低字节为 0
         assert_eq!(
             with_alpha(0x10203040, 0x00),
             0x10203000,

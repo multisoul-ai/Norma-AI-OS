@@ -96,17 +96,14 @@ mod tests {
     use super::{self_dispatch_forbidden_error, AgentIdentitySnapshot};
 
     /// U-1：统一自派发错误在带持久化语音称呼时，必须包含规范名与别名且 retryable=false。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   identity 字段 = 6 项（workspace_id、definition_id、node_id、name、speech_alias、profile）
     ///   name      = "Alan"（4 个英文字母）
     ///   alias     = "艾伦"（2 个汉字）
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造带语音称呼的 AgentIdentitySnapshot。
     ///   2. 调用统一自派发错误构造器。
     ///   3. 断言错误码、retryable 与消息内容。
-    ///
     /// 预期结果：
     ///   - 正断言：错误码为 SelfDispatchForbidden 且 retryable=false。
     ///   - 正断言：消息包含规范名 "Alan" 与语音称呼 "艾伦"。
@@ -149,17 +146,14 @@ mod tests {
     }
 
     /// U-2：无持久化语音称呼时，统一文案必须整段省略语音称呼，不输出空串或推导值。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   identity 字段 = 6 项
     ///   name      = "Alan"
     ///   alias     = None（迁移后冲突被清空）
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造无语音称呼的 AgentIdentitySnapshot。
     ///   2. 调用统一自派发错误构造器。
     ///   3. 检查消息是否包含"语音称呼"片段。
-    ///
     /// 预期结果：
     ///   - 正断言：消息仍包含规范名 Alan。
     ///   - 负断言：消息不得包含"语音称呼"字样（含空串或推导值）。

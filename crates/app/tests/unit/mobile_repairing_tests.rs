@@ -4,8 +4,7 @@ use std::{sync::Arc, time::Instant};
 use storage::{AppStore, MobilePermission, MobileProjectAccess};
 
 /// Mac 再次批准已撤销 iPhone 时保留真实错误，重配成功后清除申请并持久化新范围。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   一个真实注册项目、隔离 SQLite 与回环 TLS 服务；手机沿用原设备 ID 和 token，
 ///   token=64 hex 字符=32 字节；revision 初次 1 → 撤销 2 → 重配 3。
 /// 执行过程：

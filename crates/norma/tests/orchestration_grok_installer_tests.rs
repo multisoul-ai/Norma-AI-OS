@@ -424,18 +424,15 @@ fn verify_real_grok_discovery(custom_home: bool) {
 }
 
 /// Provider 汇总状态：只有四组件全部 Ready 才能显示 Ready，Grok 未安装时支持安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   组件数 = 4：Skill、CLI、Hook、授权
 ///   Codex：3×Ready + Hook=Missing → 非 Ready
 ///   Claude：4×Ready → Ready
 ///   Grok：4×Missing → NotInstalled
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别构造三张 ProviderIntegration。
 ///   2. 由组件状态纯函数计算 aggregate_status。
 ///   3. 比较缺 Hook、全就绪和未安装三种结果。
-///
 /// 预期结果：
 ///   - 正断言：Claude=Ready，Codex=NeedsRepair，Grok=NotInstalled。
 ///   - 负断言：Codex 缺 Hook 时不得错误显示 Ready。

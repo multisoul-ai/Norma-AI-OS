@@ -48,17 +48,14 @@ impl AgentCardAdapter for RecordingAdapter {
 }
 
 /// TOOL-3：明确指派给 AgentCard 的任务直接进入 Adapter，不经过确认状态
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Tool calls = 1（`agent_assign`）
 ///   Target Agent = 1（Alan）
 ///   Expected task id = 41（RecordingAdapter 的确定性回执）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以模型产生的 `agent` 与 `task` 参数执行 typed tool
 ///   2. ToolRuntime 注入 project/turn/cancellation 上下文
 ///   3. Adapter 立即记录唯一 `AssignAgentTask` 并返回接收回执
-///
 /// 预期结果：
 ///   - 正断言：Adapter 恰好收到一次 Alan 的完整任务
 ///   - 正断言：结果直接是 accepted 且带 task_id=41
@@ -124,17 +121,14 @@ async fn agent_assign_executes_immediately_without_confirmation() {
 }
 
 /// TOOL-3：同一 operation_id 的 unknown 回执会复用，不自动重放副作用
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Runtime execute calls = 2（模拟同一 Rig tool call 被重复提交）
 ///   Distinct operation ids = 1（`turn-9:call-1`）
 ///   Expected Adapter side effects = 2 submissions - 1 deduplicated = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 第一次创建 Terminal 返回 unknown，Runtime 保存原始回执
 ///   2. 使用相同 operation_id 再次提交相同工具调用
 ///   3. Runtime 直接返回首次 unknown，不再次调用 Adapter
-///
 /// 预期结果：
 ///   - 正断言：两次调用都得到同一个 unknown 事实
 ///   - 正断言：Adapter 实际只执行一次
@@ -189,18 +183,15 @@ async fn unknown_operation_receipt_is_idempotent_and_never_replayed() {
 }
 
 /// TOOL-4：删除卡片必须由本轮用户原文中的明确删除意图授权
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Delete attempts = 4（模糊“整理” + 两种否定表达 + 明确“删除”）
 ///   Authorized attempts = 1
 ///   Expected Adapter side effects = 2 - 1 rejected = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用“整理一下画布”执行 `card_delete`
 ///   2. Runtime 在 Adapter 前拒绝模糊意图
 ///   3. 用“不要删除卡片 #12”验证否定表达仍被拒绝
 ///   4. 用“删除卡片 #12”再次执行相同工具
-///
 /// 预期结果：
 ///   - 正断言：明确删除请求到达 Adapter 且成功
 ///   - 负断言：模糊整理请求被拒绝，不产生第一次删除副作用
@@ -328,17 +319,14 @@ async fn card_delete_requires_explicit_user_intent() {
 }
 
 /// TOOL-5：删除目标必须精确绑定节点编号，指代“当前卡片”时还必须匹配真实选择上下文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   delete attempts = 3（#123→node 12、无上下文“当前卡片”→12、有上下文“当前卡片”→12）
 ///   contextual targets = 0 + 0 + 1（最后一次仅授权 node 12）
 ///   expected side effects = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用用户原文“删除 #123”尝试删除 node 12
 ///   2. 用“删除当前卡片”但不给 selected/focused 上下文再次尝试
 ///   3. 将 node 12 放入本轮真实上下文目标后重试
-///
 /// 预期结果：
 ///   - 正断言：只有第三次精确上下文授权到达 Adapter
 ///   - 负断言：数字子串 #123 不授权 #12，空上下文指代也不授权任何删除

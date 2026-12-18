@@ -72,15 +72,12 @@ fn test_pcm_chunk() -> PcmAudioChunk {
 }
 
 /// VAD-ASR-1: SpeechEnd 后 Asr final 会把 session 推到 Thinking。
-///
-/// 数据构造：
-///   FakeVad 先 SpeechStart 再 SpeechEnd；FakeAsr end_utterance 返回 "你好"。
+/// 数据构造：FakeVad 先 SpeechStart 再 SpeechEnd；FakeAsr end_utterance 返回 "你好"。
 ///
 /// 执行过程：
 ///   1. session 进入 Listening
 ///   2. 驱动 process_listening_pcm_chunk 两轮（起说、收段）
 ///   3. 对 final transcript 调用 apply_asr_final
-///
 /// 预期结果：
 ///   - 正断言：phase == Thinking
 ///   - 正断言：pending_transcript == Some("你好")
@@ -133,7 +130,6 @@ fn test_speech_end_final_transcript_moves_session_to_thinking() {
 }
 
 /// VAD-ASR-2: 空 final transcript 不应推进 session。
-///
 /// 预期结果：
 ///   - 负断言：apply_asr_final("") 返回 Err
 ///   - 正断言：phase 仍为 Listening

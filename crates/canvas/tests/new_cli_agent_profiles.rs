@@ -1,17 +1,14 @@
 use canvas::AgentProfile;
 
 /// Kimi、ZCode、Pi、Hermes Agent profile：画布节点必须保留稳定身份、标题和序列化值。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   新增 profile 4 个：Kimi / ZCode / Pi / Hermes
 ///   serde 值：枚举 variant 名 → 同名 JSON 字符串，例如 `AgentProfile::Kimi` → `"Kimi"`
 ///   用户可见标题：与官方产品短名一致（Kimi、ZCode、Pi、Hermes）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐个构造新增 profile
 ///   2. 调用 `display_title` 生成用户可见标题
 ///   3. 用 serde_json 序列化再反序列化，模拟画布持久化往返
-///
 /// 预期结果：
 ///   - 正断言：标题与序列化值与上表一致，往返后与原值相等
 ///   - 负断言：新增 profile 互不相等，且与既有 Grok 不相等

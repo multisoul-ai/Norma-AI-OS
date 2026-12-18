@@ -48,8 +48,7 @@ impl MobileCommandStore {
             return Err(invalid("invalid parent task reference"));
         }
         let connection = open_app_connection(&self.path)?;
-        // ponytail: scan this device/project's bound queue history on the background owner;
-        // add an indexed parent column only if measured history size makes this lookup costly.
+        // Scan only this device and project’s queue history on the background owner.
         let operation: Option<String> = connection.query_row(
             "SELECT q.operation_id FROM mobile_message_queue q
              JOIN mobile_commands c USING(device_id,operation_id)

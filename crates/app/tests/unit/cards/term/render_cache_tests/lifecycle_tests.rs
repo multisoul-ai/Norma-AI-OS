@@ -1,18 +1,15 @@
 use super::*;
 
 /// TRC-8：retain live nodes 必须只释放已关闭节点，不得驱逐仍存活节点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cached nodes = A(201) + B(202) = 2 entries
 ///   live nodes after close = [B(202)] = 1 entry
 ///   expected removal = before(2) - live(1) = 1
 ///   B 的负对照 prepare marker = 83（若被错误驱逐才会执行）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别 resolve A→marker81、B→marker82，形成两个节点 entry。
 ///   2. 模拟 Runtime 删除 A，调用 retain_nodes([B])。
 ///   3. 检查 A/B entry，并再次以相同 B key resolve 负对照 marker83。
-///
 /// 预期结果：
 ///   - 正断言：cache len 从 2 降到 1，A 不存在、B 仍存在且命中 marker82。
 ///   - 正断言：B 的 prepared Arc 在 retain 前后相同。

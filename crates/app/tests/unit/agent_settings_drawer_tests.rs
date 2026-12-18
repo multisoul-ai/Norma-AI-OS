@@ -36,12 +36,10 @@ fn seeded_state(workspace_name: &str) -> (AgentDefinitionsState, i64, i64) {
 /// 抽屉默认收起；点击卡片（select_definition）打开，关闭后回到收起。
 ///
 /// 数据构造：2 条 definition（First、Second），绑定后自动加载第一条草稿。
-///
 /// 执行过程：
 ///   1. 绑定后读取 is_drawer_open()。
 ///   2. select_definition(second) 后读取 is_drawer_open()。
 ///   3. close_drawer() 后再次读取。
-///
 /// 预期结果：
 ///   - 负断言：绑定后虽然已加载第一条草稿，抽屉仍是收起的（网格 3 列）。
 ///   - 正断言：选中卡片后抽屉打开，草稿为 Second。
@@ -67,7 +65,6 @@ fn test_drawer_opens_on_select_and_closes_when_clean() {
 /// 有未保存修改时关闭抽屉被拒绝，并保留草稿与提示；放弃后才能关闭。
 ///
 /// 数据构造：选中 First 后把运行时从 Codex 改为 Grok（dirty）。
-///
 /// 预期结果：
 ///   - 负断言：dirty 时 close_drawer() 返回 false，抽屉仍打开，草稿仍为 Grok。
 ///   - 正断言：给出“先保存或放弃”的状态提示。
@@ -92,7 +89,6 @@ fn test_drawer_refuses_close_while_dirty() {
 }
 
 /// 新建草稿打开抽屉；未改动时关闭直接取消，用户改过则拒绝关闭以免静默丢稿。
-///
 /// 预期结果：
 ///   - 正断言：create_new_card() 后抽屉打开且处于新建态。
 ///   - 正断言：close_drawer() 成功，退出新建态并收起抽屉。
@@ -118,7 +114,6 @@ fn test_drawer_close_cancels_new_draft() {
 }
 
 /// 删除当前 Agent 后抽屉收起，而不是自动跳到相邻 Agent。
-///
 /// 预期结果：
 ///   - 正断言：delete_definition 成功，definitions 剩 1 条。
 ///   - 负断言：抽屉不再打开。
@@ -135,7 +130,6 @@ fn test_delete_closes_drawer() {
 /// 卡片开关立即持久化；有未保存草稿时拒绝，避免 reload 吞掉草稿。
 ///
 /// 数据构造：First、Second 均启用；选中 First 并修改运行时使其 dirty。
-///
 /// 预期结果：
 ///   - 负断言：dirty 时对 Second 的开关返回 false，Second 仍启用。
 ///   - 正断言：放弃后开关成功，Second 被持久化为停用。

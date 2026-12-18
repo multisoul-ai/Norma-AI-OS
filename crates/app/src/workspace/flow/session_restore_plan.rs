@@ -40,16 +40,13 @@ mod tests {
     }
 
     /// 同一 Provider 只要已有多张卡片，缺失绑定的卡片就不得猜测 workspace latest。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Claude Agent = 2 张：node 1 已绑定 `session-1`，node 2 无绑定；
     ///   同 Provider 卡片总数 = 2，安全历史发现要求总数必须恰好为 1。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 创建两张 Claude 卡片；
     ///   2. hydrate 仅恢复 node 1 的精确绑定；
     ///   3. 生成允许走旧版 Provider history 的节点列表。
-    ///
     /// 预期结果：
     ///   - 正断言：node 1 仍保留精确 session-1；
     ///   - 负断言：node 2 不得进入 legacy discovery 列表；

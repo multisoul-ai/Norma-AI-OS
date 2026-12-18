@@ -11,21 +11,18 @@ fn add_rect(runtime: &mut Runtime, color: u32, bounds: CanvasRect) -> NodeId {
 }
 
 /// Master 模式中新增卡片后退出：应对当前全部卡片执行默认响应式 reflow。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C/D 初始 bounds 分别为 x=0/120/240/360，宽高均为 100x80
 ///   area = origin(0,0), size(1000x600)，zoom=1.0
 ///   第一次 enter master=B 时快照只包含 A/B/C/D
 ///   新增 E 初始 bounds = origin(0,0), size(100x80)，不在第一次快照中
 ///   退出默认模式后 ordered_ids = [A,B,C,D,E]，期望使用默认按行三轨可配置网格
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B) → 保存 A/B/C/D 快照并应用 master/detail
 ///   2. 新增 E → 模拟 master 模式中通过菜单/工具栏创建卡片
 ///   3. reapply_master_layout_for_area() → E 进入右侧 detail 自适应流
 ///   4. toggle_master_layout_for_area(target=None) → 退出 master 模式
 ///   5. 查询 A/B/C/D/E 当前 bounds
-///
 /// 预期结果：
 ///   - 正断言：退出后 state inactive
 ///   - 正断言：A/B/C/D/E 都按默认可配置网格重排
@@ -129,18 +126,15 @@ fn test_master_layout_exit_after_adding_node_reflows_all_current_cards() {
 }
 
 /// Master 模式未新增卡片时退出：仍应精确恢复第一次进入前的原始 bounds。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C 初始 bounds 分别为 x=0/120/240，宽高均为 100x80
 ///   area = origin(0,0), size(1000x600)，zoom=1.0
 ///   第一次 enter master=B 时快照包含全部当前节点 A/B/C
 ///   退出时 document 当前节点仍是 [A,B,C]，没有快照外新节点
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B) → B 进入左侧 master 区
 ///   2. toggle_master_layout_for_area(target=None) → 退出 master 模式
 ///   3. 查询 A/B/C bounds 与 state
-///
 /// 预期结果：
 ///   - 正断言：退出后 state inactive
 ///   - 正断言：A/B/C 精确恢复进入 master 前的原始 bounds

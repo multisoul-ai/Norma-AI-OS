@@ -96,7 +96,6 @@ fn failure_and_retract_return_to_todo_but_double_dispatch_is_rejected() {
 }
 
 /// 删除与撤销：只有待办能删除，删除后可恢复；派发中的想法不能被删除。
-///
 /// 预期结果：
 ///   - 正断言：Todo → Dismissed → Todo。
 ///   - 负断言：Dispatching 与 Assigned 上 Dismiss 被拒绝；Todo 上 Restore 被拒绝。
@@ -127,7 +126,6 @@ fn only_todo_can_be_dismissed_and_dismissed_can_be_restored() {
 }
 
 /// 状态与来源在存储中的文本编码必须稳定且可往返。
-///
 /// 预期结果：
 ///   - 正断言：所有状态 as_str → parse 往返相等，编码为固定字面量。
 ///   - 负断言：未知文本解析为 None，而不是默认某个状态。

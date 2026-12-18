@@ -140,20 +140,17 @@ fn config() -> MiniMaxTtsConfig {
 }
 
 /// 两个语义段共享一个 MiniMax task，且 PCM 在 task_finished 前到达 sink。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   connections = 1
 ///   text segments = first(1) + second(1) = 2
 ///   first segment characters = 29 > historical 15-character boundary
 ///   second segment characters = 26
 ///   PCM chunks = 4 bytes + 4 bytes = 8 bytes（PCM16 偶数字节）
 ///   sent events = start(1) + continue(2) + finish(1) = 4
-///
 /// 执行过程：
 ///   1. 建立流并完成 connected_success → task_started。
 ///   2. 顺序 push 两个均超过十五字符的文本段，各接收一个 task_continued PCM。
 ///   3. 在调用 finish 前观察 sink，再发送 task_finish。
-///
 /// 预期结果：
 ///   - 正断言：两段完整文本共用一个连接/任务，PCM 有序且在完成前可见。
 ///   - 负断言：长文本不会在十五字符处截断，不会为第二段建立新连接或提前发送终态。
@@ -253,15 +250,12 @@ fn reply_stream_reuses_one_task_and_emits_pcm_before_finish() {
 }
 
 /// task_started 前的可重试连接错误最多重试一次。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   retry budget = 1
 ///   attempts = initial(1) + retry(1) = 2
-///
 /// 执行过程：
 ///   1. 第一次 connect 成功，但等待 connected_success 时返回普通 Transport 错误。
 ///   2. 第二次 connect 完成 task_started。
-///
 /// 预期结果：
 ///   - 正断言：第二次尝试成功建立流。
 ///   - 负断言：不会进行第三次连接。
@@ -304,16 +298,13 @@ fn setup_transport_failure_retries_exactly_once_before_task_started() {
 }
 
 /// task_started 后的连接错误不重连、不重放并产生一次失败终态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   accepted tasks = 1
 ///   received PCM = 0 bytes
 ///   permitted retries after acceptance = 0
-///
 /// 执行过程：
 ///   1. 完成 connected_success 与 task_started。
 ///   2. 首个 task_continue 等待响应时发生 Transport 错误。
-///
 /// 预期结果：
 ///   - 正断言：错误标记 task_accepted，并向 sink 发送一次失败终态。
 ///   - 负断言：连接次数仍为一，不重建 task。
@@ -362,15 +353,12 @@ fn accepted_task_disconnect_never_retries_or_replays() {
 }
 
 /// 鉴权失败属于明确的非重试错误。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   provider status_code = 1004（MiniMax 鉴权失败）
 ///   retry budget consumed = 0
-///
 /// 执行过程：
 ///   1. 连接返回带 status_code=1004 的 connected_success 帧。
 ///   2. start_stream 通过公共错误类型返回失败。
-///
 /// 预期结果：
 ///   - 正断言：错误分类为 Authentication。
 ///   - 负断言：不发送 task_start，也不建立第二个连接。
@@ -414,16 +402,13 @@ fn authentication_status_is_not_retried() {
 }
 
 /// 单个 task_continue 的多个音频帧必须全部交付，`data: null` 不产生空 chunk。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   protocol frames = null-data(1) + metadata-free partial-audio(1) + final-audio(1) = 3
 ///   playable chunks = 0 + 2 bytes + 2 bytes = 2 chunks / 4 bytes
-///
 /// 执行过程：
 ///   1. 完成 task_started 后发送一个文本段。
 ///   2. 依次接收无音频帧、`is_final=false` 音频和 `is_final=true` 音频。
 ///   3. 在 push_text 返回后检查 sink。
-///
 /// 预期结果：
 ///   - 正断言：两个有效 PCM chunk 均按顺序到达。
 ///   - 负断言：`data: null` 不会创建第三个空 chunk，也不会提前结束读取。

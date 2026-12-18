@@ -9,17 +9,14 @@ use norma::protocol::AgentProfile;
 use serde_json::json;
 
 /// Claude UserPromptSubmit hook JSON 应归一化为 Thinking task hint。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source=Claude → profile=AgentProfile::Claude
 ///   node_id=7 来自 NORMA_NODE_ID
 ///   raw.hook_event_name="UserPromptSubmit"
 ///   raw.session_id="s1"，raw.turn_id="t1"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. parse_hook_event(Claude, 7, raw)
 ///   2. task_state_for_provider_event(event)
-///
 /// 预期结果：
 ///   - 正断言：provider_event=UserPromptSubmit，task hint=Thinking
 ///   - 正断言：session_id/turn_id 被保留
@@ -63,17 +60,14 @@ fn test_claude_user_prompt_submit_maps_to_thinking() {
 }
 
 /// Codex PreToolUse hook JSON 应保留 tool_name 并归一化为 RunningTool。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source=Codex → profile=AgentProfile::Codex
 ///   node_id=9
 ///   raw.hook_event_name="PreToolUse"
 ///   raw.tool_name="Bash"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. parse_hook_event(Codex, 9, raw)
 ///   2. task_state_for_provider_event(event)
-///
 /// 预期结果：
 ///   - 正断言：tool_name=Some("Bash")
 ///   - 正断言：task hint=RunningTool{Some("Bash")}
@@ -115,15 +109,12 @@ fn test_codex_pre_tool_use_maps_to_running_tool() {
 }
 
 /// PermissionRequest 与工具级失败应分别映射为 WaitingApproval 与非终态 Thinking。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PermissionRequest raw.tool_name="Bash"
 ///   PostToolUseFailure raw.message="tool failed"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. parse PermissionRequest → task hint
 ///   2. parse PostToolUseFailure → task hint
-///
 /// 预期结果：
 ///   - 正断言：PermissionRequest -> WaitingApproval(Bash)
 ///   - 正断言：PostToolUseFailure -> Thinking，允许 CLI 恢复或重试
@@ -168,18 +159,15 @@ fn test_permission_and_failure_events_map_to_expected_task_hints() {
 }
 
 /// hook install 应追加 Multisoul command 且重复执行不重复添加。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   command_path="/tmp/norma-hook"
 ///   target=All → Claude 与 Codex 都写入
 ///   install 执行 2 次，期望 command 出现次数仍等于 provider event 数
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建临时 Claude/Codex config path
 ///   2. install_hook_config(All)
 ///   3. 再次 install_hook_config(All)
 ///   4. 读取两个 JSON 文件并统计 command 字符串出现次数
-///
 /// 预期结果：
 ///   - 正断言：Claude/Codex config 都包含对应 forward command
 ///   - 正断言：重复 install 后 command 数量未翻倍
@@ -237,15 +225,12 @@ fn test_install_hook_config_is_idempotent_for_claude_and_codex() {
 }
 
 /// hook bridge 缺少 Multisoul env 时应 no-op 成功，避免影响 provider。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   env=None，表示缺少 NORMA_NODE_ID / endpoint / token
 ///   raw.hook_event_name="UserPromptSubmit"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. forward_hook(Claude, raw, None)
 ///   2. 检查返回 outcome
-///
 /// 预期结果：
 ///   - 正断言：outcome=Noop
 ///   - 负断言：不应返回 FailedButIgnored，否则缺少 env 被误当成网络失败
@@ -268,18 +253,15 @@ fn test_forward_hook_noops_when_multisoul_env_is_missing() {
 }
 
 /// hook bridge endpoint 不可达时应吞掉失败并成功返回。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id=7
 ///   endpoint=http://127.0.0.1:9/agent-hooks，discard 端口通常未监听
 ///   token="tok"
 ///   raw.hook_event_name="PreToolUse"，tool_name="Bash"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 HookForwardEnv
 ///   2. forward_hook(Codex, raw, Some(env))
 ///   3. POST 失败被转换为 FailedButIgnored
-///
 /// 预期结果：
 ///   - 正断言：outcome=FailedButIgnored
 ///   - 负断言：不应 panic 或返回 Posted
@@ -307,16 +289,13 @@ fn test_forward_hook_ignores_unreachable_endpoint() {
 }
 
 /// resolve_agent_hook_command_path_from 应优先查找 app 可执行文件同目录下的 hook bridge。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   app_executable=/tmp/bin/norma-os
 ///   sibling=/tmp/bin/norma-hook
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时目录创建 norma-hook 空文件
 ///   2. 调用 resolve_agent_hook_command_path_from("/tmp/bin/norma-os")
 ///   3. 确认返回 sibling 路径
-///
 /// 预期结果：
 ///   - 正断言：返回 Some(sibling)
 ///   - 负断言：不应返回 app 可执行文件本身
@@ -342,19 +321,16 @@ fn test_resolve_agent_hook_command_path_from_sibling_binary() {
 }
 
 /// install 后应检测到 Multisoul hooks 已安装，uninstall 后应恢复未安装状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   command_path=/tmp/norma-hook
 ///   target=Codex，event 数 = hook_events_for_source(Codex).len()
 ///   第三方 hook command="echo keep-me" 与 Multisoul hook 共存
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预置 Codex config 含第三方 hook
 ///   2. install_hook_config(Codex)
 ///   3. agent_hooks_installed_for_source(Codex) 应为 true
 ///   4. uninstall_hook_config(Codex)
 ///   5. 再次检测应为 false，且第三方 hook 仍保留
-///
 /// 预期结果：
 ///   - 正断言：install/uninstall 前后 installed 状态正确切换
 ///   - 负断言：uninstall 后不应仍报告 installed
@@ -423,14 +399,11 @@ fn test_uninstall_hook_config_removes_only_norma_hooks() {
 }
 
 /// 重复 uninstall 应是幂等的，不应报错。
+/// 数据构造：target=Codex，config 文件不存在
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   target=Codex，config 文件不存在
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. uninstall_hook_config(Codex) 两次
 ///   2. 检查返回结果
-///
 /// 预期结果：
 ///   - 正断言：两次 uninstall 都成功
 ///   - 负断言：agent_hooks_installed(Codex) 仍为 false

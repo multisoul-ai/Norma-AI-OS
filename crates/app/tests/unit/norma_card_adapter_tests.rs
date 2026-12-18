@@ -10,8 +10,7 @@ fn echo_factory() -> runtime::PtyFactory {
 }
 
 /// 生产 Adapter 应把 Norma 的 Browser 与 Preview 工具落为真实画布卡片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Initial nodes = 0
 ///   Create commands = 2（Browser + Preview）
 ///   Expected nodes = 0 + 2 = 2
@@ -19,13 +18,11 @@ fn echo_factory() -> runtime::PtyFactory {
 ///   Browser URL = None → 产品默认首页 `https://www.google.com`
 ///   Preview path = `docs/report.md`，explicit type = Markdown
 ///   Preview source = `# Report`，8 bytes（1 + 1 + 6）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless MultisoulApp 并进入隔离工作区 Canvas。
 ///   2. 通过生产 `execute_norma_adapter_command` 创建默认 Browser 卡片。
 ///   3. 通过同一 Adapter 创建 Markdown Preview 卡片。
 ///   4. 推进后台文件读取，再读取 Runtime 与 PreviewStore 状态。
-///
 /// 预期结果：
 ///   - 正断言：两个回执分别返回 node_id=1 与 node_id=2，document 保存准确 spec。
 ///   - 正断言：后创建的 Preview 成为唯一选中卡片并加载为 Markdown Ready。
@@ -156,20 +153,17 @@ fn test_norma_adapter_creates_browser_and_preview_canvas_cards() {
 }
 
 /// Norma Adapter：按 1-based 画布位置关闭卡片时只删除对应顺序的节点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始卡片数          = 0
 ///   创建 Browser 数     = 3
 ///   文档顺序            = [node 1, node 2, node 3]
 ///   删除位置            = 2（1-based）→ node 2
 ///   删除后卡片数         = 3 - 1 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App 并进入隔离工作区 Canvas。
 ///   2. 通过生产 Adapter 顺序创建三张 Browser 卡片。
 ///   3. 执行 `DeleteCanvasCardAtPosition { position: 2 }`。
 ///   4. 读取回执和 Runtime document 的三个确定节点。
-///
 /// 预期结果：
 ///   - 正断言：回执成功且返回实际删除的 node_id=2。
 ///   - 正断言：第一张 node 1 与第三张 node 3 分别保留。
@@ -256,20 +250,17 @@ fn test_norma_adapter_deletes_only_card_at_position() {
 }
 
 /// Norma Adapter：越界画布位置必须安全拒绝且不删除任何卡片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始卡片数          = 0
 ///   创建 Browser 数     = 2
 ///   有效位置范围         = 1..=2
 ///   请求位置            = 3 → 超出最大位置 2
 ///   拒绝后卡片数         = 2 - 0 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App 并进入隔离工作区 Canvas。
 ///   2. 通过生产 Adapter 顺序创建 node 1 与 node 2。
 ///   3. 执行 `DeleteCanvasCardAtPosition { position: 3 }`。
 ///   4. 读取错误与 Runtime document 的确定节点。
-///
 /// 预期结果：
 ///   - 负断言：position=3 被明确拒绝，不返回成功回执。
 ///   - 正断言：node 1 与 node 2 都继续存在，卡片数仍为 2。

@@ -181,7 +181,7 @@ extension Session {
         return point
     }
 
-    /// Spike: NORMA_E2E_INPUT=ns routes mouse/text through AppKit NSWindow.sendEvent.
+    /// NORMA_E2E_INPUT=ns routes mouse/text through AppKit NSWindow.sendEvent.
     private var appKitInput: Bool { appKitInputOverride || ProcessInfo.processInfo.environment["NORMA_E2E_INPUT"] == "ns" }
 
     private func mouse(_ phase: String, _ point: CGPoint, pressed: Bool = false,

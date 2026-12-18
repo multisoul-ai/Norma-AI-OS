@@ -1,19 +1,16 @@
 use crate::menu_bar::{menu_bar_spec, MenuItemSpec};
 
 /// 原生菜单栏：应用、文件、编辑、布局和帮助命令必须按 macOS 信息架构分组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   顶级菜单数 = 5：Norma OS / File / Edit / Layout / Help
 ///   应用菜单动作数 = 3：Check for Updates… + Settings… + Quit Norma OS
 ///   File 直接项数 = 4：New 子菜单 + separator + Open Project… + Clone GitHub Repository…
 ///   New 子菜单动作数 = 9：窗口 1 + 卡片 3 + Agent 5
 ///   New 子菜单 separator 数 = 2：Workspace→Cards、Cards→Agents
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `menu_bar_spec()` 产出与 GPUI 原生 Menu 一一对应的纯描述。
 ///   2. 读取顶级菜单及 File › New 的项目顺序。
 ///   3. 分别检查应用级、文件创建、编辑和布局命令的正负边界。
-///
 /// 预期结果：
 ///   - 断言 A：应用菜单按系统惯例先提供 Check for Updates…，再提供 Settings…。
 ///   - 断言 B：File › New 保留窗口、三类卡片和五类 Agent，且两条分隔线表达三组语义。
@@ -139,15 +136,12 @@ fn item_labels(items: &[MenuItemSpec]) -> Vec<&'static str> {
 }
 
 /// 「编辑 → 复制」必须是标准 Copy 菜单项，原生网页获得焦点时才能响应 ⌘C。
+/// 数据构造：原生菜单栏 = `menu_bar()`，Edit 菜单当前只含 1 个动作（Copy），其余菜单都不含 Copy。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   原生菜单栏 = `menu_bar()`，Edit 菜单当前只含 1 个动作（Copy），其余菜单都不含 Copy。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造原生菜单栏，遍历所有菜单项。
 ///   2. 收集 `os_action == Some(Copy)` 的项及其所在菜单。
 ///   3. 读取其动作名，确认仍派发 `CopyCardContent`。
-///
 /// 预期结果：
 ///   - 断言 A：恰好 1 个标准 Copy 项。若为 0，菜单项选择器不是 `copy:`，
 ///     焦点在 WKWebView 时 ⌘C 不会走响应链，右抽屉网页内容无法复制。

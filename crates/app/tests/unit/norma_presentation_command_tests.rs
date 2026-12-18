@@ -10,18 +10,15 @@ use runtime::Runtime;
 use std::path::PathBuf;
 
 /// Present Browser 复用：按卡片当前 URL 精确匹配，并立即切换为 Master 且保持 Canvas 焦点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Browser A node_id=1，当前 URL=https://example.com/a
 ///   Browser B node_id=2，当前 URL=https://example.com/b
 ///   初始节点数 = 2；初始 Master = B；create_new=false
 ///   area = 1200x800，zoom=1.0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先把 B 进入 Master Layout。
 ///   2. 执行 Present Browser(A)，按当前 URL 找到 node_id=1。
 ///   3. 复用 A、不触发新建，并把 Master 从 B 切换到 A。
-///
 /// 预期结果：
 ///   - 正断言：返回 node_id=1、Browser、Reused、Master。
 ///   - 正断言：Master 与唯一选择均切到 A，输入模式回到 Canvas。
@@ -128,17 +125,14 @@ fn test_norma_present_browser_reuses_current_url_and_switches_master() {
 }
 
 /// Present Browser 规范化复用：旧节点缺省路径与 CLI 规范化后的根路径必须视为同一 URL。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   旧 Browser node_id=1，持久化 URL=https://example.com（无尾斜杠）
 ///   Present target=https://example.com/（URL parser 的 canonical root）
 ///   初始节点数=1；create_new=false；area=1200x800；zoom=1.0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个升级前保存的无尾斜杠 Browser 节点。
 ///   2. 使用 CLI 会生成的 canonical URL 执行 Present。
 ///   3. 按统一 URL 规范化比较后复用旧节点并进入 Master。
-///
 /// 预期结果：
 ///   - 正断言：返回原 node_id=1、Reused、Master。
 ///   - 正断言：旧节点成为 Master 且唯一选中。
@@ -216,17 +210,14 @@ fn test_norma_present_browser_reuses_legacy_root_url_without_trailing_slash() {
 }
 
 /// Present Preview 副本策略：canonical path 默认复用，显式 create_new 才创建第二张卡。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Preview path=/tmp/report.md
 ///   初始 Preview node_id=1；初始节点数=1
 ///   调用数=2：默认复用一次 + create_new=true 一次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对相同 path 执行默认 Present，命中 node_id=1。
 ///   2. 再对相同 path 执行 create_new=true，创建 node_id=2。
 ///   3. 检查两次回执与最终 Master。
-///
 /// 预期结果：
 ///   - 正断言：第一次 Reused node_id=1，第二次 Created node_id=2。
 ///   - 正断言：第二张副本成为 Master，document 最终恰有 2 个节点。

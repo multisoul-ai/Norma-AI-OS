@@ -1,17 +1,14 @@
 use super::super::{EnvVoiceSettings, SavedVoiceSettings, VoiceSettingsState};
 
 /// Agent 任务播报设置默认开启并可独立切换。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   saved.agent_task_announcements_enabled = None → 产品默认 true
 ///   toggle count = 1 → true 反转为 false
 ///   ordinary trace default = false，用于证明两个开关相互独立
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用空 saved/env 构造 VoiceSettingsState。
 ///   2. 读取 Agent 任务播报默认值。
 ///   3. 切换一次 Agent 任务播报开关并再次读取。
-///
 /// 预期结果：
 ///   - 正断言：首次安装/升级缺少保存值时播报默认开启。
 ///   - 负断言：切换一次后播报关闭。

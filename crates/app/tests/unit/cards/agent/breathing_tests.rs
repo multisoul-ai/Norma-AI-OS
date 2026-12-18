@@ -2,7 +2,6 @@ use super::*;
 use crate::motion::breathing::{BreathingIntent, BreathingState};
 use runtime::{AgentTaskState, CardAttentionKind, CardAttentionState};
 
-// Helper: maps state+attention to BreathingState via agent_breathing_intent.
 fn agent_breathing_state(
     state: Option<AgentTaskState>,
     attention: Option<CardAttentionState>,
@@ -12,15 +11,12 @@ fn agent_breathing_state(
 
 /// Running 状态（Thinking/RunningTool）使用 Chase 动画，呼吸关闭；
 /// WaitingApproval 保持暖色呼吸。
-///
 /// 数据构造：
 ///   Thinking / RunningTool → Chase 负责动画，breathing intent 为 Inactive
 ///   WaitingApproval → Warm breathing（节奏急促）
-///
 /// 执行过程：
 ///   1. 分别构造 Thinking、RunningTool、WaitingApproval
 ///   2. 调用 agent_breathing_state / agent_chase_intent 映射
-///
 /// 预期结果：
 ///   - Thinking/RunningTool breathing_state 为 Inactive（Chase 接管）
 ///   - Thinking/RunningTool chase_intent 为 true
@@ -61,16 +57,13 @@ fn test_agent_breathing_state_maps_active_states_to_color_groups() {
 
 /// Done 只有在存在未查看完成提醒时使用 Cool 呼吸；已查看或缺失 attention 时静止。
 /// Ready/Failed/Ended/None 保持 Inactive。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   Done + AgentTaskDone(viewed=false) → Cool 呼吸，提示用户查看结果
 ///   Done + AgentTaskDone(viewed=true)  → Inactive，表示用户已查看
 ///   Done + None                        → Inactive，避免缺失 attention 时误闪
-///
 /// 执行过程：
 ///   1. 分别构造 Ready、Done(unviewed/viewed/none)、Failed、Ended、None
 ///   2. 调用 agent_breathing_state 映射
-///
 /// 预期结果：
 ///   - Done 未查看映射为 Cool 呼吸
 ///   - Done 已查看和缺失 attention 映射为 Inactive
@@ -133,16 +126,13 @@ fn test_agent_breathing_state_keeps_terminal_states_static() {
 }
 
 /// Done 的 breathing intent 由通用 attention viewed 状态控制。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   AgentTaskState::Done 表示 provider 已完成当前任务。
 ///   unviewed attention = AgentTaskDone{viewed=false}
 ///   viewed attention   = AgentTaskDone{viewed=true}
-///
 /// 执行过程：
 ///   1. 调用 agent_breathing_intent(Done, unviewed)
 ///   2. 调用 agent_breathing_intent(Done, viewed)
-///
 /// 预期结果：
 ///   - 正断言：未查看 Done 使用 BreathingIntent::Cool
 ///   - 正断言：已查看 Done 使用 BreathingIntent::Inactive

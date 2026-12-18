@@ -95,8 +95,8 @@ fn exchange(server: &ServerIdentity, trusted: &ServerIdentity, accepted: bool) {
 
 /// SQLite 身份记录解码后保持原证书，损坏记录不能生成另一台电脑。
 ///
-/// 数据构造（含关键数值的推导过程）：一份本地生成身份、一个合法 JSON 和一个坏 JSON。
-/// 执行过程（逐步说明系统如何处理）：生成身份 → 编码 → 解码 → 尝试解码坏记录。
+/// 数据构造：一份本地生成身份、一个合法 JSON 和一个坏 JSON。
+/// 执行过程：生成身份 → 编码 → 解码 → 尝试解码坏记录。
 /// 预期结果：合法记录指纹一致；坏记录明确失败且不等于合法记录。
 #[test]
 fn stored_identity_rejects_corruption_without_changing_certificate() {

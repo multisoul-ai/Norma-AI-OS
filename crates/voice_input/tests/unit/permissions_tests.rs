@@ -1,20 +1,17 @@
 use super::{microphone_authorization_from_raw, MicrophoneAuthorization};
 
 /// PERM-1: Apple AVAuthorizationStatus raw values map to MicrophoneAuthorization variants.
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Apple AVAuthorizationStatus raw values (from AVCaptureDevice):
 ///   NotDetermined = 0, Restricted = 1, Denied = 2, Authorized = 3
 ///   Note: Denied and Restricted use the AV ordering (differs from SFSpeechRecognizer).
 ///   Unknown value (99) is out of range and must return None.
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Pass raw 0 → expect NotDetermined
 ///   2. Pass raw 1 → expect Restricted (AV order: Restricted < Denied)
 ///   3. Pass raw 2 → expect Denied
 ///   4. Pass raw 3 → expect Authorized
 ///   5. Pass raw 99 → expect None (unrecognized, must not become Authorized)
-///
 /// 预期结果：
 ///   - 正断言：each valid raw value maps to exactly the matching variant
 ///   - 正断言：raw 1 maps to Restricted, not Denied (AV ordering preserved)

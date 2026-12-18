@@ -33,15 +33,12 @@ fn state(raw: serde_json::Value) -> Option<AgentHookTaskState> {
 }
 
 /// Kimi 事件映射：用 2.2.0 真机载荷字段验证五状态映射，包括 Kimi 专有的两个事件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   载荷字段取自 docs/research/evidence/kimi/hook-payload-samples.jsonl；
 ///   StopFailure 的 error_message = "400 mock failure"；Interrupt 的 reason = "cancelled"。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐个事件调用 parse_hook_event(Kimi, 7, raw) 与 task_state_for_provider_event；
 ///   2. 检查 profile、session_id、tool_name、message。
-///
 /// 预期结果：
 ///   - 正断言：PermissionRequest=WaitingApproval(Bash)，PermissionResult=Thinking，
 ///     Interrupt=Done，StopFailure=Failed("400 mock failure")，Stop=Done，SessionEnd=Ended；

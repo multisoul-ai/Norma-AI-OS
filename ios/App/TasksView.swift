@@ -237,7 +237,7 @@ struct TasksView: View {
         guard active, scenePhase == .active, let machine = model.selected, let revision = model.grant?.revision else { return }
         let catalog = catalog
         // Reuse incremental project streams, with no polling or chat-history reads. Streams end on tab/scene changes.
-        // ponytail: one stream per authorized project; aggregate server-side if large catalogs hit connection limits.
+        // One stream per authorized project.
         let client = model.client
         await withTaskGroup(of: Void.self) { group in
             for project in catalog {

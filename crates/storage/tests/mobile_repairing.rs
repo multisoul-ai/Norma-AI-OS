@@ -1,8 +1,7 @@
 use storage::{MobileAccessStore, MobilePermission, MobileProjectAccess};
 
 /// 已撤销手机经 Mac 再次批准后可以重配，旧范围与迟到权限更新不能复活。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   一个设备 ID，旧/新 token 各 64 个 hex 字符 = 32 字节；旧范围为全项目控制。
 ///   revision：初次注册 1 → 撤销 1+1=2 → 重配 2+1=3。
 /// 执行过程：

@@ -110,7 +110,7 @@ function getSuggestions(raw) {
     if (words[0] === '/theme') return words.length < 3 ? themeChoices(words[1] || '') : [];
     return roots.filter(r => r.command.startsWith(q));
   }
-  // ponytail: 仅模拟明确的中英文示例；生产版将自由表达交给 Norma 解析并校验。
+  // 原型仅匹配预设的中英文示例。
   if (/[不别勿]|删除|delete|remove|右|左|上方|下方|下面|right|left|above|below/.test(q)) return [];
   if (/终端|terminal/.test(q)) return roots.filter(r => r.id === 'terminal');
   if (/浏览器|browser/.test(q)) return roots.filter(r => r.id === 'browser');

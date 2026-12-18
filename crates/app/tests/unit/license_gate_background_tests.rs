@@ -1,20 +1,17 @@
 use std::path::Path;
 
 /// License 激活壳背景：必须打包用户指定的 MP4 并复用 Workspace 低拷贝播放管线。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   optimized video size ≈ 3.1 MiB（CRF 20 H.264，SSIM 0.991001）
 ///   minimum valid size   = 1 MiB = 1 × 1024 × 1024 bytes
 ///   packaged size budget = 4 MiB = 4 × 1024 × 1024 bytes
 ///   decoded dimensions = 1280×720（ffprobe 对指定 MP4 的实际视频流结果）
 ///   packaged asset    = assets/wallpapers/license-gate.mp4
 ///   live frame path   = AVAssetReader 420f CVPixelBuffer → gpui::surface
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 检查打包资源、MP4 ftyp 签名与 1–4 MiB 体积区间
 ///   2. 检查 GateRoot 组装 → 确认激活壳启动并挂载视频背景
 ///   3. 检查渲染路径 → 确认复用 video_wallpaper_surface 而非 CPU RenderImage
-///
 /// 预期结果：
 ///   - 正断言：license-gate.mp4 存在、是 MP4，且不小于 1 MiB
 ///   - 正断言：优化后文件不超过 4 MiB 预算

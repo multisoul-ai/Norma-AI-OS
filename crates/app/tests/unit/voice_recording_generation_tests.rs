@@ -1,17 +1,14 @@
 use super::{VoiceControlState, VoiceTrigger};
 
 /// VC-2B：用户在异步 Provider 启动完成前松键后，迟到 session 不得被安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   recording attempts = 2
 ///   generation 1 = 启动后立即 finish
 ///   generation 2 = 后续新录音
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 第一次 begin → 记录 generation 1
 ///   2. Provider 尚未返回时 finish → phase 进入 Transcribing 并关闭启动接收窗
 ///   3. 第二次 begin → 产生严格更新的 generation 2
-///
 /// 预期结果：
 ///   - 正断言：generation 2 可接收自己的启动结果
 ///   - 负断言：松键后的 generation 1 不得再安装 session 或接收最终文本

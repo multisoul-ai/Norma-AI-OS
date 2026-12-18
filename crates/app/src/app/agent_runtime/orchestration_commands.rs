@@ -345,17 +345,14 @@ mod tests {
     use norma::protocol::AgentTaskReceiptStatus;
 
     /// 已完成任务的取消分类：终态任务不得再触发终端中断
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   terminal_states = 4 个协议终态（succeeded / failed / cancelled / interrupted）
     ///   running_states  = 2 个非终态（queued / running）
     ///   Total           = 4 + 2 = 6 个代表状态
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 逐一分类 4 个终态 → 均得到 Terminal
     ///   2. 分类 queued → 得到 Queued，不发送 Ctrl-C
     ///   3. 分类 running → 得到 Running，仅该状态允许发送 Ctrl-C
-    ///
     /// 预期结果：
     ///   - 正断言：running 明确属于 Running
     ///   - 负断言：所有终态均不属于 Running，避免误中断同一卡片上的新任务
@@ -399,17 +396,14 @@ mod tests {
     }
 
     /// Untracked 状态投影：缺少 Provider Hook 的运行任务不得伪装为可等待的 Submitted。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   coordinator state = running × 1
     ///   tracking          = untracked × 1
     ///   pending override  = 0
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造协调器仍在运行、但 Provider Hook 不完整的任务。
     ///   2. 经过 wire 状态投影。
     ///   3. 检查协议状态与 tracking 字段。
-    ///
     /// 预期结果：
     ///   - 正断言：协议状态为 Untracked，tracking 字段为 untracked。
     ///   - 负断言：不得返回 Submitted 并让 wait 进入轮询。

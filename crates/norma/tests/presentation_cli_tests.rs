@@ -12,18 +12,15 @@ use norma::protocol::{
 use std::fs;
 
 /// Present CLI 命令树：Browser/Preview 应映射为独立高层命令并默认输出 JSON。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   命令数 = 2：browser + preview
 ///   Browser URL = "docs.example.com/guide"（无 scheme，留给执行前规范化）
 ///   Preview path = "./README.md"；显式类型 = Markdown
 ///   `--new` 次数 = 1，仅 Browser 强制创建副本
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `norma present browser ... --new`。
 ///   2. 解析 `norma present preview ... --type markdown`。
 ///   3. 检查两条命令的目标、create_new 与默认输出格式。
-///
 /// 预期结果：
 ///   - 正断言：Browser 和 Preview 都生成单目标 Present 命令。
 ///   - 正断言：Present 默认使用 JSON，Browser 保留显式 `--new`。
@@ -87,18 +84,15 @@ fn present_command_tree_parses_browser_and_preview_with_json_default() {
 }
 
 /// Browser 规范化边界：默认首页、裸地址、自定义 scheme 可用，危险 scheme 必须拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   合法输入数 = 7：空 URL、裸 host、localhost:port、domain:port、IPv6:port、file、自定义 x-apple
 ///   非法输入数 = 2：data + javascript
 ///   空 URL 默认值 = https://www.google.com
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别准备九个 Browser presentation target。
 ///   2. 对无 scheme 输入补 `https://`，包括常见的 host:port 与 IPv6:port。
 ///   3. 保留已有安全 scheme 与自定义 scheme。
 ///   4. 在连接 App 前拒绝两个可执行内容 scheme。
-///
 /// 预期结果：
 ///   - 正断言：七个安全输入得到确定的规范化 URL。
 ///   - 正断言：host:port 不得被误判成自定义 scheme。
@@ -219,17 +213,14 @@ fn browser_preparation_normalizes_safe_urls_and_rejects_executable_schemes() {
 }
 
 /// Present 本地预检错误：缺失 Preview 必须在连接 App 前输出稳定 JSON。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   missing path = 临时目录下 missing.md（明确不创建）
 ///   App socket = 不启动
 ///   期望错误码 = preview_not_found；确定性请求错误退出码=5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 present preview 缺失路径，默认选择 JSON。
 ///   2. run_invocation 在客户端 canonicalize 阶段发现 NotFound。
 ///   3. 在尝试 Provider 凭据或 Socket 连接前渲染协议错误。
-///
 /// 预期结果：
 ///   - 正断言：stdout 是 ok=false、code=preview_not_found，exit_code=5。
 ///   - 正断言：stderr 为空，证明协议输出没有混入诊断。
@@ -277,18 +268,15 @@ fn missing_preview_returns_stable_json_before_app_connection() {
 }
 
 /// Preview 准备边界：相对路径应 canonicalize，可读文件保留，目录与未知类型应拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   临时根目录 = 1
 ///   文件数 = 2：report.md + report.bin
 ///   目录数 = 1：nested
 ///   report.md bytes = 8（"# Report"）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用相对路径准备 Markdown 文件。
 ///   2. 尝试准备目录和无显式类型的 `.bin` 文件。
 ///   3. 再以显式 Text 类型准备同一个 `.bin` 文件。
-///
 /// 预期结果：
 ///   - 正断言：Markdown 与显式 Text 都返回绝对 canonical path。
 ///   - 正断言：目录返回 PreviewNotFile，未知扩展返回 UnsupportedPreviewType。
@@ -361,17 +349,14 @@ fn preview_preparation_canonicalizes_files_and_rejects_directories_or_unknown_ty
 }
 
 /// Present 协议输出：成功结果应扁平化，展示错误应保留专用稳定错误码。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 41
 ///   kind = Browser；disposition = Reused；layout = Master
 ///   error = forbidden_url_scheme；退出码期望 = 5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 渲染 Presented 成功响应。
 ///   2. 渲染 Presentation 专用失败响应。
 ///   3. 解析两份 stdout 并验证稳定字段。
-///
 /// 预期结果：
 ///   - 正断言：成功 result 直接包含 node_id/kind/disposition/layout。
 ///   - 正断言：失败 code=forbidden_url_scheme 且退出码为确定性请求错误 5。

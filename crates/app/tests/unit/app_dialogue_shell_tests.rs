@@ -50,16 +50,13 @@ pub(super) fn continuous_listening_values(
 }
 
 /// DLG-1: Continuous Listening 启动校验不要求 OpenAI API key。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model_root = tempfile 创建的受管根，含 Paraformer 必要文件与匹配安装清单
 ///   interaction_mode = ContinuousListening（表示用户选择持续聆听模式）
 ///   agent_provider = Ollama（显式固定旧业务路径，不依赖产品默认 Provider）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造仅含本地 sherpa 配置的 VoiceSettingsValues
 ///   2. 调用 DialogueControlState::validate_start_provider
-///
 /// 预期结果：
 ///   - 正断言：validate_start_provider 返回 Ok，受管 Paraformer provider 可解析
 ///   - 负断言：校验结果不应因缺少 OpenAI 设置而失败
@@ -73,17 +70,14 @@ fn test_dialogue_start_does_not_require_openai_api_key() {
 }
 
 /// DLG-2: 停止 Continuous Listening 后 phase 回到 Idle，但 models_resident 仍为 true。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始 phase = Idle
 ///   on_listening_started 后 phase = Listening 且 models_resident = true
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 默认 DialogueControlState
 ///   2. 通过 begin_listening_sync_for_tests 进入 Listening
 ///   3. 调用 stop_shell
 ///   4. 读取 phase 与 models_resident
-///
 /// 预期结果：
 ///   - 正断言：stop 后 phase == Idle
 ///   - 正断言：stop 后 models_resident 仍为 true
@@ -122,16 +116,13 @@ fn test_dialogue_stop_returns_idle_but_models_remain_resident() {
 }
 
 /// DLG-3: 麦克风权限被拒绝时，启动应干净失败并在底栏暴露错误。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   mic seam = 注入闭包，固定返回 SpeechError::MicrophoneDenied
 ///   model_dir = tempfile 现存目录（排除 model 缺失干扰）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注入 mic permission seam 返回 MicrophoneDenied
 ///   2. 调用 begin_listening_sync_for_tests
 ///   3. 读取 phase、error_message、effective_voice_label/visual
-///
 /// 预期结果：
 ///   - 正断言：返回 MicrophoneDenied 错误
 ///   - 正断言：phase 保持 Idle
@@ -191,14 +182,11 @@ fn test_dialogue_start_fails_cleanly_when_mic_permission_denied() {
 }
 
 /// DLG-4: 默认 dialogue shell 不覆盖 one-shot voice 底栏。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   state = default → phase Idle；fallback label = Voice；fallback visual = Idle
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造默认 DialogueControlState
 ///   2. 读取 dialogue_voice_label / effective label / effective visual
-///
 /// 预期结果：
 ///   - 正断言：Idle 时 effective label 为 Voice，visual 为 Idle
 ///   - 负断言：Idle 时不应显示 Continuous Listening 或错误文案
@@ -223,15 +211,12 @@ fn test_dialogue_default_maps_bottom_bar_to_voice() {
 }
 
 /// DLG-5: Listening phase 映射 Continuous Listening label 与 Recording visual。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model_dir = tempfile 目录
 ///   启动后 phase = Listening
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过 begin_listening_sync_for_tests 进入 Listening
 ///   2. 读取 effective_voice_label / effective_voice_visual
-///
 /// 预期结果：
 ///   - 正断言：label 为 Continuous Listening
 ///   - 正断言：visual 为 Recording
@@ -261,17 +246,14 @@ fn test_dialogue_listening_maps_bottom_label_to_continuous_listening() {
 }
 
 /// DLG-8: final transcript 应推进 Thinking，并把识别文本投影到顶部 Voice 入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   final transcripts = 1（单次提交「你好」）
 ///   transcript chars  = 2（「你」+「好」）
 ///   expected phase    = 1（Listening → Thinking）
-///
 /// 执行过程：
 ///   1. begin_listening_sync_for_tests 进入 Listening
 ///   2. on_final_transcript("你好") 保存 final 并进入 Thinking
 ///   3. effective_voice_label("Voice") 仲裁顶部入口文案
-///
 /// 预期结果：
 ///   - 正断言：phase == Thinking
 ///   - 正断言：pending_transcript == Some("你好")
@@ -316,12 +298,10 @@ fn test_dialogue_final_transcript_moves_to_thinking() {
 }
 
 /// DLG-10: final transcript 后 Mock echo turn 应保存回复文本并可通过 TTS 进入 Speaking。
-///
 /// 执行过程：
 ///   1. 进入 Listening → Thinking
 ///   2. run_voice_turn_for_tests（默认 echo Mock）
 ///   3. on_reply_ready_for_tests
-///
 /// 预期结果：
 ///   - 正断言：last_reply_text ==「收到：你好」
 ///   - 正断言：phase == Speaking
@@ -367,11 +347,9 @@ fn test_dialogue_echo_turn_reply_text_reaches_speaking() {
 }
 
 /// DLG-14: Speaking 时原始麦克风 SpeechStart 未分类，不能直接截断 assistant TTS。
-///
 /// 执行过程：
 ///   1. 进入 Listening → Thinking → Speaking
 ///   2. 注入 pipeline 原始 SpeechStart（可能是扬声器回声）
-///
 /// 预期结果：
 ///   - 正断言：phase 仍为 Speaking
 ///   - 负断言：recording sink 不得 stop
@@ -417,16 +395,13 @@ fn test_dialogue_unclassified_speech_does_not_truncate_assistant_reply() {
 }
 
 /// DLG-15：最终语音识别文本必须以 info 日志输出，便于默认日志级别直接观察。
-///
 /// 数据构造：
 ///   读取生产 `dialogue/chat.rs`，截取 `FinalTranscript` 分支到状态更新前的日志块；
 ///   默认日志过滤器为 info，因此 debug 不会出现在普通运行日志中。
-///
 /// 执行过程：
 ///   1. 定位 `ListeningPipelineEvent::FinalTranscript(text)` 分支；
 ///   2. 截取紧随其后的日志语句；
 ///   3. 检查日志级别和 transcript 字段。
-///
 /// 预期结果：
 ///   - 正断言：日志块使用 `tracing::info!` 并输出 `%text`；
 ///   - 负断言：不得继续使用只在 debug 级别可见的日志。

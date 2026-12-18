@@ -4,7 +4,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 
 /// [九屏主流程]：参考图 W01–W09 都能从可见控件抵达，且点击后显示对应设计图。
-/// 数据构造（含关键数值的推导过程）：9 张参考图 = W01 列表 + W02 设备 + W03 项目 + W04 对话 + W05 简报 + W06 任务 + W07 通话 + W08 收件箱 + W09 成果。
+/// 数据构造：9 张参考图 = W01 列表 + W02 设备 + W03 项目 + W04 对话 + W05 简报 + W06 任务 + W07 通话 + W08 收件箱 + W09 成果。
 /// 执行过程：1. 从列表进入设备和对话；2. 从对话进入项目、简报、任务和通话；3. 从收件箱进入成果。
 /// 预期结果：每次转场的图像文件名与参考图一致；返回后仍处于原 Workspace；页面无脚本异常。
 (async () => {
@@ -24,7 +24,7 @@ const {chromium} = require('playwright');
     const click=async label=>page.getByRole('button',{name:label,exact:true}).click();
     await expectScreen('W01-workspace-list.png','首页');
     /// [参考图热点反馈]：鼠标经过图片热点不覆盖原型画面，键盘导航仍显示焦点。
-    /// 数据构造（含关键数值的推导过程）：首页 1 个“已连接电脑”热点；透明背景和无阴影各检查 1 项，键盘焦点检查 1 项。
+    /// 数据构造：首页 1 个“已连接电脑”热点；透明背景和无阴影各检查 1 项，键盘焦点检查 1 项。
     /// 执行过程：1. 鼠标移入热点并读取样式；2. 按 Tab 聚焦第一个热点；3. 继续点击进入设备页。
     /// 预期结果：鼠标悬停时没有蓝色覆盖或描边；键盘焦点仍可见；热点仍可点击。
     const deviceSpot=page.getByRole('button',{name:'已连接电脑',exact:true});
@@ -52,7 +52,7 @@ const {chromium} = require('playwright');
     await expectScreen('W06-agent-task.png','Agent 任务');
     await click('返回工作空间对话');
     /// [频道可见回执]：发送给 Codex 的消息应进入同一频道，并显示具名回应。
-    /// 数据构造（含关键数值的推导过程）：发送 1 条 @Codex 消息，模型追加用户消息 1 条及 Codex 回应 1 条。
+    /// 数据构造：发送 1 条 @Codex 消息，模型追加用户消息 1 条及 Codex 回应 1 条。
     /// 执行过程：打开输入 Sheet → 发送消息 → 回到原频道查看最新对话。
     /// 预期结果：用户原文和 Codex 回应同时可见，且不改变 Workspace。
     await click('发送消息或 @Agent');
@@ -82,12 +82,12 @@ const {chromium} = require('playwright');
     assert.deepEqual(errors,[],'九屏流程不应产生页面脚本异常');
 
     /// [创建与纠偏]：保存想法不派工；项目、简报和语音操作都有可见反馈。
-    /// 数据构造（含关键数值的推导过程）：新建 1 个 Workspace，初始任务数 0；原示例 Workspace 有 2 个关联项目和 1 条硬约束。
+    /// 数据构造：新建 1 个 Workspace，初始任务数 0；原示例 Workspace 有 2 个关联项目和 1 条硬约束。
     /// 执行过程：1. 返回列表并保存想法；2. 检查尚未执行；3. 编辑工作简报；4. 在通话中切换静音。
     /// 预期结果：新 Workspace 不出现 Agent 任务；更新和静音有明确状态，原频道的项目不丢失。
     await click('返回收件箱');
     /// [收件箱搜索]：搜索只过滤待办，清除后恢复全部事项。
-    /// 数据构造（含关键数值的推导过程）：当前有 2 件待办；关键词“首屏交接”只命中 1 件成果。
+    /// 数据构造：当前有 2 件待办；关键词“首屏交接”只命中 1 件成果。
     /// 执行过程：打开收件箱搜索 → 输入关键词 → 查看结果 → 清除搜索。
     /// 预期结果：结果中有成果、没有部署决定；清除后两件待办都恢复。
     await click('搜索收件箱');
@@ -100,7 +100,7 @@ const {chromium} = require('playwright');
     await click('前往工作空间列表');
     await click('保存新想法');
     /// [iOS Sheet 手势]：从顶部拖拽条下滑应关闭 Sheet，并可再次打开。
-    /// 数据构造（含关键数值的推导过程）：关闭阈值为 70 CSS px；拖动 110 CSS px，超过阈值 40 px。
+    /// 数据构造：关闭阈值为 70 CSS px；拖动 110 CSS px，超过阈值 40 px。
     /// 执行过程：按住创建 Sheet 拖拽条 → 下移 110 px → 松手 → 重新点击创建入口。
     /// 预期结果：Sheet 关闭且列表仍可操作；重新打开后草稿输入可用。
     const handle=await page.locator('.sheet-handle').boundingBox();
@@ -144,7 +144,7 @@ const {chromium} = require('playwright');
     await click('说一句话给 Norma');
     assert.match(await page.getByRole('status').innerText(),/麦克风已静音/,'静音时不能发送语音指令');
     /// [通话切换工作空间]：切换后通话继续绑定新工作空间，而非退回聊天。
-    /// 数据构造（含关键数值的推导过程）：已有 1 通绑定首屏交接的通话；选择 1 个构思中的已有工作空间。
+    /// 数据构造：已有 1 通绑定首屏交接的通话；选择 1 个构思中的已有工作空间。
     /// 执行过程：点顶部工作空间 → 选择“新人首次连接体验” → 查看通话页标题。
     /// 预期结果：仍在通话页且顶部显示新工作空间，静音状态重置。
     await click('切换当前工作空间');
@@ -155,7 +155,7 @@ const {chromium} = require('playwright');
     assert.deepEqual(errors,[],'创建和纠偏流程不应产生页面脚本异常');
 
     /// [手机视口与验收]：在真实 iPhone 宽度下，设备配对和成果验收仍可直接触达。
-    /// 数据构造（含关键数值的推导过程）：视口 390×844 CSS px；配对后电脑由 2 台增至 3 台；待验收 1 件成果，验收后为 0 件。
+    /// 数据构造：视口 390×844 CSS px；配对后电脑由 2 台增至 3 台；待验收 1 件成果，验收后为 0 件。
     /// 执行过程：1. 在手机视口完成扫码模拟；2. 进入 Workspace 和收件箱；3. 打开成果并验收；4. 返回收件箱检查。
     /// 预期结果：所有点击命中可见控件；新增电脑不虚构项目；验收后待验收卡片不再出现。
     const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true});
@@ -176,7 +176,7 @@ const {chromium} = require('playwright');
     await mobile.getByRole('button',{name:'验收通过',exact:true}).click();
     assert.match(await mobile.getByRole('status').innerText(),/已验收/,'验收通过应有可见反馈');
     /// [归档与重开]：已验收的工作空间可由用户归档并原位重开。
-    /// 数据构造（含关键数值的推导过程）：已验收的工作空间 1 个；归档后为 1 个归档项；重开后归档项为 0 个。
+    /// 数据构造：已验收的工作空间 1 个；归档后为 1 个归档项；重开后归档项为 0 个。
     /// 执行过程：打开设置 → 归档 → 从归档筛选重新进入 → 重开。
     /// 预期结果：归档状态和重开状态均有明确文字；原频道消息仍存在。
     await mobile.getByRole('button',{name:'工作空间设置',exact:true}).click();
@@ -196,7 +196,7 @@ const {chromium} = require('playwright');
     assert.deepEqual(errors,[],'手机视口流程不应产生页面脚本异常');
     await mobile.close();
     /// [短屏 iPhone 可用性]：375×667 视口下，首页主要操作和底部导航应完整可见且能够点击。
-    /// 数据构造（含关键数值的推导过程）：参考图 1024×1536，视口 375×667；原先按 151.48vw 放大时图片高约 852 px，底部导航起点约 662 px，已接近视口底部。
+    /// 数据构造：参考图 1024×1536，视口 375×667；原先按 151.48vw 放大时图片高约 852 px，底部导航起点约 662 px，已接近视口底部。
     /// 执行过程：1. 打开首页并检查筛选、创建和收件箱控件；2. 点击收件箱；3. 确认对应参考图已显示。
     /// 预期结果：三个控件均在视口内、触控盒至少 44×44 CSS px；点击收件箱后进入 W08，页面没有脚本错误。
     const compact=await browser.newPage({viewport:{width:375,height:667},deviceScaleFactor:1,hasTouch:true});
@@ -213,7 +213,7 @@ const {chromium} = require('playwright');
     assert.deepEqual(errors,[],'短屏 iPhone 流程不应产生页面脚本异常');
     await compact.close();
     /// [减少动态效果]：用户要求减少动态效果时，页面淡入和 Sheet 位移动画都应停用。
-    /// 数据构造（含关键数值的推导过程）：系统偏好 reduce；页面动画 1 个、Sheet 动画 1 个，预期启用数为 0。
+    /// 数据构造：系统偏好 reduce；页面动画 1 个、Sheet 动画 1 个，预期启用数为 0。
     /// 执行过程：以 reduce 偏好打开原型 → 进入 Workspace → 打开设置 Sheet。
     /// 预期结果：图片与 Sheet 的 animation-name 均为 none，入口仍可操作。
     const reduced=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});

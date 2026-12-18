@@ -27,17 +27,14 @@ fn init_components_is_idempotent_and_button_constructs() {
 }
 
 /// 克隆输入框主题同步：浅色 Norma 主题必须覆盖组件库残留的深色正文色。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   stale foreground = `0xffffffff`（深色系统主题使用的白色正文）
 ///   stale muted      = `0xffffff80`（白色、50% alpha 的占位文字）
 ///   Paper Blue input = `Theme::paper_blue()`（浅色克隆弹窗实际使用的主题）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 初始化 gpui-component 全局主题。
 ///   2. 注入深色系统主题残留的白色正文与占位色，复现浅色弹窗中的低对比度前置状态。
 ///   3. 调用 Norma 主题同步入口，再读取组件库实际用于 Input 绘制的颜色。
-///
 /// 预期结果：
 ///   - 正断言：Input 正文色等于 Norma 的 `text_primary`，占位色等于 `text_secondary`。
 ///   - 正断言：光标色等于 Norma 的强调色，选择色使用同一强调色。

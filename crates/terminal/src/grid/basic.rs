@@ -1,12 +1,9 @@
 use super::{TerminalColor, TerminalGrid, TerminalNamedColor};
 
 /// 纯 ASCII 写入后，快照首行前两格为 'h'、'i'。
+/// 数据构造：grid 24 行 × 80 列；写入字节 b"hi"
 ///
-/// 数据构造：
-///   grid 24 行 × 80 列；写入字节 b"hi"
-///
-/// 执行过程：
-///   advance(b"hi") → ANSI 解析器把 'h'(列0) 'i'(列1) 写入第 0 行
+/// 执行过程：advance(b"hi") → ANSI 解析器把 'h'(列0) 'i'(列1) 写入第 0 行
 ///
 /// 预期结果：
 ///   - 正断言：rows[0][0].c == 'h'，rows[0][1].c == 'i'
@@ -28,9 +25,7 @@ fn test_plain_ascii_lands_in_first_row() {
 /// 含 ANSI 颜色转义的输入不崩溃，可见字符仍落盘。
 ///
 /// 数据构造：b"\x1b[31mX\x1b[0m" —— 红色前景 'X' 再复位
-///
-/// 执行过程：
-///   advance(b"\x1b[31mX\x1b[0m") → 转义序列被解析消费，'X' 写入第 0 列
+/// 执行过程：advance(b"\x1b[31mX\x1b[0m") → 转义序列被解析消费，'X' 写入第 0 列
 ///
 /// 预期结果：
 ///   - 正断言：rows[0][0].c == 'X'（转义被解析消费，X 正常写入）
@@ -44,19 +39,16 @@ fn test_ansi_escape_does_not_crash_and_char_lands() {
 }
 
 /// DSR 光标位置查询：TerminalGrid 必须按查询发生时的 1-based 坐标回写 CSI 响应。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   可见文本 = b"abc" = 3 个 ASCII 单元格，写入后 cursor 为 0-based (line=0, col=3)
 ///   查询序列 = ESC [ 6 n = [0x1b, b'[', b'6', b'n']，共 4 字节
 ///   终端协议坐标 = (line + 1, col + 1) = (0 + 1, 3 + 1) = (1, 4)
 ///   期望响应 = ESC [ 1 ; 4 R = b"\x1b[1;4R"，共 6 字节
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `advance(b"abc")` → ANSI parser 在第 0 行写入三格，光标移动到第 3 列
 ///   2. `advance(ESC[6n)` → parser 识别 Device Status Report 的 cursor-position 查询
 ///   3. TerminalGrid 从 parser event 取出 PTY 回写字节，供 TerminalSession 发回子进程
 ///   4. snapshot() → 保留 abc，查询控制序列不应变成可见文本
-///
 /// 预期结果：
 ///   - 断言 A：响应精确为 `ESC[1;4R`，使 Grok 等 TUI 能读取当前光标坐标
 ///   - 断言 B：响应不是原点 `ESC[1;1R`，避免错误地忽略已写入的三列
@@ -91,18 +83,15 @@ fn test_dsr_cursor_position_query_returns_current_cursor_to_pty() {
 }
 
 /// OSC 8 链接：解析器应把链接目标保留到中性快照，供 UI 按单元格坐标命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = 80 cols × 24 lines
 ///   OSC 8 open  = ESC ] 8 ; ; https://example.com/docs ESC \\（目标 URI）
 ///   visible text = "docs"，占第 0 行 col 0..3 四个单元格
 ///   OSC 8 close = ESC ] 8 ; ; ESC \\（后续文本不应继承链接）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入 OSC 8 open、文本 "docs"、OSC 8 close 与普通字符 "!"
 ///   2. `TerminalGrid` 解析上游终端单元格的 hyperlink metadata
 ///   3. `snapshot.hyperlink_at` 分别查询链接文字与关闭后的普通字符
-///
 /// 预期结果：
 ///   - 断言 A："docs" 首格可查询到精确目标 URI，证明链接元数据未在快照边界丢失
 ///   - 断言 B：关闭后的 "!" 查询不到链接，证明目标不会泄漏到后续文本
@@ -125,18 +114,15 @@ fn test_snapshot_preserves_osc8_hyperlink_target_by_cell_position() {
 }
 
 /// 裸 http(s) URL 与 OSC 8 目标：快照只应返回经协议校验的安全网页链接。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   row 0 = "Read https://example.com/docs. file:///private"，共 46 个 ASCII cells
 ///   URL 起始 col = len("Read ") = 5
 ///   末尾句点 `.` 是 prose 标点，不属于 URI
 ///   `file:///private` 是非 http(s) scheme，按产品约定不得成为可点击目标
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 80 列 terminal 写入同一行可见文本，不提供 OSC 8 控制序列
 ///   2. 在 http URL 的首格与 file URL 的首格调用 `link_at`
 ///   3. 再输入一个目标为 `javascript:`、可见文字却是 https URL 的 OSC 8 链接，并查询首格
-///
 /// 预期结果：
 ///   - 断言 A：http URL 可识别且会去掉句末标点
 ///   - 断言 B：file URL 不可识别，避免打开本地文件或非网页 scheme
@@ -169,16 +155,13 @@ fn test_snapshot_detects_bare_https_url_and_rejects_unsafe_schemes() {
 }
 
 /// 本机 Markdown 路径：工作区内外的文件都应识别，非文件 URI scheme 不得识别。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   工作区内路径 = "docs/adr/0015-license-hard-gate-outside-workbench.md"，首格 col=0
 ///   工作区外路径 = "../shared/result.md"，首格 col=0，含一个 `..` 父目录分量
 ///   非文件 URI = "ssh://example.com/shared/result.md"，首格 col=0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别写入工作区内路径、工作区外路径和非文件 URI
 ///   2. 对三者首格调用 `preview_path_at`
-///
 /// 预期结果：
 ///   - 正断言：工作区内路径返回完整相对路径
 ///   - 正断言：`..` 路径也返回完整目标，允许只读预览工作区外文件
@@ -213,18 +196,15 @@ fn test_snapshot_detects_local_preview_paths_inside_and_outside_workspace() {
 }
 
 /// ANSI 前景色进入快照，reset 后回到默认前景色。
-///
 /// 数据构造：
 ///   grid 24 行 × 80 列
 ///   输入 b"\x1b[31mR\x1b[0mD"
 ///   31m = ANSI named red foreground；0m = reset 到 default foreground/background/attrs
-///
 /// 执行过程：
 ///   1. advance(31m) → 当前前景色变为 Red
 ///   2. 写入 'R' → rows[0][0] 应记录 Red
 ///   3. advance(0m) → 前景色恢复 Foreground
 ///   4. 写入 'D' → rows[0][1] 应记录 Foreground
-///
 /// 预期结果：
 ///   - 正断言：R 字符存在且 fg == Red
 ///   - 正断言：D 字符存在且 fg == Foreground
@@ -255,16 +235,13 @@ fn test_snapshot_preserves_ansi_foreground_and_reset() {
 }
 
 /// 24-bit true color 前景色进入快照。
-///
 /// 数据构造：
 ///   grid 24 行 × 80 列
 ///   输入 b"\x1b[38;2;1;2;3mT"
 ///   38;2;r;g;b = true color foreground，r=1、g=2、b=3
-///
 /// 执行过程：
 ///   1. advance(true color escape) → 当前前景色变为 RGB(1,2,3)
 ///   2. 写入 'T' → rows[0][0] 应记录 RGB(1,2,3)
-///
 /// 预期结果：
 ///   - 正断言：T 字符存在且 fg == Rgb{1,2,3}
 ///   - 负断言：T 不应退化为默认 Foreground
@@ -288,16 +265,13 @@ fn test_snapshot_preserves_truecolor_foreground() {
 }
 
 /// 256 色背景色进入快照。
-///
 /// 数据构造：
 ///   grid 24 行 × 80 列
 ///   输入 b"\x1b[48;5;22mB"
 ///   48;5;N = indexed background，N=22
-///
 /// 执行过程：
 ///   1. advance(indexed background escape) → 当前背景色变为 Indexed(22)
 ///   2. 写入 'B' → rows[0][0] 应记录 Indexed(22)
-///
 /// 预期结果：
 ///   - 正断言：B 字符存在且 bg == Indexed(22)
 ///   - 负断言：B 不应退化为默认 Background
@@ -324,18 +298,15 @@ fn test_snapshot_preserves_indexed_background() {
 }
 
 /// SGR 文本属性进入快照，reset 后属性清空。
-///
 /// 数据构造：
 ///   grid 24 行 × 80 列
 ///   输入 b"\x1b[1;3;4;9mS\x1b[0mN"
 ///   1=bold，3=italic，4=underline，9=strikeout，0=reset
-///
 /// 执行过程：
 ///   1. advance(1;3;4;9m) → 当前属性打开 bold/italic/underline/strikeout
 ///   2. 写入 'S' → rows[0][0] 应携带四个属性
 ///   3. advance(0m) → 属性清空
 ///   4. 写入 'N' → rows[0][1] 不应携带这些属性
-///
 /// 预期结果：
 ///   - 正断言：S 保留 bold/italic/underline/strikeout
 ///   - 正断言：N 字符存在
@@ -368,18 +339,15 @@ fn test_snapshot_preserves_text_attrs_and_reset() {
 }
 
 /// inverse 和 hidden flags 进入快照，供 UI 层决定如何绘制。
-///
 /// 数据构造：
 ///   grid 24 行 × 80 列
 ///   输入 b"\x1b[7mI\x1b[0m\x1b[8mH"
 ///   7=inverse，8=hidden，0=reset
-///
 /// 执行过程：
 ///   1. advance(7m) → 当前属性打开 inverse
 ///   2. 写入 'I' → rows[0][0].attrs.inverse 应为 true
 ///   3. reset 后 advance(8m) → 当前属性打开 hidden
 ///   4. 写入 'H' → rows[0][1].attrs.hidden 应为 true
-///
 /// 预期结果：
 ///   - 正断言：I 保留 inverse
 ///   - 正断言：H 保留 hidden
@@ -401,17 +369,14 @@ fn test_snapshot_preserves_inverse_and_hidden_attrs() {
 }
 
 /// DECTCEM：CSI ?25l 隐藏光标后，快照必须带上 show_cursor=false。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   默认 TermMode 含 SHOW_CURSOR，因此初始 snapshot.show_cursor = true
 ///   ESC[?25l = DECTCEM off，长 6 字节：ESC [ ? 2 5 l
 ///   ESC[?25h = DECTCEM on，同样 6 字节
-///
 /// 执行过程：
 ///   1. 新建 80×24 grid，读取初始 snapshot
 ///   2. advance(CSI ?25l) 后再 snapshot
 ///   3. advance(CSI ?25h) 后再 snapshot
-///
 /// 预期结果：
 ///   - 正断言：默认显示光标
 ///   - 正断言：?25l 后 show_cursor=false，避免 TUI 把硬件光标停在输入框左缘时 Norma 再画一层

@@ -1,18 +1,15 @@
 use super::*;
 
 /// TTS-PERSIST-4：替换凭据落盘失败后必须完整恢复旧 working credential 与手动 Voice 证明。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial batch = profile(3) + credential(2) + validation proof(3) = 8 writes
 ///   replacement batch = validation deletes(3) + credential store/ref(2) = 5 writes
 ///   compensation batch = credential ref restore(1) + rejected item delete(1) + proof restore(3)
 ///                      = 5 writes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保存并验证旧 Key + Turbo + manual_voice_restore，完成 8 项初始写入。
 ///   2. 验证新 Key，取走包含 5 项操作的替换批次，再模拟该批次失败。
 ///   3. 读取回滚后的账户、三元组 readiness 与 5 项补偿写入。
-///
 /// 预期结果：
 ///   - 正断言：旧 ref、secret、Ready 状态和手动 Voice 证明全部恢复。
 ///   - 正断言：失败后生成精确的 ref/Keychain/proof 补偿批次。
@@ -128,17 +125,14 @@ fn test_failed_minimax_replacement_persistence_restores_working_validation() {
 }
 
 /// TTS-PERSIST-5：Preview 期间修改 MiniMax Profile 后，旧响应不得验证新三元组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   preview profile = Turbo + manual_voice_a
 ///   edited profile = Turbo + manual_voice_b
 ///   profile generations = G 与 G + 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 配置并连接 manual_voice_a，记录 Preview 启动时的 generation G。
 ///   2. Preview 返回前把 Voice 改为 manual_voice_b，使 generation 推进为 G + 1。
 ///   3. 用旧 G 尝试记录证明，再用当前 generation 记录证明。
-///
 /// 预期结果：
 ///   - 正断言：当前 generation 能为实际当前三元组生成证明并进入 Ready。
 ///   - 负断言：旧 G 响应不得为未被该响应合成的 manual_voice_b 生成证明。
@@ -194,17 +188,14 @@ fn test_stale_minimax_preview_cannot_validate_edited_profile() {
 }
 
 /// TTS-PERSIST-6：手动 Voice 证明落盘失败后必须撤销内存 Ready 并补偿删除残留键。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial batch = profile(3) + credential(2) = 5 writes
 ///   validation batch = credential/model/Voice proof = 3 writes
 ///   compensation batch = credential/model/Voice deletes = 3 writes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保存 Key + Turbo + manual_voice_proof_failure，但暂不记录 Preview 证明。
 ///   2. 记录成功 Preview，使内存暂时 Ready，并取走 3 项证明写入。
 ///   3. 模拟证明批次失败，读取 readiness 与 3 项补偿删除。
-///
 /// 预期结果：
 ///   - 正断言：失败后回到 VoiceValidationRequired，并生成三项补偿删除。
 ///   - 负断言：未持久化的证明不得继续让当前会话保持 Ready。
@@ -285,17 +276,14 @@ fn test_failed_minimax_validation_persistence_revokes_in_memory_readiness() {
 }
 
 /// TTS-PERSIST-7：旧证明删除批次不得提前消费随后排队的新证明 rollback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial validated tuple = Turbo + manual_voice_batch_a
 ///   old-proof removal batch = model update(1) + proof deletes(3) = 4 writes
 ///   new-proof batch = credential/model/Voice proof sets = 3 writes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完成初始凭据与 Voice A 证明落盘，使状态为 Ready。
 ///   2. 切换 HD，取走含旧证明删除的 4 项批次；该批次运行期间记录新 Preview 证明。
 ///   3. 完成旧删除批次，确认新 rollback 仍在；再让新证明批次失败。
-///
 /// 预期结果：
 ///   - 正断言：旧删除批次完成后，新证明 rollback 仍阻止下一次 Preview。
 ///   - 正断言：新证明批次失败会撤销 Ready。
@@ -381,18 +369,15 @@ fn test_old_validation_delete_batch_cannot_finish_new_validation_write() {
 }
 
 /// TTS-PERSIST-8：重复选择完全相同的 MiniMax Profile 不得清除已有手动 Voice 证明。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   profile tuple = Turbo + manual_voice_unchanged + Manual
 ///   repeated model selections = 1
 ///   repeated full tuple selections = 1
 ///   expected generation delta = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 配置、连接并验证手动 Voice，使当前三元组进入 Ready。
 ///   2. 重复设置同一个 Turbo model，再重复提交完全相同的三元组。
 ///   3. 读取两个 changed 返回值、Profile generation 与 readiness。
-///
 /// 预期结果：
 ///   - 正断言：重复操作均报告 unchanged，generation 保持不变且仍为 Ready。
 ///   - 负断言：原样提交不得清除证明并退回 VoiceValidationRequired。

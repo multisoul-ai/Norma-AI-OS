@@ -89,11 +89,9 @@ mod tests {
     /// [场景描述]：同一 engine 连续派多个活时，名字应轮换而不是总落在第一个上。
     ///
     /// 数据构造：Alan、Bella 均空闲；画布上 Alan 已有 1 张幕僚卡、Bella 有 0 张。
-    ///
     /// 执行过程：
     ///   1. busy 都为 false，持平 → 比较同名卡数：Alan=1、Bella=0
     ///   2. 选卡数少的 Bella
-    ///
     /// 预期结果：
     ///   - 选中 Bella：Alan 已占一张卡，不应再被重复选中
     ///   - 若 Bella 忙而 Alan 空闲则仍选 Alan：busy 优先于卡数

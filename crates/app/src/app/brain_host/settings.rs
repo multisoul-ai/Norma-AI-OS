@@ -11,9 +11,7 @@ pub(crate) struct BrainSettingsView {
     pub settings: BrainSettings,
     pub running: bool,
     pub installed: Vec<BackendKind>,
-    /// 正在安装的后端。
     pub installing: Option<BackendKind>,
-    /// 上一次安装失败的后端与原因。
     pub install_error: Option<(BackendKind, String)>,
     /// Codex、OpenCode 可选的模型。
     pub model_lists: std::collections::HashMap<BackendKind, super::ModelList>,

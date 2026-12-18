@@ -82,17 +82,14 @@ fn prepare_bundle(paths: &InstallPaths) {
 }
 
 /// 凭证权限修复：受管 Token 被放宽到 0644 时不得继续显示 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   secure mode   = 0o600
 ///   insecure mode = 0o644
 ///   leaked bits   = 0o644 - 0o600 = group/other read 共 2 组
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 正常安装 Codex 四组件并保存原 Token。
 ///   2. 外部把凭证权限改成 0644，再执行 inspect。
 ///   3. 执行 install_or_repair，并读取权限与 Token。
-///
 /// 预期结果：
 ///   - 正断言：0644 被报告为可修复失败，repair 恢复精确 0600。
 ///   - 正断言：修复不轮换仍有效 Token。
@@ -154,17 +151,14 @@ fn insecure_managed_credential_is_not_ready_and_repair_restores_0600() {
 }
 
 /// OpenCode 安装器冲突：未受管同路径插件必须以 Conflict 返回并保持内容。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   plugin files = 1
 ///   managed markers = 0
 ///   install attempts = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 OpenCode 目标路径写入用户插件。
 ///   2. 调用 install_or_repair(OpenCode)。
 ///   3. 检查 Hook 组件、汇总状态与原始内容。
-///
 /// 预期结果：
 ///   - 正断言：Hook 返回精确路径 Conflict，汇总为 NeedsRepair。
 ///   - 负断言：不得覆盖用户插件或错误显示 Ready。

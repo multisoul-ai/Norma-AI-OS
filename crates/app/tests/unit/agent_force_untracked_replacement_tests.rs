@@ -27,19 +27,16 @@ impl PtyBackend for RecordingPtyBackend {
 }
 
 /// 强制替换 Untracked pending：旧正文必须先清除，旧 task_ref 保留 interrupted。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active Untracked tasks = first(1) + forced second(1)
 ///   first pending stage     = SubmitEnter（正文已写、Enter 尚未写）
 ///   cleanup writes          = Ctrl+U = 0x15 × 1
 ///   expected writes         = first text + Ctrl+U + second text = 3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 关闭测试 Hook，使 Codex 成为 Untracked，并创建就绪的 Alan。
 ///   2. 派发 first，生产路径立即写正文并等待 100ms Enter。
 ///   3. 在 Enter 前以 force-untracked 派发 second。
 ///   4. 查询旧 task_ref，并检查 PTY 分段写入。
-///
 /// 预期结果：
 ///   - 正断言：旧任务为 interrupted，新任务为 Untracked。
 ///   - 正断言：PTY 先写 first，再写 Ctrl+U，最后写 second。
@@ -168,10 +165,9 @@ fn test_force_untracked_clears_typed_pending_before_replacement() {
 
 /// 豆包向忙碌的无 Hook AgentCard 派新任务：直接替换旧任务，无额外授权。
 ///
-/// 数据构造（含关键数值的推导过程）：Alan 卡片 1 张；第一次任务 1 个；
+/// 数据构造：Alan 卡片 1 张；第一次任务 1 个；
 /// 第二次豆包派发 1 个，预期活跃任务仍只有 1 个，旧任务转 interrupted。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 关闭 Hook，创建并激活 Alan/Codex，使其处于 Untracked。
 ///   2. 通过普通来源派发 first，再通过 DoubaoVoice 派发 second。
 ///   3. 读取两个真实任务回执和 coordinator 状态。

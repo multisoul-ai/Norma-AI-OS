@@ -2,20 +2,17 @@ use super::*;
 use canvas::{CanvasNodeKind, CanvasRect, NodeType, PreviewType};
 
 /// Preview spawn 只创建 canvas 描述节点，不注册 live node，也不产生 session checkpoint。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = CanvasRect::new(12, 24, 640, 420)
 ///   path = "/tmp/preview.md"，explicit_type = Some(Markdown)
 ///   document.next_id 初始为 1，因此 spawn_preview_from_path 返回 node_id=1
 ///   Preview 不是 live PTY，因此 live_len 应保持 0，node_caps(1) 应为 Caps::NONE
-///
 /// 执行过程：
 ///   1. Runtime::new()
 ///   2. spawn_preview_from_path(path, Some(Markdown), bounds)
 ///      → document.add_node(NodeKind::Preview(...), bounds)
 ///      → 不调用 TermLive::spawn_command，不写 live map
 ///   3. 查询 document、caps、node_view、session checkpoints
-///
 /// 预期结果：
 ///   - 正断言：document 中存在 Preview 节点，path 和 explicit_type 完整保存
 ///   - 正断言：Preview caps 为 Caps::NONE，live_len 为 0
@@ -77,18 +74,15 @@ fn test_spawn_preview_creates_document_only_node_without_live_session() {
 }
 
 /// 多图 Preview spawn 把选择顺序持久化到同一 canvas 节点，且仍不注册 live session。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   paths = [cover.png, detail.png, ending.png]
 ///   图片总数 = 1 个主路径 + 2 个 additional_paths = 3
 ///   document.next_id 初始为 1，因此新节点 id = 1
 ///   Preview live node 数 = 0（图片读取仍由 app 层负责）
-///
 /// 执行过程：
 ///   1. Runtime::new() 创建空文档。
 ///   2. spawn_preview_from_paths 按用户选择顺序创建一个 Preview 节点。
 ///   3. 从节点的 PreviewSpec 展开 all_paths，并检查 runtime live 状态。
-///
 /// 预期结果：
 ///   - 正断言：一个节点按 cover → detail → ending 保存三张图片。
 ///   - 正断言：节点类型为 Preview，live_len 仍为 0。
@@ -137,20 +131,17 @@ fn test_spawn_preview_from_paths_preserves_gallery_order_in_one_node() {
 }
 
 /// Browser spawn 只创建 canvas 描述节点，不注册 live node，也不产生 session checkpoint。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = CanvasRect::new(20, 30, 960, 640)
 ///   url = "https://example.com"
 ///   title = None（首次加载前尚无 WebView document title）
 ///   document.next_id 初始为 1，因此 spawn_browser 返回 node_id=1
-///
 /// 执行过程：
 ///   1. Runtime::new()
 ///   2. spawn_browser(url, title, bounds)
 ///      → document.add_node(NodeKind::Browser(...), bounds)
 ///      → 不调用 TermLive::spawn_command，不写 live map
 ///   3. 查询 document、caps、node_view、session checkpoints
-///
 /// 预期结果：
 ///   - 正断言：document 中存在 Browser 节点，url 和 title 完整保存
 ///   - 正断言：Browser caps 为 Caps::NONE，live_len 为 0

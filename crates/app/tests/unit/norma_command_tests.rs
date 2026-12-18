@@ -12,15 +12,12 @@ use runtime::Runtime;
 use std::path::PathBuf;
 
 /// Norma executor：创建 Terminal 应走 runtime spawn、触发布局，并标记 canvas/session dirty。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   area = 1200x900，zoom=1.0；初始 document.nodes = 0，live_len = 0；
 ///   Terminal shell=None，因此 executor 使用 runtime 默认 shell。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. execute_card_command_for_area(Create Terminal, area, zoom)
 ///   2. executor 调用 Runtime::spawn_terminal 创建 live node
-///
 /// 预期结果：
 ///   - 正断言：返回 Created{node_id=1}，document 与 live registry 都有节点
 ///   - 正断言：effects 同时标记 canvas_dirty/session_dirty
@@ -76,17 +73,14 @@ fn test_norma_terminal_create_spawns_live_node_and_marks_dirty() {
 }
 
 /// Norma executor：删除不存在节点应返回 NotFound，不能触发布局或 dirty effects。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   missing node_id = 99
 ///   初始 document.nodes = 0
 ///   area/zoom 只用于潜在 reflow；由于节点不存在，不应使用它改变布局
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. execute_card_command_for_area(Delete{99})
 ///   2. runtime.remove_node(99) 返回 false
 ///   3. executor 返回 CardCommandError::NotFound
-///
 /// 预期结果：
 ///   - 正断言：返回 NotFound{99}
 ///   - 正断言：document 仍为空
@@ -127,15 +121,12 @@ fn test_norma_delete_missing_node_returns_not_found_without_side_effects() {
 }
 
 /// Norma executor：Preview 命令应创建 canvas Preview 节点，但不启动 live runtime。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   path = "/tmp/report.md"；explicit_type = Markdown；area = 800x600；
 ///   zoom=1.0；初始 document.nodes = 0，live_len = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. execute_card_command_for_area(Create Preview)
 ///   2. Runtime::spawn_preview_from_path 创建 canvas-only 节点并返回 Created
-///
 /// 预期结果：
 ///   - 正断言：document 中保存 Preview spec，effects 只标记 canvas_dirty
 ///   - 负断言：不应启动 Terminal live node，也不应创建非 Preview kind
@@ -206,14 +197,11 @@ fn test_norma_preview_create_spawns_canvas_preview_without_live_node() {
 }
 
 /// Norma executor：List summary 应暴露 Agent alias，供 voice planner 做目标路由。
+/// 数据构造：agent node_id = 1；profile = Codex；alias = Alan；List 不需要 live node。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   agent node_id = 1；profile = Codex；alias = Alan；List 不需要 live node。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 添加 Agent(alias=Alan) 后执行 List
 ///   2. 读取 Listed cards[0] 的 title、alias 与 kind
-///
 /// 预期结果：
 ///   - 正断言：summary title/alias 是 Alan，kind 是 Agent(Codex)
 ///   - 负断言：alias 不应丢失为 None
@@ -270,14 +258,11 @@ fn test_norma_list_summary_includes_agent_alias() {
 }
 
 /// Norma executor：List summary 应保留 OpenCode Agent profile，供外部控制端识别卡片类型。
+/// 数据构造：agent node_id = 1；profile = OpenCode；alias=None → title 回退 "OpenCode"。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   agent node_id = 1；profile = OpenCode；alias=None → title 回退 "OpenCode"。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 添加 OpenCode Agent 后执行 List
 ///   2. 读取 Listed cards[0] 的 title 与 kind
-///
 /// 预期结果：
 ///   - 正断言：summary title 为 OpenCode，kind 是 Agent(OpenCode)
 ///   - 负断言：不应误标为 Codex
@@ -332,13 +317,10 @@ fn test_norma_list_summary_preserves_opencode_agent_profile() {
 }
 
 /// Norma executor：submit 补换行只在 app 执行层发生，避免 CLI parse 阶段重复追加。
+/// 数据构造：input 无换行；submit=true → 追加 1 个 '\n'；已有 "pwd\n" 不追加第二个。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   input 无换行；submit=true → 追加 1 个 '\n'；已有 "pwd\n" 不追加第二个。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别调用 text_for_submit(input,true)、text_for_submit("pwd\n",true)、text_for_submit(input,false)
-///
 /// 预期结果：
 ///   - 正断言：submit=true 且无换行时补一个换行，已有换行时保持单个换行
 ///   - 负断言：submit=false 不应补换行，也不应产生双换行
@@ -367,15 +349,12 @@ fn test_norma_submit_text_appends_single_newline_in_executor_layer() {
 }
 
 /// Norma executor：Browser 命令应创建 canvas Browser 节点，但不启动 live runtime。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   url = "https://example.com"；area = 1000x700；zoom=1.0；
 ///   初始 document.nodes = 0，live_len = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. execute_card_command_for_area(Create Browser)
 ///   2. Runtime::spawn_browser 创建 canvas-only 节点并返回 Created
-///
 /// 预期结果：
 ///   - 正断言：document 中保存 Browser spec，effects 只标记 canvas_dirty
 ///   - 负断言：不应启动 Terminal live node，也不应创建非 Browser kind
@@ -444,15 +423,12 @@ fn test_norma_browser_create_spawns_canvas_browser_without_live_node() {
 }
 
 /// Norma executor：List summary 应暴露 Browser kind 和标题 fallback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   browser node_id = 1；url = "https://docs.example.com/path"；
 ///   title = None → summary title 从 host 推导为 docs.example.com。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 添加 Browser(title=None) 后执行 List
 ///   2. 读取 Listed cards[0] 的 title 与 kind
-///
 /// 预期结果：
 ///   - 正断言：summary title 为 docs.example.com，kind 是 Browser
 ///   - 负断言：Browser 不应误标为 Preview

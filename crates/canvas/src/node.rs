@@ -15,7 +15,7 @@ pub use ego::{BrowserSurfaceKind, EgoCardPhase, EgoLiteSpec};
 
 pub type NodeId = u64;
 
-/// 普通矩形节点（本切片用于验证拖拽/选中）。color 为 0xRRGGBB。
+/// 普通矩形节点。color 为 0xRRGGBB。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct RectNode {
     pub color: u32,
@@ -129,21 +129,18 @@ mod tests {
     use super::*;
 
     /// Agent 节点只保存 profile 描述，并按 profile 暴露显示标题与类型。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Claude Agent: profile=Claude
     ///   Codex Agent:  profile=Codex
     ///   Cursor Agent: profile=Cursor
     ///   OpenCode Agent: profile=OpenCode
     ///   runtime session 不在 canvas 层构造，因此这里没有 session_id 字段
-    ///
     /// 执行过程：
     ///   1. 构造 NodeKind::Agent(Claude)
     ///   2. 构造 NodeKind::Agent(Codex)
     ///   3. 构造 NodeKind::Agent(Cursor)
     ///   4. 构造 NodeKind::Agent(OpenCode)
     ///   5. 调用 node_type / display_title
-    ///
     /// 预期结果：
     ///   - 正断言：Claude/Codex/Cursor/OpenCode Agent 类型都是 NodeType::Agent
     ///   - 正断言：标题分别为 "Claude"、"Codex"、"Cursor" 和 "OpenCode"
@@ -238,17 +235,14 @@ mod tests {
     }
 
     /// Agent alias 是可持久化显示名；旧 snapshot 缺失 alias 时应兼容恢复为 None。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   legacy_json = {"Agent":{"profile":"Codex"}}，字段数 1，缺少 alias
     ///   aliased Agent: profile=Codex, alias="Alan"
     ///   display_title 优先 alias，其次 profile title
-    ///
     /// 执行过程：
     ///   1. 反序列化 legacy_json 为 NodeKind
     ///   2. 构造 alias=Alan 的 NodeKind
     ///   3. 分别读取 display_title 与 alias 字段
-    ///
     /// 预期结果：
     ///   - 正断言：legacy alias 为 None，标题仍是 Codex
     ///   - 正断言：aliased 标题显示 Alan
@@ -291,16 +285,13 @@ mod tests {
     }
 
     /// Term/Rect 节点只暴露节点类型和默认标题，不暴露 runtime session。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Term: TermSpec（空描述，runtime 负责实际 session）
     ///   Rect: color=0x4080ff（颜色不影响 terminal helper）
-    ///
     /// 执行过程：
     ///   1. 构造 NodeKind::Term(TermSpec)
     ///   2. 构造 NodeKind::Rect
     ///   3. 分别调用 node_type / display_title
-    ///
     /// 预期结果：
     ///   - 正断言：Term 类型是 NodeType::Term，标题为 "Terminal"
     ///   - 正断言：Rect 类型是 NodeType::Rect，标题为 "Node"
@@ -334,17 +325,14 @@ mod tests {
     }
 
     /// Preview 节点只保存本地文件路径和可选显式类型，并可完整 serde 往返。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   path = "/tmp/report.md"（绝对本地路径，内容不进入 canvas 层）
     ///   explicit_type = Some(Markdown)（用户或后续 agent 可显式指定类型）
     ///   snapshot payload 字段数 = 2（path + explicit_type），不包含文件内容字段
-    ///
     /// 执行过程：
     ///   1. 构造 NodeKind::Preview(PreviewSpec)
     ///   2. 调用 node_type / display_title
     ///   3. serde_json 序列化后再反序列化
-    ///
     /// 预期结果：
     ///   - 正断言：Preview 类型是 NodeType::Preview，标题优先显示文件名 report.md
     ///   - 正断言：serde 往返后 kind 与原始值一致，路径和显式类型仍保留
@@ -381,17 +369,14 @@ mod tests {
     }
 
     /// Browser 节点只保存网页地址和可选标题，并可完整 serde 往返。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   url = "https://example.com/docs"，网页内容不进入 canvas 层
     ///   title = Some("Docs")，标题来自 app 层 WebView 回调
     ///   snapshot payload 字段数 = 2（url + title），不包含 HTML、cookie 或 cache 字段
-    ///
     /// 执行过程：
     ///   1. 构造 NodeKind::Browser(BrowserSpec)
     ///   2. 调用 node_type / display_title
     ///   3. serde_json 序列化后再反序列化
-    ///
     /// 预期结果：
     ///   - 正断言：Browser 类型是 NodeType::Browser，标题优先显示 "Docs"
     ///   - 正断言：serde 往返后 kind 与原始值一致，url/title 仍保留
@@ -432,17 +417,14 @@ mod tests {
     }
 
     /// Browser 无标题时用 URL host 做标题，URL 不可解析时回退为 Browser。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   titled url = "https://docs.example.com/path"，host = docs.example.com
     ///   invalid url = "not a url"，没有 scheme/host
     ///   title=None，display_title 必须从 URL fallback 推导
-    ///
     /// 执行过程：
     ///   1. 构造 title=None 且 URL 有 host 的 Browser kind
     ///   2. 构造 title=None 且 URL 不可解析的 Browser kind
     ///   3. 分别调用 display_title
-    ///
     /// 预期结果：
     ///   - 正断言：可解析 URL 标题为 docs.example.com
     ///   - 正断言：不可解析 URL 标题为 Browser

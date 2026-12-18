@@ -363,17 +363,14 @@ mod tests {
     use std::path::PathBuf;
 
     /// Ctrl+C 产生的 runtime Ended 状态必须原样暴露给 Norma 路由快照。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   runtime terminal states = 2（Ended、Ready）；
     ///   Norma routing states = 2（Ended、Ready）；
     ///   Ctrl+C path = 1（Ended → Ended）。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 将 Ctrl+C 后的 `runtime::AgentTaskState::Ended` 投影为 Agent roster 状态。
     ///   2. 以 Ready 作为非中断对照，避免把所有终态都误报为已中断。
     ///   3. 比较投影结果，供后续 Norma 直接寻址路由消费。
-    ///
     /// 预期结果：
     ///   - 正断言：Ended 必须映射为 `agent::AgentTaskState::Ended`。
     ///   - 正断言：Ready 必须保持 Ready。
@@ -401,17 +398,14 @@ mod tests {
     }
 
     /// Provider 级追踪：只有当前 Provider 的完整 Hook 为 Ready 时才允许 Managed。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Ready states     = 1
     ///   non-ready states = Missing + Outdated + Conflict + Failed + Unsupported = 5
     ///   Total            = 1 + 5 = 6 个 Hook 组件状态
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 将当前 Provider 的 Ready Hook 投影到 Agent tracking。
     ///   2. 将 5 种不完整或不可用状态逐一投影。
     ///   3. 比较 Managed 与 Untracked 边界。
-    ///
     /// 预期结果：
     ///   - 正断言：Ready 唯一映射为 Managed。
     ///   - 正断言：5 种非 Ready 状态均映射为 Untracked。

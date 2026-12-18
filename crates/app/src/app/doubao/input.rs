@@ -135,7 +135,7 @@ async fn capture(
             .map_err(|error| {
                 LocalizedText::new("doubao.microphone_start_reason").with_arg("reason", error)
             })?;
-    // ponytail: 缓冲最多五分钟 PCM（16,000 × 2 × 300 = 9.6 MB），更长录音再改为落盘。
+    // 缓冲最多五分钟 PCM（16,000 × 2 × 300 = 9.6 MB）。
     let mut bytes = 0;
     let result = loop {
         tokio::select! {

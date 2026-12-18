@@ -19,18 +19,15 @@ fn ready_status() -> EgoCardStatus {
 }
 
 /// Ego 协议成功结果：展示响应必须包含卡片、Task Space、所有权和降级模式。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id=42，task_space_id="space-7"
 ///   master=false（创建 Ego 不得自动进入 Master）
 ///   capture_mode=external_window（POC 未通过专用窗口定向闸门）
 ///   schema_version=1（沿用现有 Norma 协议版本）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 EgoPresented(created) 结果
 ///   2. 通过 JSON 输出协议渲染
 ///   3. 解析 envelope 并读取嵌套 status
-///
 /// 预期结果：
 ///   - 正断言：node_id、Task Space ID、phase、capture mode 均可机器读取
 ///   - 正断言：disposition 为 created 且 master=false
@@ -80,17 +77,14 @@ fn test_ego_presented_json_exposes_external_mode_and_non_master_state() {
 }
 
 /// Ego 协议错误：忙碌冲突必须稳定表达当前所有者并使用业务退出码。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   owner node_id=10，challenger node_id=20
 ///   retryable=false（第一版无排队、抢占或自动重试）
 ///   业务校验错误退出码=5（沿用现有协议错误分类）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 EgoErrorCode::Busy
 ///   2. 渲染 JSON 错误 envelope
 ///   3. 检查结构化 code、消息和退出码
-///
 /// 预期结果：
 ///   - 正断言：code=busy、exit_code=5、消息包含 owner 10
 ///   - 负断言：错误不得标记 retryable，也不得降级为 internal_error

@@ -3,17 +3,14 @@ use std::io::Cursor;
 use std::path::Path;
 
 /// CAH-1：Native Messaging frame 必须按 payload 字节数写入 4-byte native-endian 长度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   payload = UTF-8 JSON `{"text":"登录"}`；两个汉字各占 3 bytes；
 ///   frame bytes = 4-byte length prefix + payload.len()；
 ///   payload.len() 小于 1 MiB = 1024 * 1024 bytes 上限。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 payload 写入内存 writer。
 ///   2. 独立读取前 4 bytes 并按 native endian 解释长度。
 ///   3. 再通过 reader seam 解帧，验证 Unicode JSON 原样返回。
-///
 /// 预期结果：
 ///   - 正断言：前缀精确等于 UTF-8 payload 字节数，而不是字符数。
 ///   - 正断言：frame 总长精确等于 4 + payload.len()。
@@ -60,17 +57,14 @@ fn test_native_message_frame_uses_byte_length_and_round_trips_unicode_json() {
 }
 
 /// CAH-2：Chrome Native Messaging host manifest 必须只授权固定扩展 origin。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   extension_id = 32 个字符，由 manifest 公钥 SHA-256 前 16 bytes 的 32 个半字节推导；
 ///   allowed_origins = 1，只允许 Norma 官方扩展；
 ///   host path = `/Applications/Norma OS.app/Contents/MacOS/norma-browser-auth-host`，绝对路径。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用打包后的绝对 helper 路径生成 Native Messaging manifest JSON。
 ///   2. 解析 JSON 并读取 name/type/path/allowed_origins。
 ///   3. 检查 Chrome 用户级 manifest 安装路径。
-///
 /// 预期结果：
 ///   - 正断言：host name/type/path 与 Chrome 协议精确匹配。
 ///   - 正断言：allowed_origins 只有固定 `chrome-extension://.../`。
@@ -126,17 +120,14 @@ fn test_native_host_manifest_allows_only_bundled_chrome_extension() {
 }
 
 /// CAH-3：扩展安装指引必须从运行中 `.app` 定位到随包 Resources 目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   executable depth = `Contents/MacOS/norma-os` 3 层；
 ///   resource sibling = 从 MacOS 上移 1 层到 Contents，再进入 Resources；
 ///   extension directory count = 1，固定为 `browser-auth-extension`。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入标准 macOS `.app` 主程序绝对路径。
 ///   2. 通过纯路径 seam 推导 bundled extension 目录。
 ///   3. 比较目标目录，并确认未错误落到 MacOS helper 目录。
-///
 /// 预期结果：
 ///   - 正断言：路径精确为 `Contents/Resources/browser-auth-extension`。
 ///   - 负断言：路径不得仍位于 `Contents/MacOS`。
@@ -157,18 +148,15 @@ fn test_bundled_extension_path_is_resolved_from_app_resources() {
 }
 
 /// CAH-4：Native Messaging 读写双方都必须在分配前拒绝超过 1 MiB 的 frame。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   max = 1024 * 1024 = 1_048_576 bytes；
 ///   oversized = max + 1 = 1_048_577 bytes；
 ///   read fixture = 4-byte oversized prefix，不附加 payload，用于证明先验拒绝；
 ///   write fixture = oversized 个 0 byte。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. reader 读取 oversized prefix，在分配/读取 payload 前返回 InvalidData。
 ///   2. writer 收到 oversized slice，在写 prefix 前返回 InvalidInput。
 ///   3. 检查 writer 仍为空，证明没有留下半帧。
-///
 /// 预期结果：
 ///   - 正断言：read/write 分别返回 InvalidData 与 InvalidInput。
 ///   - 负断言：writer 不得写出任何 oversized frame bytes。

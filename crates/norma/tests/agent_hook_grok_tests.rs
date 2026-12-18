@@ -7,18 +7,15 @@ use norma::protocol::AgentProfile;
 use serde_json::json;
 
 /// Grok Build PreToolUse：官方 camelCase Hook 载荷应归一化为 Norma 的运行工具状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 23（与 session 后缀一致，便于识别路由目标）
 ///   hookEventName = "PreToolUse"（Grok 官方字段名）
 ///   sessionId = "grok-session-23"（Grok 官方 camelCase 会话字段）
 ///   toolName = "Bash"（本次工具调用名称）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. parse_hook_event(Grok, 23, raw) 读取官方 camelCase 字段；
 ///   2. 将 source 映射为 AgentProfile::Grok；
 ///   3. 将 PreToolUse 映射为 RunningTool，并保留工具名。
-///
 /// 预期结果：
 ///   - 正断言：profile、session_id、tool_name 与 RunningTool(Bash) 均正确；
 ///   - 负断言：profile 不得误标为 Codex，状态不得误标为 WaitingApproval。
@@ -73,19 +70,16 @@ fn grok_camel_case_pre_tool_use_maps_to_running_tool() {
 }
 
 /// Grok Build Hook 安装：写入专属配置、幂等安装，并在卸载时保留第三方 Hook。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   target = Grok；官方事件数 = hook_events_for_source(Grok).len()
 ///   install 次数 = 2 → 幂等后 Norma command 数 = 官方事件数 + 1（AskUserQuestion 问答）
 ///   第三方 PreToolUse command 数 = 1 → install/uninstall 前后都必须保持 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时 Grok Hook JSON 中预置一个第三方 PreToolUse command；
 ///   2. 连续两次 install_hook_config(Grok)，写入 `forward --source grok`；
 ///   3. 验证专属文件已被识别为安装完成，且没有重复 command；
 ///   4. uninstall_hook_config(Grok)，只移除 Norma command；
 ///   5. 重新读取 JSON，确认第三方 Hook 仍存在。
-///
 /// 预期结果：
 ///   - 正断言：生命周期每事件一条，另加一条 matcher=AskUserQuestion、timeout=125 的问答 command；第三方 command 保留；
 ///   - 正断言：卸载后第三方 command 仍保留；

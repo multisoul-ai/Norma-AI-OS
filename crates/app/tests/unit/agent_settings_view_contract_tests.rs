@@ -1,17 +1,14 @@
 /// AS-18: Agents 设置页应采用 Agent Library + 统一 Inspector，并提供完整 CRUD 入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source file count        = 4（view.rs + inspector.rs + list.rs + actions.rs）
 ///   Library anchors          = 5（列表、搜索、All、Enabled、Disabled）
 ///   Inspector anchors        = 7（Inspector、Name、Workflow、Toggle、Add、Save、Discard）
 ///   destructive anchors      = 3（显式 Delete、确认层、确认按钮）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 master-detail、Library、Inspector 与 action 源码。
 ///   2. 检查左侧同时提供搜索、状态筛选与 New Agent。
 ///   3. 检查右侧字段始终存在，dirty 时提供 Save Changes / Discard。
 ///   4. 检查 Add to Canvas 与底部显式 Delete Agent 独立存在，删除需确认层。
-///
 /// 预期结果：
 ///   - 正断言：Library、统一 Inspector、CRUD 与三种筛选锚点全部存在。
 ///   - 正断言：Delete Agent 是 Inspector 底部显式入口，并进入确认层。
@@ -85,21 +82,18 @@ fn test_agents_settings_view_uses_library_and_unified_inspector_contract() {
 }
 
 /// AS-19：浅色主题下 Agent 列表的 Runtime Profile 必须保持普通小字号文字可读性。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   master fill alpha   = 0xb8 / 0xff ≈ 72.2%
 ///   list fill alpha     = 0x72 / 0xff ≈ 44.7%
 ///   selected fill alpha = 0x18 / 0xff ≈ 9.4%
 ///   old tertiary alpha  = 0x6b / 0xff ≈ 42.0%
 ///   readable alpha      = 0xc0 / 0xff ≈ 75.3%
 ///   minimum contrast    = 4.5:1（12px 普通文字的 WCAG AA 下限）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 按生产绘制顺序合成 Canvas → master-detail → Agent list → selected row 四层背景。
 ///   2. 将旧 tertiary 与新的 readable muted 文字分别合成到选中行背景上。
 ///   3. 用 sRGB 相对亮度公式计算 Paper Blue、Linen Sage、Silver Violet 的对比度。
 ///   4. 读取 Agent list 生产源码，确认 Runtime Profile 使用经过验证的 readable muted 颜色。
-///
 /// 预期结果：
 ///   - 负断言：Paper Blue 的旧 tertiary 对比度低于 4.5:1，能稳定复现 Codex 难以看清。
 ///   - 正断言：三个浅色主题的新 muted 颜色都达到 4.5:1。
@@ -157,17 +151,14 @@ fn test_agent_list_runtime_profile_remains_legible_in_light_themes() {
 }
 
 /// AS-20：浅色主题下 Agent 表单与搜索框必须有可辨识的控件边界。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Paper Blue text_secondary alpha = 0x94 / 0xff ≈ 58.0%
 ///   old edge_highlight RGB           = white，叠在白色 panel 上趋近 1:1
 ///   checked control surfaces         = 2 个：表单字段 + 搜索框
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Agent 表单与 Library 搜索框源码。
 ///   2. 从各自稳定 selector 开始截取控件绘制片段。
 ///   3. 检查静止态边框使用 text_secondary，而不是白色 edge_highlight。
-///
 /// 预期结果：
 ///   - 正断言：表单字段与搜索框都使用 text_secondary 绘制可辨识边界。
 ///   - 负断言：两个控件都不得继续以 edge_highlight 作为静止态边框。
@@ -206,20 +197,17 @@ fn test_agent_form_and_search_have_visible_light_theme_boundaries() {
 }
 
 /// AS-21：Paper Blue 下所有未选中的 Runtime Profile 按钮必须保持可见。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Runtime options             = 5 个：Claude/Codex/Cursor/Grok/OpenCode
 ///   selected options            = 1 个
 ///   unselected options          = 5 - 1 = 4 个
 ///   button fill alpha           = 0x18 / 0xff ≈ 9.4%
 ///   Paper Blue edge_highlight   = white / 0xf0，叠在白色 panel 上趋近 1:1
 ///   minimum readable contrast   = 3.0:1（大号控件文字与边界的最低可辨识目标）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 合成 Paper Blue Canvas、Inspector 与未选中按钮背景。
 ///   2. 分别计算旧 edge_highlight 与新 text_secondary 的按钮文字对比度。
 ///   3. 读取 Runtime Profile 按钮源码，确认未选中态使用通过验证的颜色 token。
-///
 /// 预期结果：
 ///   - 负断言：旧 edge_highlight 对比度低于 1.2:1，稳定复现四个选项“消失”。
 ///   - 正断言：text_secondary 对比度至少达到 3.0:1。

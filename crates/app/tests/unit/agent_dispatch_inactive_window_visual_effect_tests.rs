@@ -5,19 +5,16 @@ use norma::protocol::{
 };
 
 /// DR-T-5：窗口失活时，Canvas 内可见 Agent Card 的成功派发仍必须创建流星回执。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent cards = 1（Alan/Codex，创建在当前可见 Canvas）
 ///   window_active = false（模拟 Norma OS 位于后台）
 ///   accepted dispatches = 1（给 Alan 的任务）
 ///   expected receipts = 1；expected visual effects = 1；expected unavailable skips = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动 headless App，进入 Canvas 并创建唯一 Alan Agent Card。
 ///   2. 将窗口标记为失活，但保持 Canvas 与目标卡片可见。
 ///   3. 通过生产命令入口派发一条 Norma 任务，得到最终 Queued receipt。
 ///   4. 读取 MotionStore presentation 与结构化诊断。
-///
 /// 预期结果：
 ///   - 正断言：业务返回唯一 Queued receipt，窗口失活不阻断派发。
 ///   - 正断言：仍创建唯一 effect，且目标是接收任务的 Alan Agent Card。

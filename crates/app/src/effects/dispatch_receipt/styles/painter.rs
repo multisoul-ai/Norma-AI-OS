@@ -66,7 +66,7 @@ impl Rect {
     }
 }
 
-// ---------- 缓动与插值 ----------
+// 缓动与插值
 
 pub(super) fn clamp01(t: f32) -> f32 {
     t.clamp(0.0, 1.0)
@@ -109,7 +109,7 @@ pub(super) fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-// ---------- 确定性随机 ----------
+// 确定性随机
 
 /// [0, 1) 的哈希，同一 (seed, index) 永远得到同一个值。
 pub(super) fn unit(seed: u64, index: u32) -> f32 {
@@ -122,7 +122,7 @@ pub(super) fn unit(seed: u64, index: u32) -> f32 {
     ((x >> 40) as f32) / (1u64 << 24) as f32
 }
 
-// ---------- 曲线 ----------
+// 曲线
 
 pub(super) fn quad_bezier(a: V, k: V, b: V, t: f32) -> V {
     let u = 1.0 - t;
@@ -218,7 +218,7 @@ impl Poly {
     }
 }
 
-// ---------- 调色板 ----------
+// 调色板
 
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
@@ -273,7 +273,7 @@ fn luminance(color: u32) -> f32 {
     0.2126 * channel(24) + 0.7152 * channel(16) + 0.0722 * channel(8)
 }
 
-// ---------- 画笔 ----------
+// 画笔
 
 fn alpha8(alpha: f32) -> u8 {
     (clamp01(alpha) * 255.0).round() as u8

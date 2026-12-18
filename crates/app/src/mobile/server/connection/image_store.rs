@@ -8,7 +8,7 @@ use std::{
     sync::Mutex,
 };
 
-// ponytail: serialize the small quota-check/atomic-save section; per-store locks if many servers contend.
+// Serialize the quota check and atomic save together.
 static WRITES: Mutex<()> = Mutex::new(());
 
 pub(super) fn validate(bytes: &[u8]) -> Result<&'static str, &'static str> {

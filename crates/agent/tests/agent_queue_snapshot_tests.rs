@@ -19,20 +19,17 @@ fn roster(definition_id: i64, name: &str, node_id: u64, busy: bool) -> AgentRost
 }
 
 /// 队列快照：等待数量必须排除当前任务，并保留 FIFO 顺序与真实任务来源。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent = 2：Alan(definition=1,node=101)、Bella(definition=2,node=202)。
 ///   Alan tasks = current(1) + queued(2) = 3；waiting count = 3 - current(1) = 2。
 ///   Bella tasks = current(1)，用于建立合法的 Agent 来源任务。
 ///   Alan waiting order = Norma task(task_id=2) → Bella task(task_id=4)。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Norma 向 Alan 派发当前任务，Alan 进入 busy。
 ///   2. Norma 再向 Alan 派发第一条等待任务，进入 FIFO。
 ///   3. Norma 向 Bella 派发父任务，使 Bella 成为合法运行中来源。
 ///   4. Bella 向 Alan 派发第二条等待任务。
 ///   5. 读取 Alan 的公开 queue_snapshot。
-///
 /// 预期结果：
 ///   - 当前任务独立存在，来源为 Norma，不计入 waiting。
 ///   - waiting 恰好为 2，顺序保持“补失败测试”在“更新 API 文档”之前。

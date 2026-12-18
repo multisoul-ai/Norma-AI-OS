@@ -30,19 +30,16 @@ impl PtyBackend for AcceptingPtyBackend {
 }
 
 /// ART-8：切换 workspace 后，新项目同 id Agent 不得继承旧项目的 busy 与等待任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace A definitions = 1 条 Alan，因此 definition_id = 1
 ///   workspace A tasks       = 2 项：第一项运行中、第二项 "旧项目机密" 排队
 ///   workspace B definitions = 1 条 Bella，新项目自增 id 重新从 1 开始
 ///   workspace B tasks       = 1 项 "检查新项目"，应返回 Submitted 而不是 Queued
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 workspace A 创建并标记 Alan Ready，提交第一项并排队包含旧项目文本的第二项；
 ///   2. 通过生产 workspace 入口切换到 workspace B；
 ///   3. 在 workspace B 创建同为 definition_id=1 的 Bella，标记 Ready 后提交新项目任务；
 ///   4. 读取结构化回执，确认新项目没有继承旧 busy/queue。
-///
 /// 预期结果：
 ///   - 正断言：Bella 的新任务立即 Submitted；
 ///   - 负断言：新项目不得因旧项目任务而返回 Queued。

@@ -81,16 +81,13 @@ fn final_demo_assets_are_complete_and_resolvable() {
 }
 
 /// FG-DEMO-3：真实演示只在弹窗可见、允许动态效果且用户未暂停时播放。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   playback gates = visible(1) × reduce_motion(1) × manually_paused(1)
 ///   explicitly checked combinations = playing(1) + hidden(1) + reduced(1) + paused(1) = 4
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 传入 visible=true、reduce_motion=false、manually_paused=false。
 ///   2. 分别关闭可见性、开启减少动态效果、开启手动暂停。
 ///   3. 比较四种组合的纯播放决策，不启动真实解码线程。
-///
 /// 预期结果：
 ///   - 正断言：只有完整满足三个条件时允许播放。
 ///   - 负断言：隐藏、减少动态效果或用户暂停任一成立时均不得播放。
@@ -115,17 +112,14 @@ fn feature_guide_video_respects_visibility_motion_and_manual_pause() {
 }
 
 /// FG-DEMO-4：暂停 Feature Guide 视频必须冻结解码，而不是取消可恢复的视频槽。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active video slots = 1（frame=None，尚未交付首帧也可暂停）
 ///   control atomics = cancel(1) + paused(1) = 2
 ///   playback transitions = playing → paused → playing = 2 次状态切换
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个带独立 cancel/paused 原子标志的 Active 低拷贝视频槽。
 ///   2. 调用 set_paused(true)，读取两个原子标志。
 ///   3. 调用 set_paused(false)，再次读取 paused 标志，模拟用户恢复播放。
-///
 /// 预期结果：
 ///   - 正断言：暂停精确设置 paused，恢复精确清除 paused。
 ///   - 负断言：暂停不得设置 cancel，否则用户无法从当前解码器恢复播放。

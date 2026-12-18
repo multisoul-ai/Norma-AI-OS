@@ -43,18 +43,15 @@ fn command_input_shortcut_can_be_changed_and_restored() {
 }
 
 /// Cards 快速创建默认键位：六类可运行卡片必须按产品顺序占用 Cmd+1 到 Cmd+6。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   card shortcut count = 6（Terminal + Claude + Codex + Cursor + OpenCode + Grok）
 ///   first slot          = 1（Terminal）
 ///   last slot           = 6（Grok）
 ///   expected range      = Cmd+1..Cmd+6（6 - 1 + 1 = 6 个连续键位）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用空偏好构造 effective_shortcuts，确保没有用户 override 干扰。
 ///   2. 逐一读取六类卡片创建命令的 current_keystroke。
 ///   3. 同时检查 Terminal 与 Cursor 不再占用旧的 Cmd+N / Cmd+Shift+C。
-///
 /// 预期结果：
 ///   - 正断言：Terminal、Claude、Codex、Cursor、OpenCode、Grok 依次为 Cmd+1 到 Cmd+6。
 ///   - 负断言：Terminal 不再是 Cmd+N，Cursor 不再是 Cmd+Shift+C。
@@ -106,18 +103,11 @@ fn test_card_creation_defaults_use_cmd_1_through_cmd_6_in_product_order() {
 
 /// 快捷键默认注册表：当前 app 命令应全部从 registry 暴露，Settings 入口采用 macOS 习惯的 Cmd+,。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   editable command count = 17
-///     NewWindow / NewTerminal / NewBrowser / CopyCardContent / OpenProject / OpenPreviewFile /
-///     NewClaudeAgent / NewCodexAgent / NewCursorAgent / NewOpenCodeAgent / NewGrokAgent / DeleteCard /
-///     ReflowLayout / ToggleMasterLayout / ExitFocus / ToggleSettings / VoiceInteraction
-///   default assigned count = 16（除 NewBrowser 外均有默认键位）
-///   read-only behavior count >= 4（Paste / Arrow navigation / Space pan / PTY input）
+/// 数据构造：默认偏好、命令注册表和只读行为中的 Cmd+V。
 ///
-/// 执行过程（逐步说明系统如何处理）：
-///   1. default_shortcut_entries() 返回所有设置页可展示项
-///   2. effective_shortcuts(default prefs) 计算默认有效快捷键
-///   3. 查询关键命令的默认键位、可编辑性与只读行为
+/// 执行过程：
+///   1. 读取默认偏好下的有效快捷键。
+///   2. 查询关键命令的默认键位、可编辑性与只读行为。
 ///
 /// 预期结果：
 ///   - 正断言：NewWindow、NewTerminal、DeleteCard、ToggleSettings、VoiceInteraction 等命令存在且默认键位正确
@@ -232,18 +222,15 @@ fn test_shortcut_registry_contains_defaults_and_read_only_behaviors() {
 }
 
 /// 快捷键偏好覆盖：用户存储的单项 override 应覆盖默认键位，未覆盖项保持默认。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   override count = 1
 ///   target = NewTerminal
 ///   old default = cmd-1
 ///   new value = cmd-t
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 ShortcutPreferences，并设置 NewTerminal -> cmd-t
 ///   2. 调用 effective_shortcuts
 ///   3. 对比 NewTerminal 与 OpenProject 的有效值
-///
 /// 预期结果：
 ///   - 正断言：NewTerminal 有效键位变为 cmd-t
 ///   - 正断言：OpenProject 仍为 cmd-o
@@ -273,17 +260,14 @@ fn test_shortcut_preferences_override_one_command_without_touching_others() {
 }
 
 /// 快捷键持久化恢复：无效 JSON 或无效 keystroke 不应污染有效快捷键。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   invalid json = "{"
 ///   invalid keystroke override = "cmd-shift"（只有修饰键，GPUI parser 不接受）
 ///   fallback default for NewTerminal = cmd-1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ShortcutPreferences::from_json("{") → default
 ///   2. 构造包含 invalid keystroke 的 JSON 并反序列化
 ///   3. effective_shortcuts 忽略无效 override
-///
 /// 预期结果：
 ///   - 正断言：坏 JSON 回退 default
 ///   - 正断言：坏 keystroke 被忽略，NewTerminal 仍为 cmd-1
@@ -316,8 +300,7 @@ fn test_shortcut_preferences_ignore_invalid_json_and_invalid_keystrokes() {
 }
 
 /// 快捷键冲突校验：重复可编辑命令与保留输入行为应被拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   duplicate candidate = cmd-o（OpenProject 默认已占用）
 ///   duplicate card candidate = cmd-d（DeleteCard 默认已占用）
 ///   voice candidate = cmd-e（VoiceInteraction 默认已占用）
@@ -325,11 +308,9 @@ fn test_shortcut_preferences_ignore_invalid_json_and_invalid_keystrokes() {
 ///   bare printable = a
 ///   valid candidate = cmd-t
 ///   voice reassign candidate = cmd-shift-y（cmd-shift-e 已是切换运行概览）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以默认 effective shortcuts 调用 validate_shortcut_change
 ///   2. 分别检查重复、保留、裸字符、有效候选与 VoiceInteraction 改键
-///
 /// 预期结果：
 ///   - 正断言：cmd-t 可用于 NewTerminal；cmd-shift-y 可用于 VoiceInteraction
 ///   - 负断言：cmd-o / cmd-d / cmd-v / cmd-e(占用) / up / space / a 均不允许给 NewTerminal
@@ -385,19 +366,16 @@ fn test_shortcut_validation_rejects_duplicates_reserved_inputs_and_bare_printabl
 }
 
 /// 快捷键恢复默认：单项恢复只删除目标 override，全部恢复清空所有 override。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   override count = 2
 ///   NewTerminal: cmd-t
 ///   OpenProject: cmd-p
 ///   after single restore count = 1
 ///   after restore all count = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 设置两个 override
 ///   2. restore_default(NewTerminal)
 ///   3. restore_all_defaults()
-///
 /// 预期结果：
 ///   - 正断言：单项恢复后 NewTerminal 回到 cmd-1，OpenProject 保持 cmd-p
 ///   - 正断言：全部恢复后 OpenProject 回到 cmd-o

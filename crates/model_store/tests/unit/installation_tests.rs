@@ -9,18 +9,15 @@ use std::fs;
 use tar::{Builder, Header};
 
 /// MODEL-STORE-1：校验通过的归档必须原子成为 Ready，错误哈希不得留下模型目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required files = 2（model.onnx + tokens.txt）
 ///   payload bytes  = 5 + 6 = 11 bytes
 ///   expected hash  = SHA-256(测试归档) = 64 个十六进制字符
 ///   invalid hash   = 64 个 '0'，与实际归档哈希不同
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造带顶层 bundle 的 tar.bz2 测试归档；
 ///   2. 使用正确哈希安装，检查最终目录和清单；
 ///   3. 使用错误哈希安装到独立根目录，检查没有 Ready 目录。
-///
 /// 预期结果：
 ///   - 正断言：正确归档获得两个必要文件与 installation.json；
 ///   - 负断言：错误哈希不产生最终模型目录或清单。
@@ -83,18 +80,15 @@ fn test_install_archive_is_atomic_and_rejects_hash_mismatch() {
 }
 
 /// MODEL-STORE-2：模型附属文件必须在同一个临时安装中校验并原子进入 Ready 目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   archive required files = 2（model.onnx + tokens.txt）
 ///   support files          = 1（vocoder.onnx）
 ///   final required files   = 2 + 1 = 3
 ///   support hash           = SHA-256("vocoder") = 64 个十六进制字符
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造通过哈希校验的主归档和单个 raw support 文件；
 ///   2. 以 `install_archive_with_support` 安装到受控根目录；
 ///   3. 检查 support 文件和安装清单在同一个最终目录中出现。
-///
 /// 预期结果：
 ///   - 正断言：vocoder.onnx 与主模型文件同时存在；
 ///   - 负断言：临时下载源不得被移动或误当作最终模型根。
@@ -146,17 +140,14 @@ fn test_install_archive_with_support_promotes_all_required_artifacts_together() 
 }
 
 /// MODEL-STORE-3：模型 ID 必须是一个受控目录名，不能穿越安装根目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model id components = 2（`..` + `outside`，不是单一普通目录名）
 ///   required files      = 2（model.onnx + tokens.txt）
 ///   escape targets      = 2（模型根外的 outside 与安装根内的同名目录）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个哈希和必需文件都正确的最小归档；
 ///   2. 以 `../outside` 作为模型 ID 请求安装；
 ///   3. 检查 API 返回路径安全错误，并检查两类候选 Ready 目录。
-///
 /// 预期结果：
 ///   - 断言 A：路径穿越 ID 必须被显式拒绝；
 ///   - 断言 B：安装根外不得出现 outside 目录；

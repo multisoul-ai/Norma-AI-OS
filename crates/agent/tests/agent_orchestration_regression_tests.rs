@@ -24,17 +24,14 @@ fn roster(
 }
 
 /// 用户直接任务根：Hook 确认的用户任务必须成为首次 CLI 子委派的可信父任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent = Alan(id=1,node=101) + Bella(id=2,node=102)
 ///   direct roots = 1；delegated children = 1
 ///   task refs = root(1) + child(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 UserPromptSubmit 的可信信息为 Alan 注册直接根任务。
 ///   2. 以 Alan/node=101 为服务端来源向 Bella 派发一项任务。
 ///   3. 读取子任务的 parent/root 与目标定义。
-///
 /// 预期结果：
 ///   - 正断言：首次子委派成功，parent/root 都指向用户直接根任务。
 ///   - 负断言：不得因来源任务不是 Norma 内部派发而返回 source_agent_unavailable。
@@ -82,17 +79,14 @@ fn direct_user_task_becomes_parent_for_first_cli_delegation() {
 }
 
 /// 已完成中间父任务的祖先链：仍有后代运行时不得丢失通往活跃根任务的 lineage。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   chain = Alan(A,id=1) → Bella(B,id=2) → Cindy(C,id=3)
 ///   完成中间任务 = B(1)；仍活跃祖先/后代 = A(1) + C(1)
 ///   回边尝试 = C → A(1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注册 A 的直接根任务，A 委派 B，B 再委派 C。
 ///   2. 将 B 标记为 succeeded，但保持 A 与 C 活跃。
 ///   3. 从 C 尝试再次委派 A，并沿保留的 B lineage 回溯。
-///
 /// 预期结果：
 ///   - 正断言：C→A 返回 DelegationCycle。
 ///   - 负断言：B 完成不得截断 A→B→C 祖先链并放行死锁回边。
@@ -158,16 +152,13 @@ fn completed_middle_parent_keeps_lineage_until_descendant_finishes() {
 }
 
 /// 提交路径失败历史：返回 Failed 的稳定 task_ref 必须继续可查询。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   managed tasks = active(1) + queued(1) = 2
 ///   rejected ids = 2；terminal state = failed
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 Alan 连续派发两项任务。
 ///   2. 模拟提交路径确认失败，按两个精确 ID 拒绝派发。
 ///   3. 分别用原 task_ref 查询协调器历史。
-///
 /// 预期结果：
 ///   - 正断言：两项任务均保留为 failed。
 ///   - 负断言：不得把 Failed 回执对应任务删除为 task_not_found。
@@ -225,17 +216,14 @@ fn rejected_dispatch_retains_each_task_as_failed_history() {
 }
 
 /// 强制 Untracked 替换：旧任务必须保留明确终态，新任务不得覆盖其 task_ref。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   untracked capacity = 1 active
 ///   dispatches = first(1) + forced second(1) = 2
 ///   expected history = interrupted old(1) + running new(1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向无 Hook 的 Alan 派发 first。
 ///   2. 以明确 force 再派发 second。
 ///   3. 分别按两个稳定 task_ref 查询状态。
-///
 /// 预期结果：
 ///   - 正断言：旧任务保留为 interrupted，新任务成为唯一 active。
 ///   - 负断言：旧 task_ref 不得被覆盖成 NotFound，也不得继续占用运行态。
@@ -284,18 +272,15 @@ fn forced_untracked_replacement_preserves_superseded_task_history() {
 }
 
 /// 取消终态映射：运行任务收到取消请求后，后续 Done Hook 也必须收口为 interrupted。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active tasks       = 1
 ///   cancellation calls = 1
 ///   terminal hooks     = Done × 1
 ///   Total transitions  = running → cancel_requested → interrupted，共 2 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 managed Alan 派发一个运行任务。
 ///   2. 对该任务请求取消，协调器记录 cancel_requested。
 ///   3. 模拟 Provider 随后上报 Done，调用方先查询取消标记再决定终态。
-///
 /// 预期结果：
 ///   - 正断言：取消请求后协调器可查询到 cancel_requested。
 ///   - 正断言：最终任务状态为 interrupted。
@@ -344,16 +329,13 @@ fn cancel_requested_task_maps_late_done_hook_to_interrupted() {
 }
 
 /// 新的用户直接回合必须接替仍挂着的手动根任务，否则来源 Agent 没有可委派的 active。
-///
 /// 数据构造：
 ///   Alan definition_id=1，node=101。
 ///   第一条手动根 = "旧回合"；第二条 = "新回合"。
 ///   手动根的 source 是 Manual，且没有 parent。
-///
 /// 执行过程：
 ///   1. 连续两次 register_external_root。
 ///   2. 用第二次的根向 Bella 派发。
-///
 /// 预期结果：
 ///   - 正断言：第二次仍 created=true；旧回合状态为 succeeded；新回合为 running。
 ///   - 正断言：派发成功，parent 指向新回合。
@@ -407,16 +389,13 @@ fn new_user_prompt_replaces_manual_external_root() {
 }
 
 /// Norma 派发或已有父任务的 active 不能被下一条用户 prompt 覆盖。
-///
 /// 数据构造：
 ///   Alan(id=1,node=101) 的 active 来自 Norma，parent 为空，source 不是 Manual。
 ///   Bella(id=2,node=102) 的 active 是 Alan 委派的子任务，带 parent。
-///
 /// 执行过程：
 ///   1. Norma 向 Alan 派发一项任务。
 ///   2. 对 Alan 再调用 register_external_root。
 ///   3. 给 Alan 登记手动根后委派 Bella，再对 Bella 调用 register_external_root。
-///
 /// 预期结果：
 ///   - 正断言：两次 register 都返回 created=false。
 ///   - 正断言：Norma 任务和 Bella 的子任务都保持 running。

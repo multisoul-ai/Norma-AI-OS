@@ -31,20 +31,17 @@ fn pcm_chunk(chunk_sequence: u64) -> QueuedPlaybackChunk {
 }
 
 /// LOG-TTS-1：默认 INFO 日志只记录每次 TTS 请求的首个 PCM 块，不按后续块持续写盘。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM chunk bytes     = 2,048
 ///   sample frames       = 2,048 / 2 bytes per PCM16 sample = 1,024
 ///   emitted chunks      = 253（真实日志中一次请求的 chunk_sequence 为 0..252）
 ///   suppressed chunks   = 253 - 1 first chunk = 252
 ///   expected INFO lines = 1（首块摘要 1 + 后续逐块日志 0）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 安装仅接收 INFO 及以上事件的内存 subscriber。
 ///   2. 发送 chunk_sequence=0 的首块事件，应保留一次流首延迟摘要。
 ///   3. 继续发送 chunk_sequence=1..252 的后续块事件，不应进入默认持久化级别。
 ///   4. 读取 subscriber 输出并统计 PCM received 事件。
-///
 /// 预期结果：
 ///   - 正断言：INFO 输出恰好包含一条 PCM received，且属于 chunk_sequence=0。
 ///   - 负断言：INFO 输出不包含末块 chunk_sequence=252，避免每块触发一次磁盘写入。

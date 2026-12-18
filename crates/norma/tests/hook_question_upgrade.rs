@@ -53,17 +53,14 @@ fn question_groups(root: &Value) -> Vec<(Option<String>, u64)> {
 }
 
 /// 场景：PR #213 之前装的 Grok / InfCode 配置只有生命周期转发，缺问答拦截项。
-///
 /// 数据构造：
 ///   1. install_hook_config 生成当前版配置
 ///   2. 从 PreToolUse 删掉 `--request-question` 组，模拟旧版文件（本机 11-09 12:16 的形态）
 ///   3. 追加一条用户自有 PreToolUse hook `echo user`
-///
 /// 执行过程：
 ///   1. agent_hooks_installed_for_source 读旧版 → 应为 false（设置页显示“安装”而不是“卸载”）
 ///   2. 再次 install_hook_config → 补回问答项
 ///   3. 第三次 install → 幂等
-///
 /// 预期结果：
 ///   - 旧版判为未安装；升级后判为已安装
 ///   - 问答项恰好 1 条，matcher 为 Grok=AskUserQuestion / InfCode=question，timeout 125

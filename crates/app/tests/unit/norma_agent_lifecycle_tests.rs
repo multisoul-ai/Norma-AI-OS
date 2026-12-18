@@ -7,17 +7,14 @@ use norma::protocol::{
 };
 
 /// Norma Agent 生命周期：删除 Agent Card 时执行结果必须携带被绑定的 Definition id。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent Card = 1 张：node_id 由空 document 从 1 开始分配
 ///   definition_id = 41：模拟快速入口持久化的 Definition
 ///   删除后节点数 = 1 - 1 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 Runtime document 添加绑定 definition_id=41 的 Codex Agent Card。
 ///   2. 通过 Norma executor 执行 `Delete { node_id }`。
 ///   3. executor 在删除前读取 AgentSpec，并把 Definition id 带入执行副作用。
-///
 /// 预期结果：
 ///   - 正断言：删除返回目标 node_id，并携带 definition_id=41 供 App 清理 QuickCard Definition。
 ///   - 正断言：删除后 document 为空。
@@ -68,17 +65,14 @@ fn test_norma_delete_agent_reports_removed_definition_id() {
 }
 
 /// Norma Socket 编排鉴权：有效 Provider/来源节点可查询，跨 Provider 与错误 Token 必须拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   活跃来源 Agent = Alan/Codex，node_id 由空画布分配
 ///   授权记录 = Codex token + Claude token，共 2 条
 ///   请求数 = 3：有效 Codex、Claude 冒用 Codex 节点、错误 Codex token
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在真实 headless MultisoulApp 打开临时项目并激活 Alan/Codex。
 ///   2. 后台存储边界加载两条 Token 哈希到 App 内存授权快照。
 ///   3. 依次通过生产 `execute_card_command` 执行三条 `agent list` 请求。
-///
 /// 预期结果：
 ///   - 正断言：有效 Codex 请求返回当前项目 Agent 列表。
 ///   - 正断言：Provider/节点不匹配返回 source_agent_unavailable，错误 Token 返回 unauthorized。
@@ -227,17 +221,14 @@ fn test_orchestration_socket_validates_authorization_and_source_agent_profile() 
 }
 
 /// Agent 子委派生产路径：Socket assign 必须复用协调器并由服务端生成来源、父任务和根任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent = Alan/Codex（来源）+ Bella/Claude（目标），共 2 个
 ///   顶层任务 = runtime:1，来自用户直接输入 Alan 卡片并由 Hook 注册
 ///   子任务 = runtime:2 由 Alan 派给 Bella
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 激活 Alan 与 Bella，模拟 UserPromptSubmit Hook 注册 Alan 的用户直接任务。
 ///   2. 用 Alan 的 Codex 授权和 source_node_id 通过 Socket 派发 Bella 子任务。
 ///   3. 读取真实回执与同一个 AgentTaskCoordinator 的任务树。
-///
 /// 预期结果：
 ///   - 正断言：子任务目标为 Bella，parent/root 都等于 Alan 顶层 task_ref。
 ///   - 正断言：协调器存在两条任务且子任务来源 definition/node 为 Alan。

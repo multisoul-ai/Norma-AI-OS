@@ -31,18 +31,15 @@ impl AuthorizationRegistry for MemoryAuthorizationRegistry {
 }
 
 /// 缺失 bundle CLI：安装失败必须同时指出来源与用户级目标路径。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   bundled binaries = 0（CLI 与 Hook 都不存在）
 ///   install attempts = 1（Codex）
 ///   completed binary writes = 0（CLI 读取阶段立即失败）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造空 bundle 与空用户级 managed root。
 ///   2. 调用 install_or_repair(Codex)，Skill 可先写入。
 ///   3. 安装器读取缺失的 bundle/norma → 返回 NotFound。
 ///   4. 检查错误正文和未产生的 CLI、Hook 目标。
-///
 /// 预期结果：
 ///   - 正断言：错误包含 bundle CLI 来源路径和 managed CLI 目标路径。
 ///   - 正断言：错误保留底层 No such file or directory。

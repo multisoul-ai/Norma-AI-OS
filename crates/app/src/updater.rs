@@ -162,17 +162,14 @@ mod tests {
     use gpui::TestAppContext;
 
     /// 开发/测试 bundle 未嵌入 Sparkle.framework 时，App-global updater 安全降级且可重复安装。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   安装调用次数 = 2：首次创建 global + 第二次命中幂等 guard
     ///   预期 global 数 = 1：同一 `App` 只持有一个 updater owner
     ///   测试 bundle Framework 数 = 0：cargo test 不构造 `Contents/Frameworks`
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 在真实 `TestAppContext` 调用 `install` 两次。
     ///   2. loader 检测非主线程或缺失 Framework，保存 `Unavailable`，不 panic。
     ///   3. 调用主动检查入口；它只记录 unavailable，不创建自定义 UI 或轮询。
-    ///
     /// 预期结果：
     ///   - 正断言：App 中存在一个 `SparkleUpdater` global，生命周期由 App 持有。
     ///   - 负断言：测试 bundle 不得被误报为 Ready，也不能因主动检查而崩溃。

@@ -2,17 +2,14 @@ use super::*;
 use crate::migrations::open_project_connection;
 
 /// 旧库迁移：正式名与内置语音别名冲突时，应保留两个正式名并停用冲突别名。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy definitions = 2 条：Alan(id=1) 与 艾伦(id=2)
 ///   legacy schema       = 旧版 8 个业务列，不含 name_key/speech_alias
 ///   Alan builtin alias  = 艾伦，与第二条正式名精确冲突
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 直接构造升级前 agent_definitions 表并写入 Alan、艾伦；
 ///   2. open_project_connection 运行生产迁移，回填统一命名元数据；
 ///   3. 通过 AgentDefinitionStore 公开接口读取两条定义及语音别名。
-///
 /// 预期结果：
 ///   - 正断言：Alan 与 艾伦两个用户正式名都被保留；
 ///   - 正断言：冲突的 Alan speech_alias 被置空；

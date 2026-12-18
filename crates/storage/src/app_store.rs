@@ -153,18 +153,15 @@ mod tests {
     use super::*;
 
     /// AS-1: app data 默认路径应迁移到 Norma OS 目录，旧 Multisoul 目录只作为兼容来源。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   home = temp/home
     ///   current dir = home/Library/Application Support/Norma OS
     ///   legacy dir = home/Library/Application Support/Multisoul
     ///   db filename = app.sqlite
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. app_data_paths_for_home(home)
     ///   2. 读取 current_db 与 legacy_db
     ///   3. 检查新旧路径的目录名和文件名
-    ///
     /// 预期结果：
     ///   - 正断言：current_db 位于 Norma OS/app.sqlite
     ///   - 正断言：legacy_db 位于 Multisoul/app.sqlite
@@ -206,18 +203,15 @@ mod tests {
     }
 
     /// AS-2: 新 Norma OS 数据库不存在但旧 Multisoul 数据库存在时，应复制旧库完成迁移。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   home = temp/home
     ///   legacy db = home/Library/Application Support/Multisoul/app.sqlite，内容为 b"legacy-db"
     ///   current db = home/Library/Application Support/Norma OS/app.sqlite，初始不存在
     ///   copied bytes = 9（"legacy-db" 的字节数）
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 创建 legacy db 文件并写入 b"legacy-db"
     ///   2. migrate_default_app_db_path_from_home(home)
     ///   3. 读取 current db 与 legacy db 内容
-    ///
     /// 预期结果：
     ///   - 正断言：返回路径为 current db
     ///   - 正断言：current db 内容等于 b"legacy-db"
@@ -261,19 +255,16 @@ mod tests {
     }
 
     /// AS-3：Test AppStore 初始化必须创建空测试库，绝不复制旧 Production 数据。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   home = temp/home
     ///   legacy Production DB = Multisoul/app.sqlite，内容为 9 bytes 的 `legacy-db`
     ///   current Production DB = Norma OS/app.sqlite，初始不存在
     ///   Test DB = Norma OS Test/app.sqlite，初始不存在
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 写入 legacy Production 哨兵文件。
     ///   2. 用 `DatabasePaths::local_test_for_home` 打开 AppStore。
     ///   3. 执行 Test DB migration 创建全新 SQLite Schema。
     ///   4. 检查 Test、current Production 与 legacy Production 三个路径。
-    ///
     /// 预期结果：
     ///   - 正断言：AppStore 和新建文件都指向 Test DB。
     ///   - 正断言：legacy Production 哨兵保持原样。
@@ -325,17 +316,14 @@ mod tests {
     }
 
     /// AS-4：Test 数据库目标不可初始化时必须返回带模式和路径的错误，禁止回退。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   blocked parent = temp/blocked，类型为普通文件而非目录
     ///   Test app DB = temp/blocked/app.sqlite
     ///   Production fallback candidate = temp/production/app.sqlite，初始不存在
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 创建普通文件占用 Test app DB 的父路径。
     ///   2. 用显式 Test DatabasePaths 初始化并迁移 AppStore。
     ///   3. 读取错误文本并检查 Production 候选文件。
-    ///
     /// 预期结果：
     ///   - 正断言：初始化返回错误，且错误包含 Test 模式和完整目标路径。
     ///   - 负断言：失败后不得创建 Production fallback 数据库。

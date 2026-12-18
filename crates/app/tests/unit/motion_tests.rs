@@ -9,20 +9,17 @@ fn approx(a: f32, b: f32) -> bool {
 }
 
 /// M-1: hover 进入和离开分别使用 120ms / 180ms 的 motion token
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 7（任意稳定 id，用于定位目标卡片）
 ///   初始 hover.value = 0.0
 ///   hover_in  = 120ms，tick(60ms) 后进度 = 60 / 120 = 0.5
 ///   hover_out = 180ms，tick(90ms) 后进度 = 1.0 - 90 / 180 = 0.5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node(7) 创建 idle 节点
 ///   2. set_hover(true) 后 tick(60ms) → hover 进入到 0.5
 ///   3. 再 tick(60ms) → hover 到达 1.0
 ///   4. set_hover(false) 后 tick(90ms) → hover 离开到 0.5
 ///   5. 再 tick(90ms) → hover 回到 0.0
-///
 /// 预期结果：
 ///   - 正断言：60ms 时 hover 是 0.5，120ms 时 hover 是 1.0
 ///   - 正断言：离开 90ms 时 hover 是 0.5，180ms 时 hover 是 0.0
@@ -84,18 +81,15 @@ fn test_hover_uses_distinct_enter_and_exit_durations() {
 }
 
 /// M-2: focused 状态优先级覆盖 selected 和 hover
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 9
 ///   selected/focused/hover 都设为 true
 ///   focus_selected = 180ms，因此 tick(180ms) 后 selected=1.0 且 focused=1.0
 ///   hover_in = 120ms，因此 tick(180ms) 足够让 hover=1.0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建节点并同时开启 hover、selected、focused
 ///   2. tick(180ms) 推进所有状态到终点
 ///   3. resolve_node_visual 解析最终视觉状态
-///
 /// 预期结果：
 ///   - 正断言：priority 为 Focused
 ///   - 正断言：stroke_color 使用 focused_stroke
@@ -137,21 +131,18 @@ fn test_focused_visual_priority_overrides_selected_and_hover() {
 }
 
 /// M-3: layout rect 从旧位置插值到最终位置，并在 420ms 后精确落点
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   old rect = (0,0,100,80)
 ///   new rect = (200,100,160,120)
 ///   layout = 420ms
 ///   tick(210ms) → raw progress = 210 / 420 = 0.5
 ///   ease_out_cubic(0.5) = 1 - (1 - 0.5)^3 = 0.875
 ///   x = 0 + (200 - 0) * 0.875 = 175
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建旧 rect
 ///   2. set_layout_target 设置新 rect
 ///   3. tick(210ms) 检查中间插值
 ///   4. 再 tick(210ms) 检查最终 rect
-///
 /// 预期结果：
 ///   - 正断言：中途 rect 位于旧/新之间，x≈175
 ///   - 正断言：420ms 后 rect 精确等于 new rect
@@ -192,19 +183,16 @@ fn test_layout_rect_interpolates_and_reaches_target_after_420ms() {
 }
 
 /// M-4: Reduce Motion 开启时 rect 立即到最终值，但 opacity/color 仍允许淡入
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   reduce_motion = true
 ///   old rect = (0,0,100,80)，new rect = (300,120,180,130)
 ///   spawn_node opacity 初始直接为 1.0，避免空间动效替代方案造成不可见节点
 ///   hover_in = 120ms，Reduce Motion 不关闭颜色/透明度类状态反馈
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn_node 创建节点
 ///   2. set_layout_target 设置新 rect
 ///   3. 不 tick 直接检查 rect 已到最终值
 ///   4. 开启 hover 并 tick(60ms)，检查 hover 颜色进度仍推进
-///
 /// 预期结果：
 ///   - 正断言：Reduce Motion 下 current_rect 立即等于 new rect
 ///   - 正断言：hover 60ms 后仍推进到 0.5
@@ -240,15 +228,12 @@ fn test_reduce_motion_snaps_rect_but_keeps_subtle_state_fades() {
 }
 
 /// M-5: 环境变量只在明确开启值时启用 Reduce Motion
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   "1" / "true" / "on" / "yes" 都表示开启
 ///   "0" / "false" / None 都表示关闭
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别传入开启和关闭字符串
 ///   2. 调用 reduce_motion_from_env_value 解析
-///
 /// 预期结果：
 ///   - 正断言：明确开启值返回 true
 ///   - 负断言：空值和关闭值返回 false
@@ -278,19 +263,16 @@ fn test_reduce_motion_env_value_parsing() {
 }
 
 /// M-6: 呼吸完全淡入后 stroke_color 精确等于冷色组在该相位的呼吸色。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 21，空闲（无 hover/selected/focus），accent_mix = 0 → base_stroke = node_stroke
 ///   breathing_fade token = 150ms，tick(1250ms) 时 step = 1250/150 ≈ 8.3 远超 1，立刻 clamp 到 target=1.0
 ///   Cool 周期 = 2500ms，tick(1250ms) 后 phase = 1250 / 2500 = 0.5（与呼吸纯函数 BC-3 用例一致）
 ///   theme.glass_dark() 下 phase=0.5 Cool 的呼吸色已在 motion_breathing_tests 验证为精确值 0x7363ffb3
-///
 /// 执行过程：
 ///   1. ensure_node 创建空闲节点
 ///   2. set_breathing_intent(Cool)
 ///   3. tick(1250ms) 一次性让 fade 到 1.0、phase 到 0.5
 ///   4. resolve_node_visual 读取最终 stroke_color
-///
 /// 预期结果：
 ///   - 正断言：stroke_color 精确等于 0x7363ffb3
 ///   - 负断言：stroke_color 不应仍是未呼吸的静态 node_stroke
@@ -317,19 +299,16 @@ fn test_breathing_fully_faded_in_uses_exact_cool_phase_color() {
 }
 
 /// M-7: 色组切换是硬切——相位立即回到新色组起点，呼吸淡入状态不被打断。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 23，先 set_breathing_intent(Cool) 并 tick(625ms)：
 ///     phase = 625/2500 = 0.25，fade 立刻 clamp 到 1.0（625ms >> 150ms token）
 ///   随后 set_breathing_intent(Warm)：色组从 Cool 变为 Warm → phase 重置为 0.0；
 ///     Warm 仍是激活态，fade.target 仍是 1.0，且 fade.value 已是 1.0 → 不产生跨色组渐变缺口
 ///   不再 tick，直接 resolve：phase=0.0 时 Warm 呼吸色已在 BC-5 验证为精确值 0xf2c26bb3
-///
 /// 执行过程：
 ///   1. 激活 Cool 并 tick(625ms) 进入呼吸中段
 ///   2. 切到 Warm（不 tick）
 ///   3. resolve_node_visual 读取 stroke_color
-///
 /// 预期结果：
 ///   - 正断言：stroke_color 精确等于 0xf2c26bb3（Warm 起点色，硬切无残留）
 ///   - 负断言：fade 不应因切色组而跌落到 0（即颜色不应退回静态 node_stroke）
@@ -358,20 +337,17 @@ fn test_breathing_state_switch_hard_cuts_phase_without_fade_dip() {
 }
 
 /// M-8: 退出激活态后边框在 150ms 内淡出回静态色，相位在淡出期间冻结。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 29，先激活 Cool 并 tick(625ms) → phase=0.25，fade=1.0
 ///   set_breathing_intent(Inactive) 后 fade.target=0，但 breathing_state 变为 Inactive
 ///     → tick 中相位推进条件 `breathing_state != Inactive` 不成立，phase 冻结在 0.25
 ///   tick(75ms)（150ms 淡出 token 的一半）→ fade.value = 1.0 - 75/150 = 0.5（半淡出，颜色应为静态与呼吸色之间）
 ///   再 tick(75ms) 共 150ms → fade.value = 0.0 → 完全回到静态 base_stroke
-///
 /// 执行过程：
 ///   1. 激活 Cool 并 tick(625ms)
 ///   2. set_breathing_intent(Inactive) 模拟进入 Ready/Ended
 ///   3. tick(75ms) 检查半淡出的中间态
 ///   4. 再 tick(75ms) 检查淡出完成后的静态终态
-///
 /// 预期结果：
 ///   - 正断言：半淡出时 stroke_color 既不等于纯静态色也不等于完全呼吸色（真正处于混合中）
 ///   - 正断言：150ms 淡出完成后 stroke_color 精确等于静态 node_stroke
@@ -409,18 +385,15 @@ fn test_breathing_fades_out_to_static_color_within_150ms_after_deactivation() {
 }
 
 /// M-9: Reduce Motion 开启时呼吸完全不推进相位、不淡入，边框保持静态色。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   reduce_motion = true，node_id = 31
 ///   set_breathing_intent(Cool) 在 reduce_motion 下直接把 fade.value/target 强制为 0
 ///   tick(2500ms)（整整一个 Cool 呼吸周期）：tick 中 `!reduce_motion && ...` 为 false，相位不推进
-///
 /// 执行过程：
 ///   1. 用 reduce_motion=true 创建 store
 ///   2. set_breathing_intent(Cool)
 ///   3. tick(2500ms)，刻意覆盖一整个呼吸周期
 ///   4. resolve_node_visual 读取 stroke_color
-///
 /// 预期结果：
 ///   - 正断言：stroke_color 精确等于静态 node_stroke（完全不呼吸）
 ///   - 负断言：stroke_color 不应等于 Cool 色组任意相位的呼吸色

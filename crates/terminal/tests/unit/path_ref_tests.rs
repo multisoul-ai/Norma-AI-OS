@@ -2,17 +2,14 @@ use super::*;
 use crate::TerminalGrid;
 
 /// 带行列后缀的相对路径：`path:行:列` 应拆成路径、行号、列号，且判定为强候选。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   raw = "src/main.rs:42:7"
 ///   路径部分 = "src/main.rs"（11 字符），行 = 42，列 = 7
 ///   仅行号变体 raw = "src/main.rs:42"，列应为 None
 ///   行号 0 变体 raw = "src/main.rs:0"：编辑器行号从 1 起，0 无意义，应丢弃行号而保留路径
-///
 /// 执行过程：
 ///   1. 解析三个 raw。
 ///   2. 逐字段比较 PathRef。
-///
 /// 预期结果：
 ///   - `path` 不含 `:行:列`，`line`/`col` 精确；`raw` 保持用户可见文本。
 ///   - 行号 0 不得产生 `Some(0)`。
@@ -38,7 +35,6 @@ fn test_parse_path_ref_splits_line_and_column_suffix() {
 }
 
 /// 放宽扩展名白名单：代码/配置文件、`~/`、`file://`、包裹符号都应识别。
-///
 /// 数据构造：
 ///   - "crates/app/Cargo.toml"：旧白名单只含 md/txt/log/图片，会漏掉 toml
 ///   - "~/notes/todo.md"：主目录路径
@@ -46,7 +42,6 @@ fn test_parse_path_ref_splits_line_and_column_suffix() {
 ///   - "(src/lib.rs)," 与 "`src/lib.rs`"：括号、逗号、反引号是文本包裹，不属于路径
 ///
 /// 执行过程：逐个解析并比较 `path`。
-///
 /// 预期结果：
 ///   - 全部为 Strong，且 `path` 为去包裹后的纯路径。
 #[test]
@@ -75,14 +70,12 @@ fn test_parse_path_ref_accepts_code_files_home_and_file_uri_after_unwrapping() {
 }
 
 /// 误报防护：网页链接、版本号、普通词、斜杠命令都不应成为路径引用。
-///
 /// 数据构造：
 ///   - "https://example.com/a.md"：网页链接由 link_at 负责
 ///   - "1.5"、"v1.2"：数字/版本号，扩展名以数字开头
 ///   - "and/or"：有斜杠但无扩展名
 ///   - "/compact"：Claude 斜杠命令，绝对路径形态但无扩展名，只能是 NeedsVerify
 ///   - "main.rs"：无目录的裸文件名，只能是 NeedsVerify（须后台验证存在后才可点击）
-///
 /// 预期结果：
 ///   - 前四项返回 None；/compact 与 main.rs 返回 NeedsVerify 而非 Strong。
 #[test]
@@ -111,16 +104,13 @@ fn test_parse_path_ref_rejects_noise_and_marks_bare_names_needs_verify() {
 }
 
 /// 行内扫描：一行里多个路径各得到精确列区间，包裹符号不进入下划线范围。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   行文本 = "edit (src/a.rs:12) and docs/b.md ok"
 ///   列索引：e0 d1 i2 t3 空4 (5 s6 ... "src/a.rs:12" 占 6..17（11 字符，右开 17），`)` 在 17
 ///   "and" 在 19..22；"docs/b.md" 起点 = 23，长 9，终点 32
 ///   裸词 "edit"/"and"/"ok" 无扩展名无斜杠，不应出现
-///
 /// 执行过程：
 ///   1. 写入一行，取 path_ref_spans_for_row(0)。
-///
 /// 预期结果：
 ///   - 恰好 2 个区间：(6,17) 对应 src/a.rs 行 12，(23,32) 对应 docs/b.md。
 ///   - 区间不含 "(" 与 ")"。
@@ -151,12 +141,10 @@ fn test_path_ref_spans_for_row_reports_exact_columns_without_wrappers() {
 }
 
 /// 复现 Codex 卡片截图：中文文件名、隐藏目录、整条路径被括号包裹，且行首有全角文字。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   行文本 = "打开 HTML 页面 (/Users/alan/.answer-me-with-html/pages/TUI-反馈如何合并派单-20261019-160455.html)"
 ///   "打开" 占 4 列，空格 1 列，"HTML" 4 列，空格 1 列，"页面" 4 列，空格 1 列 → "(" 在列 15，路径从列 16 开始
 ///   路径含 8 个全角字符（反馈如何合并派单），每个占 2 列
-///
 /// 预期结果：
 ///   - 正断言：路径起点列与终点列命中，且 raw 为完整路径（不含括号）。
 ///   - 负断言：左括号列 15 不命中。
@@ -179,13 +167,11 @@ fn test_path_ref_detects_cjk_filename_in_hidden_dir_wrapped_by_parens() {
 }
 
 /// Codex 0.163 用 OSC 8 `file://` 超链接输出本地路径：可见文本区间应被识别，目标取自 URI。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   行文本 = "打开 (" + OSC8[file:///proj/docs/中文.html](可见文本 "/proj/docs/中文.html") + ")"
 ///   "打开" 4 列 + 空格 1 列 + "(" 1 列 → 超链接可见文本从列 6 开始
 ///   可见文本 "/proj/docs/" 11 列 + "中文" 4 列 + ".html" 5 列 = 20 列 → 区间 6..26
 ///   另有一段 ssh:// 超链接 "x/y.md" 与一段 https 超链接 "a/b.md"，均不应被当作本地文件
-///
 /// 预期结果：
 ///   - 正断言：恰好 1 个区间 (6, 26)，raw 为完整 file:// URI，tier 为 Strong；列 6、25 命中。
 ///   - 负断言：列 5 的左括号、列 26 的右括号不命中；ssh/https 超链接不产生区间。
@@ -227,11 +213,9 @@ fn test_path_ref_detects_osc8_file_hyperlink_over_visible_text() {
 }
 
 /// 单击命中：`path_ref_at` 只在路径区间内命中，区间外与网页链接不命中。
-///
 /// 数据构造：
 ///   行文本 = "see main.rs and https://x.io/a.md"
 ///   "main.rs" 在 4..11（裸文件名，NeedsVerify）；"and" 在 12..15；URL 起点 = 16，列 25 落在 URL 内
-///
 /// 预期结果：
 ///   - 列 4、10 命中 main.rs；列 3（空格）、列 12（and）不命中。
 ///   - URL 内部列 25 不命中（由 link_at 负责，避免双重识别）。
@@ -261,7 +245,6 @@ fn test_path_ref_at_hits_only_inside_span_and_skips_web_urls() {
 /// 旧入口放宽：`preview_path_at` 应返回代码文件路径并保留 `:行` 后缀，供 app 解析。
 ///
 /// 数据构造：行文本 = "crates/app/src/lib.rs:10:2"，80 列不折行。
-///
 /// 预期结果：
 ///   - 返回完整文本（含后缀）；候选列表同样包含。
 ///   - 无目录的裸词 "lib.rs" 不属于强候选，旧入口不得返回。
@@ -321,7 +304,6 @@ fn test_backtick_span_with_spaces_is_one_strong_path() {
 /// 数据构造：grid = 20 列；文本 "x `docs/my notes/spaced note.md` ok"。
 ///   前缀 "x `" 占 3 格，路径从列 3 起；第一行 20 格装下 "x `docs/my notes/sp"
 ///   （3 + 17 个路径字符 "docs/my notes/spa"），其余 "ced note.md` ok" 软折到第二行，路径续段为 "ced note.md"（11 字符）。
-///
 /// 预期结果：
 ///   - 第 0 行区间 (3,20)，第 1 行区间 (0,11)，两者 path = "docs/my notes/spaced note.md"，Strong；
 ///   - 点击第 1 行列 5 得到完整路径；第 1 行 "ok" 所在列不命中。
@@ -358,7 +340,6 @@ fn test_backtick_path_soft_wrapped_across_rows_is_one_path() {
 /// 数据构造：行 = "run `git diff src/a.rs` and `cargo test -p app tests/foo.rs` ok"。
 ///   两段反引号内容含空格且末段是 "目录/文件.扩展名"，旧实现会整串判为 Strong 路径。
 ///   正向对照：同一行再加 `docs/my notes/a b.md`，这段含空格的真路径仍应识别。
-///
 /// 预期结果：
 ///   - 命令内的 "src/a.rs"、"tests/foo.rs" 仍作为普通 token 识别（各自独立区间，path 不含命令词）；
 ///   - 没有任何区间的 path 以 "git " 或 "cargo " 开头；

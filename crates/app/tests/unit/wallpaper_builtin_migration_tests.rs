@@ -2,19 +2,16 @@ use super::state::{WallpaperSelection, WallpaperSettingsState};
 use super::tests::TestRootGuard;
 
 /// T-WM1: 已持久化的旧版 PNG 内置壁纸在加载时迁移到 WebP，并回写 canonical 路径。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy kind  = "builtin"                       （1 条类型记录）
 ///   legacy value = "wallpapers/1350954.png"        （1 条旧路径记录）
 ///   canonical    = "wallpapers/1350954.webp"       （同 basename，仅格式变化）
 ///   settings rows = kind(1) + value(1) = 2 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离 SQLite 中预写旧版 kind/value 两条记录。
 ///   2. WallpaperSettingsState::load_from_store 读取旧 PNG 路径。
 ///   3. 内置路径迁移表把该选择映射为同名 WebP，并验证新资源可解析。
 ///   4. state 将 canonical WebP 路径回写到同一 SQLite。
-///
 /// 预期结果：
 ///   - 正断言：内存选择精确为 wallpapers/1350954.webp，用户仍看到 Aurora 壁纸。
 ///   - 正断言：数据库 value 精确回写为 wallpapers/1350954.webp。

@@ -290,16 +290,13 @@ mod tests {
     use norma::agent_hook::parse_hook_event;
 
     /// 合法 hook event 应只更新对应 Agent node 的 task state。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Agent node_id=1，profile=Codex
     ///   raw.hook_event_name="UserPromptSubmit" → Thinking
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. Runtime document 加入 Codex Agent node
     ///   2. parse_hook_event(Codex, node_id, raw)
     ///   3. apply_agent_hook_event
-    ///
     /// 预期结果：
     ///   - 正断言：apply 返回 true，runtime task state=Thinking
     ///   - 负断言：不会写入 node_id+1 的状态
@@ -338,17 +335,14 @@ mod tests {
     }
 
     /// hook event 的 session_id 应透传到 runtime，避免关闭窗口时重新扫描 agent 会话目录。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Agent node_id=1，profile=Codex
     ///   raw.session_id="hook-session-123"，由 Codex/Claude hook JSON 提供
     ///   raw.hook_event_name="UserPromptSubmit" → Thinking
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. Runtime document 加入 Codex Agent node
     ///   2. parse_hook_event 解析包含 session_id 的 raw JSON
     ///   3. apply_agent_hook_event 写入 runtime
-    ///
     /// 预期结果：
     ///   - 正断言：runtime.agent_session_id(node_id)=Some("hook-session-123")
     ///   - 正断言：runtime task state=Thinking，说明 hook 正常生效
@@ -395,16 +389,13 @@ mod tests {
     }
 
     /// HTTP 请求 token 不匹配时应拒绝，不能产生 AgentHookEvent。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   expected token="good"
     ///   request token="bad"
     ///   body 是合法 AgentHookEvent JSON，Content-Length 等于 body byte 长度
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造一条 HTTP POST request
     ///   2. 调用 read_authorized_event
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Unauthorized
     ///   - 负断言：不应返回 Ok(event)

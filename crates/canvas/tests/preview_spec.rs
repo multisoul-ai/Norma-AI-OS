@@ -1,18 +1,15 @@
 use canvas::{PreviewSpec, PreviewType};
 
 /// 旧版单图 Preview 快照反序列化后仍保留唯一主路径，且不会凭空产生附加图片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy JSON 字段数 = 2（path + explicit_type）
 ///   主路径数             = 1
 ///   旧快照附加路径数     = 0（旧 JSON 中不存在 additional_paths）
 ///   all_paths 总数       = 1 + 0 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 反序列化不含 additional_paths 的旧版 JSON。
 ///   2. 读取主路径、附加路径与按浏览顺序展开的 all_paths。
 ///   3. 检查类型提示仍为 Image。
-///
 /// 预期结果：
 ///   - 正断言：主路径和 Image 类型完整保留，all_paths 只有旧主路径。
 ///   - 负断言：附加路径必须为空，不得因兼容逻辑生成重复图片。

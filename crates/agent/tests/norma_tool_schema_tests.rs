@@ -38,20 +38,17 @@ fn desktop_tool_descriptions_match_drawer_and_cached_status_contract() {
 }
 
 /// TOOL-1：Norma 只向模型暴露二十一个窄工具及其精确必填参数。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Project tools = 8（task_list、agent_create、agent_assign、task_cancel、agent_reply、reply_cancel、terminal_create、card_delete）
 ///   Memory tools = 4
 ///   Desktop / ideas / brain / context = 2 + 4 + 1 + 2（workspace_memory、snapshot、file_open、agent_show、idea_save、idea_list、handoff、context 读写）
 ///   Expected tools = 8 + 4 + 2 + 4 + 1 + 2 = 21
 ///   `agent_assign` required fields = 1（只有 task；呼叫名与三元 ID 互斥由解析器保证，schema 根上不用 oneOf）
 ///   `agent_create.profile` enum 数 = 10
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从生产工具注册表读取所有模型可见 definition
 ///   2. 按名称核对完整集合，避免已删除工具混入
 ///   3. 检查 `agent_assign` 与 `agent_create` 的 JSON Schema
-///
 /// 预期结果：
 ///   - 正断言：二十一个工具按注册顺序存在
 ///   - 正断言：派发只强制 task，两种地址都是可选字段

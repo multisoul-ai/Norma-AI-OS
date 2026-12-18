@@ -1,18 +1,15 @@
 use super::*;
 
 /// 事件队列达到上限后保持有界，并用 EventsDropped 标记丢弃。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   MAX_PENDING_EVENTS = 1024
 ///   写入事件数 = MAX_PENDING_EVENTS + 1 = 1025
 ///   第 1025 条写入时队列已满，因此 pop_front 1 条并写入 EventsDropped{count:1}
-///
 /// 执行过程：
 ///   1. RuntimeEvents::default() → queue.len=0
 ///   2. 连续 register 1025 次，每次最多追加 1 个事件
 ///   3. 第 1025 次 register 触发上限保护，丢弃最旧事件
 ///   4. take() 消费全部 pending events
-///
 /// 预期结果：
 ///   - 正断言：pending_len 保持为 MAX_PENDING_EVENTS，不无限增长
 ///   - 正断言：消费结果包含 EventsDropped{count:1}

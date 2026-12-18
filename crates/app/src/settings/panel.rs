@@ -160,7 +160,6 @@ impl SettingsPanelState {
 }
 
 impl MultisoulApp {
-    /// Settings 面板 KeyDown 入口。
     pub(crate) fn on_settings_panel_key_down(
         &mut self,
         ev: &KeyDownEvent,

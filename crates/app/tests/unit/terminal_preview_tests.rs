@@ -5,8 +5,7 @@ use crate::preview::{load_preview_content, PreviewContent};
 use terminal::TerminalGrid;
 
 /// 窄卡片文件打开：点击折行任一半段，读取完整路径；有歧义时拒绝猜测。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   文件 = temp/docs/quality/report.md，内容 recovered。
 ///   宽 grid = 80 cols；窄 grid = 20 cols，首行两空格 + docs/ = 7 cells，
 ///   完整首行需 7 + quality/report.md(17) = 24 > 20，CLI 插入 CRLF。
@@ -14,7 +13,6 @@ use terminal::TerminalGrid;
 ///   1. 通过真实 TerminalGrid 和点击意图取得完整/前半/后半三个目标。
 ///   2. 用与后台相同的 resolver 选择文件，再用实际 loader 读取。
 ///   3. 新建 quality/report.md，使残段与完整候选同时存在，再解析。
-///
 /// 预期结果：
 ///   - 三个点击均读取 recovered，残段文件不存在时不得报不存在。
 ///   - 两个不同文件都存在时明确报歧义，不任意打开其中一个。
@@ -80,13 +78,11 @@ fn terminal_preview_recovers_cli_wrap_and_rejects_ambiguity() {
 }
 
 /// 符号链接预览：去重按真实文件判断，但读取类型必须保留用户点击的 .md 后缀。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   raw 为无扩展名文件，report.md → raw；两个候选实际指向同一个文件。
 /// 执行过程：
 ///   1. 创建 raw 和 report.md 符号链接。
 ///   2. 使用 report.md 与 ./report.md 解析，再读取返回路径。
-///
 /// 预期结果：
 ///   - 两个别名不应报歧义，Markdown 后缀和原始内容均保留。
 ///   - 不得把无扩展名真实路径交给类型推断。
@@ -122,19 +118,16 @@ fn terminal_preview_preserves_symlink_extension() {
 }
 
 /// 相对路径解析顺序与行列携带：Agent 工作目录优先于项目根，`~/` 展开主目录，`:行:列` 随结果返回。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   project/ 与 project/wt/ 各有 src/a.rs（内容分别为 root / worktree），
 ///   project/only_root.rs 仅在项目根存在；home/notes/todo.md 在模拟主目录下。
 ///   bases = [project/wt, project]（Agent worktree 在前，项目根在后）。
 ///   目标 "src/a.rs:12:3"：行 12、列 3。
-///
 /// 执行过程：
 ///   1. 解析 "src/a.rs:12:3"：两个 base 都命中，应取第一个 base。
 ///   2. 解析 "only_root.rs"：worktree 无此文件，回落项目根。
 ///   3. 解析 "~/notes/todo.md:7"，home 指向模拟主目录。
 ///   4. 解析 "missing.rs" 应报不存在。
-///
 /// 预期结果：
 ///   - 1 返回 wt/src/a.rs，line=12，col=3；且不是项目根的同名文件。
 ///   - 2 返回项目根文件，line/col 为 None。
@@ -197,16 +190,13 @@ fn terminal_path_resolves_worktree_first_home_and_line_suffix() {
 }
 
 /// 目录也是合法点击目标：相对目录按 base 顺序解析，`./` 前缀目录同样命中。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   project/wt/lib/（仅 worktree 有）、project/docs/（仅项目根有）；
 ///   bases = [project/wt, project]；共 2 个目录，各只在一个 base 下存在。
-///
 /// 执行过程：
 ///   1. 解析 "./lib"：worktree 下是目录 → 命中 worktree 版本。
 ///   2. 解析 "./docs"：worktree 下不存在 → 回落项目根。
 ///   3. 解析 "./nothing"：两个 base 都不存在 → Err。
-///
 /// 预期结果：
 ///   - 1 返回 wt/lib，且 path.is_dir()。
 ///   - 2 返回 project/docs。

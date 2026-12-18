@@ -20,7 +20,6 @@ fn has_probe(actions: &[CompletionAction]) -> bool {
 /// 空 Stop 位于 t=0，prompt 位于 t=100，100 < 800。
 ///
 /// 执行过程：登记 → 非空 Stop → 普通 prompt → 缺字段 Stop → poll。
-///
 /// 预期结果：
 ///   - 正断言：缺字段 Stop 后账本仍非空，800ms 不确认。
 ///   - 负断言：普通 prompt 没有 Confirm。
@@ -63,7 +62,6 @@ fn a_new_prompt_does_not_clear_unsettled_background_work() {
 /// 取证里 `claude -p` 的 SessionEnd 比最终 Stop 晚约 34ms。
 ///
 /// 执行过程：空 Stop → SessionEnd → poll(800) → 再 poll(34+800)。
-///
 /// 预期结果：
 ///   - 正断言：动作顺序是 Confirm(unsettled=false, Stop) 然后 Forward(SessionEnd)。
 ///   - 负断言：两个 poll 都不再 Confirm。
@@ -107,7 +105,6 @@ fn session_end_confirms_a_quiet_empty_window_before_forwarding() {
 /// 数据构造：无后台的空 Stop，窗口在 800ms 确认；随后 UserPromptSubmit。
 ///
 /// 执行过程：空 Stop → poll(800) → prompt → poll(800+800)。
-///
 /// 预期结果：
 ///   - 正断言：第一次 poll 确认；prompt 是 Forward。
 ///   - 负断言：prompt 之后的 poll 没有第二个 Confirm。
@@ -144,7 +141,6 @@ fn activity_after_done_is_forwarded_without_another_confirm() {
 ///   的 stop_hook_active 都是 true。旧实现对它永久 Hold，卡片会一直显示运行。
 ///
 /// 执行过程：hook Stop(t=0) → PreToolUse(t=100) 续跑 → 最终 hook Stop(t=1000) → 窗口。
-///
 /// 预期结果：
 ///   - 正断言：最终 Stop 从自己的时间戳起 800ms 后确认。
 ///   - 负断言：续跑活动之后，第一次 Stop 的窗口不得确认。
@@ -179,7 +175,6 @@ fn active_stop_hook_still_completes_after_the_window() {
 }
 
 /// 账本非空满 30 分钟，且回合已经 Stop，才降级确认并带标记。
-///
 /// 数据构造：
 ///   BACKGROUND_WAIT_LIMIT_MS = 30 * 60 * 1000
 ///   第一次 Stop 在 t=0，快照含 a、b
@@ -187,7 +182,6 @@ fn active_stop_hook_still_completes_after_the_window() {
 ///   边界：LIMIT-1 不确认，LIMIT 确认
 ///
 /// 执行过程：两次非空 Stop，然后在两个边界 poll。
-///
 /// 预期结果：
 ///   - 正断言：t=LIMIT 的 Confirm.background_unsettled=true。
 ///   - 负断言：t=LIMIT-1 不确认；确认后不再重复确认。
@@ -217,7 +211,6 @@ fn unsettled_background_work_degrades_after_thirty_minutes() {
 /// 数据构造：只有 PostToolUse(run_in_background)，时间跳到 LIMIT+800。
 ///
 /// 执行过程：登记后直接 poll。
-///
 /// 预期结果：
 ///   - 负断言：poll 没有任何 Confirm。
 ///   - 正断言：observe 的动作里也没有 Confirm。
@@ -240,7 +233,6 @@ fn timeout_does_not_fire_before_the_turn_stops() {
 }
 
 /// 账本一旦变空，30 分钟时钟清除；再次变非空后从新的 Stop 起算。
-///
 /// 数据构造：
 ///   t=0 Stop[a] 开始时钟
 ///   t=500 TaskStop 清空
@@ -248,7 +240,6 @@ fn timeout_does_not_fire_before_the_turn_stops() {
 ///   若时钟没清，t=LIMIT 就会确认；清了则要到 2000+LIMIT
 ///
 /// 执行过程：按上述时间喂事件，在 LIMIT 与 2000+LIMIT 两个边界 poll。
-///
 /// 预期结果：
 ///   - 正断言：2000+LIMIT 确认且带标记。
 ///   - 负断言：t=LIMIT 不确认。
@@ -282,7 +273,6 @@ fn emptying_the_ledger_restarts_the_timeout_clock() {
 }
 
 /// 进程探针发现新后代时把窗口再延 800ms，最多 3 次；晚到结果不能撤销 Done。
-///
 /// 数据构造：
 ///   UserPromptSubmit 在 t=5_000，空 Stop 在 t=5_100
 ///   found=true 的三次结果分别在 5_200、5_300、5_400
@@ -291,7 +281,6 @@ fn emptying_the_ledger_restarts_the_timeout_clock() {
 ///
 /// 执行过程：打开窗口 → 连续四次 note_process_probe → 在终点前后 poll。
 ///   另起一个已确认的窗口，再送 found=true。
-///
 /// 预期结果：
 ///   - 正断言：前三次各再要一次探针；终点确认。
 ///   - 负断言：第四次不延后；确认之后的探针不再产生 Confirm。
@@ -358,7 +347,6 @@ fn process_probe_defers_at_most_three_windows_and_cannot_undo_done() {
 /// 数据构造：status=running 的 notification，以及空 Stop 后 36ms 的 PreToolUse。
 ///
 /// 执行过程：登记 → running notification → 非空 Stop 不确认 → 空 Stop → PreToolUse。
-///
 /// 预期结果：
 ///   - 正断言：PreToolUse 之后需要新的空 Stop 才能确认。
 ///   - 负断言：running notification 后账本仍挡住完成。

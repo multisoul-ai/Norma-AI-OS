@@ -307,17 +307,14 @@ fn test_voice_settings_clear_api_key_removes_legacy_fallback() {
 }
 
 /// VS-TTS-1：模型与 Voice 必须作为两个不可变 ID 一起延迟持久化并在重启后精确恢复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model IDs      = 2（Matcha 与 Kokoro，最终选择 Kokoro）
 ///   voice IDs      = 2（Matcha default 与 Kokoro af_bella，最终选择 af_bella）
 ///   pending writes = 2（voice.tts.model_id + voice.tts.voice_id）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从隔离 SQLite 建立初始无 TTS 选择的 Settings；
 ///   2. 选择 Kokoro 与 af_bella，但在写队列执行前读取数据库；
 ///   3. 执行两条后台写入、重建 Settings，并读取模型与 Voice ID。
-///
 /// 预期结果：
 ///   - 断言 A：前台选择不应同步写入 SQLite；
 ///   - 断言 B：重载后必须保留 Kokoro，而不能回退到 Matcha；
@@ -378,12 +375,11 @@ fn test_tts_model_and_voice_selection_persist_as_independent_ids() {
 }
 /// VS-DB：保存 Provider Key 后，新状态可从同一 SQLite 数据库恢复明文凭据。
 ///
-/// 数据构造（含关键数值的推导过程）：一份 synthetic Key、一个隔离 app.sqlite、一次保存批次。
-/// 执行过程（逐步说明系统如何处理）：
+/// 数据构造：一份 synthetic Key、一个隔离 app.sqlite、一次保存批次。
+/// 执行过程：
 ///   1. 在 Voice Settings 输入 Key，执行后台保存批次。
 ///   2. 从设置中的 credential ref 定位 SQLite 凭据，再用新 store 实例读取。
 ///   3. 清除凭据，执行删除批次并重读。
-///
 /// 预期结果：
 ///   - 正断言：重开数据库后能读回原 Key。
 ///   - 负断言：清除后数据库不再返回 Key。

@@ -4,8 +4,7 @@ use gpui::px;
 use runtime::{InputMode, NodeScroll};
 
 /// 聚焦 terminal 的 IME bounds 应返回当前光标矩形，供系统候选窗贴近光标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node bounds = origin(100, 50), size(640x360)
 ///   viewport 默认 zoom = 1, pan = (0,0)，因此 node screen top-left = (100,50)
 ///   title height = TITLE_BAR_H(32) * zoom(1) = 32
@@ -14,12 +13,10 @@ use runtime::{InputMode, NodeScroll};
 ///   expected x = node_left(100) + padding(8) + col(0)*cell(8) = 108
 ///   expected y = node_top(50) + title(32) + padding(8) + line(0)*line_height(16) = 90
 ///   expected size = cell_width(8) x line_height(16)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime 新建 /bin/sh terminal，获得 node_id
 ///   2. focus_node(node_id)，模拟用户正在该 terminal 输入中文
 ///   3. terminal_ime_cursor_bounds(Canvas) 根据 focused node + GridSnapshot cursor 计算 bounds
-///
 /// 预期结果：
 ///   - 正断言：返回 Some(bounds)，macOS IME 才能定位候选窗
 ///   - 正断言：bounds origin 精确落在 terminal 内容区光标位置
@@ -76,20 +73,17 @@ fn test_terminal_ime_cursor_bounds_uses_focused_terminal_cursor_cell() {
 }
 
 /// terminal 正在回看 scrollback 时 IME bounds 应隐藏，避免候选窗贴到历史 viewport 的错位光标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node bounds = origin(100, 50), size(320x140)
 ///   terminal size = 4 列 × 3 行
 ///   输出 5 行 A0/B1/C2/D3/E4 → history_size = 5 - 3 = 2
 ///   scroll_node(TermLines(2)) → display_offset 从 0 变为 2，当前 viewport 显示历史顶部
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime 新建 /bin/sh terminal，并写入 5 行输出
 ///   2. drain_all 直到输出进入 terminal grid
 ///   3. focus_node(node_id)，模拟用户仍聚焦该 terminal
 ///   4. scroll_node(node_id, TermLines(2)) 进入 scrollback 历史
 ///   5. terminal_ime_cursor_bounds(Canvas) 查询 IME 候选窗位置
-///
 /// 预期结果：
 ///   - 正断言：display_offset=2，确认测试进入历史回看状态
 ///   - 正断言：IME bounds 返回 None，系统候选窗不应跟随不可见 live cursor

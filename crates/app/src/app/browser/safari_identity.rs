@@ -64,17 +64,14 @@ mod tests {
     use super::*;
 
     /// W-1: WKWebView 必须追加与本机 Safari 一致的产品标识，不能继续暴露裸 WebKit UA。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   safari_version = "18.6"，来自当前系统 Safari 的 CFBundleShortVersionString；
     ///   WebKit 产品版本 = 605.1.15，与 macOS WKWebView 默认 UA 的 AppleWebKit 版本一致；
     ///   product token = "Version/18.6 Safari/605.1.15"。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 将系统 Safari 版本交给浏览器身份策略。
     ///   2. 策略生成只追加到 WKWebView 默认 UA 尾部的 Safari 产品标识。
     ///   3. 检查结果没有引入 Chromium 或自动化浏览器标记。
-    ///
     /// 预期结果：
     ///   - 正断言：产品标识精确包含本机 Safari 版本和 Safari WebKit token。
     ///   - 负断言：产品标识不包含 Chrome、Headless 或 Wry，避免制造矛盾指纹。

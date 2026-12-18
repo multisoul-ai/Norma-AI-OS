@@ -5,19 +5,16 @@ use std::sync::Arc;
 use terminal::{PtyBackend, PtyCommand, PtyEvent, TerminalSession, TestPtyBackend};
 
 /// TNV-6：向 Agent 终端粘贴多行文本时，每个逻辑行都必须从终端左边界开始可见。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   第一行 "first"  = 5 个 ASCII cells
 ///   分行符 "\n"     = 1 byte，粘贴语义应标准化为 "\r\n" = 2 个终端控制 bytes
 ///   第二行 "second" = 6 个 ASCII cells
 ///   Total           = 5 + 1 + 6 = 12 个输入 bytes；显示占两行 5 + 6 cells
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 20×4 的 echo PTY，使写入字节原样回灌到终端 grid。
 ///   2. 通过真实 `TermLive::input(NodeInput::Paste)` 写入含 LF 的两行粘贴文本。
 ///   3. `drain()` 将回灌数据解析成可供 Agent 卡片渲染的 `GridSnapshot`。
 ///   4. 读取第 0、1 行前六格，验证 LF 不会让第二行继承第一行的水平光标位置。
-///
 /// 预期结果：
 ///   - 断言 A：第一行保留 "first"，证明原始内容没有丢失。
 ///   - 断言 B：第二行从第 0 列显示 "second"，保证多行内容不会横向错位或被裁出卡片。
@@ -59,18 +56,15 @@ fn test_multiline_text_input_restarts_each_line_at_terminal_left_edge() {
 }
 
 /// TNV-7：多行粘贴必须把常见的三种换行格式收敛为恰好一个终端 CRLF。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   input = "a\\r\\nb\\rc\\nd"，包含 CRLF、CR、LF 三种行分隔符，共 8 bytes
 ///   logical line breaks = 3
 ///   canonical terminal separator = "\\r\\n"，每个 2 bytes
 ///   expected = "a\\r\\nb\\r\\nc\\r\\nd" = 10 bytes（原 CRLF 不得额外增加 CR）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 recording PTY，只记录 `TermLive` 实际写入的输入字节。
 ///   2. 通过 `NodeInput::Paste` 写入同时含 CRLF、CR、LF 的粘贴文本。
 ///   3. 读取唯一一次 PTY 写入，比较其终端行分隔符是否已规范化。
-///
 /// 预期结果：
 ///   - 断言 A：写入精确等于 `a\\r\\nb\\r\\nc\\r\\nd`，所有逻辑换行均可正确显示为新行。
 ///   - 断言 B：写入次数为 1，避免在多行粘贴中拆成多次、导致 Agent TUI 观察到中间状态。
@@ -102,19 +96,16 @@ fn test_multiline_text_input_normalizes_all_line_endings_once() {
 }
 
 /// TNV-8：Codex 开启 bracketed paste 后，多行文本必须作为一个 paste 事件进入草稿。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   mode enable = ESC[?2004h = 8 bytes（终端应用声明支持 bracketed paste）
 ///   input       = "first\\nsecond" = 5 + 1 + 6 = 12 bytes
 ///   paste begin = ESC[200~ = 6 bytes；paste end = ESC[201~ = 6 bytes
 ///   expected    = 6 + 12 + 6 = 24 bytes，且只允许 1 次 PTY write
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 recording PTY，并从应用输出侧注入 ESC[?2004h。
 ///   2. drain 输出，使真实 terminal 状态机记录 bracketed-paste mode。
 ///   3. 通过 `LiveNode::input(NodeInput::Paste)` 粘贴两行正文。
 ///   4. 检查 PTY 输入侧收到的完整协议字节。
-///
 /// 预期结果：
 ///   - 正断言：唯一写入精确为 ESC[200~first\\nsecondESC[201~。
 ///   - 正断言：正文的逻辑换行保留为 LF，供 Codex `handle_paste` 作为草稿换行处理。
@@ -153,19 +144,16 @@ fn test_bracketed_paste_keeps_multiline_text_in_single_codex_draft() {
 }
 
 /// TNV-9：普通 IME 文本输入不得因终端启用 bracketed paste 而变成粘贴事件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   mode enable = ESC[?2004h = 8 bytes（zsh 声明支持 bracketed paste）
 ///   typed text  = "car" = 3 个 ASCII bytes
 ///   raw input   = "car" = 3 bytes
 ///   forbidden paste = ESC[200~(6) + "car"(3) + ESC[201~(6) = 15 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 recording PTY，并从输出侧注入 ESC[?2004h。
 ///   2. drain 输出，使真实 terminal 状态机记录 bracketed-paste mode。
 ///   3. 通过 `LiveNode::input(NodeInput::Text)` 模拟 GPUI IME commit 普通字符 `car`。
 ///   4. 检查 PTY 输入侧收到的完整字节，区分打字与 Cmd+V 粘贴语义。
-///
 /// 预期结果：
 ///   - 正断言：唯一写入精确为裸 `car`，使 zsh ZLE 按普通 self-insert 刷新 autosuggestion。
 ///   - 正断言：写入次数为 1，整段 IME commit 不应被拆散或重复。

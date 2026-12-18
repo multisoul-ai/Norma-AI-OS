@@ -1,5 +1,3 @@
-//! Shared card chrome primitives.
-
 use canvas::{CanvasNode, CanvasRect, NodeId, NodeType};
 use gpui::{
     div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Background,
@@ -15,7 +13,7 @@ pub const TITLE_BAR_H: f32 = 32.0;
 
 /// Paint the tint on the rounded shell itself. Rectangular wallpaper samples
 /// cannot follow its corners in GPUI 0.2.2 and leave visible material seams.
-/// ponytail: tint only; true blur needs a GPU backdrop with a rounded mask.
+/// Tint only; true blur needs a GPU backdrop with a rounded mask.
 /// 深色卡片外壳渐变两端的 alpha。
 pub(crate) const DARK_SHELL_ALPHAS: [u8; 2] = [0x24, 0x2e];
 
@@ -221,14 +219,11 @@ mod tests {
     }
 
     /// CS-1: 完成提示的呼吸色仅画在描边，不能用整卡阴影染亮卡片内容。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   base_visual 的 priority=Idle，breathing_border_active=true，基础阴影 blur=20px。
-    ///
     /// 执行过程：
     ///   1. 构造正在呼吸的卡片视觉。
     ///   2. 调用 node_shadow(visual)。
-    ///
     /// 预期结果：
     ///   - 正断言：仅返回 1 个基础阴影，模糊半径保持 20px
     ///   - 负断言：不返回原先的 5 层阴影，避免霓虹色覆盖整卡
@@ -252,14 +247,11 @@ mod tests {
     }
 
     /// CS-2: 聚焦且正在呼吸的 Agent 不能产生随描边变色的整卡聚焦光晕。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   场景 A：Focused + breathing_border_active=true，基础阴影 1 层。
     ///   场景 B：Focused + breathing_border_active=false，基础阴影 + 聚焦阴影 2 层。
-    ///
     /// 执行过程：
     ///   1. 分别解析聚焦的呼吸卡片和普通卡片阴影。
-    ///
     /// 预期结果：
     ///   - 正断言：呼吸卡片 1 层、普通聚焦卡片 2 层。
     ///   - 负断言：呼吸卡片不能带第二层彩色聚焦阴影。
@@ -288,16 +280,13 @@ mod tests {
     }
 
     /// CS-3: working_snake 只由 canvas overlay 绘制，不应追加卡片外发光 shadow。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   base_visual 的 priority=Idle（不触发 Focused 专属光晕），呼吸关闭。
     ///   working_snake.head_phase=0.25、tail_fraction=0.24 只用于表示 snake overlay 已存在。
     ///   基础阴影层数 = 1；若 working_snake 被错误用于卡片 chrome glow，则层数会变成 2。
-    ///
     /// 执行过程：
     ///   1. 构造带 working_snake 的 Idle visual
     ///   2. 调用 node_shadow(visual)
-    ///
     /// 预期结果：
     ///   - 正断言：返回长度仍为 1，只保留基础阴影
     ///   - 正断言：基础阴影 blur_radius 仍为 20.0px

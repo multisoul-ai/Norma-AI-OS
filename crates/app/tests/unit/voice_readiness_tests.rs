@@ -4,17 +4,14 @@ use super::{
 };
 
 /// 首次启动缺少全部必需能力：Voice 入口必须引导设置，并优先修复麦克风权限
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   4 个必需项 = 麦克风 + ASR + Provider + TTS
 ///   Ready 项数 = 0
 ///   Missing 项数 = 4
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 传入四项 Missing，且 setup_was_completed = false
 ///   2. readiness 按固定顺序寻找第一个未完成项
 ///   3. 返回首次设置状态，不允许进入录音就绪态
-///
 /// 预期结果：
 ///   - 正断言：状态为 SetUp，首个未完成项是 Microphone
 ///   - 负断言：状态不是 Ready，也不是已完成后失效的 Unavailable
@@ -44,17 +41,14 @@ fn fresh_install_requires_setup_from_microphone() {
 }
 
 /// TTS 缺失而其余三项可用：TTS 仍是硬门槛，不能以纯文字模式完成设置
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   4 个必需项中 Ready = 3
 ///   SpokenReplies = Missing
 ///   完成率 = 3 / 4 = 75%，但没有安装任务正在运行
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 麦克风、ASR、Provider 标记 Ready
 ///   2. TTS 标记 Missing，setup_was_completed = false
 ///   3. readiness 返回 SetUp 并定位 SpokenReplies
-///
 /// 预期结果：
 ///   - 正断言：首个未完成项为 SpokenReplies
 ///   - 负断言：不得返回 Ready
@@ -84,17 +78,14 @@ fn tts_is_a_required_readiness_gate() {
 }
 
 /// 推荐模型包在后台下载：入口只按正在下载的模型字节聚合进度
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ASR Installing = 256 / 512 = 50%
 ///   TTS Installing = 64 / 128 = 50%
 ///   聚合进度 = (256 + 64) / (512 + 128) = 320 / 640 = 50%
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 两个模型项提供各自 downloaded / total
 ///   2. readiness 只聚合 ASR/TTS 当前下载字节，不计麦克风和 Provider
 ///   3. 任一模型项 Installing 时返回 SettingUp
-///
 /// 预期结果：
 ///   - 正断言：状态为 SettingUp 50%
 ///   - 负断言：下载未完成时不得返回 Ready
@@ -128,17 +119,14 @@ fn active_installation_reports_aggregate_progress() {
 }
 
 /// Provider 正在连接但没有模型下载：入口保持配置态，不显示虚假的下载百分比
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ASR Ready = 1，TTS Ready = 1
 ///   Provider Connecting = 0 / 1（连接步骤，不是下载字节）
 ///   活跃模型下载数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将麦克风、ASR、TTS 标记 Ready
 ///   2. 将 Provider 标记 Installing，模拟后台连接验证
 ///   3. readiness 搜索下载任务与首个未完成项
-///
 /// 预期结果：
 ///   - 正断言：状态仍为 SetUp，并定位 AgentProvider
 ///   - 负断言：不得把网络连接伪装成 SettingUp 0% 模型下载
@@ -171,17 +159,14 @@ fn provider_connection_does_not_report_model_download_progress() {
 }
 
 /// 曾经完成设置后 Provider 失效：入口必须进入修复态，而不是伪装成首次设置
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   setup_was_completed = true
 ///   Ready 项数 = 3
 ///   Failed 项数 = 1（AgentProvider）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保留 setup_was_completed 历史事实
 ///   2. Provider 运行时验证返回 Failed
 ///   3. readiness 返回 Unavailable 并直接定位 Provider
-///
 /// 预期结果：
 ///   - 正断言：状态为 Unavailable，首个失效项是 AgentProvider
 ///   - 负断言：不得降级成 SetUp 或 Ready
@@ -211,16 +196,13 @@ fn completed_setup_with_failed_provider_becomes_unavailable() {
 }
 
 /// 四项必需能力全部可用：Voice 才能进入可录音状态
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ready 项数 = 4
 ///   Missing / Installing / Failed 项数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 四项均传入 Ready
 ///   2. readiness 未找到任何未完成项或安装任务
 ///   3. 返回唯一的 Ready 状态
-///
 /// 预期结果：
 ///   - 正断言：状态恰好为 Ready
 ///   - 负断言：状态不是 SetUp

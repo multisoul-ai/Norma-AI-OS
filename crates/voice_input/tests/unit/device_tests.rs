@@ -9,18 +9,15 @@ fn device(id: &str, name: &str, is_default: bool) -> AudioInputDevice {
 }
 
 /// D-1: 未指定输入源时应选择系统默认麦克风。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   devices.len() = 2
 ///   builtin.is_default = true
 ///   headset.is_default = false
 ///   selected_id = None，表示 Settings 中选择 System Default
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造包含 builtin 与 headset 的设备列表
 ///   2. 调用 resolve_audio_input_device_selection(None, devices)
 ///   3. resolver 查找 is_default=true 的设备并返回该设备
-///
 /// 预期结果：
 ///   - 正断言：返回 Some(builtin)
 ///   - 负断言：不应返回 headset，避免 System Default 被误解析成非默认设备
@@ -47,18 +44,15 @@ fn test_resolve_audio_input_device_none_selects_default_device() {
 }
 
 /// D-2: 已保存的输入源 ID 存在时应选择该具体麦克风。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   devices.len() = 2
 ///   builtin.id = "builtin"，is_default = true
 ///   headset.id = "headset"，is_default = false
 ///   selected_id = Some("headset")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造默认内置麦克风与耳机麦克风
 ///   2. 调用 resolve_audio_input_device_selection(Some("headset"), devices)
 ///   3. resolver 优先按 selected_id 精确匹配，而不是使用默认设备
-///
 /// 预期结果：
 ///   - 正断言：返回 headset
 ///   - 负断言：不应返回 builtin，避免保存设置被系统默认覆盖
@@ -85,17 +79,14 @@ fn test_resolve_audio_input_device_saved_id_selects_matching_device() {
 }
 
 /// D-3: 已保存的输入源 ID 不存在时应返回明确错误，不能静默降级。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   devices.len() = 1
 ///   builtin.id = "builtin"，is_default = true
 ///   selected_id = Some("missing-headset")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造只有内置麦克风的设备列表，模拟耳机已断开
 ///   2. 调用 resolve_audio_input_device_selection(Some("missing-headset"), devices)
 ///   3. resolver 找不到 selected_id，应返回 VoiceInputError::Audio
-///
 /// 预期结果：
 ///   - 正断言：错误消息包含 missing-headset，便于用户排障
 ///   - 负断言：不应返回 Ok，避免用户误以为仍在使用耳机麦克风
@@ -118,20 +109,17 @@ fn test_resolve_audio_input_device_missing_saved_id_returns_error() {
 }
 
 /// D-4: 麦克风枚举必须使用 macOS 12+ 可用的 AVFoundation 符号。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Packager minimum-system-version = 12.0
 ///   AVCaptureDeviceTypeMicrophone 仅在 macOS 14+ 的 AVFoundation 中导出
 ///   BuiltInMicrophone 字符串值在 Ventura 及更早版本可用
 ///   两个 AVFoundation 静态符号引用数 = 0，避免新符号缺失与旧符号弃用
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 devices.rs 源码
 ///   2. 确认 discovery session 通过 NSString 运行时构造 BuiltInMicrophone 类型
 ///   3. 确认未静态引用旧 BuiltInMicrophone 或 macOS 14+ Microphone 符号
 ///   4. macOS 上实际调用设备枚举，确保生产函数进入并执行于测试产物
 ///   5. 用 nm 扫描当前测试二进制的未解析符号，验证链接产物没有这两个静态符号
-///
 /// 预期结果：
 ///   - 正断言：源码通过 NSString::from_str 构造 BuiltInMicrophone 类型
 ///   - 正断言：AVFoundation discovery 在当前受支持 macOS 上成功返回（允许设备列表为空）
@@ -192,18 +180,15 @@ fn test_list_audio_input_devices_uses_macos_12_compatible_capture_device_type() 
 }
 
 /// D-5: 空白输入源 ID 应等价于 System Default。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   devices.len() = 2
 ///   builtin.is_default = true
 ///   headset.is_default = false
 ///   selected_id = Some("   ")，保存值仅包含空格
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造默认内置麦克风与耳机麦克风
 ///   2. 调用 resolve_audio_input_device_selection(Some("   "), devices)
 ///   3. resolver trim 后发现 ID 为空，按 System Default 处理
-///
 /// 预期结果：
 ///   - 正断言：返回 builtin
 ///   - 负断言：不应返回 headset，避免空白配置误选非默认设备

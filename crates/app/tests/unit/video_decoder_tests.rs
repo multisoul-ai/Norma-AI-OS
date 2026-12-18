@@ -1,10 +1,6 @@
-//! Compile-checked unit test for the `VideoDecoder` spike.
-//!
 //! `#[ignore]` because it needs a real mp4 on disk. Run with:
 //!   `MULTISOUL_SPIKE_VIDEO=/path/x.mp4 cargo test -p app --lib \
 //!      video_decoder_tests -- --ignored`
-//! (the test is wired into `app::video_decoder_tests` via `#[path]` in
-//! `crates/app/src/app/mod.rs`.)
 
 use crate::app::video_decoder::{DecodedVideoFrame, VideoDecoder};
 #[cfg(target_os = "macos")]
@@ -13,17 +9,14 @@ use core_video::pixel_buffer::{
 };
 
 /// Live surface frame wrapper: wrong pixel formats must be rejected before GPUI paint.
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   wrong_format = kCVPixelFormatType_32BGRA（缩略图/CPU 图片格式，不是 GPUI surface live 视频格式）
 ///   width = 2px, height = 2px（CoreVideo 可创建的最小稳定测试尺寸之一；像素数量 = 2 * 2 = 4）
 ///   required_format = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange（GPUI Metal surface renderer 会 assert 的格式）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. CVPixelBuffer::new(32BGRA, 2, 2, None) 构造一个真实 CoreVideo buffer
 ///   2. DecodedVideoFrame::from_buffer(buffer) 尝试把它包装成 live surface frame
 ///   3. 构造入口检查 pixel format，不允许错误格式继续进入 render_video_wallpaper_surface
-///
 /// 预期结果：
 ///   - 正断言：返回 Err，说明错误格式被拦截
 ///   - 负断言：不应返回 Ok，否则 32BGRA 会到达 gpui::surface 并触发 Metal renderer assert
@@ -47,17 +40,14 @@ fn test_decoded_video_frame_rejects_non_420f_pixel_buffer() {
 }
 
 /// Live surface frame wrapper: synthetic 420f buffers without IOSurface backing are rejected.
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   format = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange（live 视频要求格式）
 ///   width = 2px, height = 2px（CoreVideo 可创建的最小稳定测试尺寸之一）
 ///   IOSurface option = None（故意不提供 kCVPixelBufferIOSurfacePropertiesKey）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. CVPixelBuffer::new(420f, 2, 2, None) 构造一个真实 CoreVideo buffer
 ///   2. has_io_surface() 确认该 buffer 没有 IOSurface，可复现低拷贝 surface 前置条件缺失
 ///   3. DecodedVideoFrame::from_buffer(buffer) 尝试包装为 live surface frame
-///
 /// 预期结果：
 ///   - 正断言：无 IOSurface 的 420f buffer 被拒绝
 ///   - 负断言：无 IOSurface 的 420f buffer 不应进入 GPUI surface 渲染链路
@@ -86,19 +76,16 @@ fn test_decoded_video_frame_rejects_420f_without_iosurface() {
 }
 
 /// V-PTS-2：生产 4K 视频解码帧必须携带递增 PTS，且不破坏低拷贝 surface 契约。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = wallpapers/1406443.mp4（3840×2160，约 29.93fps）
 ///   frame_count = 2（首帧 + 下一帧）
 ///   nominal_delta ≈ 1 / 29.93s ≈ 33.4ms
 ///   合理区间 = 20ms..50ms（容纳容器 timescale 舍入，但排除 0 与固定 40ms 伪造值）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过生产 asset resolver 打开真实 4K MP4
 ///   2. `VideoDecoder::next_frame()` 连续解码两帧
 ///   3. 读取两帧从 CMSampleBuffer 保留下来的 presentation timestamp
 ///   4. 复核尺寸、420f、双平面和 IOSurface
-///
 /// 预期结果：
 ///   - 正断言：两帧都有 PTS，第二帧严格晚于第一帧
 ///   - 正断言：PTS 差值位于 20ms..50ms
@@ -174,17 +161,14 @@ fn test_decoder_preserves_increasing_presentation_timestamps_for_4k_source() {
 }
 
 /// Spike: live video frames must decode as 420f CVPixelBuffer surfaces.
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   path = $MULTISOUL_SPIKE_VIDEO 或默认 /Users/alan/Documents/壁纸/mut/1403512.mp4
 ///   required_pixel_format = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange（GPUI surface 唯一支持的 live 视频格式）
 ///   frame_count = 2（连续取两帧，验证 reader 可持续推进而非只返回首帧）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 若 path 不存在 → 提前返回（CI / 无 asset 环境，跳过而非失败）
 ///   2. VideoDecoder::open(path) → AVAssetReader 以 420f outputSettings startReading
 ///   3. next_frame() 解码第一帧和第二帧，返回可交给 gpui::surface 的 CVPixelBuffer
-///
 /// 预期结果：
 ///   - 正断言：两帧 pixel format 都是 420f
 ///   - 正断言：两帧 width/height > 0
@@ -252,19 +236,16 @@ fn spike_decoder_returns_420f_surface_frames() {
 }
 
 /// HD-BENCH-D1：真实 `VideoDecoder` 连续解码指定视频，输出可比较的吞吐与尺寸证据。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   path            = `$NORMA_HD_BENCHMARK_VIDEO`（实验矩阵中的一个真实 mp4）
 ///   expected_width  = `$NORMA_HD_EXPECTED_WIDTH`（1280 / 1920 / 2560 / 3840）
 ///   expected_height = `$NORMA_HD_EXPECTED_HEIGHT`（720 / 1080 / 1440 / 2160）
 ///   frame_count     = 180 frames（30fps × 6s = 180，足以越过解码器冷启动并保持单次实验可控）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `VideoDecoder::open(path)` 通过 AVAssetReader 打开真实视频
 ///   2. 单独解码首帧并记录其 420f/IOSurface/尺寸契约
 ///   3. 再连续解码 179 帧，总计 180 帧，并记录末帧契约
 ///   4. 用 `180 / elapsed_seconds` 计算无 sleep 的实际解码吞吐
-///
 /// 预期结果：
 ///   - 正断言：首帧和末帧尺寸均等于实验档位声明
 ///   - 正断言：首帧和末帧均为双平面 420f、IOSurface-backed

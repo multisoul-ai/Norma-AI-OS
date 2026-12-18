@@ -2,17 +2,14 @@ use super::*;
 use terminal::encode;
 
 /// Enter 即使携带 key_char，也必须按终端控制键处理而不是文本换行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   enter_lf.key = "enter"，key_char = Some("\n")，GPUI/macOS 可能把 Enter 字符化为 LF(0x0a)
 ///   enter_cr.key = "enter"，key_char = Some("\r")，另一类系统事件可能给 CR(0x0d)
 ///   终端提交应使用 Key::Enter → encode = [0x0d]，而不是 Key::Char('\n') → encode = [0x0a]
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. keystroke_to_input(enter_lf) → 应优先匹配 ks.key = "enter"
 ///   2. keystroke_to_input(enter_cr) → 应同样返回 Key::Enter
 ///   3. encode(result) → 两者都应写入 CR(0x0d)
-///
 /// 预期结果：
 ///   - 正断言：LF/CR 两种 key_char 都返回 Key::Enter
 ///   - 正断言：两者编码均为 [0x0d]，Codex/Claude Code 可据此提交输入

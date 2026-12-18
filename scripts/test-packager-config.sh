@@ -335,7 +335,7 @@ done
 #   AppIcon.icns. Dock therefore rendered Norma OS about 1010 / 824 = 1.23x the
 #   visual width of neighboring icons.
 #
-# Data construction (including the key numeric derivation):
+# Data construction:
 #   macOS canvas             = 1024x1024 px
 #   target visible width     = 824 px
 #   source visible bbox      = 1010x942 px

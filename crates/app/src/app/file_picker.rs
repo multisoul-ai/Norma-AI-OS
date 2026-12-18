@@ -1,13 +1,5 @@
-//! Native file picker for wallpaper import (Task 8).
-//!
-//! Wraps `rfd::AsyncFileDialog` with the wallpaper file filter. The async
-//! variant is preferred over `rfd::FileDialog::pick_file` (blocking) because
-//! on macOS the native panel must be driven from the main thread and the
-//! awaitable future resolves safely without blocking the GPUI event loop.
-//!
-//! The returned future can be awaited directly inside a `cx.spawn` task — it
-//! does not need a background executor because `AsyncFileDialog` itself
-//! marshals onto the platform's main run loop.
+//! The asynchronous picker keeps the macOS panel on the main thread
+//! without blocking the GPUI event loop. Await it directly in `cx.spawn`.
 
 use std::path::PathBuf;
 

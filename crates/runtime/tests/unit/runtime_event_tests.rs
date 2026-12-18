@@ -28,19 +28,16 @@ fn wait_until_state(
 }
 
 /// spawn_terminal 成功后写入 Running 状态，并发出 NodeRegistered 事件。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = 640×400，只用于创建画布节点
 ///   shell = "/bin/sh"，cols=80，rows=24
 ///   document.next_id 初始为 1，因此 node_id=1
 ///   事件队列初始为空，spawn 成功后应新增 1 条注册事件
-///
 /// 执行过程：
 ///   1. Runtime::new() → node_states/events 为空
 ///   2. spawn_terminal(...) → document.add_node(Term) + live.insert + state=Running
 ///   3. node_run_state(node_id) 读取当前状态
 ///   4. take_events() 消费注册事件
-///
 /// 预期结果：
 ///   - 正断言：node_run_state(node_id) == Running
 ///   - 正断言：事件为 NodeRegistered{node_type:Term,state:Running}
@@ -89,20 +86,17 @@ fn test_spawn_terminal_records_running_state_and_registered_event() {
 }
 
 /// exit 0 经 drain_all 转为 Finished，且重复 drain 不重复发状态事件。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   command = /bin/sh -lc "exit 0"
 ///   node_id 初始为 1
 ///   初始注册事件先 take_events 清空，因此后续只观察退出状态事件
 ///   最多等待 3 秒，每 20ms drain 一次，最多约 150 次
-///
 /// 执行过程：
 ///   1. spawn_agent_with_command(exit 0) → state=Running + NodeRegistered
 ///   2. take_events() 清空注册事件
 ///   3. 循环 drain_all() 直到 TerminalStatus::Exited{0} 映射为 Finished
 ///   4. take_events() 读取 Running→Finished
 ///   5. 再次 drain_all() 并 take_events()
-///
 /// 预期结果：
 ///   - 正断言：最终状态为 Finished{Some(0)}
 ///   - 正断言：产生 1 条 Running→Finished 和 1 条 Agent→Ended 状态变化事件
@@ -158,17 +152,14 @@ fn test_exit_zero_transitions_to_finished_once() {
 }
 
 /// exit 2 经 drain_all 转为 Error，错误消息保留退出码。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   command = /bin/sh -lc "exit 2"
 ///   退出码 2 非零，因此按计划映射为 Error 而非 Finished
 ///   注册事件先 take_events 清空，后续只观察 Running→Error
-///
 /// 执行过程：
 ///   1. spawn_agent_with_command(exit 2) → state=Running
 ///   2. 循环 drain_all() 直到 node_run_state 为 Error
 ///   3. take_events() 读取状态变化事件
-///
 /// 预期结果：
 ///   - 正断言：最终状态是 Error 且 message 包含 "2"
 ///   - 正断言：进程事件 from=Running，to=Error；Agent 同步发布 Failed
@@ -227,18 +218,15 @@ fn test_non_zero_exit_transitions_to_error() {
 }
 
 /// remove_node 删除 live node 时发 NodeRemoved，并清空可查询运行状态。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   spawn_terminal 创建 node_id=1，初始 state=Running
 ///   take_events 先清空 NodeRegistered
 ///   remove_node(node_id) 后事件队列应只新增 1 条 NodeRemoved
-///
 /// 执行过程：
 ///   1. spawn_terminal(...) → state=Running
 ///   2. take_events() 清空注册事件
 ///   3. remove_node(node_id) → live.remove + node_states.remove
 ///   4. 查询 node_run_state 与 take_events
-///
 /// 预期结果：
 ///   - 正断言：remove_node 返回 true，事件 previous_state=Running
 ///   - 正断言：node_run_state(node_id) 返回 None
@@ -277,18 +265,15 @@ fn test_remove_node_emits_removed_event_and_clears_state() {
 }
 
 /// 缺失节点操作失败时发 NodeOperationFailed，不改写已有 live node 状态。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   valid node_id=1，missing node_id=999
 ///   resize 目标 100×30，只用于触发缺失节点分支
 ///   scroll 行数 1，只用于触发缺失节点分支
-///
 /// 执行过程：
 ///   1. spawn_terminal(...) → valid state=Running
 ///   2. 清空注册事件
 ///   3. send_node_input(999)、resize_node(999)、scroll_node(999) 分别返回 Err
 ///   4. 查询 valid node 的状态与失败事件
-///
 /// 预期结果：
 ///   - 正断言：产生 input/resize/scroll 三条失败事件
 ///   - 正断言：valid node 状态仍为 Running

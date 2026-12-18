@@ -34,15 +34,12 @@ fn visible_display_ratio(kind: InitializationAnimationKind, frame_index: usize) 
 }
 
 /// IA-A1：Terminal 资源保留 Ghostty 官方第 17 帧的原始蓝色边框字符。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   使用 0-based 的初始化帧 0，对应上游 `frame_017.txt`。
 ///   第 2 行第 38 列是首个蓝色 `+`；上游 HTML 以 `<span class="b">` 标记它。
-///
 /// 执行过程：
 ///   1. 读取 Terminal 第 0 帧。
 ///   2. 取得 row=2、column=38 的紧凑单元格。
-///
 /// 预期结果：
 ///   - 正断言：字符仍为 `+` 且保留 accent 标记。
 ///   - 负断言：该格不应被转成空格或 Norma 紫色资源。
@@ -63,15 +60,12 @@ fn test_terminal_intro_asset_keeps_upstream_frame_17_blue_border_cell() {
 }
 
 /// IA-A2：OpenCode 使用自己的窗口标，稳定帧同时有白色外框和灰色内块。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   帧数为 32，最后稳定帧 index = 32 - 1 = 31。
 ///   外框采样为 accent，内块采样为 neutral，两边都至少 1 格。
-///
 /// 执行过程：
 ///   1. 读取 OpenCode 第 31 帧并统计中性格与强调格。
 ///   2. 读取资源名。
-///
 /// 预期结果：
 ///   - 正断言：资源名是 opencode-brand-ascii，且两层都有可见字符。
 ///   - 负断言：不得再使用 norma-agent-duotone。
@@ -101,15 +95,12 @@ fn test_opencode_intro_asset_uses_window_mark_instead_of_norma_portrait() {
 }
 
 /// IA-A3：Codex 与 Claude Code 使用从各自品牌图标转化的独立双色 ASCII 帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   frame_index = 32 - 1 = 31（动画最后稳定帧）；每张图为 100×41 = 4100 个 ASCII 单元。
 ///   Codex 输入图包含蓝紫终端轮廓；Claude Code 输入图包含橙色机器人和黑色眼睛。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Codex、Claude Code 与 OpenCode 的第 31 帧，统计中性/强调字符数量。
 ///   2. 读取三个资源名，验证 Codex/Claude Code 是独立 ASCII 资产而非通用 Norma 资源。
-///
 /// 预期结果：
 ///   - 断言 A：Codex 与 Claude Code 各自都有中性与强调 ASCII 字符。
 ///   - 断言 B：Codex 与 Claude Code 使用不同资源名。
@@ -163,15 +154,12 @@ fn test_brand_intro_assets_use_distinct_duotone_ascii_frames() {
 }
 
 /// IA-A4：Cursor 使用由黑色六边形箭头图标生成的独立双色 ASCII 初始化资源。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   最后稳定帧 index = 32 - 1 = 31；资源网格为 100×41 = 4100 个 ASCII 单元。
 ///   Cursor 图标由中性六边形轮廓和 accent 箭头两层组成，均至少应有 1 个可见字符。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Cursor 稳定帧并统计中性/强调字符数。
 ///   2. 读取 Cursor 的资源名，与通用 OpenCode 资源名比较。
-///
 /// 预期结果：
 ///   - 断言 A：中性六边形和 accent 箭头都保留为可见字符。
 ///   - 断言 B：Cursor 精确使用 `cursor-brand-ascii` 资源。
@@ -206,16 +194,13 @@ fn test_cursor_intro_asset_uses_distinct_hexagon_arrow_frames() {
 }
 
 /// IA-A6：其余智能体各自使用独立品牌资源，稳定帧停住且不再共用 Norma 肖像。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   最后稳定帧 index = 31。成形在 index 21 完成，index 22–31 复制这一帧，
 ///   因此 index 21 与 index 31 的可见格数量必须相同。单色标只有强调层；
 ///   Kimi 与 InfCode 同时有中性层和强调层。
-///
 /// 执行过程：
 ///   1. 读取 Grok、InfCode、Kimi、ZCode、Pi、Hermes、Antigravity 的资源名，以及 index 21 和 index 31 的可见格数。
 ///   2. 与 norma-agent-duotone 比较。
-///
 /// 预期结果：
 ///   - 正断言：每个 profile 使用自己的 `*-brand-ascii`，稳定帧至少有一个强调格。
 ///   - 正断言：index 21 与 index 31 的可见格数相同。
@@ -287,17 +272,14 @@ fn test_remaining_brand_intros_use_distinct_stable_ascii_frames() {
 }
 
 /// IA-A5：Codex 与 Claude Code 的 ASCII 品牌图按终端字符的真实 8×16 像素比例等比显示。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   最后稳定帧 index = 32 - 1 = 31；终端字符单元物理尺寸为 8×16px。
 ///   Codex 源图的可见终端标志接近 1:1，允许离散 ASCII 采样误差后显示比例落在 [0.85, 1.15]。
 ///   Claude Code 源图机器人约为 495:404 = 1.225，允许轮廓采样误差后显示比例落在 [0.95, 1.45]。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取两个品牌在稳定帧中的所有可见 ASCII 字符。
 ///   2. 求其最小包围盒，并以 columns×8 / rows×16 计算屏幕显示比例。
 ///   3. 将结果与各自源图的允许比例区间比较。
-///
 /// 预期结果：
 ///   - 断言 A：Codex 可见区域存在，且不再被纵向拉伸。
 ///   - 断言 B：Claude Code 可见区域存在，且不再被纵向拉伸。
@@ -339,17 +321,14 @@ fn test_brand_ascii_frames_preserve_source_display_aspect_ratio() {
 }
 
 /// IA-A5：100×41 ASCII 画面按内容区等比居中，不借用或覆盖标题栏坐标。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   - 内容区 bounds = 800×400px（不包含 card 标题栏）。
 ///   - 逻辑画面尺寸 = 100×8 by 41×16 = 800×656px。
 ///   - 高度约束 scale = 400/656 = 0.609756；画面宽 = 800×0.609756 = 487.8048px。
 ///   - 居中 x = (800-487.8048)/2 = 156.0976px；y = 0px。
-///
 /// 执行过程：
 ///   1. 以内容区 bounds 计算 intro metrics。
 ///   2. 读取首个 glyph 的绘制原点、单元宽度和行高。
-///
 /// 预期结果：
 ///   - 正断言：画面在内容区水平居中，且恰好填满内容区高度。
 ///   - 正断言：等比缩放后 cell/line 的比例仍为 8:16。

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 场景：新版 macOS 使用原生满幅图标，旧版继续使用带光学边距的 ICNS。
 #
-# 数据构造（含关键数值推导）：
+# 数据构造：
 #   artwork = 1024 × 1024；覆盖率 = 1024 / 1024 = 100%，alpha 必须全为 1。
 #   modern name = NormaIcon；legacy file = AppIcon.icns，名称不同以免覆盖旧图标。
 #   configs = release + dev，两条打包路径都必须包含 Assets.car 和编译步骤。

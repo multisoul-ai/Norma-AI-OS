@@ -3,18 +3,15 @@ use dialogue::DialoguePhase;
 use tempfile::tempdir;
 
 /// DLG-10b：任务终态在 Idle 或合成未完成时保留，成功播报后才从队列确认消费。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial phase = Idle
 ///   queued reports = 1 条“已完成：创建卡片 #1”
 ///   successful consumptions = 1 次，因此最终 reports = 1 - 1 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Idle 时尝试开始报告 → 保留报告，但不占用其他独立 TTS 的优先级。
 ///   2. 启动 Listening → 报告变为可消费并取得语音优先级。
 ///   3. 模拟监听关闭再开启 → 同一报告仍可重试。
 ///   4. 模拟成功播报确认 → 从队列移除唯一报告。
-///
 /// 预期结果：
 ///   - 正断言：Listening 阶段的待播报告会阻止其他语音抢占。
 ///   - 负断言：Idle 阶段无法消费的报告不阻塞 Agent 终态播报，也不会丢失。
@@ -97,18 +94,15 @@ fn test_agent_terminal_report_waits_for_listening_then_enters_playback_flow() {
 }
 
 /// DLG-10c：单次语音委派的静默入队回复结束后，真实派发回执仍必须可以开始播报。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   voice turns       = 1：单次语音指令，reply_keeps_listening=false
 ///   queued reports    = 1 条“Bella 已派发”，来源明确为单次语音任务
 ///   expected playback = 1：真实派发回执必须获得一次播报资格
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. begin_single_voice_command 进入 Thinking
 ///   2. TaskSucceeded 在当前语音回合结束前进入单次语音报告队列
 ///   3. finish_silent_reply 结束 TaskQueued 的静默回复并回到 Idle
 ///   4. 生产轮询调用 begin_next_agent_report 尝试开始真实回执播报
-///
 /// 预期结果：
 ///   - 正断言：静默回复后仍能取得“Bella 已派发”并进入播报流程
 ///   - 负断言：报告不得因为单次语音状态回到 Idle 而永久滞留

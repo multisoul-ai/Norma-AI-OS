@@ -56,7 +56,7 @@ pub(super) fn send_result(
     if result.to_string().len() <= 500 * 1024 {
         return send(socket, success(&request.request_id, result));
     }
-    // ponytail: one frozen Provider page per existing peer, <=32MiB. No cache or resumable blob store;
+    // One frozen Provider page per existing peer, <=32MiB. No cache or resumable blob store;
     // a dropped transfer is discarded and a new read uses the original Provider cursor.
     let payload = result[key].to_string();
     drop(result);

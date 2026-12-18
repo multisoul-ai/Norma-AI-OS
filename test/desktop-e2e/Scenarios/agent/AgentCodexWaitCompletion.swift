@@ -34,7 +34,6 @@ public enum AgentCodexWaitCompletion {
             try Catalog.suppressFeatureGuide(database: data.appendingPathComponent("app.sqlite"))
             try session.launch(homeDirectory: install.home)
             try await session.resize(width: 1280, height: 800)
-            // 直接按空间名进入，避免依赖其他任务尚未提交的导航修改。
             try await session.shortcut(key: 53, modifiers: [])
             _ = try await session.wait(Expectation(allOf: [workspace], timeout: 20))
             try await session.click(matching: [workspace], pick: .bottom)

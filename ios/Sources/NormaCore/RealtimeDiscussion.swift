@@ -101,7 +101,7 @@ public actor RealtimeDiscussionStore {
             defer { saving = false; write = nil }
             await load()
             do {
-                // ponytail: rewrite one bounded JSON file per utterance; shard only if measured IO warrants it.
+                // Each utterance rewrites one bounded JSON file.
                 while let entry = pending.first {
                     try await store.append(entry)
                     pending.removeAll { $0.id == entry.id }

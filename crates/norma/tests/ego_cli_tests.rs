@@ -2,18 +2,15 @@ use norma::cli::{parse_invocation_from, OutputFormat};
 use norma::protocol::{CardCommand, EgoCommand, PresentationTarget};
 
 /// Ego CLI：展示命令与生命周期命令应映射为稳定的公开协议。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   present argv = 4 个参数：norma + present + ego + --new
 ///   status argv  = 4 个参数：norma + ego + status + node_id(42)
 ///   handoff argv = 6 个参数：norma + ego + handoff + node_id(42) + --message + 文本
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `present ego --new` → 生成新的 Ego 展示请求
 ///   2. 解析 `ego status 42` → 查询同一节点的状态
 ///   3. 解析 `ego handoff 42 --message ...` → 把控制权显式交给用户
 ///   4. 检查三条自动化命令均默认使用 JSON 输出
-///
 /// 预期结果：
 ///   - 正断言：present 目标为 Ego 且 create_new=true
 ///   - 正断言：status 与 handoff 均保留精确 node_id=42
@@ -87,18 +84,15 @@ fn test_parse_ego_presentation_and_lifecycle_commands() {
 }
 
 /// Ego CLI：Agent 工作态、完成态与失败态必须提供显式协议命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 7（同一张 Ego 卡片）
 ///   running argv  = 4 个参数：norma + ego + running + 7
 ///   complete argv = 4 个参数：norma + ego + complete + 7
 ///   fail argv     = 6 个参数：norma + ego + fail + 7 + --message + 原因
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别解析 running、complete、fail
 ///   2. 检查三条命令都绑定到 node_id=7
 ///   3. 检查 fail 原因未被丢弃
-///
 /// 预期结果：
 ///   - 正断言：生成 Running、Complete、Fail 三类不同命令
 ///   - 正断言：Fail 保留精确错误消息

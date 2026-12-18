@@ -1,11 +1,4 @@
-//! 内置壁纸的分类与资源路径解析（纯逻辑，无 GPUI 依赖）。
-//!
-//! 本模块只负责：
-//! - 由文件扩展名判定 [`WallpaperKind`]（静态 / GIF / 视频）；
-//! - 提供内置壁纸清单 [`builtin_wallpapers()`]；
-//! - 将内置壁纸的相对资源名解析为运行时可读的绝对路径 [`resolve_builtin_asset()`]。
-//!
-//! 依赖项仅 `std`，便于单元测试在不打开窗口的前提下运行。
+//! 内置壁纸的分类与资源路径解析。
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +11,6 @@ use std::path::{Path, PathBuf};
 /// 严格校验三层布局（`MacOS` → `Contents` → `*.app`），避免误判任意目录。
 pub(crate) fn bundle_resources_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    // .../Foo.app/Contents/MacOS/<bin>
     let macos = exe.parent()?; // .../Contents/MacOS
     let contents = macos.parent()?; // .../Contents
     if macos.file_name()?.to_str()? != "MacOS" {
@@ -77,10 +69,6 @@ impl WallpaperKind {
 ///
 /// 相对路径形如 `wallpapers/1331865.webp`，是相对 app bundle 的 Resources 目录
 /// （打包态）或 `crates/app/assets/` 目录（开发态）的子路径。
-/// 素材布局：
-///   - 15 张静态图（地球背景、既有 9 张与静谧宇宙 5 张）
-///   - 2 张 GIF
-///   - 6 段 MP4（含默认的 Norma Awake：开机动画末帧起播的循环）
 pub(crate) fn builtin_wallpapers() -> &'static [(&'static str, &'static str, WallpaperKind)] {
     &[
         (

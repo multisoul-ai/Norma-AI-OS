@@ -1,16 +1,13 @@
 use super::{classify_git_failure, CloneFailureKind};
 
 /// GC-F1：HTTPS 与 SSH 凭据失败应统一映射为 AuthenticationFailed。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   HTTPS authentication failed(1) + 无交互 username(1) + SSH publickey(1) = 3 种凭据诊断。
 ///   预期错误分类数 = 1（AuthenticationFailed）。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将三种 Git stderr 诊断分别转为小写并匹配稳定片段。
 ///   2. 在 UI 文案生成前归一为 CloneFailureKind。
 ///   3. 比较 HTTPS 与 SSH 的恢复动作是否一致。
-///
 /// 预期结果：
 ///   - 正断言：三种诊断均为 AuthenticationFailed。
 ///   - 负断言：SSH key 失败不得误报为 HostVerificationFailed 或 GitFailed。
@@ -48,16 +45,13 @@ fn git_failure_classifier_groups_https_and_ssh_authentication_errors() {
 }
 
 /// GC-F2：仓库、主机指纹与网络故障应保持独立分类，支持针对性恢复提示。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   repository not found(1) + host key verification(1) + DNS failure(1) + unknown fatal(1)
 ///   = 4 种诊断、4 个期望分类。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分类仓库不存在诊断。
 ///   2. 分类 SSH host key 与 DNS 网络诊断。
 ///   3. 将无法识别的 fatal 收口为 GitFailed。
-///
 /// 预期结果：
 ///   - 正断言：四种诊断分别命中 RepositoryNotFound、HostVerificationFailed、NetworkUnavailable、GitFailed。
 ///   - 负断言：网络错误不得伪装为仓库不存在。

@@ -90,17 +90,14 @@ fn success_event(event: &str) -> String {
 }
 
 /// 空音频任务不能被当作一次成功的流式合成。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   text segments = 1
 ///   playable PCM chunks = 0
 ///   terminal frames = continued(1) + finished(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完成 connected_success 与 task_started。
 ///   2. 提交一个文本段，只收到无 audio 的 final continue。
 ///   3. 收到 task_finished 后结束流。
-///
 /// 预期结果：
 ///   - 正断言：结束返回 AudioDecode，sink 收到一次失败终态。
 ///   - 负断言：sink 不产生 PCM，任务不能伪装为成功。
@@ -143,16 +140,13 @@ fn task_finished_without_pcm_fails_safely() {
 }
 
 /// 官方错误码必须映射为可操作的稳定错误类别。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   status codes = auth(2049) + balance(1008) + invalid Voice(20132) + rate limit(2056) + server(1024)
 ///   expected classes = 5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别解析五个只有 base_resp 的响应帧。
 ///   2. 读取每个公共 TtsErrorKind。
 ///   3. 读取余额不足错误的用户可见消息与重试标记。
-///
 /// 预期结果：
 ///   - 正断言：五个错误精确映射到 Authentication、QuotaExceeded、InvalidParameter、RateLimit、Transport。
 ///   - 正断言：余额不足消息明确建议充值或切换本地音色。
@@ -262,17 +256,14 @@ impl MiniMaxTransport for FinishSetupFailureTransport {
 }
 
 /// task_started 后恢复运行期 timeout 失败也不得重建或重放任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   accepted tasks = 1
 ///   finish_setup failures = 1
 ///   permitted retries after acceptance = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完成 connected_success，发送 task_start 并收到 task_started。
 ///   2. 模拟恢复正常 socket timeout 时发生 Transport 错误。
 ///   3. 读取公共错误边界与连接次数。
-///
 /// 预期结果：
 ///   - 正断言：错误标记 task_accepted，连接次数保持为一。
 ///   - 负断言：不得消费 setup retry 建立第二个已计费 task。

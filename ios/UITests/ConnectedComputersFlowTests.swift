@@ -70,8 +70,7 @@ final class ConnectedComputersFlowTests: XCTestCase {
     }
 
     /// W02 是浅色全屏页面，状态栏背后不能露出旧深色项目页。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   左上采样点 x = 截图宽度 / 20、y = 高度 / 40，避开时间与 Dynamic Island；
     ///   RGB 亮度下限 220/255，允许浅灰背景和系统抗锯齿。
     ///
@@ -96,8 +95,7 @@ final class ConnectedComputersFlowTests: XCTestCase {
     }
 
     /// W02 电脑页只展示从已配对 Mac 真实读取的项目，并能进入扫码入口。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   notification-ui 隔离 fixture = 1 台「通知验收 Mac」+ 1 个「通知验收项目」；
     ///   8 秒 = 原生启动、已配对 TLS 快照和页面更新的等待上限。
     ///
@@ -134,8 +132,7 @@ final class ConnectedComputersFlowTests: XCTestCase {
     }
 
     /// W02 离线后保留上次同步的真实项目，但不能把缓存当成当前可操作权限。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   同一隔离 fixture = 1 台 Mac + 1 个项目；目录响应关闭后单次请求上限 5 秒，
     ///   12 秒 = 5 秒失败等待 + 7 秒启动、重新载入与 UI 调度余量。
     ///

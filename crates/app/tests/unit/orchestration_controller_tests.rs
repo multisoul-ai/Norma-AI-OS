@@ -47,17 +47,14 @@ fn grok_settings_accept_installation_and_refresh_results() {
 }
 
 /// 编排授权存储：后台扫描必须沿用 App 已选定的 Test app DB。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Production app DB = /tmp/production/app.sqlite
 ///   Test app DB = /tmp/test/app.sqlite
 ///   候选数据库数 = Production(1) + Test(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造显式 Test DatabasePaths。
 ///   2. 解析编排授权后台任务应捕获的数据库文件。
 ///   3. 与 Test 和 Production 两个候选路径分别比较。
-///
 /// 预期结果：
 ///   - 正断言：后台授权 Store 精确使用 Test app DB。
 ///   - 负断言：不得在线程内重新解析或回退到 Production app DB。
@@ -80,19 +77,16 @@ fn orchestration_authorization_uses_selected_test_app_database() {
 }
 
 /// 后台扫描代际：安装/卸载开始前的旧扫描不得覆盖最新授权缓存。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial generation = 0
 ///   stale refresh      = begin_refresh() = 1
 ///   operation refresh  = begin_refresh() = 2
 ///   Total callbacks    = stale(1) + current(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动普通扫描并记录 generation=1。
 ///   2. 安装/卸载开始后推进到 generation=2。
 ///   3. generation=1 晚到 → 拒绝结果，调用方不得替换授权缓存。
 ///   4. generation=2 到达 → 接受结果，调用方可以同步替换授权缓存。
-///
 /// 预期结果：
 ///   - 正断言：当前 generation=2 被接受。
 ///   - 负断言：过期 generation=1 被拒绝，不能重新启用已撤销令牌。
@@ -118,18 +112,15 @@ fn stale_refresh_generation_cannot_replace_authorization_cache() {
 }
 
 /// 安装器内部失败日志：UI 已收到的 operation_error 必须同时进入 tracing。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   failure reports = 1（Codex install_or_repair + os error 2）
 ///   success reports = 1（同 Provider、同操作，但 error=None）
 ///   expected warning events = failure(1) + success(0) = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 安装局部无 ANSI tracing subscriber，并把输出写入临时日志文件。
 ///   2. 上报一次 Codex install_or_repair 失败 → 应写 warning。
 ///   3. 上报一次无错误结果 → 不应伪造第二条失败 warning。
 ///   4. 读取日志并检查 Provider、操作和原始系统错误。
-///
 /// 预期结果：
 ///   - 正断言：日志包含唯一一条 orchestration operation failed。
 ///   - 正断言：日志包含 provider=codex 与 operation=install_or_repair。

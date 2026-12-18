@@ -1,6 +1,4 @@
 //! `motion.rs` 的纯函数辅助：颜色插值、easing、rect 插值、视觉优先级判定。
-//!
-//! 拆出本文件只是为了让 `motion.rs` 保持在单文件行数上限以内，逻辑仍属于 motion 子系统。
 
 use canvas::{CanvasRect, Vec2};
 use std::ffi::OsStr;

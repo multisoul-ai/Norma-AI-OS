@@ -23,18 +23,15 @@ fn row_text_of(rows: &[Vec<Cell>], index: usize) -> String {
 }
 
 /// rows_for_absolute 应按 scrollback 绝对行读取完整历史，而不是只看当前视口。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   grid = 4 cols × 3 lines
 ///   输入 "A0\r\nB1\r\nC2\r\nD3\r\nE4" → history_size = 5 - 3 = 2
 ///   绝对行 0 = Line(-2) = A0；绝对行 1 = Line(-1) = B1
 ///   绝对行 2 = Line(0) = C2（屏幕顶行）；绝对行 3 = D3；绝对行 4 = E4
 ///   当前视口 display_offset = 0，只显示 C2/D3/E4
-///
 /// 执行过程：
 ///   1. 构造 4×3 grid 并写入 5 行输出
 ///   2. rows_for_absolute(0, 4) 读取全部 5 个绝对行
-///
 /// 预期结果：
 ///   - 正断言：返回 5 行，逐行内容为 A0/B1/C2/D3/E4
 ///   - 负断言：不应只有 3 行视口内容（必须跨 scrollback）
@@ -69,17 +66,14 @@ fn test_rows_for_absolute_reads_full_scrollback() {
 }
 
 /// rows_for_absolute 部分范围读取 + 越界钳制。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   grid = 4 cols × 3 lines，输入 5 行 → history_size = 2
 ///   绝对行范围 [1, 3] = B1/C2/D3
 ///   越界范围 [0, 99] 应被钳制到 [0, 4]（history_size + screen_lines - 1）
-///
 /// 执行过程：
 ///   1. 构造 grid 并写入 5 行
 ///   2. rows_for_absolute(1, 3) 读取中间三行
 ///   3. rows_for_absolute(0, 99) 读取越界范围
-///
 /// 预期结果：
 ///   - 正断言：[1,3] 返回 B1/C2/D3 三行
 ///   - 正断言：越界 [0,99] 返回 5 行（钳制到末尾）
@@ -107,8 +101,7 @@ fn test_rows_for_absolute_partial_range_and_clamp() {
 }
 
 /// scroll_display 正数应回看更旧历史，负数应回到底部可见屏幕。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = 4 cols × 3 lines
 ///   输入 "A0\r\nB1\r\nC2\r\nD3\r\nE4"
 ///   可见行数 = 3，写入行数 = 5，因此 history_size = 5 - 3 = 2
@@ -116,14 +109,12 @@ fn test_rows_for_absolute_partial_range_and_clamp() {
 ///   scroll_display(+2) 后 display_offset = min(0 + 2, history_size=2) = 2
 ///   回看 viewport = A0 / B1 / C2
 ///   scroll_display(-2) 后 display_offset = max(2 - 2, 0) = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. advance 五行输出 → alacritty grid 生成 2 行 scrollback
 ///   2. snapshot() 读取底部 viewport
 ///   3. scroll_display(2) → 切到历史顶部
 ///   4. snapshot() 读取回看 viewport
 ///   5. scroll_display(-2) → 回到底部
-///
 /// 预期结果：
 ///   - 断言 A：底部第一行是 C2，证明多余行已进入 scrollback
 ///   - 断言 B：回看第一行是 A0，证明 snapshot 按 display_offset 读历史
@@ -184,22 +175,19 @@ fn test_scroll_display_reads_history_and_returns_to_bottom() {
 }
 
 /// scroll_display 超出顶部/底部时应 clamp，并用返回值表达是否真的移动。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = 4 cols × 3 lines
 ///   输入 5 行 → history_size = 2
 ///   scroll_display(+99) → min(0 + 99, 2) = 2
 ///   再次 scroll_display(+1) → min(2 + 1, 2) = 2，不变
 ///   scroll_display(-99) → max(2 - 99, 0) = 0
 ///   再次 scroll_display(-1) → max(0 - 1, 0) = 0，不变
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造有 2 行 history 的 grid
 ///   2. 大步向上滚动并检查 clamp 到顶部
 ///   3. 在顶部继续向上滚动
 ///   4. 大步向下滚动并检查 clamp 到底部
 ///   5. 在底部继续向下滚动
-///
 /// 预期结果：
 ///   - 断言 A：第一次向上滚动返回 true 且 display_offset=2
 ///   - 断言 B：顶部继续向上返回 false
@@ -245,18 +233,15 @@ fn test_scroll_display_clamps_at_history_edges() {
 }
 
 /// cursor 落在宽字符 spacer cell 时，snapshot 应回退到宽字符起始列。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = 4 cols × 3 lines
 ///   输入 "你"：中文宽字符占用 col0 + col1(spacer)
 ///   ANSI "\x1b[1;2H"：移动 cursor 到第 1 行第 2 列，即 0-based col1
 ///   col1 是 WIDE_CHAR_SPACER，不是真实 glyph 起点
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. advance("你") 写入宽字符，alacritty 标记 col1 为 spacer
 ///   2. advance(CUP 1;2) 将 cursor 移到 spacer cell
 ///   3. snapshot() 生成中性 GridSnapshot
-///
 /// 预期结果：
 ///   - 断言 A：col1 标记为 wide_char_spacer，证明测试前置条件成立
 ///   - 断言 B：cursor_col 应规范化为 0，指向宽字符真实起始格

@@ -59,7 +59,6 @@ public actor IdeaStore {
     public func search(_ query: String) throws -> [Idea] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return try all() }
-        // ponytail: filter the indexed list in memory; add FTS only when the local library makes this slow.
         return try all().filter { $0.body.localizedStandardContains(term) || ($0.rawTranscript?.localizedStandardContains(term) ?? false) }
     }
 

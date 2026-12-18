@@ -255,18 +255,15 @@ mod tests {
     use super::*;
 
     /// TermLive resize 将 terminal grid 尺寸传递给内部 TerminalSession。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   初始尺寸 80×24
     ///   resize 目标尺寸 100×30
     ///   session id = 3（固定值，只用于构造，不参与尺寸计算）
-    ///
     /// 执行过程：
     ///   1. spawn /bin/sh 创建 TermLive，内部 session.cols=80, rows=24
     ///   2. resize(TermGrid{100,30}) → session.resize(100,30)
     ///   3. 读取内部 session 尺寸验证
     ///   4. kill 清理子进程
-    ///
     /// 预期结果：
     ///   - 正断言：resize 后 cols=100, rows=30
     ///   - 负断言：cols 不应仍为 80，rows 不应仍为 24
@@ -305,19 +302,16 @@ mod tests {
     }
 
     /// TermLive view 应复用缓存，避免 animation-only repaint 每次重建 terminal snapshot。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   初始尺寸 80×24。
     ///   cached_view 初始刷新次数 = 1（spawn 后生成第一份可渲染快照）。
     ///   重复 view 3 次没有 drain/resize/scroll，因此刷新次数仍应为 1。
     ///   resize 到 100×30 是真实 terminal view 变化，应刷新一次：1 + 1 = 2。
-    ///
     /// 执行过程：
     ///   1. spawn /bin/sh 创建 TermLive。
     ///   2. 读取 cached_view_refresh_count 作为初始计数。
     ///   3. 连续调用 view() 三次，模拟只有边框动画触发的重绘。
     ///   4. resize(TermGrid{100,30}) 后再次读取计数。
-    ///
     /// 预期结果：
     ///   - 正断言：初始缓存刷新次数为 1，说明 spawn 后已有 cached view。
     ///   - 正断言：重复 view 后刷新次数仍为 1，证明 view 只 clone 缓存。
@@ -367,14 +361,12 @@ mod tests {
     /// → drain_all → node_view 的 GridSnapshot 含 "hi"。验证生产 `spawn_command` 路径
     /// 被测试工厂替换为 `spawn_with_backend`，且 channel 闭环（factory 接 tx 构 backend、
     /// session 持 rx）成立：write 同步经 tx 回吐 Output，drain 从 rx 取事件喂 grid。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   echo 工厂 = `|_cmd, _cols, _rows, tx| Ok(Box::new(TestPtyBackend::echo(tx)))`
     ///     → backend.write(bytes) 原样 tx.send(Output(bytes)) 同步回吐
     ///   cols=80, rows=24（与 runtime DEFAULT_SESSION_COLS/ROWS 一致）
     ///   发送文本 "hi" = 2 字节 → echo 回吐 Output(b"hi") = 2 字节
     ///   grid.advance(b"hi") → 'h'@(line0,col0), 'i'@(line0,col1), cursor@(line0,col2)
-    ///
     /// 执行过程：
     ///   1. Runtime::new() + set_pty_factory(echo)：pty_factory = Some(...)
     ///   2. spawn_terminal → spawn_term_live(Some) → TermLive::spawn_with_factory：
@@ -384,7 +376,6 @@ mod tests {
     ///      → pty.write(b"hi") → echo backend tx.send(Output(b"hi"))（同步，rx 立即可取）
     ///   5. drain_all() → session.drain() → rx.try_recv 取 Output(b"hi") → grid.advance → dirty
     ///   6. node_view(node_id) → NodeView::Term { snapshot, .. }；拼接 rows[0] 各 Cell.c
-    ///
     /// 预期结果：
     ///   - 正断言：live_len == 1（恰好 1 个注入节点）
     ///   - 正断言：drain_all 返回 dirty（echo 回吐触发了 grid 更新）
@@ -423,7 +414,6 @@ mod tests {
         let dirty = runtime.drain_all();
         assert!(dirty, "drain_all 应因 echo 回吐的 Output 标记 dirty");
 
-        // NodeView 当前仅 Term 单 variant，直接 irrefutable 解构取 snapshot。
         let NodeView::Term { snapshot, .. } = runtime
             .node_view(node_id)
             .expect("node_view 应返回 Some（节点存在）");

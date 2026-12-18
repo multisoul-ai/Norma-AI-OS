@@ -43,17 +43,14 @@ fn list_returns_only_persisted_identities_for_this_app() {
 }
 
 /// Workspace 稳定身份：同一路径重复解析必须复用 ID，不同路径必须隔离。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace roots = alpha(1) + beta(1) = 2 个 canonical root
 ///   alpha resolves  = first(1) + repeated(1) = 2 次
 ///   expected IDs    = alpha(1) + beta(1) = 2 个稳定 ID
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 alpha 首次解析本机 Workspace 身份。
 ///   2. 用同一 alpha root 再次解析，但更新展示名称。
 ///   3. 为 beta 解析独立身份。
-///
 /// 预期结果：
 ///   - 正断言：alpha 两次解析返回同一 Workspace ID。
 ///   - 正断言：重复解析会更新 alpha 的展示名称。

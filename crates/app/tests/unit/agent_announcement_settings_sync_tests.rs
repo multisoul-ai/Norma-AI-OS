@@ -88,11 +88,9 @@ fn remote_voice_change_clears_old_audio(refresh_runtime: bool) {
 }
 
 /// 远端更换 TTS 音色：已扫描会话不能复用旧 PCM，迟到合成也不能回写。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   1 个隔离设置库、1 个接收会话；旧缓存 2 片段，每片段 1 帧 × 2 字节 = 2 字节。
 ///   1 个尚未完成的合成 generation；refresh_runtime=false，只同步配置。
-///
 /// 执行过程：
 ///   1. 写入新音色，通过生产 resync 读取并推进后台任务。
 ///   2. 检查旧合成已取消、旧 PCM 未命中；交付旧 generation 的迟到结果。
@@ -104,11 +102,9 @@ fn remote_tts_voice_change_invalidates_cached_and_inflight_announcements() {
 }
 
 /// 首次就绪扫描与远端换音色同时发生：完整扫描不能跳过 Agent 音频失效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   旧缓存 = 2 片段 × 1 帧 × 2 字节 = 4 字节；接收会话尚未完成首次扫描。
 ///   refresh_runtime=true，同时触发首次扫描和新音色同步，不使用真实音频设备。
-///
 /// 执行过程：
 ///   1. 保存新音色、调用生产 resync 并推进首次扫描。
 ///   2. 交付旧 generation 的迟到合成，检查缓存与播放状态。

@@ -1,17 +1,14 @@
 use super::*;
 
 /// TTS-CRED-4：用户提交 API Key 草稿后，完整 MiniMax Profile 必须显示 Configured 而非 Unconfigured。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credential drafts = 1（draft-key-for-readiness）
 ///   profile fields = 2（speech-2.8-turbo + manual_voice_readiness）
 ///   remote checks = 0（提交本地草稿不应同步访问网络）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立没有持久化凭据的全新 Voice Settings 状态。
 ///   2. 先选择 model 与手动 Voice ID，确认没有凭据时仍为 Unconfigured。
 ///   3. 提交一个非空 MiniMax API Key，再读取 readiness、输入框显示与 credential ref。
-///
 /// 预期结果：
 ///   - 正断言：非空草稿与完整 Profile 应进入 Configured，提示用户继续验证。
 ///   - 正断言：输入框失焦后仍显示掩码，不得把有效草稿显示成 Not configured。
@@ -71,17 +68,14 @@ fn test_minimax_api_key_draft_is_configured_before_remote_validation() {
 }
 
 /// TTS-CRED-3：清除凭据的持久化失败必须保留内存 secret 并补偿恢复 SQLite ref。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial writes = Keychain store(1) + SQLite ref set(1) = 2
 ///   clear batch = SQLite ref delete(1) + Keychain delete(1) = 2
 ///   compensation writes = SQLite ref restore(1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 成功保存 working credential，记录其 opaque ref 与内存 secret。
 ///   2. 开始清除并取走两项后台写入，模拟该批次在完成前失败。
 ///   3. 记录失败结果，再读取状态与补偿写入。
-///
 /// 预期结果：
 ///   - 正断言：原 ref/secret 均保留，并生成一项 ref 恢复写入。
 ///   - 负断言：失败清除不得让 UI 进入无凭据状态，也不得保持 pending 标记。
@@ -154,17 +148,14 @@ fn test_failed_minimax_credential_clear_restores_reference_and_keeps_secret() {
 }
 
 /// TTS-CRED-5：旧普通设置批次完成时不得提前提交随后排队的 MiniMax Keychain 写入。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   batch 1 = input device 设置(1)
 ///   batch 2 = Keychain store(1) + SQLite credential ref(1) = 2
 ///   persistence completions = 2（先普通设置，后 MiniMax credential）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动只有 input device 的第一批写入，使 persistence_running = true。
 ///   2. 第一批仍运行时完成 MiniMax 目录验证，把新凭据两项写入排到下一批。
 ///   3. 先完成第一批，检查 credential rollback；再执行并完成第二批。
-///
 /// 预期结果：
 ///   - 正断言：第一批结束后 MiniMax credential 仍 pending，第二批精确包含两项写入。
 ///   - 正断言：第二批成功后 credential pending 才结束。
@@ -231,17 +222,14 @@ fn test_unrelated_persistence_batch_cannot_finish_queued_minimax_credential() {
 }
 
 /// TTS-CRED-6：验证 Key A 期间改成 Key B 后，A 的过期成功结果不得覆盖 B。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credential drafts = 2（candidate-a → candidate-b）
 ///   remote results = 1（candidate-a 的迟到成功）
 ///   expected credential writes = 0（过期结果必须丢弃）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入 Key A 并开始连接，记录其 generation。
 ///   2. 连接返回前输入 Key B，使 A 的 generation 失效。
 ///   3. 注入 A 的成功结果，再开始下一次连接读取实际候选。
-///
 /// 预期结果：
 ///   - 正断言：A 结果被判定 stale，下一次连接使用 B。
 ///   - 负断言：A 不得写入 Keychain、生成 credential ref 或清空 B 草稿。
@@ -281,17 +269,14 @@ fn test_editing_minimax_key_invalidates_inflight_candidate_result() {
 }
 
 /// TTS-CRED-7：尚未验证的 API Key 草稿必须可通过 Clear 立即移除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credential drafts = 1（clearable-draft）
 ///   persisted credential refs = 0
 ///   expected background writes = 0（草稿只存在内存）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入一个尚未连接的 MiniMax API Key 草稿。
 ///   2. 开始验证后调用与 UI Clear Credential 相同的状态入口。
 ///   3. 注入清除前请求的迟到成功，再读取配置状态、连接入口与待写队列。
-///
 /// 预期结果：
 ///   - 正断言：清除后配置回到无凭据状态，连接明确要求重新输入 Key。
 ///   - 负断言：纯内存草稿清除不得伪造 Keychain/SQLite 删除写入。
@@ -335,17 +320,14 @@ fn test_clear_minimax_credential_removes_unvalidated_draft_without_writes() {
 }
 
 /// TTS-CRED-8：MiniMax Preview 的进行中状态只能由同一 generation 的完成事件清除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   active preview generation = 7（任意非零当前请求编号）
 ///   stale completion generation = 6（7 - 1，代表更早请求）
 ///   matching completion generation = 7
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 generation 7 开始 Preview，读取进行中标记与状态文案。
 ///   2. 注入 generation 6 的过期完成事件，确认当前状态未被清除。
 ///   3. 注入 generation 7 的匹配完成事件，确认进行中标记结束。
-///
 /// 预期结果：
 ///   - 正断言：开始后立即进入进行中状态并提供可见反馈。
 ///   - 正断言：匹配完成事件能够结束当前 Preview 状态。

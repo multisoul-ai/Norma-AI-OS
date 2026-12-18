@@ -43,16 +43,13 @@ fn create_committed_repository(path: &Path, tracked_norma_state: bool) {
 }
 
 /// GC-G1：系统 Git 成功克隆后应完成安全收口并保留结构化事件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   源仓库 = 1；tracked README = 1；目标目录初始数量 = 0。
 ///   必需生命周期事件 = Started(1) + Completed(1) = 2 个。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建带一个 commit 的本地源仓库。
 ///   2. Runner 原子创建目标目录，并以参数数组执行 `git clone --progress --`。
 ///   3. 解析进度、安全检查 `.multisoul`，写本地 exclude，然后完成。
-///
 /// 预期结果：
 ///   - 正断言：返回目标路径，README 与 `.git` 均存在。
 ///   - 正断言：事件首尾分别为 Started、Completed。
@@ -106,16 +103,13 @@ fn git_clone_runner_completes_local_clone_and_security_finalize() {
 }
 
 /// GC-G2：Git 失败时只清理本任务创建的未完成目标，并返回可分类错误。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   不存在的本地源 = 1；Runner 创建的目标 = projects/failed；预存 sibling = 1。
 ///   失败后应清理目标数 = 1；应保留 sibling 数 = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造指向不存在源路径的 clone request。
 ///   2. Runner 创建目标后执行 Git，Git 返回非零状态。
 ///   3. Runner 校验目标仍为本任务创建的目录，再清理并分类失败。
-///
 /// 预期结果：
 ///   - 正断言：返回 RepositoryNotFound 或 GitFailed。
 ///   - 正断言：未完成目标被删除，预存 sibling 保留。
@@ -173,16 +167,13 @@ fn git_clone_runner_cleans_owned_target_after_git_failure() {
 }
 
 /// GC-G3：启动前取消应不创建目标、不启动生命周期，并稳定返回 Cancelled。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cancellation 初始状态 = false；调用 cancel 后 = true。
 ///   Git 启动数 = 0；目标创建数 = 0；事件数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建有效 request 与 cancellation token。
 ///   2. 在调用 Runner 前先 cancel。
 ///   3. Runner 在文件系统和子进程副作用前检查 token。
-///
 /// 预期结果：
 ///   - 正断言：返回 Cancelled。
 ///   - 负断言：目标目录与任何生命周期事件都不应出现。
@@ -226,16 +217,13 @@ fn git_clone_runner_honors_preflight_cancellation_without_side_effects() {
 }
 
 /// GC-G4：克隆成功但仓库跟踪 `.multisoul` 时应保留 clone 并返回安全阻断。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   源仓库 tracked 文件 = README(1) + `.multisoul/project.sqlite`(1) = 2。
 ///   Git clone 成功数 = 1；Workspace 自动打开许可数 = 0；保留目标数 = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并提交携带 `.multisoul/project.sqlite` 的源仓库。
 ///   2. Runner 完成 Git clone 后执行安全收口。
 ///   3. 安全层发现 tracked Norma 状态，保留目标并返回 UnsafeWorkspaceState。
-///
 /// 预期结果：
 ///   - 正断言：错误分类为 UnsafeWorkspaceState，且 target_preserved=true。
 ///   - 正断言：克隆目录与不可信状态文件都保留。
@@ -286,16 +274,13 @@ fn git_clone_runner_preserves_clone_but_blocks_tracked_norma_workspace_state() {
 }
 
 /// GC-G5：运行中的取消必须终止并 wait Git 子进程，再清理本任务目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fake Git sleep = 10s；取消响应预算 = 2s；轮询间隔 = 25ms。
 ///   理论轮询上界 ≈ ceil(2000 / 25) = 80 次，远小于 fake Git 的 10s 自然结束时间。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建会 sleep 10s 的可执行 fake Git，并在独立线程启动 Runner。
 ///   2. 收到 Started 事件后立即设置 cancellation token。
 ///   3. Runner 在下一次轮询中 kill + wait 子进程，校验目录 identity 后清理目标。
-///
 /// 预期结果：
 ///   - 正断言：返回 Cancelled，且总耗时小于 2s。
 ///   - 正断言：本任务创建的目标被清理。

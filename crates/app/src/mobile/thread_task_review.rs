@@ -64,8 +64,7 @@ pub(super) fn read(
     let TaskDeliveryContent::Available { review } = saved.content else {
         return Err("delivery_unavailable");
     };
-    // ponytail: re-read the bounded frozen record per chunk; add a per-stream cache only if measured
-    // large-review latency warrants it. Never cache authorization or read the mutable working tree.
+    // Re-read the frozen record per chunk. Never cache authorization or read the mutable working tree.
     let payload = serde_json::to_vec(&json!({
         "request":{"workspace_id":task.project_id,"route_id":bound.receipt.route_id,"delivery_key":saved.outcome.key},
         "review":review,"delivery":{"outcome":saved.outcome,"fingerprint":saved.fingerprint,"saved_at_unix":saved.saved_at_unix}

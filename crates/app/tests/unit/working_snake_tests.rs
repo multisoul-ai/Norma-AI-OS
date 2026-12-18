@@ -9,8 +9,7 @@ fn approx(a: f32, b: f32) -> bool {
 }
 
 /// MWS-1: Agent 工作态应输出一段沿圆角边框移动的贪吃蛇 segment，而不是整圈渐变 ring。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 41（任意稳定 id）
 ///   参考视觉：只有一段高亮沿边框跑，剩余边框保持卡片正常描边
 ///   本主题内等价色：accent_cyan = 0x27d7eaff，accent_violet = 0x9b55ffff
@@ -18,13 +17,11 @@ fn approx(a: f32, b: f32) -> bool {
 ///   为了保持连续流动，完整绕行周期 = 1.2s：
 ///     tick(300ms) 后 head_phase = 300 / 1200 = 0.25
 ///   snake_tail_fraction = 0.24，表示蛇身占整条圆角边框路径的 24%
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建空闲节点
 ///   2. set_chase_intent(true) 模拟 Agent Thinking/RunningTool 工作态
 ///   3. tick(300ms) 让 fade 完成并把蛇头推进到 25% 路径处
 ///   4. resolve_node_visual 读取 working_snake 数据
-///
 /// 预期结果：
 ///   - 正断言：working_snake 存在，canvas 才能画移动 segment
 ///   - 正断言：head_phase 精确推进到 0.25
@@ -80,8 +77,7 @@ fn test_agent_working_snake_uses_moving_segment_not_full_ring() {
 }
 
 /// MWS-2: Agent 工作态 snake 稳定运行后应推进真实相位，但不超过 15fps repaint。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 42（任意稳定 id，与 MWS-1 区分）
 ///   完整绕行周期 = 1200ms
 ///   chase_fade token = 150ms，tick(150ms) 后 fade 完成且 phase = 150 / 1200 = 0.125
@@ -90,14 +86,12 @@ fn test_agent_working_snake_uses_moving_segment_not_full_ring() {
 ///     第 6 个稳定 tick：累计 72ms >= 67ms → 应 repaint
 ///   节流期间 phase = (150 + 12 × 5) / 1200 = 0.175
 ///   最终 phase = (150 + 12 × 6) / 1200 = 0.185
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建空闲节点
 ///   2. set_chase_intent(true) 模拟 Agent Thinking/RunningTool 工作态
 ///   3. tick(150ms) 完成 snake 淡入
 ///   4. 连续执行五个 12ms tick，验证稳定期不 repaint 但 phase 持续推进。
 ///   5. 第六个 12ms tick 达到预算后放行 repaint，并读取最终 working_snake 相位。
-///
 /// 预期结果：
 ///   - 正断言：淡入 tick 返回 true，确保动画首次出现
 ///   - 负断言：第 1 个 12ms 稳定 tick 不应 repaint，避免整张 Canvas 以约 83fps 重绘
@@ -176,8 +170,7 @@ fn test_stable_working_snake_throttles_repaint_without_freezing_phase() {
 }
 
 /// MWS-2B: 呼吸动画完全淡入后的稳定期应节流 repaint，但累计时间仍要推进 phase。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 52（任意稳定 id，与 snake 用例区分）。
 ///   Cool 呼吸周期 = 2500ms。
 ///   breathing_fade token = 150ms；首次亮起 = 520ms，tick(520ms) 后 phase = 520 / 2500 = 0.208。
@@ -186,14 +179,12 @@ fn test_stable_working_snake_throttles_repaint_without_freezing_phase() {
 ///   第 6 个稳定 tick：累计 72ms >= 67ms → 应 repaint。
 ///   节流期间 phase = (520 + 12 × 5) / 2500 = 0.232。
 ///   最终 phase = (520 + 12 × 6) / 2500 = 0.2368。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建空闲节点。
 ///   2. set_breathing_intent(Cool) 模拟 Agent 打开后的呼吸边框。
 ///   3. tick(520ms) 完成淡入及首次亮起并记录 phase。
 ///   4. 连续执行五个 12ms tick，验证稳定期不触发 repaint 但 phase 持续推进。
 ///   5. 第六个 12ms tick 放行 repaint，并提交下一帧 notify。
-///
 /// 预期结果：
 ///   - 正断言：淡入 tick 返回 true，确保呼吸动画首次出现。
 ///   - 负断言：第 1 个 12ms 稳定 tick 不应返回 true，避免每 12ms repaint。
@@ -284,21 +275,18 @@ fn test_stable_breathing_throttles_repaint_without_freezing_phase() {
 }
 
 /// MWS-2C: motion diagnostics 应区分 breathing 已可见与正在节流等待的节点数。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 53（任意稳定 id，与 MWS-2B 区分）。
 ///   Cool 呼吸周期 = 2500ms，breathing_fade token = 150ms。
 ///   tick(520ms) 后 fade.value = 1.0 且首次亮起结束，breathing_visible_nodes 应为 1。
 ///   repaint 预算 = 67ms；随后 tick(12ms)：
 ///     breathing_repaint_elapsed = 12ms < 67ms，节点处于 waiting 状态。
 ///   因为 12ms 没达到 repaint 预算，tick 返回 false，但 diagnostics 应能暴露等待状态。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建空闲节点。
 ///   2. set_breathing_intent(Cool) 并 tick(520ms)，让 breathing 完全可见且亮起结束。
 ///   3. 再 tick(12ms)，制造一个被节流的 waiting 样本。
 ///   4. 调用 diagnostics 读取 breathing_active/visible/waiting 计数。
-///
 /// 预期结果：
 ///   - 正断言：breathing_active_nodes=1，说明节点仍处于呼吸动画状态。
 ///   - 正断言：breathing_visible_nodes=1，说明 fade 已完成且用户能看到呼吸边框。
@@ -341,8 +329,7 @@ fn test_motion_diagnostics_counts_breathing_visible_and_waiting_nodes() {
 }
 
 /// MWS-3: Agent 工作态应只绘制 snake overlay，不改变卡片自身颜色、阴影或边框强调。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 33，初始 Idle，theme.node_stroke = 0xffffff24。
 ///   chase_fade token = 150ms，set_chase_intent(true) 后 tick(150ms)：
 ///     chase_fade.value = 1.0，chase_phase = 150ms / 1200ms = 0.125。
@@ -352,13 +339,11 @@ fn test_motion_diagnostics_counts_breathing_visible_and_waiting_nodes() {
 ///     shadow_color alpha = theme.shadow_color alpha，不叠加 running alpha
 ///     shadow_blur        = theme.shadow_blur
 ///     border_emphasized  = false（没有选中/聚焦/完成态）
-///
 /// 执行过程：
 ///   1. ensure_node 创建空闲节点
 ///   2. set_chase_intent(true) 模拟 Agent Thinking/RunningTool
 ///   3. tick(150ms) 让工作态淡入完成
 ///   4. resolve_node_visual 读取卡片 chrome 与 snake overlay 数据
-///
 /// 预期结果：
 ///   - 正断言：working_snake 存在，保留贪吃蛇逻辑和动画
 ///   - 正断言：stroke_color 等于静态 node_stroke，不再让整张卡片变色
@@ -418,18 +403,15 @@ fn test_working_state_keeps_card_chrome_static_while_snake_animates() {
 }
 
 /// MWS-4: motion 诊断应能数出正在运行的 working snake 节点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   节点 A bounds=(0,0,320,220)，set_chase_intent(true) 模拟 Agent Thinking。
 ///   节点 B bounds=(360,0,320,220)，保持 chase inactive，作为负样本。
 ///   tick(150ms) = chase_fade token 150ms → A 的 working snake 完成淡入并可见。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 MotionStore 并 ensure A/B 两个节点。
 ///   2. 只对 A 调用 set_chase_intent(true)。
 ///   3. tick(150ms) 推进到 snake 可见状态。
 ///   4. 调用 diagnostics 读取节点数与 snake 计数。
-///
 /// 预期结果：
 ///   - 正断言：diagnostics.nodes=2，确认两个节点都被纳入采样。
 ///   - 正断言：chase_active_nodes=1，只统计 A。

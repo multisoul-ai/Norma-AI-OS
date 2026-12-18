@@ -33,7 +33,6 @@ fn paths_in(root: &Path) -> HookInstallPaths {
 ///   hook_event_name=Stop，session_id=UUID（36 字符），last_assistant_message="PI_FIXTURE_DONE"。
 ///
 /// 执行过程：parse_hook_event(Pi) -> task_state_for_provider_event -> observe_conversation。
-///
 /// 预期结果：
 ///   - 正断言：profile=Pi，状态=Done，对话证据为 CompleteAgentReply 且文本一致。
 ///   - 负断言：profile 不得是 OpenCode；回复证据不得是 Unavailable。
@@ -65,7 +64,6 @@ fn pi_stop_event_maps_to_done_with_reply_evidence() {
 /// Pi 的五种状态事件映射：Ready / Thinking / RunningTool / Failed，工具失败不等于任务失败。
 ///
 /// 数据构造：依次解析 SessionStart、UserPromptSubmit、PreToolUse(Bash)、PostToolUseFailure、StopFailure(message)。
-///
 /// 预期结果：
 ///   - 正断言：Ready、Thinking、RunningTool(Bash)、Thinking（工具失败后仍继续）、Failed(message)。
 ///   - 负断言：PostToolUseFailure 不得映射为 Failed。
@@ -116,7 +114,6 @@ fn pi_events_map_to_five_states() {
 ///
 /// 数据构造：临时目录；先装一次，再把文件改成旧版本（带 marker）模拟升级；
 ///   再造另一个路径放无 marker 的用户文件。
-///
 /// 预期结果：
 ///   - 正断言：安装后文件含 marker 且 installed=true；升级覆盖为当前内容；卸载后文件消失。
 ///   - 负断言：用户文件安装报错且内容不变；卸载不删除用户文件；其他扩展文件不受影响。
@@ -300,7 +297,6 @@ fn names(events: &[serde_json::Value]) -> Vec<String> {
 /// 数据构造：桩 pi 依次触发 session_start、before_agent_start(prompt="do it")、tool_call(bash)、
 ///   tool_result(isError=true)、turn_end(toolUse，文本 TOOL-TURN-TEXT)、turn_end(stop，FINAL)、
 ///   agent_settled(aborted=false)、session_shutdown；本地 TCP 服务接收 POST。node_id=77。
-///
 /// 预期结果：
 ///   - 正断言：事件序列 SessionStart,UserPromptSubmit,PreToolUse,PostToolUseFailure,Stop,SessionEnd；
 ///     profile=Pi、node_id=77、session_id=SID-1；Stop 的 last_assistant_message=FINAL；PreToolUse 工具名 Bash。
@@ -342,7 +338,6 @@ fn pi_extension_forwards_success_run_in_order() {
 ///
 /// 数据构造：error 场景 turn_end.stopReason=error，errorMessage="400: boom"，settled aborted=false；
 ///   aborted 场景 settled aborted=true。
-///
 /// 预期结果：
 ///   - 正断言：两个场景的收尾事件都是 StopFailure，error 场景 message 含 boom。
 ///   - 负断言：不得发出 Stop（不得把失败误报 Done）。
@@ -378,7 +373,6 @@ fn pi_extension_reports_failure_and_abort_as_stop_failure() {
 ///
 /// 数据构造：桩 pi 走成功路径，但收尾依次触发 reason=reload、new、resume、fork 四次 session_shutdown
 ///   （reason 取值来自 pi-coding-agent 的 SessionShutdownEvent 类型定义）。
-///
 /// 预期结果：
 ///   - 正断言：仍收到 SessionStart 与 Stop，证明扩展在工作。
 ///   - 负断言：事件中不得出现 SessionEnd；quit 场景的 SessionEnd 由顺序测试覆盖。

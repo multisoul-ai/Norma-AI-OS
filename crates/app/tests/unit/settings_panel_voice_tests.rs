@@ -1,6 +1,5 @@
 /// Voice 页面锚点：Settings 应提供交互模式、共享 ASR 模型、输入设备、Agent 与高级配置入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = settings panel/content + voice state/provider/view 拆分源码
 ///   nav anchor = Voice
 ///   storage keys = mode + trigger + immutable ASR model ID + Agent Provider + announcement toggle
@@ -8,13 +7,11 @@
 ///   recognition sources = On-device(1) + Azure Speech(1)，在同一 Setup 卡片内互斥投影
 ///   continuous anchors = Continuous Listening / Agent Provider / Local TTS
 ///   hidden debug env = MULTISOUL_VOICE_TRANSCRIPT，不应暴露成设置项
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 拼接 Settings 生产渲染源码
 ///   2. 检查 Voice 导航、Recognition source、模型下载、持久化 key 与输入设备锚点
 ///   3. 检查 Azure 显式 Use、单击编辑和 Keychain 状态锚点
 ///   4. 检查 Edit 按钮和隐藏 transcript fallback 没有出现在 Settings UI
-///
 /// 预期结果：
 ///   - 正断言：Voice 页面包含新模式、模型库、Agent/TTS 与 Advanced
 ///   - 正断言：页面包含两种识别来源、受控模型下载、输入设备、Agent 任务播报和 trace 锚点

@@ -183,12 +183,12 @@ impl MobileNativeApproval {
 
 const REJECTED: &str = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
 
-// ponytail: observed Codex 0.153.4 macOS shell only; unknown wrappers retain exact Hook evidence.
+// Observed Codex 0.153.4 macOS shell only; unknown wrappers retain exact Hook evidence.
 pub(super) fn matches_codex_process(argv: &[String], command: &str) -> bool {
     !command.is_empty() && argv == ["/bin/zsh", "-c", command]
 }
 
-// ponytail: observed Claude 2.1.202 macOS zsh wrapper only. Unknown wrappers wait for
+// Observed Claude 2.1.202 macOS zsh wrapper only. Unknown wrappers wait for
 // the exact transcript/PostToolUse evidence; no substring or shell execution here.
 pub(super) fn matches_bash_process(argv: &[String], command: &str, projects_root: &Path) -> bool {
     let [shell, option, script] = argv else {

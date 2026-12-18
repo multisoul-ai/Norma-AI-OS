@@ -44,7 +44,6 @@ fn grok_stop(tasks: Value) -> AgentHookEvent {
 /// 数据构造：node=318。第一次 Stop 含一个 running shell，第二次 backgroundTasks=[]。
 ///
 /// 执行过程：非空 Stop → poll(30 分钟内) → 空 Stop → 窗口。
-///
 /// 预期结果：
 ///   - 正断言：非空 Stop 只得到 KeepThinking；空 Stop 800ms 后 Confirm(unsettled=false)。
 ///   - 负断言：非空 Stop 不 Forward、不 Confirm；节点受账本跟踪，进程退出可被清理。
@@ -79,7 +78,6 @@ fn grok_stop_with_background_tasks_keeps_thinking() {
 /// 没有 running。对照快照再加一条 status=running。
 ///
 /// 执行过程：已结束快照 observe 后 poll 到 800ms；另一判定器观察混合快照后同样 poll。
-///
 /// 预期结果：
 ///   - 正断言：只有 completed/failed 时，800ms 窗口后 Confirm，且 background_unsettled=false。
 ///   - 负断言：窗口差 1ms 不确认；混有 running 时到窗口结束仍不是 Confirm。
@@ -123,7 +121,6 @@ fn grok_stop_with_only_settled_background_tasks_confirms() {
 /// 数据构造：三个事件都带 subagentType="explore"；PreToolUse 也带 subagentType。
 ///
 /// 执行过程：逐个 observe。
-///
 /// 预期结果：
 ///   - 正断言：子会话里的 PreToolUse 仍转发（卡片在干活）。
 ///   - 负断言：生命周期事件没有任何动作，父卡片不会变成 Ended / Done。
@@ -155,7 +152,6 @@ fn grok_subagent_lifecycle_events_are_dropped() {
 /// 数据构造：Stop.reason="shutdown"，backgroundTasks=[]。
 ///
 /// 执行过程：observe 后 poll 到窗口结束。
-///
 /// 预期结果：
 ///   - 负断言：没有任何动作，也没有窗口确认。
 #[test]
@@ -174,7 +170,6 @@ fn grok_session_close_stop_is_not_completion() {
 /// 数据构造：先一个含 running 任务的 Stop（保持 Thinking），再 StopCancelled(user_interrupt)。
 ///
 /// 执行过程：逐个 observe 后 poll 到窗口之后。
-///
 /// 预期结果：
 ///   - 正断言：StopCancelled 被 Forward，映射为 Ended；节点不再被账本跟踪。
 ///   - 负断言：之后没有迟到的 Confirm。
@@ -201,7 +196,6 @@ fn grok_stop_cancelled_ends_turn_and_clears_ledger() {
 /// 数据构造：node=318。空 Stop 后 10ms 到达 notificationType=task_complete。
 ///
 /// 执行过程：空 Stop(t=0) → Notification(t=10) → poll 到窗口结束。
-///
 /// 预期结果：
 ///   - 正断言：窗口结束得到一次 Confirm(unsettled=false)，卡片能完成。
 ///   - 负断言：Notification 不得作废确认窗口，否则卡片永久停在运行中。
@@ -229,7 +223,6 @@ fn grok_idle() -> AgentHookEvent {
 /// 数据构造：node=318。UserPromptSubmit(p1) 后没有任何结束报告，60s 后到达 idle_prompt。
 ///
 /// 执行过程：prompt → idle_prompt。
-///
 /// 预期结果：
 ///   - 正断言：idle_prompt 被 Forward，且映射为 Done。
 ///   - 负断言：第二次 idle_prompt（回合已收尾）不再产生任何动作。
@@ -257,7 +250,6 @@ fn grok_idle_prompt_settles_turn_without_stop() {
 /// 数据构造：node=318。三种情形各一个 judge：Stop 已确认 / StopCancelled / 账本含 running 任务。
 ///
 /// 执行过程：各自走到对应状态后发 idle_prompt。
-///
 /// 预期结果：
 ///   - 正断言：三种情形都得到空动作。
 ///   - 负断言：不会把 Ended 改成 Done，也不会提前结束后台任务。
@@ -292,7 +284,6 @@ fn grok_idle_prompt_ignored_outside_open_quiet_turn() {
 /// 和一个 running shell；另一张卡只含 running monitor。
 ///
 /// 执行过程：observe Stop，等确认窗口。
-///
 /// 预期结果：
 ///   - 正断言：只剩 monitor 的 Stop 过窗口后 Confirm(unsettled=false)。
 ///   - 负断言：monitor + shell 的 Stop 仍只 KeepThinking，窗口到点也不 Confirm。
@@ -333,7 +324,6 @@ fn grok_stop_with_only_monitor_completes() {
 /// 数据构造：node=318。prompt(p1) → prompt(p2) → StopCancelled(p1) / Stop(p1)，最后 Stop(p2)。
 ///
 /// 执行过程：依次 observe，再等窗口。
-///
 /// 预期结果：
 ///   - 正断言：Stop(p2) 过窗口后 Confirm 一次。
 ///   - 负断言：p1 的迟到报告不产生任何动作，不会把 p2 标成 Ended 或提前 Done。

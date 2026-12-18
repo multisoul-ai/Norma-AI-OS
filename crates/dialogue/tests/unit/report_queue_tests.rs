@@ -2,9 +2,7 @@ use crate::report_queue::{decide_template_report, ReportPlayDecision};
 use crate::session::DialoguePhase;
 
 /// RQ-1: Speaking 阶段模板播报应排队（Queue）。
-///
-/// 数据构造：
-///   phase=Speaking，user_speech_active=false。
+/// 数据构造：phase=Speaking，user_speech_active=false。
 ///
 /// 预期结果：
 ///   - 正断言：决策为 Queue
@@ -25,9 +23,7 @@ fn test_speaking_phase_queues_template_report() {
 }
 
 /// RQ-2: 用户正在说话时，无论 phase 如何都应延后（DeferWhileUserSpeaking）。
-///
-/// 数据构造：
-///   user_speech_active=true，分别测试 Listening / Thinking / Speaking / Idle。
+/// 数据构造：user_speech_active=true，分别测试 Listening / Thinking / Speaking / Idle。
 ///
 /// 预期结果：
 ///   - 正断言：各 phase 均返回 DeferWhileUserSpeaking
@@ -49,7 +45,6 @@ fn test_user_speech_active_defers_template_report() {
 }
 
 /// RQ-3: Listening 阶段且用户未说话时应立即播放（PlayNow）。
-///
 /// 预期结果：
 ///   - 正断言：PlayNow
 ///   - 负断言：不是 Queue 或 Defer
@@ -70,7 +65,6 @@ fn test_listening_phase_plays_template_report_now() {
 }
 
 /// RQ-4: Thinking 阶段模板播报应排队（Queue）。
-///
 /// 预期结果：
 ///   - 正断言：Queue
 #[test]
@@ -84,7 +78,6 @@ fn test_thinking_phase_queues_template_report() {
 }
 
 /// RQ-5: Idle 阶段且用户未说话时应立即播放（PlayNow）。
-///
 /// 预期结果：
 ///   - 正断言：PlayNow
 #[test]

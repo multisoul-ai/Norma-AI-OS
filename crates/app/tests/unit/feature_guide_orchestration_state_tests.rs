@@ -109,17 +109,14 @@ fn feature_guide_orchestration_is_first_and_persists_stable_progress() {
 }
 
 /// FG-ORCH-STATE-2：编排组件说明必须按用户意图展开和收起，且不改变导览进度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial disclosure state = collapsed(0)
 ///   explicit toggles         = expand(1) + collapse(1) = 2
 ///   topic changes            = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建首次打开的 Feature Guide，并读取说明展开状态。
 ///   2. 第一次 toggle_orchestration_details，把说明从收起切到展开。
 ///   3. 第二次 toggle_orchestration_details，把说明从展开切回收起。
-///
 /// 预期结果：
 ///   - 正断言：第一次切换后说明展开，第二次切换后说明收起。
 ///   - 正断言：两次切换期间主题始终保留在 AgentOrchestration。
@@ -159,17 +156,14 @@ fn feature_guide_orchestration_details_toggle_without_advancing_progress() {
 }
 
 /// FG-ORCH-STATE-3：编排导航 badge 必须由四个受支持 Provider 的真实状态推导。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   supported providers = Codex(1) + Claude(1) + Cursor(1) + OpenCode(1) = 4
 ///   excluded providers  = Grok(1)
 ///   checked snapshots   = checking(1) + all missing(1) + ready(1) + repair(1) = 4
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取编排引导允许展示的 Provider 稳定列表。
 ///   2. 依次输入检查中、全部未安装、至少一个就绪、存在修复错误四组快照。
 ///   3. 比较每组快照生成的导航 badge，并确认 Grok 未进入安装引导。
-///
 /// 预期结果：
 ///   - 正断言：检查中显示 Checking，全部未安装显示 Set up，错误显示 Needs attention。
 ///   - 正断言：至少一个 Ready 且没有错误时保持克制，不显示 badge。
@@ -251,20 +245,17 @@ fn feature_guide_orchestration_badge_tracks_supported_provider_health() {
 }
 
 /// FG-ORCH-STATE-4：编排 CTA 与组件说明按钮在亮暗主题下必须提供完整交互反馈。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   themes = PaperBlue(light, 1) + SapphireNight(dark, 1) = 2
 ///   CTA visual states = rest(1) + hover(1) + pressed(1) + focus ring(1) = 4
 ///   details visual states = rest(1) + hover(1) + pressed(1) + focus ring(1) = 4
 ///   topic tab stops = six topics(6)
 ///   keyboard tab positions = primary(1) + topics(6) + CTA(1) + details(1) = CTA(8), details(9)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别从亮色与暗色主题推导 Feature Guide palette。
 ///   2. 读取 Orchestration Settings CTA 的 rest、hover、pressed 与键盘配置。
 ///   3. 读取组件说明按钮的 rest、hover、pressed 与键盘配置。
 ///   4. 比较两个主题下各状态颜色和稳定 Tab 顺序。
-///
 /// 预期结果：
 ///   - 正断言：CTA 与说明按钮在两个主题下均有不同的 hover、pressed 反馈。
 ///   - 正断言：两者都是 Tab stop，并分别位于第 8、9 个位置，由 Button 绘制 focus ring。
@@ -337,18 +328,15 @@ fn feature_guide_orchestration_controls_cover_interaction_states_in_light_and_da
 }
 
 /// FG-ORCH-STATE-5：Reduced Motion 的 Settings 往返必须是对称纯透明度 crossfade。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   opening samples = start(0.0) + midpoint(0.5) + end(1.0) = 3
 ///   closing samples = start(0.0) + midpoint(0.5) + end(1.0) = 3
 ///   surfaces = Feature Guide(1) + Settings(1) = 2
 ///   spatial displacement = 0px（只允许 opacity 变化）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 计算 Opening 在 0%、50%、100% 的两层 opacity。
 ///   2. 计算 Closing 在 0%、50%、100% 的两层 opacity。
 ///   3. 比较每个时间点两层 opacity 总和与首尾对称关系。
-///
 /// 预期结果：
 ///   - 正断言：Opening 从 Guide 1/Settings 0 过渡到 Guide 0/Settings 1。
 ///   - 正断言：Closing 完全反向，且中点两层各为 0.5。

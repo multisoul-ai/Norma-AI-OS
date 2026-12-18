@@ -15,16 +15,13 @@ fn add_rect(runtime: &mut Runtime, color: u32, bounds: CanvasRect) -> NodeId {
 }
 
 /// Master 目标解析：只使用显式 selection，不再把 hover 当作隐式选择。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A id=1，B id=2（Document::add_node 从 1 递增）
 ///   selection = {A}
 ///   鼠标可能悬浮在 B，但 hover 不再参与 master target 解析
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. master_target_from_selection(runtime) → 读取当前显式 selection
 ///   2. 不读取 InteractionState.hovered_node，避免 hover 与方向键 selection 冲突
-///
 /// 预期结果：
 ///   - 正断言：返回 A
 ///   - 负断言：不返回悬浮的 B
@@ -58,18 +55,15 @@ fn test_master_layout_target_uses_selection_not_hover() {
 }
 
 /// Master 布局切换：进入时保存原始 bounds 并应用 master/detail，再次切换时精确恢复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C/D 初始 bounds 分别为 x=0/120/240/360，宽高均为 100x80
 ///   area = origin(0,0), size(1000x600)
 ///   zoom = 1.0 → workspace_reflow_config_for_zoom 使用 16px gap 与 96/86/32/84 safe area
 ///   master = B，期望布局由 compute_master_detail_layout([A,B,C,D], B, area, config) 计算
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B) → 保存四张卡原始 bounds，并写入 master/detail bounds
 ///   2. restore_master_layout_for_area() → 根据快照恢复仍存在节点
 ///   3. 查询 A/B/C/D bounds 与状态
-///
 /// 预期结果：
 ///   - 正断言：进入成功且 state active master 为 B
 ///   - 正断言：B bounds 等于 master/detail 计算结果的 master bounds
@@ -141,18 +135,15 @@ fn test_master_layout_enter_saves_snapshot_and_restore_returns_original_bounds()
 }
 
 /// Master 布局切换：B 已经是 master 时选择 C 再按 Cmd+M，应让 C 成为 master，B 进入右侧 detail。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C/D 初始 bounds 分别为 x=0/120/240/360，宽高均为 100x80
 ///   area = origin(0,0), size(1000x600)，zoom=1.0
 ///   第一次 enter master=B 保存原始快照 [A/B/C/D]
 ///   切换 master=C 时，不重建快照，期望布局由 compute_master_detail_layout([A,B,C,D], C, area, config) 计算
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B) → B 到左侧 master
 ///   2. switch_master_layout_for_area(C) → active.master_id 改为 C，重新应用 master/detail
 ///   3. 查询 B/C bounds 与 selection
-///
 /// 预期结果：
 ///   - 正断言：state.master_id() == C
 ///   - 正断言：C 位于左侧 master 区
@@ -232,18 +223,15 @@ fn test_master_layout_switches_to_new_master_and_moves_old_master_to_detail_flow
 }
 
 /// Master 布局切换后退出：B→C 切换不应重建快照，最终退出仍恢复第一次进入前的原始布局。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C/D 初始 bounds 分别为 x=0/120/240/360，宽高均为 100x80
 ///   第一次 enter master=B 时保存 original_bounds
 ///   switch master=C 只改变 master_id，不改 original_bounds
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B)
 ///   2. switch_master_layout_for_area(C)
 ///   3. restore_master_layout_for_area()
 ///   4. 查询 A/B/C/D bounds
-///
 /// 预期结果：
 ///   - 正断言：A/B/C/D 都回到第一次进入 master 前的原始 bounds
 ///   - 正断言：state inactive
@@ -312,17 +300,14 @@ fn test_master_layout_restore_after_switch_uses_first_entry_snapshot() {
 }
 
 /// Master 布局删除 detail：删除右侧节点后保持 master 模式，并让剩余右侧卡片自适应重排。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C/D 四张卡，master=B，删除 detail C
 ///   area = 1000x600, zoom = 1.0
 ///   删除后 ordered_ids = [A,B,D]，期望仍用 compute_master_detail_layout([A,B,D], B, area, config)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B)
 ///   2. close_node_and_update_layout_for_area(C)
 ///   3. 查询 state、C、B/D bounds
-///
 /// 预期结果：
 ///   - 正断言：C 被删除且 state 仍 active master=B
 ///   - 正断言：B 保持在 master 区，D 进入重算后的右侧 detail 区
@@ -394,17 +379,14 @@ fn test_master_layout_delete_detail_keeps_master_active_and_reflows_details() {
 }
 
 /// Master 布局删除 master：删除左侧 master 后退出 master 模式，并对剩余卡片执行当前布局策略 reflow。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B/C 三张卡，master=B，删除 B
 ///   area = 1000x600, zoom = 1.0
 ///   删除后 ordered_ids = [A,C]，期望使用默认按行三轨可配置网格
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B)
 ///   2. close_node_and_update_layout_for_area(B)
 ///   3. 查询 state、B、A/C bounds
-///
 /// 预期结果：
 ///   - 正断言：B 被删除且 state inactive
 ///   - 正断言：A/C 使用当前布局策略 reflow

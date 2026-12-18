@@ -5,18 +5,15 @@ use norma::protocol::{
 use std::path::PathBuf;
 
 /// Norma 协议：创建 Preview 的命令应可 JSON 往返，并保留路径、显式类型和布局意图。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   request_id = 42（固定请求编号，用于匹配 response，不参与业务逻辑）
 ///   path = "/tmp/report.md"（绝对路径，CLI 传给 app 后由 app 读取）
 ///   explicit_type = Markdown（显式类型优先于扩展名）
 ///   placement = VisibleArea（由 app 按当前窗口可视区域计算 bounds）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 WireRequest{request_id=42, CardCommand::Create(Preview)}
 ///   2. serde_json::to_string 序列化为一行 JSON payload
 ///   3. serde_json::from_str 反序列化回 WireRequest
-///
 /// 预期结果：
 ///   - 正断言：request_id、path、explicit_type、placement 完整保留
 ///   - 负断言：Preview 命令不应退化为 Terminal 或 Agent
@@ -76,17 +73,14 @@ fn test_preview_create_command_round_trips_through_json() {
 }
 
 /// Norma 协议：成功和失败 response 都应携带同一个 request_id 与结构化结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   request_id = 7（固定值，用于验证 response/request 配对）
 ///   success node_id = 3（模拟刚创建的卡片）
 ///   missing node_id = 99（模拟删除不存在卡片）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 success WireResponse::Ok(Created{3})
 ///   2. 构造 error WireResponse::Err(NotFound{99})
 ///   3. 分别 JSON 往返
-///
 /// 预期结果：
 ///   - 正断言：success 保留 Created node_id=3
 ///   - 正断言：error 保留 NotFound node_id=99
@@ -130,16 +124,13 @@ fn test_wire_response_preserves_success_and_error_results() {
 }
 
 /// Norma 协议：List 结果应用中性摘要描述卡片，不暴露 app/runtime/gpui 类型。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id=1 Terminal，focused=true，selected=true
 ///   node_id=2 Agent(Codex)，focused=false，selected=false
 ///   summary count = 2，用于验证列表不会丢卡片
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 Listed response，包含 Terminal 与 Codex Agent
 ///   2. JSON 往返后读取 cards
-///
 /// 预期结果：
 ///   - 正断言：两张卡片摘要都保留
 ///   - 正断言：Terminal focused/selected 状态保留
@@ -204,17 +195,14 @@ fn test_list_result_uses_neutral_card_summary() {
 }
 
 /// Norma 路由协议：新请求保留 Workspace/operation 身份，旧请求安全降级为 v1。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   protocol versions = routed(2) + legacy(1) = 2 种
 ///   workspace IDs     = stable(1) + route(1) = 2 个身份层次
 ///   operation IDs     = 1 个幂等键
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造引入 Workspace 路由字段的 v2 WireRequest 并完成 JSON 往返。
 ///   2. 检查来源 Workspace、route 和 operation ID 均完整保留。
 ///   3. 解码一条不包含新字段的 v1 JSON 请求。
-///
 /// 预期结果：
 ///   - 正断言：v2 路由字段和协议版本完整保留。
 ///   - 正断言：legacy 请求明确解码为协议 v1。

@@ -5,7 +5,7 @@
 #   A canonical DMG and appcast are checked before upload; mutable or internally
 #   inconsistent metadata must be rejected even when every file exists.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   fixture DMG bytes = "norma-update" = 12 bytes
 #   short/build version = 1.2.3 / 10203
 #   canonical tag URL = .../releases/download/v1.2.3/Norma-OS_aarch64.dmg

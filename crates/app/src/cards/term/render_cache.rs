@@ -1,5 +1,3 @@
-//! Terminal prepared-frame cache.
-
 use crate::canvas::text_selection::TextRange;
 use crate::cards::term::paint::TerminalRenderMetrics;
 use canvas::NodeId;

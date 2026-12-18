@@ -2,19 +2,16 @@ use canvas::{CanvasRect, EgoCardPhase};
 use runtime::{EgoOwnership, EgoTaskCommand, EgoTaskError, Runtime};
 
 /// Ego 新任务替换：只有结束任务可进入替换；旧精确 ID 必须保留到新空间确认成功，忙碌任务必须原样保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ego card count = 1（替换必须复用同一个 node）
 ///   old task_space_id = "old-8"，new display name = "Norma · Ego · 1"
 ///   completed Agent node_id = 10（Inactive，可替换）
 ///   busy Agent node_id = 20（AgentWorking，不可替换）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并完成第一张 Ego 任务，再调用 replace。
 ///   2. 读取同一 node 的阶段、Task Space ID 和名称。
 ///   3. 在第二张正在工作的 Ego 卡片上调用 replace。
 ///   4. 检查忙碌错误与原 Task Space ID 未被破坏。
-///
 /// 预期结果：
 ///   - 正断言：完成态替换后复用原 node、进入 Creating，并保留旧 ID 直到 helper 成功确认新 ID。
 ///   - 正断言：TaskSpaceReady 到达后才以新 ID/名称原子覆盖旧标识。
@@ -179,18 +176,15 @@ fn replace_ego_task_reuses_completed_card_and_rejects_busy_task() {
 }
 
 /// Ego 新任务终态边界：`--new` 的底层替换只接受 Completed 或 Failed，不能把尚未开始的空间覆盖掉。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ego card count = 1（替换失败也必须保持单实例）
 ///   ready task_space_id = "ready-3"，名称 = "等待中的任务"
 ///   ReadyForUser = 已创建但尚未由 Agent 完成，不属于终态集合 {Completed, Failed}
 ///   replace attempts = 1，因此预期清空 ID 次数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Ego 卡片并写入已就绪的精确 Task Space ID。
 ///   2. 在 ReadyForUser 阶段请求替换任务空间。
 ///   3. 读取错误、阶段和持久化 ID，确认状态机没有提前改写卡片。
-///
 /// 预期结果：
 ///   - 正断言：替换返回 ReadyForUser 的 InvalidTransition，调用方可据此拒绝 `present ego --new`。
 ///   - 正断言：阶段和精确 ID 均保持原值，用户仍可进入原空间。
@@ -256,17 +250,14 @@ fn replace_ego_task_rejects_ready_for_user_even_though_card_may_close() {
 }
 
 /// Ego 安全替换失败：旧空间仍存在但所有权查询拒绝时，卡片必须保留精确 ID 并进入可见断开态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   terminal fixture = ReadyForUser → PreparingAgent → AgentWorking → Completed，共 4 次状态推进
 ///   old task_space_id = "protected-6"，原绑定 Agent node_id = 10
 ///   replacement attempts = 1；helper close success count = 0（ownership 查询先拒绝）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建并完成 Agent 10 的旧任务，使其满足 `--new` 的终态前置条件。
 ///   2. 进入替换准备态，但不让 helper 关闭旧空间。
 ///   3. 报告“旧空间仍存在”的安全失败，读取卡片状态和持久化 spec。
-///
 /// 预期结果：
 ///   - 正断言：卡片进入 Disconnected + Unknown，明确显示失败而非假装新空间已创建。
 ///   - 正断言：精确 ID/名称与原绑定 Agent 全部保留，用户仍能识别和手动打开旧空间。

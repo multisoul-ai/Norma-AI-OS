@@ -5,7 +5,7 @@
 #   The two manifests describe the release being built; validation does not edit
 #   them, while the separate bump command advances both only when explicitly run.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   release version = 3.4.9
 #   next patch       = 3.4.(9 + 1) = 3.4.10
 #   mismatch fixture = Packager 3.4.9 versus Cargo 3.4.8

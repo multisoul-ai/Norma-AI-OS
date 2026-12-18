@@ -12,20 +12,17 @@ fn key(key: &str, key_char: Option<&str>) -> Keystroke {
 }
 
 /// AS-2A: bind_project_store() 切换到另一个 project store 时，必须清空前一个项目留下的 draft/edit buffer，避免把 Project A 的草稿误保存进 Project B。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   store A seeded rows        = 1 条，name = "Alpha"
 ///   store B seeded rows        = 1 条，name = "Beta"
 ///   overlapping ids           = A/B 首条记录都预计为 id=1，用于暴露“按旧 draft.id 更新到新 store”风险
 ///   pending visible name      = "Leaked Agent Name"，长度 17 <= 80
 ///   pending visible workflow  = "Leaked workflow from A"，长度 22 <= 2000
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 store A / store B 各创建 1 条 definition，并 bind 到 A
 ///   2. edit_definition(a.id) 后进入 Name / WorkflowDescription 编辑态，写入尚未提交的 Project A 可见草稿
 ///   3. 直接 bind_project_store(store_b.clone()) 切到 Project B，再调用 save_draft()
 ///   4. 分别读取 state.definitions()、store_a.list()、store_b.list() 验证切换后的保存行为
-///
 /// 预期结果：
 ///   - 正断言：切到 store B 后 draft 自动加载 Project B 的首条 definition
 ///   - 正断言：save_draft() 返回 true 且只保存 Project B 自己的详情

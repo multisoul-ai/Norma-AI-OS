@@ -7,18 +7,15 @@ use super::super::{VoiceSettingsField, VoiceSettingsState};
 use crate::settings::voice::{VoiceRequirement, VoiceRequirementState};
 
 /// 新保存的 OpenAI-compatible API Key：明文只进入凭据存储，SQLite 仅保存非敏感引用
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   API Key 明文长度 = 24 chars（只用于测试内存，不写日志）
 ///   后台操作数 = 4：Keychain Set + credential_ref Set + canonical plaintext Delete + legacy plaintext Delete
 ///   SQLite 明文键数量 = 2（canonical + legacy），期望保留数量 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用临时 SettingsStore 加载全新 Voice state，默认 Provider 为 OpenAI-compatible
 ///   2. 提交 API Key，确认前台路径只生成待执行操作
 ///   3. 在测试线程执行待写操作，模拟后台持久化
 ///   4. 从 SQLite 读取引用与两个历史明文键，再从注入的内存凭据存储读取引用
-///
 /// 预期结果：
 ///   - 正断言：SQLite 有 credential_ref，凭据存储可通过该引用取回密钥
 ///   - 正断言：重载 state 仍显示 credential configured
@@ -107,17 +104,14 @@ fn api_key_persistence_uses_credential_store_and_keeps_sqlite_secret_free() {
 }
 
 /// 旧版 SQLite API Key 迁移：写入 Keychain 前继续使用内存中的旧密钥，不发起提前读取
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy API Key 数量 = 1
 ///   自动迁移后台操作数 = 4：Keychain Set + credential_ref Set + canonical Delete + legacy Delete
 ///   迁移前 Keychain 读取引用数 = 0（内存已有可用密钥）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时 SQLite 写入 OpenAI-compatible 的 legacy API Key
 ///   2. 加载 Voice state，自动生成 credential_ref 与四个迁移操作
 ///   3. 在迁移操作尚未执行时查询需要从 Keychain 加载的引用
-///
 /// 预期结果：
 ///   - 正断言：旧密钥在迁移期间仍留在内存，Provider 可继续验证
 ///   - 正断言：迁移仍完整排队，后续可原子地先写凭据再删明文
@@ -159,17 +153,14 @@ fn legacy_api_key_migration_does_not_race_keychain_loading() {
 }
 
 /// Keychain 引用与遗留明文并存：必须先读 Keychain，并在成功后继续删除 SQLite 明文
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credential_ref = 1
 ///   Keychain secret = sk-keychain-authoritative
 ///   SQLite plaintext = 2 个键（canonical + legacy），内容均为旧值
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预先写入测试凭据存储、credential_ref 与两个旧明文键
 ///   2. 重载 state，确认同步阶段没有选择 SQLite 明文
 ///   3. 应用与当前 account 匹配的 Keychain 读取结果并执行清理操作
-///
 /// 预期结果：
 ///   - 正断言：内存最终使用 Keychain secret
 ///   - 负断言：两个 SQLite 明文键均被删除，旧明文不再拥有优先级
@@ -235,17 +226,14 @@ fn keychain_reference_wins_over_coexisting_plaintext_and_cleans_it_up() {
 }
 
 /// 过期 Keychain 读取：用户 Clear 后到达的旧异步结果不得重新注入 secret
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始 credential_ref = old-account
 ///   用户操作 = Clear 1 次
 ///   旧异步结果 = secret 1 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从带 old-account 引用的 state 开始异步读取语义
 ///   2. 在结果返回前执行 Clear，使当前引用变为 None
 ///   3. 尝试应用 old-account 的旧结果
-///
 /// 预期结果：
 ///   - 正断言：旧结果被明确拒绝
 ///   - 负断言：secret 不得回到内存，Configured 状态不得复活
@@ -287,17 +275,14 @@ fn stale_keychain_load_is_rejected_after_user_clears_credential() {
 }
 
 /// Keychain 引用存在但条目缺失：Configured 状态必须撤销并清理失效引用
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credential_ref = missing-account
 ///   Keychain lookup = Ok(None)
 ///   legacy plaintext fallback = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造只有引用、没有内存 secret 的 OpenAI-compatible profile
 ///   2. 应用 Keychain “未找到条目”的结果
 ///   3. 检查 profile 与 Provider 硬门槛
-///
 /// 预期结果：
 ///   - 正断言：失效引用被撤销，Provider 进入 Failed 以提示修复
 ///   - 负断言：UI 不得继续显示 Configured，也不得返回可验证 secret
@@ -343,19 +328,16 @@ fn missing_keychain_item_clears_configured_state_and_fails_provider_gate() {
 }
 
 /// Keychain 写入失败：只存在于内存的新密钥不得让 Provider 看起来可持久使用
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   新 API Key = 1
 ///   无 SettingsStore，因此后台批次 = Keychain store(1)
 ///   模拟后台持久化结果 = Err 1 次
 ///   先前已保存 credential_ref = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. fresh state 提交新 API Key，进入 credential pending
 ///   2. 取走包含一项 Keychain store 的后台批次。
 ///   3. 模拟该批次写入失败并触发 rollback。
 ///   4. 检查内存 profile 与 Provider readiness。
-///
 /// 预期结果：
 ///   - 正断言：Provider 门槛为 Failed，提示用户修复保存问题
 ///   - 负断言：失败密钥和 Configured 状态均不得留在内存

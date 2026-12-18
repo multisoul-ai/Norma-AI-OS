@@ -43,18 +43,15 @@ impl TtsChunkSink for LiveRecordingSink {
 }
 
 /// LIVE-MINIMAX-1：真实 MiniMax 账户必须在一个 WebSocket task 中增量返回合法 PCM。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   environment credentials = 1（`MINIMAX_API_KEY`，缺失则显式跳过）
 ///   text segments = 2（首段 + 尾段）
 ///   WebSocket tasks = 1（一个 client start/finish 生命周期）
 ///   minimum PCM chunks before finish = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从环境读取密钥，查询账户 Voice 目录并选第一个 System Voice。
 ///   2. 用 Turbo 建立一个流，依次 push 两个中文语义段。
 ///   3. 在发送 task_finish 前读取 PCM 数量，再完成流并读取安全终态统计。
-///
 /// 预期结果：
 ///   - 正断言：finish 前至少已收到一个 32kHz mono、偶数字节 PCM chunk，终态成功。
 ///   - 正断言：完成统计包含非零 chunk/byte，便于建立真实 TTFA 基线。

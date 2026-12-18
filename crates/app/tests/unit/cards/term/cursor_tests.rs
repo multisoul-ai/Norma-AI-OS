@@ -16,17 +16,14 @@ fn animated_cursor(phase: f32) -> TerminalCursorAnimation {
 }
 
 /// 聚焦且运行中的 terminal cursor 应随 phase 呼吸改变透明度。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   phase=0.25 → sin(0.25*2π)=1，envelope=1，高亮态
 ///   phase=0.75 → sin(0.75*2π)=-1，envelope=0，暗态
 ///   focused=true、running=true、reduce_motion=false、display_offset=0 → 动画启用
-///
 /// 执行过程：
 ///   1. 用 phase=0.25 生成 bright cursor style
 ///   2. 用 phase=0.75 生成 dim cursor style
 ///   3. 比较 fill/stroke/highlight alpha
-///
 /// 预期结果：
 ///   - 正断言：bright fill alpha 大于 dim fill alpha
 ///   - 正断言：bright stroke alpha 大于 dim stroke alpha
@@ -56,16 +53,13 @@ fn test_focused_running_cursor_breathes_alpha_by_phase() {
 }
 
 /// Reduce Motion 开启时 terminal cursor 应保持静态，不随 phase 改变。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   phase=0.25 → 动画峰值相位
 ///   phase=0.75 → 动画谷值相位
 ///   reduce_motion=true → 动画被关闭，两个 phase 应得到同一静态模型
-///
 /// 执行过程：
 ///   1. 分别用 phase=0.25 和 phase=0.75 生成 cursor style
 ///   2. 比较三个 alpha 通道
-///
 /// 预期结果：
 ///   - 正断言：fill alpha 相等
 ///   - 正断言：stroke alpha 相等
@@ -107,16 +101,13 @@ fn test_reduce_motion_keeps_cursor_alpha_static_across_phase() {
 }
 
 /// 查看 scrollback 时 terminal cursor 应降级为静态淡态，不随 phase 强呼吸。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   display_offset=3 → 用户正在看历史输出，不在底部实时屏幕
 ///   phase=0.25 与 phase=0.75 是呼吸峰谷；scrollback 下应忽略两者差异
-///
 /// 执行过程：
 ///   1. 用 display_offset=3、phase=0.25 生成 first style
 ///   2. 用 display_offset=3、phase=0.75 生成 second style
 ///   3. 比较 fill/stroke/highlight alpha
-///
 /// 预期结果：
 ///   - 正断言：fill alpha 相等
 ///   - 正断言：stroke alpha 相等
@@ -158,15 +149,12 @@ fn test_scrollback_cursor_uses_static_dim_alpha() {
 }
 
 /// 已退出的终端即使仍有焦点，cursor 也必须保持静态样式。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   running=false 表示承载光标的终端已退出，不能输入。
 ///   phase=0.25 / 0.75 分别是 1200ms 呼吸周期的峰值与谷值。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 running=false 分别代入两个 phase 的 TerminalCursorAnimation。
 ///   2. 比较两次绘制模型的 fill/stroke/highlight alpha。
-///
 /// 预期结果：
 ///   - 正断言：两个 phase 的三个 alpha 都相等，光标进入静态效果。
 ///   - 负断言：fill alpha 不应等于运行态峰值 0.52。
@@ -206,17 +194,14 @@ fn test_exited_terminal_cursor_stays_static() {
 }
 
 /// terminal cursor phase 按 1200ms 周期前进并回绕。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   周期 = 1200ms
 ///   phase=0.0 + 600ms / 1200ms = 0.5
 ///   phase=0.75 + 600ms / 1200ms = 1.25 → rem_euclid(1.0)=0.25
-///
 /// 执行过程：
 ///   1. advance_terminal_cursor_phase(0.0, 600ms)
 ///   2. advance_terminal_cursor_phase(0.75, 600ms)
 ///   3. 用 epsilon 比较浮点结果
-///
 /// 预期结果：
 ///   - 正断言：半周期后 phase 为 0.5
 ///   - 正断言：跨周期后 phase 回绕为 0.25

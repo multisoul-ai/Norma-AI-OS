@@ -2,19 +2,16 @@ use super::*;
 use canvas::CanvasRect;
 
 /// InputHandler 传来的单独换行控制文本不应写入 PTY，真实文本换行仍允许。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id 来自 spawn_terminal，document.next_id 初始为 1，因此 node_id = 1
 ///   lf_text = "\n" → 单独 LF(0x0a)，常见于 Enter 被文本化的 input callback
 ///   cr_text = "\r" → 单独 CR(0x0d)，另一类 Enter 文本化形式
 ///   command_text = "printf OK; exit\n" → 包含换行但长度 > 1，是真实命令文本提交
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 新建 /bin/sh terminal 并 focus node_id
 ///   2. commit_text_to_focused_node(Canvas, lf_text) → 应被识别为控制键文本回调并忽略
 ///   3. commit_text_to_focused_node(Canvas, cr_text) → 同样忽略
 ///   4. commit_text_to_focused_node(Canvas, command_text) → 仍作为真实文本写入 PTY
-///
 /// 预期结果：
 ///   - 正断言：command_text 返回 true，证明包含换行的真实文本未被误杀
 ///   - 负断言：lf_text/cr_text 返回 false，避免 Enter 在 Codex/Claude Code 中变成文本区换行

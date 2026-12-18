@@ -2,15 +2,12 @@ use crate::samples::pcm16_chunk_to_f32_samples;
 use audio::{PcmAudioChunk, PcmFormat};
 
 /// VAD-UT-1：PCM16 静音块能量低于阈值时不应触发 SpeechStart。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   bytes = [0,0,0,0] → 能量 0
 ///   threshold = 0.01
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. FakeEnergyVadClient::push_pcm
 ///   2. 随后推送高能量块，证明 VAD 仍能从静音状态进入 SpeechStart
-///
 /// 预期结果：
 ///   - 正断言：随后高能量块应产生唯一 SpeechStart
 ///   - 负断言：不应产生任何 VAD 事件
@@ -45,16 +42,13 @@ fn test_fake_energy_vad_silence_emits_no_events() {
 }
 
 /// VAD-UT-2：高能量块应先 SpeechStart 再 SpeechEnd。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   sample = i16::MAX → 能量远高于 threshold
 ///   silence = 0 → 能量低于 threshold
 ///   threshold = 0.01
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 推送高能量块 → SpeechStart
 ///   2. 推送静音块 → SpeechEnd
-///
 /// 预期结果：
 ///   - 正断言：第一步恰好为 SpeechStart，第二步恰好为 SpeechEnd
 ///   - 负断言：两个事件不得颠倒或在同一步重复出现
@@ -85,17 +79,14 @@ fn test_fake_energy_vad_detects_start_and_end() {
 }
 
 /// VAD-UT-3：pcm16_chunk_to_f32_samples 应正确解码单个 PCM16 峰值。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM bytes = 2 bytes
 ///   sample width = 2 bytes
 ///   sample count = 2 / 2 = 1
 ///   sample = i16::MAX → 归一化值接近 +1.0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个小端序正峰值样本
 ///   2. 通过共享转换函数解码
-///
 /// 预期结果：
 ///   - 正断言：只产生一个大于 0.99 的样本
 ///   - 负断言：正峰值不得被解码为零或负值
@@ -115,15 +106,12 @@ fn test_pcm16_chunk_to_f32_samples_decodes_le_bytes() {
 }
 
 /// VAD-UT-4：真实 Silero VAD 在模型存在时应创建成功。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   model roots = 1（由测试模型解析器定位）
 ///   PCM inputs = 0（本测试只验构造边界）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析受管模型目录
 ///   2. 从共享 Silero 工件创建 VAD 客户端
-///
 /// 预期结果：
 ///   - 正断言：模型存在时客户端构造成功
 ///   - 负断言：不得把有效共享模型误报为缺失

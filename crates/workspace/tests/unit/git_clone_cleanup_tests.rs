@@ -7,16 +7,13 @@ use super::{
 use std::os::unix::fs::PermissionsExt;
 
 /// GC-C1：Git 运行期间目标被替换为符号链接时，失败清理必须停止，不能递归删除链接目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Git 参数位置 = command(1) + option(1) + separator(1) + remote(1) + target(1)，故 target=$5。
 ///   外部保护文件 = outside/keep.txt(1)；允许删除数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runner 创建并记录 target 的 device/inode。
 ///   2. fake Git 删除空 target，将其替换为指向 outside 的符号链接，然后返回失败。
 ///   3. Runner 在清理前读取 symlink metadata，发现目标不再是原目录并停止递归删除。
-///
 /// 预期结果：
 ///   - 正断言：返回 GitFailed，outside/keep.txt 与替换后的符号链接均保留。
 ///   - 负断言：不得把链接目标当成本任务目录删除，也不得发送 Completed。

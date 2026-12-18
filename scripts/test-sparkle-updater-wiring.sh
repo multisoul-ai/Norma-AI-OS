@@ -5,7 +5,7 @@
 #   The application initializes Sparkle once on the main thread, retains it for
 #   the process lifetime, and routes the native menu action without custom UI.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   controller instances per App = 1 (guarded by has_global)
 #   custom polling loops          = 0
 #   native menu actions           = 1 CheckForUpdates action

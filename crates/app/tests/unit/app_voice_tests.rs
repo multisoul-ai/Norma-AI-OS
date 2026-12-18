@@ -7,15 +7,12 @@ use super::{
 use voice_sherpa::SpeechError;
 
 /// AV-MODE-1：最终识别文本必须由两种新交互模式路由到共享 Agent 回合。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   interaction modes = 2（SingleVoiceCommand + ContinuousListening）
 ///   destinations      = 1（共享 Agent turn）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. SingleVoiceCommand 进入 final_voice_text_action → StartAgentTurn
 ///   2. ContinuousListening 进入同一函数 → StartAgentTurn
-///
 /// 预期结果：
 ///   - 正断言：两种模式均命中共享 Agent 目标
 ///   - 负断言：任一新模式不得回退到焦点文本直写
@@ -43,18 +40,15 @@ fn test_final_voice_text_routes_both_modes_to_shared_agent_turn() {
 }
 
 /// AV-5：仅在 macOS 已拒绝麦克风权限时，语音错误应提供系统设置恢复入口。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   denied error      = SpeechError::MicrophoneDenied（TCC 已记录拒绝，不能再次弹窗）
 ///   restricted error  = SpeechError::MicrophoneRestricted（受系统策略限制，用户不能自行授权）
 ///   audio error       = SpeechError::Audio("capture failed")（设备/采集失败，非 TCC 拒绝）
 ///   expected URL      = x-apple.systempreferences:...Privacy_Microphone（macOS 麦克风页）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 MicrophoneDenied 传入 recovery helper → 返回麦克风隐私设置 URL。
 ///   2. 将 MicrophoneRestricted 传入 recovery helper → 返回 None，避免承诺用户可解除策略限制。
 ///   3. 将普通 Audio 错误传入 recovery helper → 返回 None，避免把设备故障误报为权限问题。
-///
 /// 预期结果：
 ///   - 断言 A：Denied 必须提供准确的系统设置 URL，用户可恢复授权。
 ///   - 断言 B：Restricted 不应提供该 URL，避免无效跳转。
@@ -79,15 +73,12 @@ fn test_microphone_permission_denied_offers_only_the_microphone_settings_recover
 }
 
 /// AV-1: 未设置开发 fallback 时，语音入口应选择真实 Apple Speech。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   env value = None（等价于未设置 MULTISOUL_VOICE_TRANSCRIPT）
 ///   expected source = AppleSpeech（需要打开麦克风 provider）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 None 传入 voice_transcript_source_from_value
 ///   2. helper 根据缺失的 env value 选择 AppleSpeech
-///
 /// 预期结果：
 ///   - 正断言：返回 AppleSpeech，普通程序测试路径不再要求 env transcript
 ///   - 负断言：不应返回 Environment，避免继续走旧模拟入口
@@ -108,16 +99,13 @@ fn test_voice_source_defaults_to_apple_speech_without_env_transcript() {
 }
 
 /// AV-2: 设置开发 fallback 时，语音入口应保留模拟 transcript 且不打开麦克风。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   env value = Some("创建一个 Codex 卡片")
 ///   transcript length > 0（非空 fallback）
 ///   expected source = Environment("创建一个 Codex 卡片")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 Some(transcript) 传入 voice_transcript_source_from_value
 ///   2. helper 返回 Environment，并原样携带 transcript
-///
 /// 预期结果：
 ///   - 正断言：返回 Environment 且 transcript 原样保留
 ///   - 负断言：不应进入 AppleSpeech，避免自动化测试打开真实麦克风
@@ -139,15 +127,12 @@ fn test_voice_source_uses_env_transcript_as_hidden_fallback() {
 }
 
 /// AV-3: 录音启动参数应保留 Settings 中选定的输入设备 ID。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   settings input_device_id = Some("headset")
 ///   expected recording arg = Some("headset")
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 Some("headset") 传入 voice_recording_input_device_id_from_value
 ///   2. helper trim 后发现 ID 非空，应保留该 ID 给 SherpaProvider
-///
 /// 预期结果：
 ///   - 正断言：返回 Some("headset")
 ///   - 负断言：不应返回 None，避免录音启动丢失用户选择
@@ -164,15 +149,12 @@ fn test_voice_recording_input_device_id_preserves_selected_device() {
 }
 
 /// AV-4: System Default 不应伪造成具体输入设备 ID。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   settings input_device_id = None
 ///   expected recording arg = None
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 None 传入 voice_recording_input_device_id_from_value
 ///   2. helper 保留 None，交给 voice_sherpa 在录音开始时解析系统默认设备
-///
 /// 预期结果：
 ///   - 正断言：返回 None
 ///   - 负断言：不应返回 "headset" 之类的具体设备，避免伪造选择

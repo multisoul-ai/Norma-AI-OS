@@ -100,7 +100,7 @@ impl TaskSteps {
         if self.seen.contains(call) {
             return Some(());
         }
-        // ponytail: keep at most 64 steps and 256 confirmed changes per turn; beyond that hide
+        // Keep at most 64 steps and 256 confirmed changes per turn; beyond that hide
         // totals until a new turn. TodoWrite uses the same ceilings on one complete list.
         if self.seen.len() >= 256 || self.todo_write {
             return None;

@@ -2,21 +2,18 @@ use canvas::{CanvasRect, EgoCardPhase};
 use runtime::{EgoOwnership, EgoTaskCommand, EgoTaskError, Runtime};
 
 /// Ego 交接闭环：单 Agent 所有权、显式 handoff、用户交还和原 Agent 恢复必须受状态机守卫。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ego card count = 1
 ///   original agent node_id = 10
 ///   competing agent node_id = 11
 ///   bounds = 960×640，面积 = 614_400 canvas px²，仅用于创建画布节点
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Ego 卡片并绑定 Task Space "42"。
 ///   2. Agent 10 准备并报告 running。
 ///   3. Agent 11 尝试接管，系统拒绝且保留 Agent 10。
 ///   4. 用户在 handoff 前尝试接管，系统拒绝。
 ///   5. Agent 10 handoff，用户接管并点击交还。
 ///   6. Agent 10 显式报告 running，随后完成任务。
-///
 /// 预期结果：
 ///   - 正断言：阶段依次到达 ReadyForUser、AgentWorking、AwaitingUser、
 ///     UserControlling、ResumeRequested、AgentWorking、Completed。
@@ -149,18 +146,15 @@ fn ego_task_handoff_requires_bound_agent_and_explicit_resume() {
 }
 
 /// Ego 恢复：Task Space 必须按精确 ID 持久化，重载后进入 Unknown/Disconnected 安全状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Task Space ID = "314"，名称 = "恢复发布检查"
 ///   snapshot node count = 1
 ///   外部 Ego 查询次数 = 0（runtime 是纯域层，不在恢复时触发副作用）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Ego 卡片并应用 TaskSpaceReady。
 ///   2. 收集 DocumentSnapshot。
 ///   3. 新 Runtime 从 snapshot 恢复。
 ///   4. 读取恢复后的 Ego 状态和画布持久化 spec。
-///
 /// 预期结果：
 ///   - 正断言：精确 ID "314" 与名称完整保留。
 ///   - 正断言：恢复状态为 Disconnected + Unknown，等待 app 可见时重连。
@@ -228,18 +222,15 @@ fn restored_ego_task_preserves_exact_id_and_requires_reconnect() {
 }
 
 /// Ego 恢复所有权：持久化过精确 Task Space ID 的卡片恢复为 Unknown 后，竞争 Agent 不能借此重绑。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   original Agent node_id = 10；competing Agent node_id = 11
 ///   Task Space ID = "restore-owned-5"，snapshot node count = 1
 ///   恢复后 phase = Disconnected、ownership = Unknown，但 bound_agent_node_id 仍为 10
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Agent 10 创建、绑定并准备拥有 Task Space，然后把画布快照交给新 Runtime。
 ///   2. 新 Runtime 按安全恢复规则进入 Disconnected + Unknown。
 ///   3. Agent 11 尝试 PrepareAgent，随后读取绑定和阶段。
 ///   4. 原 Agent 10 再尝试 PrepareAgent，确认它可以显式恢复工作流。
-///
 /// 预期结果：
 ///   - 正断言：Agent 11 收到 Unauthorized，卡片仍绑定 Agent 10 且保持 Disconnected。
 ///   - 正断言：原 Agent 10 可以进入 PreparingAgent，重新取得已知空间的工作权。

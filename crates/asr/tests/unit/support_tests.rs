@@ -4,16 +4,13 @@ use crate::{
 };
 
 /// ASR-SUPPORT-1：共享 Silero VAD 必须固定官方工件身份。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   file count = 1（silero_vad.onnx）
 ///   archive bytes = 643,854
 ///   SHA-256 length = 64 个十六进制字符
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取编译期固定 URL、文件名、字节数与 SHA-256
 ///   2. 检查共享目录不依赖具体 ASR 模型 ID
-///
 /// 预期结果：
 ///   - 正断言：元数据精确匹配官方 Silero VAD 工件
 ///   - 负断言：不得把 VAD 塞进某个 Paraformer/Zipformer 私有目录
@@ -45,17 +42,14 @@ fn test_silero_vad_support_artifact_is_pinned_and_shared() {
 }
 
 /// ASR-SUPPORT-2：错误哈希的 VAD 文件不得进入共享 Ready 目录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fake source bytes = 3（`bad`）
 ///   expected official bytes = 643,854
 ///   byte deficit = 643,854 - 3 = 643,851
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入 3 字节伪 VAD 文件
 ///   2. install_silero_vad_file 校验固定 SHA-256
 ///   3. 检查共享目录与 validate 结果
-///
 /// 预期结果：
 ///   - 正断言：安装返回哈希错误
 ///   - 负断言：不得创建共享 VAD 文件或通过 validate

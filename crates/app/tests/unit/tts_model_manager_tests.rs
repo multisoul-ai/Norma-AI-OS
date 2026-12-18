@@ -1,18 +1,15 @@
 use super::*;
 
 /// TTS-MANAGER-1：取消中的模型不能继续被展示或使用为 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog entries = 3（Matcha、Kokoro 与实验性 ZipVoice）
 ///   download total  = 100 bytes（便于观察 40% 的已下载进度）
 ///   target entry    = 1（第一个 Matcha 条目）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从内置目录构造未扫描状态，读取第一与第二个条目；
 ///   2. 把第一条推进到 Installing(40 / 100)；
 ///   3. 请求取消第一条下载，再模拟一个迟到的 90 / 100 进度事件；
 ///   4. 重新读取两个条目的状态。
-///
 /// 预期结果：
 ///   - 断言 A：第一条必须保持 Cancelling，迟到进度不能将其复活为 Installing 或 Ready；
 ///   - 断言 B：第二条必须保持 NotInstalled，取消一项不能污染另一项。
@@ -48,19 +45,16 @@ fn test_cancelling_one_tts_install_never_marks_any_entry_ready() {
 }
 
 /// TTS-DOWNLOAD-1：响应体停滞时，下载必须在读取超时内失败并清理临时文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   response headers delay = 0ms（先让客户端下载到响应头并创建 partial 文件）
 ///   response body delay    = 500ms（模拟服务端卡住）
 ///   receive timeout        = 200ms（测试专用，低于 500ms 停滞时长）
 ///   required return bound  = 350ms（小于 500ms，证明不是等待服务端主动断开）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地 TcpListener 先返回 Content-Length: 1，随后 500ms 不发送响应体；
 ///   2. download_file_with_body_timeout 在读取响应体时等待网络数据；
 ///   3. 下载层应在超时后返回错误，并删除已创建的 `.partial` 文件；
 ///   4. 假 server 在其延迟结束后关闭连接，测试线程随后回收它。
-///
 /// 预期结果：
 ///   - 断言 A：调用在 350ms 内失败，不能等待 500ms 的服务端断连；
 ///   - 断言 B：稳定归档不存在，超时结果不能被安装器消费；
@@ -117,18 +111,15 @@ fn test_tts_download_timeout_removes_partial_before_stalled_server_closes() {
 }
 
 /// TTS-DOWNLOAD-2：快速 TTS 下载不得按每个 64 KiB 读取块触发前台重绘。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   response bytes = 8.5 MiB = 8 × 1,048,576 + 524,288 = 8,912,896 bytes
 ///   minimum reads  = 8,912,896 / 65,536 = 136 次（TCP 分段可能产生更多次读取）
 ///   UI budget      = 4 MiB(1) + 8 MiB(1) + 非整步长尾段最终值(1) = callbacks <= 3
 ///   body timeout   = 2 秒，本地内存响应应远低于该上限
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地 TcpListener 一次性返回 8.5 MiB TTS 模型数据
 ///   2. download_file_with_body_timeout 以 64 KiB buffer 流式写盘
 ///   3. 记录所有会投影到 GPUI 的累计下载进度回调
-///
 /// 预期结果：
 ///   - 正断言：归档完成且最后进度精确等于 8.5 MiB 的非整步长尾段
 ///   - 负断言：至少 136 次底层读取不得产生超过 3 次 UI 进度回调

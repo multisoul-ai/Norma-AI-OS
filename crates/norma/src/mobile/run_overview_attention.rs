@@ -1,5 +1,4 @@
 //! Rows of the "needs your attention" section: failed agents, approvals, takeovers, reviews, files.
-//! Split out of `run_overview.rs`, which groups agents by state.
 
 use super::{
     is_loaded, presence_of, RunOverviewAttention, RunOverviewAttentionKind, RunOverviewFile,

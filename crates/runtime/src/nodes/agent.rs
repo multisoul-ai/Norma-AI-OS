@@ -126,7 +126,7 @@ pub(crate) fn agent_command(profile: AgentProfile, hook_env: Option<&AgentHookEn
             // InfCode `--yolo`：本进程内自动批准 TUI 会话及其递归 Task 后代的权限请求。
             "exec \"${INFCODE_BIN:-infcode}\" --yolo",
         ]),
-        // 骨架占位：只使用已确认的命令名，不带任何跳过审批参数；各 CLI 负责人实测后补充。
+        // 启动 Kimi 时保留 CLI 自身的审批策略。
         AgentProfile::Kimi => PtyCommand::new("/bin/zsh").args(["-lic", "exec kimi"]),
         AgentProfile::ZCode => PtyCommand::new("/bin/zsh")
             .args(["-lic", &crate::zcode_launch::zcode_launch_script("")]),
@@ -186,19 +186,16 @@ mod tests {
     use super::*;
 
     /// Agent profile 映射到对应 CLI 启动命令，未传 hook env 时不注入 Multisoul 环境变量。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Claude profile → /bin/zsh -lic "exec claude --dangerously-skip-permissions"
     ///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
     ///   Cursor profile → /bin/zsh -lic "exec cursor-agent"
     ///   三个命令都使用 3 段 argv：program + "-lic" + exec 命令
-    ///
     /// 执行过程：
     ///   1. agent_command(Claude, None)
     ///   2. agent_command(Codex, None)
     ///   3. agent_command(Cursor, None)
     ///   4. 检查 program 与 args
-    ///
     /// 预期结果：
     ///   - 正断言：三个 profile 都通过 /bin/zsh -lic 启动
     ///   - 正断言：Claude/Codex 分别包含对应 CLI 名称
@@ -272,18 +269,15 @@ mod tests {
     }
 
     /// Agent hook env 应按 node_id/profile/endpoint/token 注入 PtyCommand。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   node_id=42
     ///   profile=Codex → NORMA_AGENT_PROFILE="codex"
     ///   endpoint="http://127.0.0.1:49152/agent-hooks"
     ///   token="tok_123"
-    ///
     /// 执行过程：
     ///   1. 构造 AgentHookEnv
     ///   2. agent_command(Codex, Some(env))
     ///   3. 读取 command.env
-    ///
     /// 预期结果：
     ///   - 正断言：四个 NORMA_* hook 环境变量都存在且值精确
     ///   - 负断言：profile 不应误写为 claude
@@ -346,19 +340,16 @@ mod tests {
     }
 
     /// Codex 命令只在注入了 Multisoul hook env 时才带 `--dangerously-bypass-hook-trust`。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Codex CLI（>=0.142.0）对每条 hooks.json 命令要求先经交互式信任确认才会执行；
     ///   Multisoul 的 hook bridge 命令以非交互方式启动，永远没有机会完成那次确认，
     ///   因此必须用 `--dangerously-bypass-hook-trust` 跳过门禁，否则 hook 永远不会真正运行。
     ///   该标志只在确实注入了 hook env 时才有意义，没有 hook env 时不应附带，
     ///   避免无谓放宽用户其他 hook（例如本机已安装的第三方 hook）的信任要求。
-    ///
     /// 执行过程：
     ///   1. agent_command(Codex, None)
     ///   2. agent_command(Codex, Some(hook_env))
     ///   3. 检查 args[1] 是否包含该标志
-    ///
     /// 预期结果：
     ///   - 正断言：带 hook env 时命令包含 `--dangerously-bypass-hook-trust`
     ///   - 负断言：不带 hook env 时命令不应包含该标志
@@ -411,18 +402,15 @@ mod tests {
     }
 
     /// 没有本 App 的 hook config 时，Agent 命令必须显式移除从父进程继承的卡片身份。
-    ///
     /// 数据构造：
     ///   hook env = None，对应 Workspace 路由注册失败后 `set_agent_hook_config(None)`。
     ///   身份名单来自 `INHERITED_AGENT_IDENTITY_ENV`，含 `NORMA_NODE_ID` 与
     ///   question attach 注入的 `NORMA_CONTROL_RUN_ID`。
     ///   对照：同一 profile 带 hook env 时仍写入 `NORMA_NODE_ID=42`。
-    ///
     /// 执行过程：
     ///   1. `agent_command(Claude, None)`。
     ///   2. `terminal_shell_command("/bin/zsh")`。
     ///   3. `agent_command(Claude, Some(hook))`。
-    ///
     /// 预期结果：
     ///   - 正断言：无 hook 的 Agent 与 Terminal 命令的 `env_remove` 含全部身份变量。
     ///   - 负断言：这两条命令的 `env` 不得再写入 `NORMA_NODE_ID`。

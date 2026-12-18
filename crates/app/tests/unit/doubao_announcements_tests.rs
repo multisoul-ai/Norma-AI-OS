@@ -17,12 +17,10 @@ fn task_event(node_id: u64, to: AgentTaskState, source_event: &str) -> RuntimeEv
 }
 
 /// 豆包续聊回合：没有派工 task_id 时，真实卡片 Stop 仍产生唯一完成播报。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   AgentCard = 1（Chloe/Claude）；协调器任务 = 0，模拟 agent_reply 只有 reply_id 的路径。
 ///   事件 = 1 次 UserPromptSubmit + 2 次 Stop；每轮通知预算 = 1 条。
 ///   卡片几何 = 640 × 360，仅提供合法画布区域，不影响完成判断。
-///
 /// 执行过程：
 ///   1. 创建隔离 App，选择豆包并接入本地汇报通道，不连接真实网络或麦克风。
 ///   2. 打开卡片回合 → 不能播报完成。
@@ -96,12 +94,10 @@ fn doubao_reply_turn_announces_completion_without_coordinator_task() {
 }
 
 /// 豆包断线：已发送但尚未播完的完成通知必须保留，重连后补播一次。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   AgentCard = 1（Chloe）；完成事件 = 1；旧汇报通道 + 新汇报通道 = 2。
 ///   旧通道收到通知后不消费，直接断开，模拟通知入队与 TTS 播完之间的故障。
 ///   卡片几何 = 640 × 360，只保证合法画布区域；没有真实时间或网络依赖。
-///
 /// 执行过程：
 ///   1. 选择豆包，把 Chloe 的 Stop/Done 派往旧通道。
 ///   2. 停止通话并丢弃旧接收端 → 原通知没有播完。
@@ -163,12 +159,10 @@ fn doubao_unplayed_completion_survives_disconnect() {
 }
 
 /// Codex app-server 连续回合：真实 turn/* 事件产生各轮唯一的成功/失败播报。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   AgentCard = 1（Chloe/Codex）；派工协调器任务 = 0。
 ///   两轮 = turn/started + turn/completed(Done)，再 turn/started + turn/completed(Failed)。
 ///   每轮重复一次终态，总期望 = 2 轮 × 每轮 1 条 = 2 条；矩形 640 × 360 是合法卡片区域。
-///
 /// 执行过程：
 ///   1. 创建隔离 App，连接本地豆包汇报通道，打开 Codex 第一轮。
 ///   2. 第一轮完成 → 收到 Chloe, Done；确认播完后重复终态不得再播。
@@ -277,12 +271,10 @@ fn doubao_codex_turns_announce_success_and_failure_once() {
 }
 
 /// 豆包离线等待中的通知：关闭播报后重连不能播放旧通知，重新开启只播新回合。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   AgentCard = 1（Chloe/Claude），离线旧回合与重连新回合共 2 轮。
 ///   旧通知在关闭开关前已完成但未连接；期望播放数 = 旧回合 0 + 新回合 1 = 1。
 ///   矩形 640 × 360 仅提供合法卡片区域；本地通道无真实网络或麦克风。
-///
 /// 执行过程：
 ///   1. 有豆包配置但未连接时完成任务 → 留待重连，不能开始播放。
 ///   2. 直接同步关闭播报设置，再接入通道 → 丢弃旧通知。

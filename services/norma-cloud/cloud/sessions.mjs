@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {createCloudTools} from './tools.mjs';
 
-// ponytail: one private tester and one active paid call. Add account-scoped keys before multi-user distribution.
+// One private tester and one active paid call. Add account-scoped keys before multi-user distribution.
 export function createCloudSessions({env = process.env, fetchImpl = fetch, now = Date.now} = {}) {
   const endpoint = env.KV_REST_API_URL, secret = env.KV_REST_API_TOKEN;
   if (!endpoint?.startsWith('https://') || !secret || !env.COMPANION_ACCESS_TOKEN) throw new Error('cloud_session_store_not_configured');

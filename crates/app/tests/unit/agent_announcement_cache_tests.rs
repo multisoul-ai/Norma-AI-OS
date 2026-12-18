@@ -9,19 +9,16 @@ fn pcm16(bytes: Vec<u8>) -> PcmAudioChunk {
 }
 
 /// ACA-1：同名终态片段只能命中所属工作区的缓存，不能跨项目复用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace A = `/projects/alpha`，缓存 `Raya` + `Done` 两段 PCM
 ///   workspace B = `/projects/beta`，请求同一 `Raya` + `Done` 组合
 ///   name PCM    = 4 bytes = 2 个 16-bit 样本
 ///   outcome PCM = 4 bytes = 2 个 16-bit 样本
 ///   access gap  = 1s，远小于 30 days，因此不应触发过期清理
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 alpha 写入 `Raya` 和 `Done` 的 PCM 片段。
 ///   2. 在 alpha 读取同一组合，验证可获得原始名称与结果音频。
 ///   3. 在 beta 读取相同文本，验证不能命中 alpha 的缓存。
-///
 /// 预期结果：
 ///   - 正断言：alpha 命中并返回写入时的名称与结果 PCM。
 ///   - 负断言：beta 不得得到 alpha 的任一 PCM，避免跨工作区串音。
@@ -63,18 +60,15 @@ fn test_workspace_cache_does_not_reuse_agent_audio_across_projects() {
 }
 
 /// ACA-2：用户切换音色后，所有工作区的旧 PCM 必须一起失效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace count = 2：alpha 与 beta 各缓存 1 组 `Raya` + `Done`
 ///   segments        = 2 workspaces × 2 texts = 4 个 PCM 片段
 ///   voice changes   = 1 次显式用户音色切换
 ///   access gap      = 1s，远小于 30 days，清空原因只能是音色切换
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 alpha、beta 分别写入不同的 `Raya` / `Done` PCM。
 ///   2. 调用音色变更专用失效入口。
 ///   3. 在两个工作区读取旧组合，检查旧音频均不可再命中。
-///
 /// 预期结果：
 ///   - 负断言：alpha 不得保留切换前音色的 PCM。
 ///   - 负断言：beta 不得保留切换前音色的 PCM。
@@ -122,18 +116,15 @@ fn test_voice_change_clears_cached_audio_for_every_workspace() {
 }
 
 /// ACA-3：超过 30 天未访问的工作区分区在下一次缓存访问时自动清除，近期访问的分区保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   retention           = 30 days = 30 × 24 × 60 × 60 = 2,592,000s
 ///   alpha last access   = day 0，距清扫时刻恰好 30 days，达到清理边界
 ///   beta last access    = day 29，距清扫时刻 1 day，仍在保留窗口内
 ///   workspace count     = 初始 2，清扫后预期 2 - 1 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 day 0 向 alpha、beta 分别写入终态 PCM。
 ///   2. 在 day 29 读取 beta，更新它的最近访问时间。
 ///   3. 在 day 30 再读取 beta，触发惰性清扫并检查两个分区。
-///
 /// 预期结果：
 ///   - 正断言：近期访问的 beta 仍命中原始 PCM。
 ///   - 正断言：清扫后只保留 1 个工作区分区。
@@ -190,18 +181,15 @@ fn test_cache_prunes_workspace_after_thirty_days_without_access() {
 }
 
 /// ACA-4：名称与结果词文本相同仍必须保存各自 PCM，不能因字符串相同而互相覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace        = alpha
 ///   agent name       = `Done`（与结果词完全相同的合法别名）
 ///   name PCM         = [1, 0]，outcome PCM = [2, 0]（两段内容故意不同）
 ///   cache keys       = 2 个：名称角色 + `Done`，结果角色 + `Done`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入名称为 `Done`、结果也为 `Done` 的两段不同 PCM。
 ///   2. 在同一工作区读取该播报组合。
 ///   3. 分别检查名称片段与结果片段。
-///
 /// 预期结果：
 ///   - 正断言：名称读取回 [1, 0]。
 ///   - 正断言：结果读取回 [2, 0]。

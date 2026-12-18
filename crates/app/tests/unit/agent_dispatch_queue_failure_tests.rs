@@ -56,18 +56,15 @@ fn dispatch(
 }
 
 /// ART-7e：排队任务 Enter 失败且安全清行后，必须重试队首而不越过 FIFO。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   tasks = 3 项：task-1 Submitted，task-2/task-3 Queued
 ///   injected failure = 第 2 次 Enter，即 task-2 自动推进时失败；
 ///   expected writes = task-1 + CR + task-2 + Ctrl+U + task-2 + CR，共 6 次。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 并显式标记 CLI Ready，提交 task-1 占用 Alan，再依次排队 task-2 与 task-3；
 ///   2. 发送 task-1 的延迟 Enter，再完成 task-1 并推进队列；
 ///   3. 写入 task-2，随后其 Enter 注入失败并安全清行；
 ///   4. 自动重写 task-2 并再次发送 Enter。
-///
 /// 预期结果：
 ///   - 正断言：两项后续任务最初都为 Queued，task-2 自动重试成功；
 ///   - 正断言：写入顺序包含 task-2 后的 Ctrl+U 和完整 task-2 重写；

@@ -3,17 +3,14 @@ use agent::AgentDispatchState;
 use std::time::{Duration, Instant};
 
 /// ART-READY-1：没有 SessionStart 时，pending 任务必须等待完整启动窗口后才进入兜底提交。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 7，pending tasks = 1；
 ///   startup grace = 30,000ms（真实 Codex 在 MCP 启动超过 15 秒时仍未接受输入）；
 ///   early probe = 30,000ms - 1ms = 29,999ms；due probe = 30,000ms。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在固定 Instant 标记 node 7 正在启动并排入 1 项任务；
 ///   2. 在 29,999ms 查询可兜底提交节点；
 ///   3. 在 30,000ms 再次查询可兜底提交节点。
-///
 /// 预期结果：
 ///   - 正断言：30,000ms 时 node 7 恰好可提交；
 ///   - 负断言：29,999ms 时结果为空，且不包含无关 node 8。
@@ -51,17 +48,14 @@ fn pending_submission_fallback_waits_for_full_startup_grace() {
 }
 
 /// ART-READY-2：关闭尚未就绪的 Agent 时，必须同时移除其启动标记和待发送任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node 7 = 即将关闭的 Agent，pending tasks = 1；
 ///   node 8 = 仍存活的 Agent，pending tasks = 1；
 ///   due probe = startup grace 30,000ms，两个节点原本都应进入兜底提交。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在固定 Instant 将 node 7、node 8 标记为启动中并分别排入任务；
 ///   2. 模拟关闭 node 7，清理其 pending 状态；
 ///   3. 在 30,000ms 查询仍可兜底提交的节点。
-///
 /// 预期结果：
 ///   - 正断言：node 8 的任务仍保留并可提交；
 ///   - 负断言：node 7 不再等待，也不会在关闭后被兜底提交。
@@ -106,16 +100,13 @@ fn remove_node_discards_only_closed_agent_submission() {
 }
 
 /// ART-READY-3：启动宽限已过且没有待发送任务时，后续派发应把 Agent 视为已就绪。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   startup grace = 30,000ms；early probe = 30,000ms - 1ms = 29,999ms；
 ///   expiry probe = 30,000ms；pending tasks = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在固定 Instant 标记 node 7 正在启动，但不排入任务；
 ///   2. 在 29,999ms 查询是否仍需等待；
 ///   3. 在 30,000ms 再查询，并检查过期标记是否被清除。
-///
 /// 预期结果：
 ///   - 正断言：29,999ms 时仍需等待；
 ///   - 负断言：30,000ms 后不再等待，也不残留启动标记。
@@ -144,16 +135,13 @@ fn expired_startup_marker_does_not_delay_later_dispatch() {
 }
 
 /// ART-READY-4：可安全重试的提交失败必须等待完整 500ms 后重新进入可提交集合。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   retry delay = 500ms；early probe = 500ms - 1ms = 499ms；
 ///   due probe = 500ms；pending tasks = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在固定失败时刻重新排入 node 7 的任务；
 ///   2. 在 499ms 查询可重试节点；
 ///   3. 在 500ms 再次查询可重试节点。
-///
 /// 预期结果：
 ///   - 正断言：500ms 时 node 7 恰好可重试；
 ///   - 负断言：499ms 时不得提前重试，也不得产生 node 8。
@@ -193,17 +181,14 @@ fn retry_safe_failure_waits_for_full_retry_delay() {
 }
 
 /// ART-READY-5：正文写入后必须等待完整 100ms，才能发送 Enter。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task bytes = 12（“检查项目”的 UTF-8 为 4 × 3 bytes）；
 ///   enter delay = 100ms；early probe = 100ms - 1ms = 99ms；
 ///   due probe = 100ms；pending stage = SubmitEnter。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在固定正文写入时刻把 node 7 切换到 SubmitEnter 阶段；
 ///   2. 在 99ms 查询可发送 Enter 的节点；
 ///   3. 在 100ms 再次查询。
-///
 /// 预期结果：
 ///   - 正断言：100ms 时只有 node 7 可发送 Enter；
 ///   - 负断言：99ms 时不得提前发送，也不得产生 node 8。
@@ -247,17 +232,14 @@ fn enter_submission_waits_for_paste_batch_to_settle() {
 }
 
 /// ART-READY-6：取消尚未发送 Enter 的任务必须按 task id 移除，且不能误删相邻节点任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   pending tasks = 2（task_id=7 已写正文，task_id=8 尚未写正文）
 ///   removed tasks = 1（只取消 task_id=7）
 ///   due probe = 30,000ms（node 8 的启动兜底到期）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 task 7 放入 SubmitEnter 阶段，将 task 8 放入 TypeTask 阶段
 ///   2. 按 task_id=7 移除待提交项
 ///   3. 查询 30,000ms 时仍可提交的节点
-///
 /// 预期结果：
 ///   - 正断言：返回 task 7 且标记正文已写入，node 8 仍可提交
 ///   - 负断言：node 7 不再到期提交，task 8 没有被误删

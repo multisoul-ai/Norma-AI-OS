@@ -7,16 +7,13 @@ use norma::protocol::AgentProfile;
 use serde_json::json;
 
 /// Cursor CLI 的小写 lifecycle payload 应转换成既有的标准任务状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source=Cursor → profile=AgentProfile::Cursor；node_id=12 来自 NORMA_NODE_ID。
 ///   conversation_id="cursor-session-12" 是 Cursor 的可恢复会话标识。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `parse_hook_event(Cursor, 12, raw)` 读取 Cursor 原始字段。
 ///   2. `task_state_for_provider_event(event)` 归一化为 Thinking。
 ///   3. 读取 profile、provider_event 与 session_id。
-///
 /// 预期结果：
 ///   - 断言 A：Cursor provider 映射为 Cursor profile，prompt 事件进入 Thinking。
 ///   - 断言 B：conversation_id 被缓存为 session_id，供恢复使用。
@@ -141,16 +138,13 @@ fn cursor_official_identity_fields_override_generic_compatibility_fields() {
 }
 
 /// Cursor Hook 安装与清理应只修改 `~/.cursor/hooks.json` 的 Norma 命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Cursor 追踪 7 个 lifecycle 事件；重复安装次数 = 2；existing stop hook="echo keep-me"。
 ///   安装后命令数 = 事件数 = 7，卸载后该命令数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入带用户 stop hook 的临时 Cursor hooks.json。
 ///   2. 对 Cursor 安装两次，读取结果验证每个事件只有 1 个 Norma 命令。
 ///   3. 卸载 Cursor，读取结果验证只移除 Norma 命令。
-///
 /// 预期结果：
 ///   - 断言 A：配置包含 version=1 和每个 Cursor 事件的 bridge 命令。
 ///   - 断言 B：用户 stop hook 在安装和卸载后仍存在。

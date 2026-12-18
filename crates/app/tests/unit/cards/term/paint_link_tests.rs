@@ -30,17 +30,14 @@ fn test_snapshot(row: Vec<Cell>) -> GridSnapshot {
 }
 
 /// 裸网页链接绘制：识别出的 http(s) 文本应使用链接色和下划线，而普通文本保持原 terminal 样式。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   row 0 = "https://example.com"，19 个 ASCII cells，全部属于同一裸 https URL
 ///   `GridSnapshot::link_at(0, col)` 对 col=0..18 均返回同一有效目标
 ///   链接色 = TerminalPalette 的 Cyan；链接下划线 = true
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造没有 OSC 8 metadata 的纯文本快照
 ///   2. `build_layout` 逐格查询裸 URL，并把相邻同样式链接字符合并为一个 text run
 ///   3. 读取第一个 text run 的颜色和 underline 状态
-///
 /// 预期结果：
 ///   - 断言 A：整段 URL 合并为一个可见 text run，证明裸链接没有被拆散或隐藏
 ///   - 断言 B：run 使用 Cyan 且 underline=true，提供明确的链接视觉提示

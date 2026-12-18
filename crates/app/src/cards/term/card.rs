@@ -1,5 +1,3 @@
-//! Terminal card renderer.
-
 use crate::canvas::terminal_path_cache::TerminalPathScope;
 use crate::cards::chrome::{CardChrome, TITLE_BAR_H};
 use crate::cards::term::view::{
@@ -106,18 +104,15 @@ mod tests {
     use super::*;
 
     /// TermCard resize 将卡片 bounds 换算为 terminal grid 尺寸。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   bounds = size(800x426)，zoom=1
     ///   padding = 8px * 2 = 16px
     ///   title bar = 32px
     ///   content_w = 800 - 16 = 784；TERM_CELL_PX=8 → cols=floor(784/8)=98
     ///   content_h = 426 - 32 - 16 = 378；TERM_LINE_PX=16 → rows=floor(378/16)=23
-    ///
     /// 执行过程：
     ///   1. term_resize(bounds, 1.0)
     ///   2. 拆出 NodeResize::TermGrid
-    ///
     /// 预期结果：
     ///   - 正断言：cols=98, rows=22
     ///   - 负断言：cols 不应退回最小值 20，rows 不应退回最小值 3
@@ -133,15 +128,12 @@ mod tests {
     }
 
     /// TermCard chrome 不显示 Agent task badge。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   Terminal node: id=1, bounds=100x80
     ///   runtime 为空；Terminal card 不读取 Agent task state
-    ///
     /// 执行过程：
     ///   1. 构造 Terminal CanvasNode
     ///   2. 调用 TermCard.chrome
-    ///
     /// 预期结果：
     ///   - 正断言：title 为 Terminal
     ///   - 负断言：task_badge 必须为 None

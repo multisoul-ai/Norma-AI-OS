@@ -2,7 +2,7 @@ import XCTest
 @preconcurrency import WebRTC
 @testable import Norma
 
-// Test endpoint migrated from companion/ios/Tests/RealtimeTests.swift; local UDP only.
+// Test endpoint; local UDP only.
 /// A local endpoint supplies quiet PCM through the native ADM without opening a second sound device.
 final class ReportToneDevice: NSObject, RTCAudioDevice {
     private let toneLock = NSLock()

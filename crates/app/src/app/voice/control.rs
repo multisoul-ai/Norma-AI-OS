@@ -13,20 +13,13 @@ pub(crate) enum VoiceTrigger {
     Shortcut,
 }
 
-/// 视觉分类：把 `VoicePhase` 压缩成 5 类外观，供 `chrome.rs` 决定
-/// 底部语音条的图标、颜色与布局分支。语义"这里应该长什么样"，与具体
-/// `VoicePhase` 解耦，避免渲染层重复 match 8 个 arm。
+/// 语音条按视觉状态渲染，录音流程的阶段映射集中在 `VoiceControlState::visual`。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum VoiceVisual {
-    /// 等待用户开始录音：弱化键帽提示。
     Idle,
-    /// 正在收音：accent 色 + 实时转写。
     Recording,
-    /// 录音结束后的处理流水线：转写 / 规划 / 待确认。
     Processing,
-    /// 命令已执行或仅转写完成：成功反馈。
     Success,
-    /// 录音或处理失败：错误反馈。
     Error,
 }
 
@@ -101,14 +94,7 @@ impl VoiceControlState {
         &self.phase
     }
 
-    /// 把当前 `VoicePhase` 映射成渲染层需要的 `VoiceVisual` 分类。
-    /// 任何 phase 变化都应能在这里找到唯一对应视觉，渲染层据此决定
-    /// 图标颜色与布局，无需自己枚举 8 个 phase。
-    ///
-    /// 注意：`Executed`（命令成功执行）刻意映射为 `Idle` —— 成功就静默
-    /// 回到底部条的 idle 外观，不显示专门的"成功"反馈（历史记录与日志已
-    /// 独立保存）。`TranscriptOnly`（planner 拒绝/无可执行命令）不算"成功"，
-    /// 仍保留 `Success` 反馈让用户知道发生了什么。
+    /// 命令执行成功后静默回到空闲。只完成转写时保留完成提示，让用户知道已收到语音。
     pub(crate) fn visual(&self) -> VoiceVisual {
         match self.phase {
             VoicePhase::Idle | VoicePhase::Executed { .. } => VoiceVisual::Idle,

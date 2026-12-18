@@ -17,18 +17,15 @@ fn history_entry(transcript: &str, status: &str) -> VoiceHistoryEntry {
 }
 
 /// VH-1: VoiceHistoryStore 保存最小可审计记录，不需要音频或完整 prompt。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   transcript = "创建 Codex"
 ///   confidence = 0.82
 ///   target_node_id = 7
 ///   planner_json = {"commands":[]}，只保存 planner 输出草案，不保存 prompt
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_entry(entry) → 插入 voice_history
 ///   2. load_recent(5) → 按 id DESC 读取最近记录
 ///   3. 检查字段完整性
-///
 /// 预期结果：
 ///   - 正断言：读回记录保留 transcript/planner_json/status/provider/model
 ///   - 正断言：created_at_unix 大于 0
@@ -78,17 +75,14 @@ fn test_voice_history_round_trips_minimal_audit_record() {
 }
 
 /// VH-2: load_recent 应按新到旧排序并遵守 limit。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   插入 3 条记录：first/second/third
 ///   limit = 2，因此最多返回 2 条
 ///   id 自增，third 的 id 最大，应排在最前
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 顺序保存 first、second、third
 ///   2. load_recent(2)
 ///   3. 检查返回顺序与数量
-///
 /// 预期结果：
 ///   - 正断言：返回 2 条
 ///   - 正断言：顺序为 third、second
@@ -126,18 +120,15 @@ fn test_voice_history_recent_order_and_limit() {
 }
 
 /// VH-3: raw_transcript 和 refined_transcript 应分别保存并可读回。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   raw_transcript = "再哪里"（Apple/Sherpa Speech 原始输出）
 ///   refined_transcript = Some("在哪里")（LLM 修正后）
 ///   transcript = "在哪里"（用于规划）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 entry，raw 与 refined 不同
 ///   2. save_entry(entry) → 写入 voice_history
 ///   3. load_recent(1) → 读取最近 1 条
 ///   4. 检查两列独立存储
-///
 /// 预期结果：
 ///   - 正断言：raw_transcript = "再哪里"
 ///   - 正断言：refined_transcript = Some("在哪里")

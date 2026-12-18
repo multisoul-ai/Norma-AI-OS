@@ -1,7 +1,7 @@
 use std::{sync::Mutex, time::Duration};
 use tokio::sync::Notify;
 
-// ponytail: one process-wide signal may wake watches for another App database.
+// One process-wide signal may wake watches for another App database.
 // It carries no data; every read still resolves its own database and permission scope.
 static CHANGES: Changes = Changes::new();
 pub(crate) fn changed() {

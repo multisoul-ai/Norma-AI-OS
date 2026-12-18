@@ -11,20 +11,17 @@ struct DemoText {
 }
 
 /// TTS-DEMO-1: 使用 sherpa-onnx OfflineTts 对三段中文文本做本地合成并打印耗时。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   text_count = 3（短句、中句、长句各一条）
 ///   speaker_id = env MULTISOUL_TTS_SPEAKER_ID，默认 0
 ///   speed      = env MULTISOUL_TTS_SPEED，默认 1.0
 ///   threads    = 2（与 sherpa 官方 Rust Matcha 中文示例保持一致）
 ///   输出目录   = env MULTISOUL_TTS_OUTPUT_DIR，默认 target/tts-demo/matcha
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Matcha 中文模型目录和 vocoder 路径
 ///   2. 构造 OfflineTtsConfig 和 GenerationConfig
 ///   3. 逐条合成中文文本，保存为 zh-short.wav / zh-medium.wav / zh-long.wav
 ///   4. 打印 elapsed、audio duration、RTF、sample_rate、samples 和 wav 路径
-///
 /// 预期结果：
 ///   - 正断言：每条文本都生成非空 samples
 ///   - 正断言：每个 wav 文件都写入成功且存在
@@ -137,18 +134,15 @@ fn test_sherpa_offline_tts_chinese_demo_prints_latency() {
 }
 
 /// TTS-DEMO-2: demo 样本文本应保持短、中、长递增，便于比较不同长度的合成耗时。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   text_count = 3
 ///   len_short  = demo_texts()[0].text.chars().count()
 ///   len_medium = demo_texts()[1].text.chars().count()
 ///   len_long   = demo_texts()[2].text.chars().count()
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 demo_texts()
 ///   2. 计算三段文本字符数
 ///   3. 检查 id 和长度递增关系
-///
 /// 预期结果：
 ///   - 正断言：恰好三段样本
 ///   - 正断言：短、中、长 id 稳定

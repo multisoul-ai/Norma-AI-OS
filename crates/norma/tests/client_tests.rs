@@ -6,17 +6,14 @@ use norma::protocol::{
 };
 
 /// Norma client codec：request 必须编码为单行 JSON，并可恢复为原始 command。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   request_id = 11（固定 id，验证 codec 不改写）
 ///   command = Create Terminal(shell=None)
 ///   NDJSON 行尾 = 1 个 '\n'，socket 读取可按行分帧
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. encode_request_line(request)
 ///   2. 检查输出以换行结束且中间不包含额外换行
 ///   3. decode_request_line(encoded)
-///
 /// 预期结果：
 ///   - 正断言：decoded 等于 request
 ///   - 正断言：encoded 有且只有末尾换行
@@ -56,17 +53,14 @@ fn test_request_codec_uses_single_newline_delimited_json() {
 }
 
 /// Norma client codec：response 必须编码为单行 JSON，并可恢复结构化结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   request_id = 11（与 request 配对）
 ///   result = Created{node_id=4}
 ///   NDJSON 行尾 = 1 个 '\n'
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. encode_response_line(response)
 ///   2. decode_response_line(encoded)
 ///   3. 检查 request_id 与 Created node_id
-///
 /// 预期结果：
 ///   - 正断言：response 往返后仍为 Created{4}
 ///   - 负断言：response 不应变成 Listed 或错误

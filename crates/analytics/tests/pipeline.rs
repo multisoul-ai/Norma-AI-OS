@@ -61,7 +61,6 @@ fn store(dir: &tempfile::TempDir) -> DiskQueue {
 /// 数据构造：队列 3 条；sink 第 1 次返回 Retry，之后 Sent。首次 tick 在 t=30_000。
 /// 退避 = 30_000 << 1 = 60_000，故 t=89_999 仍在退避期，t=90_000 重试成功。
 /// 同时验证失败后队列已落盘，新 Pipeline 能读回 3 条（模拟重启）。
-///
 /// 预期结果：
 ///   - 正断言：退避期内不发送；到期后 3 条按序送达；落盘文件在失败后可读回
 ///   - 负断言：退避期内 sent 为空
@@ -143,7 +142,6 @@ fn disabling_clears_memory_and_disk() {
 }
 
 /// 身份：匿名 ID 持久；identify 产生稳定哈希且不泄露原文；reset 换新匿名 ID。
-///
 /// 预期结果：
 ///   - 正断言：二次 load 匿名 ID 相同；identify 后 distinct_id == hash_user_id(raw, salt)（64 位 hex）
 ///   - 负断言：distinct_id 不含原文；同一原文再次 identify 返回 None；reset 后匿名 ID 改变且不再是已识别用户

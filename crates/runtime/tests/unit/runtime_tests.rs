@@ -5,16 +5,13 @@ use canvas::{geometry::CanvasRect, AgentProfile, NodeType};
 use terminal::{Key, KeyInput, PtyCommand};
 
 /// Runtime::new() 初始状态：document/selection/focus/live 均处于空/默认状态。
-///
-/// 数据构造：
-///   Runtime::new() — 不加入任何节点或 live runtime
+/// 数据构造：Runtime::new() — 不加入任何节点或 live runtime
 ///
 /// 执行过程：
 ///   1. Runtime::new() → 各字段初始化
 ///   2. 检查 document 节点列表为空
 ///   3. 检查 live_len=0
 ///   4. 检查 focus 模式为 CanvasSelect
-///
 /// 预期结果：
 ///   - 正断言：document.nodes() 为空，live_len() == 0
 ///   - 正断言：focus.mode() == CanvasSelect
@@ -37,20 +34,17 @@ fn test_runtime_new_is_empty() {
 }
 
 /// spawn_terminal 同时注册 NodeId 绑定的 live node，并在 document 中创建 Term 描述节点。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = CanvasRect::new(0, 0, 800, 600)
 ///   shell = "/bin/sh"，cols=80，rows=24
 ///   document.next_id 初始为 1，因此 node_id=1
 ///   runtime live map 使用 node_id 作为 key，因此 live_len=1 且 node_caps(1)=Caps::TERM
-///
 /// 执行过程：
 ///   1. spawn_terminal(bounds, "/bin/sh", 80, 24)
 ///      → TermLive::spawn(...)
 ///      → document.add_node(NodeKind::Term(TermSpec), bounds) → node_id=1
 ///      → live.insert(node_id, TermLive)
 ///   2. 查询 document.node(node_id)、node_caps(node_id)、node_view(node_id)
-///
 /// 预期结果：
 ///   - 正断言：spawn_terminal 返回 Ok(node_id)
 ///   - 正断言：document 节点类型是 NodeType::Term
@@ -100,16 +94,13 @@ fn test_spawn_terminal_registers_live_node_by_node_id() {
 }
 
 /// 两次 spawn_terminal 分配不同 NodeId，并注册两个 live node。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   first bounds=(0,0,400,300)，second bounds=(400,0,400,300)
 ///   document.next_id 初始=1，因此 first→node_id=1，second→node_id=2
-///
 /// 执行过程：
 ///   1. spawn_terminal(first)  → node_id_a=1
 ///   2. spawn_terminal(second) → node_id_b=2
 ///   3. 检查 document 与 live registry
-///
 /// 预期结果：
 ///   - 正断言：node_id_a != node_id_b
 ///   - 正断言：document.nodes().len() == 2，live_len() == 2
@@ -148,21 +139,18 @@ fn test_two_spawn_terminals_get_distinct_node_ids_and_live_nodes() {
 }
 
 /// spawn_agent_with_command 注册 NodeId 绑定的 live node，并在 document 中创建 Agent 描述节点。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   bounds = CanvasRect::new(0, 0, 640, 400)
 ///   profile = AgentProfile::Claude
 ///   command = /bin/sh -lc "printf AGENT_OK; exit"（测试替身，避免依赖本机 claude）
 ///   cols=80, rows=24
 ///   document.next_id 初始=1，因此 node_id=1
-///
 /// 执行过程：
 ///   1. spawn_agent_with_command(Claude, bounds, command, 80, 24)
 ///      → TermLive::spawn_command(...)
 ///      → document.add_node(NodeKind::Agent(AgentSpec{profile:Claude}), bounds)
 ///      → live.insert(node_id, TermLive)
 ///   2. 查询 document.node(node_id) 与 node_caps(node_id)
-///
 /// 预期结果：
 ///   - 正断言：document 节点是 Agent 且 profile=Claude
 ///   - 正断言：live_len == 1，Agent caps 可聚焦/接收键盘
@@ -210,16 +198,13 @@ fn test_spawn_agent_registers_live_node_and_agent_descriptor() {
 }
 
 /// Terminal zsh 启动命令：应以 login shell 读取用户 profile 环境。
-///
 /// 数据构造：
 ///   shell = "/bin/zsh"
 ///   预期命令 = /bin/zsh -l
 ///   `-l` 让 zsh 先读 ~/.zprofile，再读 ~/.zshrc；Homebrew PATH 通常在 profile 中初始化
-///
 /// 执行过程：
 ///   1. terminal_shell_command("/bin/zsh") → 构造 Terminal 节点实际使用的 PtyCommand
 ///   2. 检查 program 与 args
-///
 /// 预期结果：
 ///   - 正断言：program 保持 "/bin/zsh"
 ///   - 正断言：args 精确为 ["-l"]，确保读取 ~/.zprofile
@@ -244,16 +229,13 @@ fn test_terminal_shell_command_uses_login_zsh() {
 }
 
 /// 非 zsh shell 启动命令：不应强行追加 zsh 专用 login 参数。
-///
 /// 数据构造：
 ///   shell = "/bin/sh"
 ///   预期命令 = /bin/sh（无参数）
 ///   测试中的 /bin/sh 替身命令依赖精确 argv，不能被追加 -l
-///
 /// 执行过程：
 ///   1. terminal_shell_command("/bin/sh") → 构造 Terminal 节点实际使用的 PtyCommand
 ///   2. 检查 program 与 args
-///
 /// 预期结果：
 ///   - 正断言：program 保持 "/bin/sh"
 ///   - 正断言：args 为空，保持非 zsh shell 的原始行为
@@ -278,17 +260,14 @@ fn test_terminal_shell_command_preserves_non_zsh_shell_args() {
 }
 
 /// resize_node 通过 NodeResize::TermGrid 到达 terminal-backed live node。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   初始终端尺寸 80×24
 ///   resize 目标尺寸 100×30
 ///   node_id 来自 spawn_terminal，document.next_id 初始为 1，因此 node_id=1
-///
 /// 执行过程：
 ///   1. spawn_terminal(..., 80, 24)
 ///   2. resize_node(node_id, TermGrid{100,30})
 ///   3. 查询 node_view(node_id) 验证 snapshot cols/lines
-///
 /// 预期结果：
 ///   - 正断言：resize_node 返回 Ok
 ///   - 正断言：NodeView::Term snapshot cols=100, lines=30
@@ -320,17 +299,14 @@ fn test_resize_node_reaches_terminal_live_node() {
 }
 
 /// send_node_input 将 focused node 的按键输入写入 live node。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_id 来自 spawn_terminal
 ///   输入 KeyInput::Enter → terminal::encode 后为 CR(0x0d)
 ///   本测试只验证 runtime dispatch 返回 Ok，不验证 shell 输出
-///
 /// 执行过程：
 ///   1. spawn_terminal 创建 terminal-backed live node
 ///   2. send_node_input(node_id, NodeInput::Key(Enter))
 ///   3. send_node_input(999, NodeInput::Key(Enter))
-///
 /// 预期结果：
 ///   - 正断言：真实 node_id 输入返回 Ok
 ///   - 负断言：缺失 node_id 返回 Err(NodeError::MissingNode)
@@ -364,18 +340,15 @@ fn test_send_node_input_dispatches_to_live_node() {
 }
 
 /// remove_node 删除 live-backed 卡片时同步清理 live node、选择与焦点。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   first:  bounds=(0,0,400,300), node_id=1
 ///   second: bounds=(400,0,400,300), node_id=2
 ///   document.next_id 初始=1，连续 spawn_terminal 后 first→1、second→2
-///
 /// 执行过程：
 ///   1. spawn first/second → document=[first, second], live={first,second}
 ///   2. selection.select_only(first)，focus_node(first)
 ///   3. remove_node(first) → 删除 document 节点，kill/drop live(first)，清除 first 选择，退出焦点
 ///   4. 查询 first/second 的节点、live 能力、选择与焦点状态
-///
 /// 预期结果：
 ///   - 正断言：remove_node(first) 返回 true，first 节点和 live node 均不存在
 ///   - 正断言：second 节点与 live node 仍存在

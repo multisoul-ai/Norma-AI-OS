@@ -3,18 +3,15 @@ use canvas::CanvasRect;
 use std::time::Duration;
 
 /// MA-1：MotionStore 必须把静止、scalar 过渡和初始化边界汇总为纯活动摘要。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   settled node count = 1
 ///   hover target transition = 0.0 → 1.0
 ///   settle tick = 1s（远大于 hover token 的百毫秒级持续时间）
 ///   initialization first boundary > 0ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建一个完全静止的节点并读取活动摘要。
 ///   2. 将 hover 从 false 改为 true，读取 scalar 过渡摘要。
 ///   3. tick 1s 完成过渡，再启动 Terminal 初始化并读取下一视觉边界。
-///
 /// 预期结果：
 ///   - 负断言：静止节点不得被误报为活动动画。
 ///   - 正断言：hover 过渡必须报告 canvas_active。
@@ -74,18 +71,15 @@ fn test_motion_activity_summary_tracks_scalar_and_initialization_activity() {
 }
 
 /// MA-2：Working Snake 淡入使用显示帧，稳定循环降为 ambient，Reduce Motion 不启动循环。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   chase fade token = 150ms
 ///   before tick: chase_fade.value = 0，target = 1 → frame-synced scalar active
 ///   settle tick = 150ms → chase_fade.value = 1，target = 1
 ///   reduced-motion store = true → chase 使用静态反馈，不推进循环相位
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 普通模式节点开启 chase，立即读取淡入期活动摘要。
 ///   2. tick(150ms) 完成淡入，再读取稳定期活动摘要。
 ///   3. Reduce Motion 节点开启同一 chase 意图，读取静态状态摘要。
-///
 /// 预期结果：
 ///   - 正断言：淡入期同时报告 canvas、frame-synced 与 ambient 活动，调度器优先显示帧。
 ///   - 正断言：稳定期仍报告 canvas/ambient，但 frame-synced 已关闭。

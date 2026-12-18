@@ -215,8 +215,7 @@ impl MobileAccessStore {
         let ids = query
             .query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        // ponytail: reuse the validated row reader for the small paired-device list;
-        // batch the SELECT if large managed device fleets make per-device queries material.
+        // The paired-device list is small enough to reuse the validated per-device reader.
         ids.into_iter()
             .map(|id| {
                 read_grant(&connection, &id)?

@@ -1,17 +1,14 @@
 use super::{canonical_navigation_item_height, canonical_sidebar_group_spacing};
 
 /// Canonical Sidebar 组节奏：三组导航不得逐组累积偏离 golden。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   top margin = 23.5px
 ///   group gap = 23.5px
 ///   groups = 3；组间额外位移 = 2 × 23.5px = 47px
 ///   相对旧值的修正 = 23.5 - 23 = 0.5px/组，抵消第三组剩余 1px 累计偏差。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取常规 Sidebar 的顶部间距与组间距。
 ///   2. 与 canonical 23.5px 逻辑节奏逐项比较。
-///
 /// 预期结果：
 ///   - 正断言：顶部和组间距都精确为 23.5px。
 ///   - 负断言：不得恢复 23px 并保留最后 1px 累计偏差。
@@ -35,17 +32,14 @@ fn sidebar_groups_follow_canonical_twenty_three_point_five_pixel_rhythm() {
 }
 
 /// Canonical 导航行高：七个可见入口必须保持 39px 行高，避免累计纵向漂移。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   visible rows = 7
 ///   canonical row height = 39px
 ///   rows before Orchestration = 6
 ///   旧高度累计偏移 = 6 × (39 - 38) = 6px
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Sidebar 导航行高。
 ///   2. 与 39px golden 行高和旧 38px 高度比较。
-///
 /// 预期结果：
 ///   - 正断言：每个入口精确为 39px。
 ///   - 负断言：不得恢复 38px 并让第六个入口累计上移 5px。

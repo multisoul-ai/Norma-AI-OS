@@ -93,7 +93,7 @@ impl TaskSummary {
 }
 
 pub(super) fn bounded_excerpt(raw: &str) -> Option<String> {
-    // ponytail: at most 4096 source scalars inspected and 240 retained (<=960 UTF-8 bytes).
+    // At most 4096 source scalars inspected and 240 retained (<=960 UTF-8 bytes).
     // This is a preview; full text remains in the existing conversation, with no new polling/IO.
     let mut text = String::new();
     let mut count = 0;

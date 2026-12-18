@@ -30,17 +30,14 @@ fn a1_is_a_distinct_bounded_local_provider() {
 }
 
 /// AP-1：内置 ASR 注册表应包含 A1、Local Sherpa 与 Cloud Azure。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   built-in provider count = 3（2 个本地 + 1 个云端）
 ///   Local Sherpa = 支持 partial、无云端 60 秒上限
 ///   Cloud Azure = 不支持 partial、单次上限 60 秒
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取公开内置 Provider 注册表
 ///   2. 按稳定 ID 查找 Local Sherpa 和 Cloud Azure
 ///   3. 读取两者的能力描述
-///
 /// 预期结果：
 ///   - 两个具体 Provider 都应存在且分类正确
 ///   - Local 应支持 partial，Azure 不应支持 partial
@@ -87,18 +84,15 @@ fn builtin_registry_exposes_local_sherpa_and_cloud_azure_capabilities() {
 }
 
 /// AP-2：内置工厂注册表应在 ASR 层解析 Azure profile 与通用凭据 resolver。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   selected profile = Cloud Azure × 1
 ///   credential resolver calls = 1
 ///   expected max duration = 60 s
 ///   missing-secret attempts = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 提交不含明文密钥的 Azure profile，并由通用 resolver 返回 fake secret
 ///   2. 读取注册表创建的 recognizer factory 能力
 ///   3. 对同一 profile 使用返回 None 的 resolver，再次尝试创建
-///
 /// 预期结果：
 ///   - 正断言：ASR 注册表创建 Azure factory，并声明 60 秒、无 partial
 ///   - 负断言：凭据缺失时不得创建 factory，也不得回退到 Local Sherpa

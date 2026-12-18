@@ -4,16 +4,13 @@ use norma::cli::{
 use norma::protocol::{CardCommand, CardCommandError};
 
 /// 诊断入口：doctor 与 --version 必须在 App 不可达前提供真实版本信息。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   local-only commands = doctor parse(1) + version render(1) = 2 条
 ///   socket connections  = 0 次（本测试只验证 CLI 前置契约）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `norma doctor --format json` 为 Doctor 命令。
 ///   2. 通过 process parser 处理 `norma --version` 的 Clap DisplayVersion。
 ///   3. 检查 stdout/stderr 与退出码。
-///
 /// 预期结果：
 ///   - 正断言：doctor 使用独立协议命令，version 在 stdout 输出包版本且退出 0。
 ///   - 负断言：--version 不得进入 socket 请求，也不得作为错误写入 stderr。
@@ -44,17 +41,14 @@ fn doctor_and_version_expose_local_diagnostic_contract() {
 }
 
 /// 副作用未知诊断：错误 JSON 必须携带原 operation ID 和显式 unknown 标记。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   operation IDs = 1 个固定 UUID
 ///   outcome_unknown flags = 1 个 true
 ///   新 operation IDs = 0 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用原 operation ID 构造副作用结果未知错误。
 ///   2. 将错误渲染为 Agent 默认 JSON envelope。
 ///   3. 解析 error 对象并读取 code、operation_id、outcome_unknown 与 retryable。
-///
 /// 预期结果：
 ///   - 正断言：错误码为 outcome_unknown，且返回原 operation ID 和 true 标记。
 ///   - 正断言：错误可重试，但重试身份没有变化。

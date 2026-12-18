@@ -1,5 +1,3 @@
-//! Shared canvas interaction state.
-
 use crate::canvas::terminal_link::TerminalLinkIntent;
 use crate::canvas::text_selection::{TextPoint, TextSelection};
 use canvas::{NodeId, Vec2};
@@ -47,16 +45,13 @@ pub struct InteractionState {
     pub(crate) hovered_terminal_link: Option<HoveredTerminalLink>,
     pub(crate) preview_pan: Option<PreviewPanState>,
     pub last_motion_notify: Option<Instant>,
-    /// 顶部工具栏 ✚ 按钮的弹出菜单（Terminal/Claude/Codex/Preview）是否展开。
     pub new_menu_open: bool,
     /// 触发 New 菜单的指针/键盘激活中心 x，用于精确遮挡会穿透 GPUI 的原生 Browser 视图。
     pub(crate) new_menu_activation_x: Option<f32>,
-    /// 底部工具条布局配置菜单是否展开。
     pub layout_menu_open: bool,
 }
 
 impl InteractionState {
-    /// 切换顶部 ✚ 弹出菜单的展开状态。
     pub fn toggle_new_menu(&mut self) {
         self.new_menu_open = !self.new_menu_open;
         if !self.new_menu_open {
@@ -72,7 +67,7 @@ impl InteractionState {
         }
     }
 
-    /// 关闭顶部 ✚ 弹出菜单（Esc / 画布点击 / 选中菜单项后调用）。
+    /// Esc、画布点击或选中菜单项时关闭新建菜单。
     pub fn close_new_menu(&mut self) {
         self.new_menu_open = false;
         self.new_menu_activation_x = None;

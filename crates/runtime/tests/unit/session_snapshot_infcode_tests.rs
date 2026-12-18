@@ -1,15 +1,11 @@
-//! InfCode CLI 恢复命令与会话发现测试。
-
 use crate::session_snapshot::{build_agent_resume_command, find_agent_session_id_for_profile};
 use canvas::AgentProfile;
 use std::path::Path;
 
 /// InfCode 恢复命令：必须带 `--yolo`，并用已验证的 `--session <ID>`，不得用 `resume` 子命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   session_id = "inf-session-42"（hook 缓存 ID 占位）
 ///   带单引号的 ID = "bad'id"（验证 shell 引用：' 被转义为 '\''，共 1 处）
-///
 /// 执行过程：
 ///   1. 用正常 ID 构造 InfCode 恢复命令，读取 `-lic` 之后的命令字符串；
 ///   2. 用含单引号的 ID 再构造一次；

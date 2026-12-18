@@ -155,7 +155,7 @@ import NormaCore
         }
     }
     func refreshAllMachines() async {
-        // ponytail: sequential checks avoid a burst of up to 128 sockets; add bounded parallelism if long lists become common.
+        // Sequential checks avoid a burst of up to 128 sockets.
         onlineMachineIDs.removeAll()
         checkedMachineIDs.removeAll()
         for machine in machines {

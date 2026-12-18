@@ -2,18 +2,15 @@ use super::*;
 use asr::{builtin_model_catalog, InstallationManifest, ZIPFORMER_STREAMING_ZH_MODEL_ID};
 
 /// ASR-MANAGER-1：后台扫描只能把清单与必要文件完整的模型标记为 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog entries = 4（Paraformer + Zipformer Bilingual + 两个中文 Zipformer）
 ///   complete installs = 1（仅 Zipformer）
 ///   Zipformer required files = 4（encoder + decoder + joiner + tokens）
 ///   shared VAD files = 1（silero_vad/silero_vad.onnx）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先构造完整 Zipformer 安装与清单，但不放共享 VAD → 生产 scan 必须 Failed
 ///   2. 再放共享 VAD 占位文件，并通过注入的存在性校验模拟已哈希验证的支持工件
 ///   3. 分别读取 Zipformer 与 Paraformer 安装状态
-///
 /// 预期结果：
 ///   - 正断言：完整 Zipformer 为 Ready，未安装 Paraformer 为 NotInstalled
 ///   - 负断言：缺失共享 VAD 时不得 Ready；缺失目录的 Paraformer 也不得 Ready
@@ -72,17 +69,14 @@ fn test_model_manager_scan_derives_ready_only_from_valid_installations() {
 }
 
 /// ASR-MANAGER-3：存在但损坏的受管模型必须显示 Failed，而不是伪装成未安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog entries = 4
 ///   corrupt installs = 1（Zipformer 目录存在但 installation.json 缺失）
 ///   absent installs = 1（Paraformer 目录不存在）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 只创建 Zipformer 模型 ID 目录，不写清单
 ///   2. AsrModelManagerState::scan 分别检查存在目录与缺失目录
 ///   3. 读取两个模型的安装状态
-///
 /// 预期结果：
 ///   - 正断言：损坏 Zipformer 为带原因的 Failed，缺失 Paraformer 为 NotInstalled
 ///   - 负断言：损坏安装不得显示 NotInstalled 或 Ready
@@ -124,18 +118,15 @@ fn test_model_manager_scan_distinguishes_corrupt_from_absent_installation() {
 }
 
 /// ASR-MANAGER-2：安装进度、失败与重试必须是可恢复的显式状态迁移。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   total bytes      = 100
 ///   downloaded bytes = 40（进度 40 / 100）
 ///   retry bytes      = 0 / 100
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. begin_install → Installing 0/100
 ///   2. update_progress → Installing 40/100
 ///   3. mark_failed("network interrupted") → Failed
 ///   4. begin_install 重试 → Installing 0/100
-///
 /// 预期结果：
 ///   - 正断言：每个阶段可精确显示，重试会清除旧错误
 ///   - 负断言：失败状态不得被误判为 Ready
@@ -182,18 +173,15 @@ fn test_model_manager_install_failure_can_retry_with_fresh_progress() {
 }
 
 /// ASR-DOWNLOAD-1：应用下载层必须流式写入临时文件并报告确定进度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   response bytes = 8.5 MiB = 8 × 1,048,576 + 524,288 = 8,912,896 bytes
 ///   minimum reads  = 8,912,896 / 65,536 = 136 次（TCP 分段可能产生更多次读取）
 ///   UI budget      = 4 MiB(1) + 8 MiB(1) + 非整步长尾段最终值(1) = callbacks <= 3
 ///   expected final path suffix = test-download-model.tar.bz2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地 TcpListener 返回固定 Content-Length 与 8.5 MiB 响应体
 ///   2. download_model_archive 读取响应并回调累计进度
 ///   3. 下载完成后读取最终文件并检查 `.partial` 已消失
-///
 /// 预期结果：
 ///   - 正断言：最终字节、最后进度和稳定文件名精确匹配
 ///   - 负断言：成功后不得遗留 `.partial` 文件
@@ -271,17 +259,14 @@ fn test_model_download_streams_local_http_response_and_finalizes_atomically() {
 }
 
 /// ASR-DOWNLOAD-2：HTTP 响应中断不得留下最终归档或 partial 文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   declared Content-Length = 10,000 bytes
 ///   actual response body    = 100 bytes
 ///   missing bytes           = 10,000 - 100 = 9,900 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地假 server 声明 10,000 字节但仅发送 100 字节后断开
 ///   2. download_model_archive 读取到 UnexpectedEof/传输错误
 ///   3. 检查稳定归档与 `.partial` 路径
-///
 /// 预期结果：
 ///   - 正断言：下载返回可重试错误
 ///   - 负断言：最终归档和 partial 文件都不存在
@@ -337,17 +322,14 @@ fn test_model_download_interruption_removes_partial_and_never_finalizes() {
 }
 
 /// ASR-DOWNLOAD-3：用户取消下载必须清理 partial，且绝不提升为最终归档
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   HTTP body = 70,000 bytes
 ///   cancellation flag = true（读取首个 64 KiB chunk 前已取消）
 ///   expected finalized archives = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 本地假 server 返回完整 70,000 字节响应
 ///   2. cancellable downloader 在读取循环前观察到取消标记
 ///   3. 下载返回取消错误并执行统一 partial 清理
-///
 /// 预期结果：
 ///   - 正断言：结果明确为错误，调用方可回到可重试状态
 ///   - 负断言：最终归档与 partial 文件都不得存在

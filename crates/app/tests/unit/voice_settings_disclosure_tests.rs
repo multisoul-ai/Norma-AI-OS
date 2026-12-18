@@ -1,21 +1,18 @@
 use super::*;
 
 /// VS-D1：Setup 的来源视图、模型目录与 Ready Advanced 必须互不影响。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Setup ASR 视图 = active source(1) + On-device(1) + Azure Speech(1)
 ///   Setup 目的地 = Overview(1) / AsrOnDevice(1) / AsrModels(1) / AsrAzure(1) / SpokenReplies(1)
 ///   初始 Advanced 展开状态 = false
 ///   Advanced 展开操作 = 1 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造默认 VoiceSettingsState → 两个区域都折叠
 ///   2. 打开 Azure Speech → Azure 配置可见、On-device 目录保持折叠、当前 Provider 不变
 ///   3. 回到 On-device 并展开 AsrModels → Advanced 仍折叠
 ///   4. 展开 Ready Advanced → Setup 仍指向 AsrModels
 ///   5. 切换至 SpokenReplies → ASR 目录折叠，TTS 焦点成立
 ///   6. 结束 Setup review → 目的地恢复 Overview，Advanced 状态不被改写
-///
 /// 预期结果：
 ///   - 正断言：On-device、Azure Speech、ASR 模型和 Spoken Replies 都能成为明确目的地
 ///   - 负断言：展开 Setup 不得连带展开 Advanced
@@ -103,17 +100,14 @@ fn test_setup_model_disclosure_is_independent_from_ready_advanced() {
 }
 
 /// VS-D2：下载额外 On-device 模型只标记 Ready，首次安装才自动成为当前模型。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已安装模型 = Paraformer Bilingual(1)
 ///   新下载模型 = Zipformer Bilingual(1)
 ///   fresh state 当前模型 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在已有 Paraformer 选择的 state 中完成 Zipformer 下载 → Zipformer 标记 Ready
 ///   2. 检查当前选择仍为 Paraformer → 后台下载不得打断现有识别配置
 ///   3. 在无当前模型的 fresh state 中完成同一 Zipformer 下载 → 自动建立首次选择
-///
 /// 预期结果：
 ///   - 正断言：两次下载完成后 Zipformer 都进入 Ready
 ///   - 正断言：首次安装会选中 Zipformer，使新用户能继续完成 Setup
@@ -175,17 +169,14 @@ fn test_completed_download_preserves_existing_model_but_selects_first_install() 
 }
 
 /// VS-D3：只有活动 On-device 来源切换到另一个已验证模型时才需要停止当前识别。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   当前模型 = Paraformer Bilingual(1)
 ///   候选模型 = Zipformer Bilingual(1)
 ///   Provider 状态 = Azure active(1) / Local active(1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 激活已验证 Azure，并请求切换到 Zipformer → 当前云端会话不受本地选择影响
 ///   2. 回到 Local，并请求继续使用 Paraformer → 同模型选择不需要重启
 ///   3. Local 请求切换到 Zipformer → 实际 recognizer 模型发生变化，需要重启
-///
 /// 预期结果：
 ///   - 负断言：Azure 活动时不得因本地模型 Use 停止识别
 ///   - 负断言：Local 重选当前模型不得停止识别
@@ -225,17 +216,14 @@ fn test_model_switch_restart_is_limited_to_changed_active_local_model() {
 }
 
 /// VS-D4：并发模型 Use 请求只接受最后一次校验结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始 generation = 0
 ///   Use B 请求 = generation 1
 ///   Use C 请求 = generation 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 开始 Use B → generation 从 0 增至 1
 ///   2. 在 B 完成前开始 Use C → generation 从 1 增至 2
 ///   3. 分别检查 B、C 的迟到结果是否仍可提交
-///
 /// 预期结果：
 ///   - 负断言：较早的 B generation 不得覆盖 C
 ///   - 正断言：最新的 C generation 必须仍可提交
@@ -262,7 +250,6 @@ fn test_only_latest_asr_model_selection_generation_is_accepted() {
 /// VS-D2：更多设置的分组按手风琴展开，同一时刻最多展开一组。
 ///
 /// 数据构造：默认状态（无展开分组）→ 点 Model → 点 Jev → 再点 Jev。
-///
 /// 预期结果：
 ///   - 正断言：点击某组后该组展开；点另一组后只剩另一组展开
 ///   - 负断言：再次点击已展开的组会收起，不得残留旧分组
@@ -289,11 +276,9 @@ fn test_advanced_groups_open_one_at_a_time() {
 }
 
 /// VS-D2：分组标题的状态标签与摘要由设置推导，且只覆盖有明确就绪语义的分组。
-///
 /// 数据构造：
 ///   默认状态 = Sherpa 来源 + 无模型 + 任务播报开 + 语音光晕默认值
 ///   变体 = 切到 Azure 来源（无凭据）/ 提供商需求 Ready / 关闭任务播报
-///
 /// 预期结果：
 ///   - 正断言：Recognition 随来源与就绪度变化，Reply 摘要反映两个开关
 ///   - 负断言：Jev 与 Diagnostics 没有标签，避免伪造就绪状态

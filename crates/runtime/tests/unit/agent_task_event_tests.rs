@@ -18,18 +18,15 @@ fn update(node_id: NodeId, to: AgentTaskState, provider_event: &str) -> AgentTas
 }
 
 /// Agent task update 应只更新目标 Agent node，并发出一条 task 状态变化事件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1，由 spawn_agent_with_command 创建
 ///   初始 task state=None
 ///   update.to=Thinking，provider_event="UserPromptSubmit"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn_agent_with_command → document 中存在 Agent node
 ///   2. take_events 清空 NodeRegistered
 ///   3. apply_agent_task_update(Thinking) → task state 写入 node_id=1
 ///   4. take_events 读取 AgentTaskStateChanged
-///
 /// 预期结果：
 ///   - 正断言：apply 返回 true，agent_task_state(1)=Thinking
 ///   - 正断言：事件为 AgentTaskStateChanged，source_event=UserPromptSubmit
@@ -82,18 +79,15 @@ fn test_agent_task_update_changes_agent_state_and_emits_event() {
 }
 
 /// 重复 Agent task state 不应重复发 AgentTaskStateChanged。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1
 ///   两次 update 都是 RunningTool{tool_name=Some("Bash")}
 ///   第一次应产生事件，第二次 from/to 相同，应被去重
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Agent node 并清空注册事件
 ///   2. 第一次 apply RunningTool(Bash) → 写入状态并发事件
 ///   3. take_events 清空第一次状态事件
 ///   4. 第二次 apply RunningTool(Bash) → 检测重复状态
-///
 /// 预期结果：
 ///   - 正断言：第一次 update 返回 true
 ///   - 正断言：第二次 update 返回 false
@@ -140,16 +134,13 @@ fn test_duplicate_agent_task_state_does_not_emit_duplicate_event() {
 }
 
 /// 非 Agent node 的 task update 应被忽略，不能污染 task state map。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Preview node_id=1，由 spawn_preview_from_path 创建
 ///   update.profile=Codex，to=Thinking，但目标不是 Agent
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Preview node
 ///   2. apply_agent_task_update(node_id=Preview)
 ///   3. 查询 task state 和 runtime events
-///
 /// 预期结果：
 ///   - 正断言：apply 返回 false，表示没有状态变化
 ///   - 正断言：agent_task_state(preview)=None
@@ -189,18 +180,15 @@ fn test_agent_task_update_ignores_non_agent_node() {
 }
 
 /// remove_node 应清理 Agent task state，避免关闭卡片后残留旧任务状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1
 ///   task state=WaitingApproval{tool_name=Some("Bash")}
 ///   remove_node(node_id) 后 document/live/task state 都应清理
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Agent node
 ///   2. apply WaitingApproval(Bash) 并确认状态存在
 ///   3. remove_node(node_id)
 ///   4. 查询 agent_task_state(node_id)
-///
 /// 预期结果：
 ///   - 正断言：remove_node 返回 true
 ///   - 正断言：agent_task_state(node_id)=None
@@ -246,18 +234,15 @@ fn test_remove_node_clears_agent_task_state() {
 }
 
 /// Agent Done 应创建未查看的通用卡片提醒，并允许用户查看后关闭提醒。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1
 ///   task update: Done，表示 hook 已通知当前任务完成
 ///   attention kind=AgentTaskDone，viewed=false 表示用户尚未查看完成结果
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Codex Agent node 并清空注册事件
 ///   2. apply_agent_task_update(Done) → 写入 task state，并创建未查看 attention
 ///   3. mark_card_viewed(node_id) → 用户显式查看该卡片
 ///   4. 再次 mark_card_viewed(node_id) → 已查看状态不应重复变化
-///
 /// 预期结果：
 ///   - 正断言：Done 后 card_attention 为 AgentTaskDone 且 viewed=false
 ///   - 正断言：首次 mark 返回 true，并把 viewed 改为 true
@@ -309,18 +294,15 @@ fn test_agent_done_attention_can_be_marked_viewed_once() {
 }
 
 /// 新任务状态应清除旧完成提醒，避免上一轮 Done 的已查看状态污染下一轮任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent node_id=1
 ///   第一轮 task update: Done → AgentTaskDone attention
 ///   第二轮 task update: Thinking → 新任务开始，旧完成提醒不再成立
 ///   第三轮 task update: Done → 新完成结果应重新变成未查看
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. apply Done 并 mark_card_viewed → attention viewed=true
 ///   2. apply Thinking → 清除旧 attention
 ///   3. apply Done → 创建新的未查看 attention
-///
 /// 预期结果：
 ///   - 正断言：Thinking 后 card_attention=None
 ///   - 正断言：新 Done 后 viewed=false
@@ -383,16 +365,13 @@ fn test_new_agent_task_cycle_resets_done_attention() {
 }
 
 /// 没有未查看 attention 的节点调用 mark_card_viewed 应被安全忽略。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Preview node_id=1，不是 Agent 且没有 attention
 ///   missing node_id=999，document 中不存在
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Preview node
 ///   2. mark_card_viewed(preview)
 ///   3. mark_card_viewed(999)
-///
 /// 预期结果：
 ///   - 正断言：两个 mark 都返回 false
 ///   - 正断言：Preview attention 仍为 None

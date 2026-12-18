@@ -2,18 +2,15 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 
 /// Ego helper 成功回执：即使官方 `cliLog` 把带前缀结果写到 stderr，也必须完成 Task Space 绑定。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   helper 退出码 = 0（成功）
 ///   stdout 行数 = 1：无前缀干扰 JSON，task_space_id="99"
 ///   stderr 行数 = 1：可信前缀结果，task_space_id="5"
 ///   候选结果 = stdout(1) + stderr(1) = 2 行，但只有 stderr 行带可信前缀
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动真实临时 helper 进程，并向其 stdin 写入占位脚本。
 ///   2. helper 成功退出；普通 JSON 写 stdout，`NORMA_EGO_RESULT` 回执写 stderr。
 ///   3. 将 helper 成功输出交给 Task Space 结果解析器。
-///
 /// 预期结果：
 ///   - 正断言：解析器读取 stderr 中的精确 ID=5 和名称 `Norma · Ego`。
 ///   - 负断言：stdout 中无前缀的 ID=99 不得成为绑定结果。
@@ -56,17 +53,14 @@ fn test_successful_helper_result_on_stderr_is_parsed() {
 }
 
 /// Ego helper 输出解析：只接受带 Norma 前缀的精确 Task Space 结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   输出行数=3：helper 日志 1 行 + 结果 1 行 + 尾日志 1 行
 ///   task_space_id="17"，task_space_name="Norma · Ego · 42"
 ///   无前缀 JSON 1 行作为负例
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析包含 NORMA_EGO_RESULT 前缀的多行输出
 ///   2. 读取精确 ID 和名称
 ///   3. 解析无前缀输出并确认拒绝
-///
 /// 预期结果：
 ///   - 正断言：结果保留 ID=17 和完整名称
 ///   - 负断言：不得把普通日志中的任意 JSON 当作 Task Space
@@ -97,17 +91,14 @@ fn test_parse_task_space_result_requires_exact_norma_prefix() {
 }
 
 /// Ego Task Space 清理守卫：只有仍属于 Agent 的已完成空间可被替换，用户接管空间必须保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   所有权结果 = agent(1) + user(1) + missing(1) = 3
 ///   可关闭结果 = agent(1)；拒绝结果 = user(1) + missing(1) = 2
 ///   目标 Task Space ID = "space-9"，三种结果均指向同一 ID 以隔离所有权变量
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 helper 返回的 agent 所有权传入清理前验证。
 ///   2. 将 user 所有权和不存在结果分别传入相同验证。
 ///   3. 检查只有 agent 结果可继续到独占的 completeTaskSpace 调用。
-///
 /// 预期结果：
 ///   - 正断言：agent 所有权允许替换。
 ///   - 正断言：user/missing 错误都保留具体 Task Space ID，便于安全提示。

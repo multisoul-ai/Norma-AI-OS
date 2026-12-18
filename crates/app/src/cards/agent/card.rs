@@ -1,5 +1,3 @@
-//! Agent card renderer.
-
 use crate::canvas::terminal_path_cache::TerminalPathScope;
 use crate::cards::chrome::{CardChrome, CardChromeTaskBadge, CardChromeTaskTone};
 use crate::cards::term::card::term_resize;

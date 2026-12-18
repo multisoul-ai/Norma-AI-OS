@@ -3,19 +3,16 @@ use canvas::AgentProfile;
 use storage::{NewAgentDefinition, ProjectStore};
 
 /// AS-2A：Agent 列表搜索应按名称或 Runtime Profile 过滤，并可清空恢复全部定义。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions = 3 条：Alan/Codex、Bella/OpenCode、Quinn/Cursor
 ///   name query  = "quinn"，预期 1 条 Quinn
 ///   profile query = "cursor"，预期 1 条 Quinn
 ///   empty query = ""，预期恢复 3 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实临时 project store，并写入 3 条 Agent definition。
 ///   2. 绑定 AgentDefinitionsState，设置小写名称查询 quinn 并读取 visible_definitions。
 ///   3. 改为 Runtime Profile 查询 cursor，再读取过滤结果。
 ///   4. 清空查询，确认完整定义列表恢复且持久化数据未被删除。
-///
 /// 预期结果：
 ///   - 正断言：名称与 Runtime Profile 搜索都只返回 Quinn。
 ///   - 负断言：匹配结果不得包含 Alan 或 Bella。
@@ -125,19 +122,16 @@ fn test_agent_definitions_state_filters_visible_agents_without_mutating_definiti
 }
 
 /// AS-2B：Agent 状态筛选应与搜索组合，并精确区分 Enabled 与 Disabled。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions      = 3 条：Alan(enabled)、Bella(disabled)、Quinn(enabled)
 ///   disabled filter  = 3 条中的 1 条，预期只返回 Bella
 ///   workflow query   = "审查"，与 disabled filter 交集仍为 1 条 Bella
 ///   enabled filter   = 3 - 1(disabled) = 2 条，预期 Alan + Quinn
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建三条 definition，并把 Bella 的 enabled 更新为 false。
 ///   2. 设置 Disabled filter，读取 visible_definitions。
 ///   3. 追加 workflow 查询“审查”，确认搜索与筛选取交集。
 ///   4. 清空搜索并切到 Enabled filter，读取剩余结果。
-///
 /// 预期结果：
 ///   - 正断言：Disabled 只返回 Bella，且 workflow 查询可匹配 Bella。
 ///   - 负断言：Disabled 不得包含 Alan 或 Quinn。

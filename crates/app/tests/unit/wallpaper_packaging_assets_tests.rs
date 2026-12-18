@@ -165,8 +165,7 @@ fn inspect_webp(rel: &str) -> (u64, (u32, u32), [u8; 12]) {
 }
 
 /// T-R11: 六张体积优化后的 WebP 必须可解码、保留原分辨率并满足逐文件预算。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   default lossless budget = 4 MiB = 4 × 1024 × 1024 = 4,194,304 bytes
 ///   Aurora budget          = 6 MiB = 6 × 1024 × 1024 = 6,291,456 bytes
 ///   Nebula budget          = 2 MiB = 2 × 1024 × 1024 = 2,097,152 bytes
@@ -174,12 +173,10 @@ fn inspect_webp(rel: &str) -> (u64, (u32, u32), [u8; 12]) {
 ///   1411492 budget         = 3 MiB = 3 × 1024 × 1024 = 3,145,728 bytes
 ///   1411385 budget         = 2 MiB = 2 × 1024 × 1024 = 2,097,152 bytes
 ///   aggregate ceiling      = 18 MiB = 18 × 1024 × 1024 = 18,874,368 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐张读取 RIFF/WEBP 头，并用 production `image` decoder 解码。
 ///   2. 逐张核对转换前后的像素宽高不变。
 ///   3. 逐张核对大小上限，再汇总 6 张资源的总体积。
-///
 /// 预期结果：
 ///   - 正断言：6 张 WebP 均可解码且分辨率精确匹配原图。
 ///   - 正断言：每张均低于独立预算，合计不超过 18 MiB。
@@ -268,16 +265,13 @@ fn test_optimized_builtin_webps_decode_at_original_dimensions_within_budgets() {
 }
 
 /// T-R12: 已转换的旧 PNG 不得继续留在资源目录造成双份打包。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   migrated basenames = 6 个
 ///   forbidden legacy files = 每个 basename × 1 个 `.png` = 6 个
 ///   expected duplicate bytes = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别构造 6 条旧 PNG 的源码资源路径。
 ///   2. 逐一检查文件不存在，确保 Packager 的目录复制不会再次带入旧格式。
-///
 /// 预期结果：
 ///   - 负断言：6 个旧 PNG 逐一不存在。
 ///   - 正断言：同 basename 的 WebP 已由 T-R11 独立验证可读。

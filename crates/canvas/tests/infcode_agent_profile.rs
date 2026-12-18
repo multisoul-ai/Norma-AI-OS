@@ -1,16 +1,13 @@
 use canvas::AgentProfile;
 
 /// InfCode Agent profile：画布节点必须保留稳定身份、标题和序列化值。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   serde 值：`AgentProfile::InfCode` → `"InfCode"`
 ///   用户可见标题：InfCode（与官方产品名一致）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 InfCode profile
 ///   2. 调用 `display_title`
 ///   3. 用 serde_json 序列化再反序列化，模拟画布持久化往返
-///
 /// 预期结果：
 ///   - 正断言：标题与序列化值为 InfCode，往返后与原值相等
 ///   - 负断言：不得与 OpenCode 混淆（虽为 fork，身份必须独立）

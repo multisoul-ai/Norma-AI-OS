@@ -25,15 +25,12 @@ fn task_state(coordinator: &AgentTaskCoordinator, task_ref: &str) -> String {
 }
 
 /// 队列或语音的手动派发也是 Manual 且没有 parent，但不能被下一条用户 prompt 提前收掉。
-///
 /// 数据构造：
 ///   Alan definition_id=1，node=101。
 ///   手动派发 1 条，来源 `AgentDispatchSource::manual()`，parent 为空。
-///
 /// 执行过程：
 ///   1. 把「检查边界」手动派发给空闲的 Alan，任务立刻成为 active。
 ///   2. 模拟卡片发出 UserPromptSubmit，调用 register_external_root。
-///
 /// 预期结果：
 ///   - 正断言：created=false，返回的仍是这条手动派发，状态保持 running。
 ///   - 负断言：它不得变成 succeeded，否则调用方会看到任务刚提交就完成。

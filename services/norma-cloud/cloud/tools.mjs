@@ -29,7 +29,7 @@ export function createCloudTools({evalScript, prefix, now}) {
     constructor(id, side, activate) {
       super(); this.id=id; this.side=side; this.readyState=0; this.bufferedAmount=0;
       this.writes=Promise.resolve(); this.activate=activate; this.busy=false;
-      // ponytail: a personal deployment polls control queues every 250ms; use Redis pub/sub if call volume grows.
+      // The personal deployment polls control queues every 250 ms.
       this.timer=setInterval(()=>void this.poll(),250); void this.poll();
     }
     async poll() {

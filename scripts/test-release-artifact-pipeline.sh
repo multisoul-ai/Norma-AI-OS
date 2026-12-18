@@ -5,7 +5,7 @@
 #   The final stapled DMG is renamed once, signed by the official appcast tool
 #   through stdin, and subjected to platform and metadata checks before upload.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   canonical assets = 3: DMG + SHA-256 + appcast.xml
 #   maximum deltas   = 0 for the first release phase
 #

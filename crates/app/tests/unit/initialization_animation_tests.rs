@@ -5,17 +5,14 @@ fn approximately(actual: f32, expected: f32) -> bool {
 }
 
 /// IA-1：自然播放严格遵循 32 帧 × 31ms，并在最后 6 帧交叉淡入真实内容。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   frame_interval = 31ms；frame_count = 32；总时长 = 32 × 31 = 992ms。
 ///   交叉淡入从第 26 帧开始：26 × 31 = 806ms；剩余 6 × 31 = 186ms。
-///
 /// 执行过程：
 ///   1. 创建 Terminal 初始化动画并读取 0ms 的首帧。
 ///   2. 推进到 806ms，读取交叉淡入起点。
 ///   3. 再推进 93ms（186ms 的一半），读取两个图层的半透明状态。
 ///   4. 推进剩余 93ms，确认动画结束。
-///
 /// 预期结果：
 ///   - 正断言：0ms 为第 0 帧，动画全不透明，真实内容全透明。
 ///   - 正断言：806ms 为第 26 帧，交叉淡入尚未开始。
@@ -92,16 +89,13 @@ fn test_initialization_animation_uses_native_32_frame_timeline_and_crossfade() {
 }
 
 /// IA-2：用户输入可从任意正常播放时点在 80ms 内快速接管真实内容。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   正常播放先推进 155ms = 5 × 31ms；快速退出持续 80ms。
 ///   输入前 overlay=1、content=0；40ms 为快速退出的一半，故两层均应为 0.5。
-///
 /// 执行过程：
 ///   1. 创建 Codex 初始化动画并推进到第 5 帧。
 ///   2. 调用 interrupt()，再分别推进 40ms 与 40ms。
 ///   3. 读取中点和终点的 presentation。
-///
 /// 预期结果：
 ///   - 正断言：中点同时显示初始化层和真实内容。
 ///   - 正断言：80ms 后初始化层结束。
@@ -144,16 +138,13 @@ fn test_initialization_animation_interrupts_into_real_content_within_80ms() {
 }
 
 /// IA-3：MotionStore 只为显式新建路径登记初始化动画，并在节点清理后丢弃状态。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   node_id = 41；初始 rect = 640×360；一帧间隔 = 31ms。
 ///   retain_nodes([]) 代表 document 已不再包含该节点。
-///
 /// 执行过程：
 ///   1. 先 spawn_node，再显式 start_initialization(Terminal)。
 ///   2. tick(31ms) 验证推进到第 1 帧。
 ///   3. retain_nodes([]) 模拟关闭节点后的 render culling 清理。
-///
 /// 预期结果：
 ///   - 正断言：登记后可读取 Terminal 的第 0 帧。
 ///   - 正断言：31ms 后帧号推进到 1。
@@ -203,15 +194,12 @@ fn test_motion_store_tracks_explicit_initialization_and_cleans_removed_nodes() {
 }
 
 /// IA-4：减少动态效果时跳过成形，直接显示最后一帧并立刻交叉淡入。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   MotionStore(reduce_motion=true)。稳定帧 index = 32 - 1 = 31。
 ///   交叉淡入时长 186ms，31ms 时进度 = 31 / 186 ≈ 0.167，内容透明度应大于 0。
-///
 /// 执行过程：
 ///   1. 用 reduce_motion=true 登记 Terminal 初始化，读取 0ms 画面。
 ///   2. 推进 31ms，再读画面。
-///
 /// 预期结果：
 ///   - 正断言：0ms 就是第 31 帧，覆盖层不透明，内容仍透明。
 ///   - 正断言：31ms 后仍是第 31 帧，内容已经开始淡入。
@@ -258,16 +246,13 @@ fn test_initialization_animation_shows_stable_frame_when_reduce_motion() {
 }
 
 /// IA-5：生产帧循环在 12ms 常规重绘之间缩短最后一段，精确命中 31ms 帧边界。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   常规重绘间隔为 12ms；在 24ms 后距首个 31ms 边界只剩 7ms。
 ///   该规则重复适用于 26 × 31 = 806ms 的交叉淡入起点和 32 × 31 = 992ms 终点。
-///
 /// 执行过程：
 ///   1. 启动 Terminal 初始化动画并先推进两次常规 12ms tick。
 ///   2. 查询下一次生产重绘间隔，推进到 31ms，并持续按推荐间隔推进。
 ///   3. 分别读取 806ms 与 992ms 的 presentation。
-///
 /// 预期结果：
 ///   - 正断言：24ms 后下一次 tick 必为 7ms，避免被量化到 36ms。
 ///   - 正断言：806ms 仍是第 26 帧且真实内容尚未透出。
@@ -332,17 +317,14 @@ fn test_initialization_scheduler_hits_31ms_806ms_and_992ms_boundaries_exactly() 
 }
 
 /// IA-6：ASCII 帧索引未变时不请求重绘，命中 31ms 边界时才报告可见变化。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   frame_interval = 31ms
 ///   first_tick = 12ms < 31ms，帧索引仍为 0
 ///   second_tick = 19ms，累计 12 + 19 = 31ms，帧索引应变为 1
-///
 /// 执行过程：
 ///   1. 创建 Terminal 初始化动画。
 ///   2. 推进 12ms，检查帧索引与 tick 返回值。
 ///   3. 再推进 19ms 命中首个帧边界。
-///
 /// 预期结果：
 ///   - 正断言：12ms 时仍显示第 0 帧，tick 返回 false。
 ///   - 正断言：31ms 时显示第 1 帧，tick 返回 true。

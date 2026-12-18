@@ -2,12 +2,11 @@ use super::*;
 
 /// S-4：安装身份首次写入后，后续候选值不能覆盖已持久化的身份。
 ///
-/// 数据构造（含关键数值的推导过程）：一个 key、两个不同候选值，最终只能有一份值。
-/// 执行过程（逐步说明系统如何处理）：
+/// 数据构造：一个 key、两个不同候选值，最终只能有一份值。
+/// 执行过程：
 ///   1. 用 first 插入空数据库 → 返回 first。
 ///   2. 用 second 对同一 key 再次插入 → 返回已有 first。
 ///   3. 重新打开同一 SQLite 文件 → 仍读到 first。
-///
 /// 预期结果：
 ///   - 正断言：三个观察点均为 first。
 ///   - 负断言：second 不得取代 first。
@@ -37,8 +36,8 @@ fn test_settings_store_get_or_insert_preserves_first_identity() {
 
 /// S-5：含本机凭据的 AppDB 只允许当前系统用户读写。
 ///
-/// 数据构造（含关键数值的推导过程）：一个隔离 app.sqlite、一条 synthetic 凭据。
-/// 执行过程（逐步说明系统如何处理）：通过 SettingsStore 写入后读取数据库文件权限。
+/// 数据构造：一个隔离 app.sqlite、一条 synthetic 凭据。
+/// 执行过程：通过 SettingsStore 写入后读取数据库文件权限。
 ///
 /// 预期结果：权限为 0o600；组与其他用户的读写执行位均不存在。
 #[cfg(unix)]
@@ -60,18 +59,15 @@ fn test_settings_store_creates_private_database_file() {
 }
 
 /// S-1: SettingsStore 保存字符串配置后可覆盖并读回最新值。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   key = "theme"
 ///   first value = "dark"
 ///   second value = "light"，同 key 覆盖 first
 ///   missing key = "missing"，表中不存在，应返回 None
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. set_string("theme", "dark") → 插入设置
 ///   2. set_string("theme", "light") → ON CONFLICT 覆盖设置
 ///   3. get_string("theme") 与 get_string("missing")
-///
 /// 预期结果：
 ///   - 正断言：theme 读回 Some("light")
 ///   - 正断言：missing 读回 None
@@ -108,17 +104,14 @@ fn test_settings_store_round_trips_and_overwrites_string_values() {
 }
 
 /// S-2: SettingsStore 删除字符串配置后读取应回到 None，供 Settings 的 Use default 使用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   key = "voice.paraformer.model_dir"
 ///   value = "/tmp/model"，模拟用户选择了自定义模型目录
 ///   delete count = 1，删除后该 key 不应继续参与配置解析
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. set_string(key, value) → 插入 voice 模型目录配置
 ///   2. delete_string(key) → 删除该配置
 ///   3. get_string(key) → 查询删除后的值
-///
 /// 预期结果：
 ///   - 正断言：删除前能读回 "/tmp/model"
 ///   - 正断言：删除后读回 None，Settings 可恢复默认解析
@@ -156,17 +149,14 @@ fn test_settings_store_deletes_string_values() {
 }
 
 /// S-3: 一组关联设置必须在同一个 SQLite 事务中同时写入和删除。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial keys = 2（provider=local，legacy_voice=old）
 ///   mutations = 3（provider=minimax，model=speech-2.8-turbo，删除 legacy_voice）
 ///   final keys = 2（provider + model；legacy_voice 被删除）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入旧 provider 与旧 voice，构造切换前状态。
 ///   2. 调用 apply_string_changes，一次提交完整的新 TTS tuple。
 ///   3. 分别读取三个 key，验证事务后的最终快照。
-///
 /// 预期结果：
 ///   - 正断言：provider 与 model 同时呈现新值。
 ///   - 正断言：要求删除的 legacy_voice 返回 None。

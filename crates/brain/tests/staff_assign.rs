@@ -308,15 +308,12 @@ fn generic_execute_refuses_assign_so_policy_cannot_be_skipped() {
 }
 
 /// [场景描述]：幕僚用 engine 标识（而非具名智能体名）派后续活，并指定模型。
-///
 /// 数据构造：
 ///   Worker 名字 "Simon"，engine "Codex"，已完成第 1 条提议
 ///   assign 的 agent 字段写 "codex"（小写 engine），model = "gpt-5"
-///
 /// 执行过程：
 ///   1. assign 判断「刚完成的是否同一个」：Worker.engine 与 "codex" 忽略大小写相等 → 视为同一执行者
 ///   2. 无风险、自动开启、次数未超限 → 直接派发
-///
 /// 预期结果：
 ///   - 结果是 Dispatch，而不是降级为 NotFollowUp
 ///   - 新提议（id=2）的 model 为 Some("gpt-5")，宿主据此给卡片加 --model

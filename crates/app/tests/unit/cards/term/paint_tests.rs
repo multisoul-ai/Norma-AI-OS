@@ -46,17 +46,14 @@ fn test_snapshot(row: Vec<Cell>) -> GridSnapshot {
 }
 
 /// 相邻同样式字符合并为一个 text run，样式变化切分 run。
-///
 /// 数据构造：
 ///   row[0] = 'A'，fg=Foreground，bg=Background，attrs=default
 ///   row[1] = 'B'，fg=Foreground，bg=Background，attrs=default
 ///   row[2] = 'C'，fg=Red，bg=Background，attrs=default
-///
 /// 执行过程：
 ///   1. layout_row(row=0) 解析三格样式
 ///   2. A/B 的 fg/bg/attrs 完全一致 → 合并为 "AB"
 ///   3. C 的 fg 从 Foreground 变为 Red → 切分为第二个 run
-///
 /// 预期结果：
 ///   - 正断言：生成 2 个 text run
 ///   - 正断言：第一个 run 文本为 "AB"，start_col=0
@@ -108,17 +105,14 @@ fn test_layout_row_merges_same_style_and_splits_color_change() {
 }
 
 /// inverse 在 app 层解析时交换前景色与背景色。
-///
 /// 数据构造：
 ///   cell.c = 'I'
 ///   fg = Red，bg = Blue
 ///   attrs.inverse = true
-///
 /// 执行过程：
 ///   1. palette.resolve(Red) 得到 red
 ///   2. palette.resolve(Blue) 得到 blue
 ///   3. resolve_cell_style 看到 inverse=true → fg/bg 交换
-///
 /// 预期结果：
 ///   - 正断言：解析后 fg == 原始 Blue
 ///   - 正断言：解析后 bg == 原始 Red
@@ -154,18 +148,15 @@ fn test_inverse_swaps_foreground_and_background() {
 }
 
 /// hidden 字符保留背景但不生成可见文字 run。
-///
 /// 数据构造：
 ///   row[0] = 'H'
 ///   fg = Foreground
 ///   bg = Red（非默认背景，便于观察 background rect）
 ///   attrs.hidden = true
-///
 /// 执行过程：
 ///   1. layout_row(row=0) 解析 hidden cell
 ///   2. hidden 不生成 text run
 ///   3. 背景仍进入 background rect，供 UI 绘制
-///
 /// 预期结果：
 ///   - 正断言：生成 1 个背景 rect，颜色为 Red
 ///   - 正断言：背景 rect 覆盖第 0 列
@@ -208,18 +199,15 @@ fn test_hidden_cell_paints_background_without_text_run() {
 }
 
 /// 默认终端背景应由外层 Liquid Glass 内容容器承载，canvas 不再重复整块填充。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row[0] = 'A'
 ///   fg = Foreground，bg = Background，attrs=default
 ///   theme.glass_dark().term_bg alpha = 0xfa / 0xff ≈ 98%
 ///   旧行为：容器 98% + canvas 98% → 1 - (1-0.98)^2 ≈ 99.96%，玻璃近似实心
-///
 /// 执行过程：
 ///   1. build_layout 解析默认背景 cell
 ///   2. layout.default_bg 保留颜色语义，供过滤默认背景与 ANSI inverse 使用
 ///   3. layout.default_bg_fill 不请求 canvas 整块背景，避免重复叠加 term_bg
-///
 /// 预期结果：
 ///   - 正断言：default_bg 仍等于主题默认终端背景
 ///   - 正断言：default_bg_fill == None，默认底色交给外层容器
@@ -250,17 +238,14 @@ fn test_layout_does_not_fill_canvas_with_default_background() {
 }
 
 /// 选区高亮布局：Terminal range 应在 layout 中保持每行一个合并 span。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   snapshot cols=5, rows=1
 ///   selection = row 0 col 1 → row 0 col 4
 ///   性能约束：高亮按连续区间合并，因此只应生成 1 个 span，而不是 3 个 cell span
-///
 /// 执行过程：
 ///   1. 构造一行 terminal snapshot
 ///   2. build_layout_with_selection(selection=1..4)
 ///   3. 读取 layout.selection_spans
-///
 /// 预期结果：
 ///   - 正断言：生成一个 SelectionSpan(row=0,col=1..4)
 ///   - 负断言：不应按每个 cell 生成 3 个 span
@@ -302,18 +287,15 @@ fn test_layout_selection_highlight_merges_contiguous_cells_into_one_span() {
 }
 
 /// 显式 ANSI 背景色仍应绘制，不能因为去掉默认整块填充而丢失样式。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row[0] = 'D'，bg = Background（默认背景）
 ///   row[1] = 'R'，bg = Red（显式 ANSI 背景）
 ///   默认背景应被过滤，Red 背景应保留
 ///   待绘制背景数量 = 1（只剩 row[1] 的 Red）
-///
 /// 执行过程：
 ///   1. layout_row 合并并记录默认背景 rect 与 Red 背景 rect
 ///   2. build_layout 保存 default_bg
 ///   3. paintable_backgrounds 过滤 default_bg，只返回显式背景
-///
 /// 预期结果：
 ///   - 正断言：待绘制背景只有 1 个
 ///   - 正断言：该背景颜色是 Red，覆盖第 1 列
@@ -354,18 +336,15 @@ fn test_paintable_backgrounds_keep_explicit_ansi_background_only() {
 }
 
 /// glass cursor 使用半透明填充和高对比描边，同时不恢复默认背景整块填充。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row[0] = 'C'，bg = Background（默认背景）
 ///   cursor_line=0，cursor_col=0
 ///   theme.glass_dark().term_bg alpha = 0xfa / 0xff ≈ 98%
 ///   若 default_bg_fill 恢复为 Some(default_bg)，会再次叠加到接近不透明
-///
 /// 执行过程：
 ///   1. build_layout 生成含 glass style 的布局
 ///   2. cursor_paint_model 从布局派生 cursor 绘制模型
 ///   3. 检查默认背景仍不整块填充，cursor 自身用半透明 fill + 更强 stroke/highlight
-///
 /// 预期结果：
 ///   - 正断言：default_bg_fill == None
 ///   - 正断言：cursor fill 是 0 到 1 之间的半透明颜色
@@ -412,18 +391,15 @@ fn test_glass_cursor_model_keeps_default_background_transparent() {
 }
 
 /// 显式 ANSI 背景、文字和 cursor 同格时，绘制顺序必须保留背景、光标与反色字符。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   row[0] = 'X'
 ///   bg = Red（显式 ANSI 背景，不是 default_bg）
 ///   cursor_line=0，cursor_col=0，与 Red 背景和文字同格
 ///   期望 layer 数量 = 4：backgrounds、text_runs、cursor、cursor_text
-///
 /// 执行过程：
 ///   1. build_layout 解析 Red 背景和 X 文字
 ///   2. paint_layer_order 从同一个 layout 生成绘制顺序
 ///   3. 检查 cursor 在普通文字后绘制，cursor text 最后反色重绘
-///
 /// 预期结果：
 ///   - 正断言：顺序精确等于 [ExplicitBackgrounds, TextRuns, Cursor, CursorText]
 ///   - 正断言：最后一层是 CursorText，确保同格字符可见

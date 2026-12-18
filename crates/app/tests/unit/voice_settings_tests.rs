@@ -2,8 +2,7 @@ use super::provider_values::{DEFAULT_OLLAMA_ENDPOINT, DEFAULT_OLLAMA_MODEL};
 use super::*;
 
 /// VS-1: 已保存的 voice 设置应优先于环境变量，避免 Settings UI 被 env 覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   saved endpoint = http://saved:11434
 ///   env endpoint   = http://env:11434
 ///   saved planner  = saved-planner
@@ -11,12 +10,10 @@ use super::*;
 ///   saved refine   = saved-refine
 ///   env refine     = env-refine
 ///   saved trace    = false，env trace = "true"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 SavedVoiceSettings，模拟 SettingsStore 中已有值
 ///   2. 构造 EnvVoiceSettings，模拟同名环境变量也存在
 ///   3. VoiceSettingsValues::resolve(saved, env) 合成有效配置
-///
 /// 预期结果：
 ///   - 正断言：endpoint / planner / refine 均使用 saved 值
 ///   - 正断言：trace 使用 saved=false，而不是 env=true
@@ -74,19 +71,16 @@ fn test_voice_settings_saved_values_override_env_values() {
 }
 
 /// VS-2: 没有保存设置时应使用环境变量，并让 refine model 跟随 planner fallback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   saved = 全部 None
 ///   env endpoint = http://env:11434
 ///   env planner = env-planner
 ///   env refine = None，因此 refine 应回退到有效 planner
 ///   env trace = "on"，属于明确 truthy 值
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造空 SavedVoiceSettings
 ///   2. 构造 EnvVoiceSettings，其中 refine_model 缺失
 ///   3. resolve 后读取 endpoint / planner / refine / trace
-///
 /// 预期结果：
 ///   - 正断言：endpoint / planner 来自 env
 ///   - 正断言：refine model 等于 planner model
@@ -135,8 +129,7 @@ fn test_voice_settings_env_fallback_and_refine_follows_planner() {
 }
 
 /// VS-3: 保存设置和环境变量都缺失时，首次配置应默认进入 OpenAI-compatible。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   saved = 全部 None
 ///   env = 全部 None
 ///   default endpoint = http://127.0.0.1:11434
@@ -145,11 +138,9 @@ fn test_voice_settings_env_fallback_and_refine_follows_planner() {
 ///   default Agent Provider = OpenAI-compatible
 ///   default OpenAI Base URL = https://api.openai.com/v1
 ///   trace default = false
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve(empty saved, empty env)
 ///   2. 读取各字段默认值
-///
 /// 预期结果：
 ///   - 正断言：endpoint / planner / refine 使用现有内部默认
 ///   - 正断言：用户可见 Agent Provider 默认是 OpenAI-compatible
@@ -205,17 +196,14 @@ fn test_voice_settings_defaults_when_saved_and_env_are_missing() {
 }
 
 /// VS-4: Settings 中选择输入设备后，应写入当前状态并可清回 System Default。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial saved.input_device_id = None
 ///   selected id = "headset"
 ///   clear selection = None，表示 System Default
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用空 saved/env 构造 VoiceSettingsState
 ///   2. select_input_device(Some("headset")) → values.input_device_id 应变为 headset
 ///   3. select_input_device(None) → values.input_device_id 应回到 None
-///
 /// 预期结果：
 ///   - 正断言：选择后读回 headset
 ///   - 正断言：清除后读回 None
@@ -249,17 +237,14 @@ fn test_voice_settings_select_and_clear_input_device_id() {
 }
 
 /// VS-5: 刷新输入设备失败时应保留当前选择，并显示错误状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   selected id = "headset"
 ///   refresh result = Err(SpeechError::Audio("device service unavailable"))
 ///   devices before refresh = []
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 VoiceSettingsState 并选择 headset
 ///   2. 调用 refresh_input_devices_from_result(Err(...)) 模拟系统枚举失败
 ///   3. 读取 values.input_device_id 与 status
-///
 /// 预期结果：
 ///   - 正断言：input_device_id 仍为 headset
 ///   - 正断言：status 标记为 error 且包含失败原因

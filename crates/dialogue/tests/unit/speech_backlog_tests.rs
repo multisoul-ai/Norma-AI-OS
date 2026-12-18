@@ -1,19 +1,16 @@
 use super::{SpeechBacklog, SpeechBacklogError, MAX_ACTIVE_SPEECH_CHARS};
 
 /// BACKLOG-1：已经被 TTS worker 确认消费的字符必须释放 active 容量，累计朗读不得被 10,000 限制。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   full segments       = 166 × 60 + 40 = 10,000 active characters
 ///   acknowledged first  = 60 characters
 ///   active after ack     = 10,000 - 60 = 9,940 characters
 ///   replacement         = 60 characters
 ///   cumulative accepted = 10,000 + 60 = 10,060 characters
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 原子接受恰好 10,000 字的 segment batch → active 达到容量上限。
 ///   2. 提交并确认消费首个 60 字 segment → active 释放为 9,940。
 ///   3. 再接受一个 60 字 segment → active 回到 10,000，累计接受达到 10,060。
-///
 /// 预期结果：
 ///   - 正断言：确认消费会释放准确的 60 字 active 容量。
 ///   - 正断言：释放后可以接受具体 replacement segment，累计字符超过 10,000。
@@ -98,17 +95,14 @@ fn test_backlog_reuses_active_capacity_after_exact_acknowledgement() {
 }
 
 /// BACKLOG-2：超过 10,000 active characters 的 batch 必须原子拒绝并关闭本轮 speech input。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   accepted batch = 166 × 60 + 40 = 10,000 active characters
 ///   overflow batch = 1 character
 ///   attempted      = 10,000 + 1 = 10,001 active characters
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 接受恰好 10,000 字并保存首个具体 segment。
 ///   2. 再接受 1 字 batch → 返回 CapacityExceeded，且不部分写入。
 ///   3. 尝试追加另一段 → 因 speech input 已关闭而拒绝，原有 10,000 字保持不变。
-///
 /// 预期结果：
 ///   - 正断言：错误携带 active、incoming 和 capacity 三个准确数值。
 ///   - 正断言：原有首段、active 和累计接受字符保持不变。
@@ -167,17 +161,14 @@ fn test_backlog_atomically_rejects_capacity_overflow_and_closes_input() {
 }
 
 /// BACKLOG-3：worker acknowledgement 必须严格匹配最早的 submitted segment。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first segment  = 60 characters
 ///   second segment = 60 characters
 ///   active total   = 60 + 60 = 120 characters
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 顺序接受并提交 first、second 两段。
 ///   2. 先用 second receipt 确认 → 拒绝乱序确认且不释放容量。
 ///   3. 依次确认 first、second → active 从 120 降至 60，再降至 0。
-///
 /// 预期结果：
 ///   - 正断言：正确顺序的两次确认分别释放准确的 60 字。
 ///   - 负断言：乱序确认不得增加 consumed 或提前使 backlog drained。

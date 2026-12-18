@@ -260,8 +260,7 @@ impl MobileServer {
                                 connection::spawn(socket, Arc::clone(&tls), Arc::clone(&shared))
                             }
                             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                                // ponytail: at most four private-interface listeners poll every 20ms;
-                                // use one async accept loop if idle wakeups become measurable.
+                                // At most four private-interface listeners poll every 20 ms.
                                 std::thread::sleep(Duration::from_millis(20));
                             }
                             Err(_) => {
@@ -391,8 +390,7 @@ impl Shared {
     }
 
     fn disconnect(&self, device: &str) {
-        // ponytail: permission edits reconnect this personal Mac's whole relay; split per-device
-        // cancellation only if several simultaneous phones make those rare resets disruptive.
+        // Permission changes reconnect the entire relay, including other devices.
         if let Some(relay) = self
             .relay
             .lock()

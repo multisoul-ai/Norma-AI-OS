@@ -5,7 +5,6 @@ use analytics::*;
 /// 清洗 Token：自由文本只能剩下短小 ASCII 标识。
 ///
 /// 数据构造：把一条含空格、斜杠、中文的“命令/路径”塞进 slug 与 version。
-///
 /// 预期结果：
 ///   - 正断言：slug("Theme-Mode") == "theme-mode"（大写转小写）
 ///   - 负断言：结果不含空格、`/`、中文；长度 <= 48
@@ -32,7 +31,6 @@ fn token_strips_free_text() {
 }
 
 /// 事件名与属性：AgentTaskCompleted 只携带枚举、布尔与耗时桶。
-///
 /// 预期结果：
 ///   - 正断言：属性键恰为 agent / success / duration_bucket
 ///   - 负断言：不含任何自由文本字段
@@ -85,7 +83,6 @@ fn duration_bucket_boundaries() {
 ///
 /// 数值推导（毫秒）：前台 t=0；触摸 10s(+10) 20s(+10)；200s 触摸只记 min(180,60)=60；
 /// 210s 退后台 +10 → active=90s，foreground=210s。
-///
 /// 预期结果：
 ///   - 正断言：(210_000, 90_000)
 ///   - 负断言：再次 background 返回 None；后台时 touch 不改变结果

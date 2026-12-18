@@ -247,8 +247,7 @@ impl Runtime {
             if run.message.is_some() || run.interrupt.is_some() || run.control.is_cancelled() {
                 return Err("state_not_ready");
             }
-            // ponytail: no Provider draft-buffer API; unknown edits stay protected until confirmed.
-            // Replace conservative tracking with Provider draft acknowledgement when available.
+            // The provider has no draft-buffer API. Protect unconfirmed edits.
             if run.native_input.dirty {
                 return Err("desktop_input_pending");
             }

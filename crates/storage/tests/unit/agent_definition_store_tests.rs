@@ -4,17 +4,14 @@ use crate::StorageError;
 use canvas::AgentProfile;
 
 /// Agent definitions migration: project DB 应创建 agent_definitions 表和大小写不敏感唯一索引。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   project.sqlite 位于 temp/workspace/.multisoul/project.sqlite
 ///   agent_definitions 需要 9 个业务字段：name/runtime_profile/workflow_description/enabled/sort_order/created_at_unix/updated_at_unix/origin，另含 id 主键
 ///   unique index = idx_agent_definitions_name_nocase，用于阻止 "Reviewer" 与 "reviewer" 同项目共存
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. open_project_connection(project.sqlite) 触发 migrate_project_db
 ///   2. PRAGMA table_info(agent_definitions) 读取列名
 ///   3. PRAGMA index_list(agent_definitions) 读取索引名
-///
 /// 预期结果：
 ///   - 正断言：agent_definitions 表包含 name/runtime_profile/workflow_description/enabled
 ///   - 正断言：agent_definitions 表包含 origin，用于区分快速 Card 与长期角色生命周期
@@ -83,21 +80,18 @@ fn test_agent_definitions_migration_creates_table_and_unique_index() {
 }
 
 /// AD-1: AgentDefinitionStore 应支持 create/list/update/delete 的完整往返。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始 agent = 1 条：CodeReviewer / Codex / "Review code correctness, performance, and tests."
 ///   update 后 name = "ReviewLead"
 ///   update 后 runtime_profile = Claude
 ///   update 后 enabled = false，sort_order = 9
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. create(initial) → SQLite 插入默认 enabled=1、sort_order=0 的 agent_definition
 ///   2. list() → 读取唯一一条记录
 ///   3. update(updated) → 覆盖名称/profile/workflow/enabled/sort_order
 ///   4. delete(id) → 删除该记录
 ///   5. delete(id) 再执行一次 → 验证幂等 false
 ///   6. final list() → 验证表已清空
-///
 /// 预期结果：
 ///   - 正断言：created id > 0，且首次 list() 恰好返回 1 条
 ///   - 正断言：update 后字段全部变更，delete 第一次为 true、第二次为 false
@@ -180,16 +174,13 @@ fn test_agent_definition_store_create_list_update_delete_round_trips() {
 }
 
 /// AD-2: agent_definitions 的 name 唯一约束必须大小写不敏感，避免 Settings/语音选择出现重复项。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first name = "Reviewer"
 ///   duplicate name = "reviewer"，仅大小写不同
 ///   两条记录共享同一项目库，因此 unique index 应拒绝第二次 create
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. create("Reviewer") → 首条记录成功写入
 ///   2. create("reviewer") → 命中 idx_agent_definitions_name_nocase
-///
 /// 预期结果：
 ///   - 正断言：第一条 create 成功
 ///   - 正断言：第二条 create 返回 Err
@@ -219,18 +210,15 @@ fn test_agent_definition_store_rejects_case_insensitive_duplicate_names() {
 }
 
 /// AD-5：Agent 定义持久化应让正式名称与预设语音别名共享唯一命名空间。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first = Alan / Codex / 空 Workflow Description
 ///   conflicting = 艾伦 / Claude / 空 Workflow Description
 ///   Alan 的名称键数量 = 2：正式键 alan + 语音别名键 艾伦
 ///   冲突写入前记录数 = 1，拒绝后记录数仍应 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. create("Alan") → 保存正式名，并登记预设语音别名艾伦
 ///   2. create("艾伦") → 预检命中 Alan 的语音别名占用，返回 typed conflict
 ///   3. list() → 确认失败写入没有产生部分记录
-///
 /// 预期结果：
 ///   - 正断言：首条 Alan 创建成功且空 Workflow Description 被保留
 ///   - 正断言：第二条返回 requested=艾伦、existing=Alan 的名称冲突
@@ -287,16 +275,13 @@ fn test_agent_definition_store_rejects_cross_namespace_speech_alias_conflict() {
 }
 
 /// AD-4: update() 遇到不存在的 id 时，必须返回 typed storage error，不能伪造成功写入。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   existing rows = 0 条，确保要更新的 id=4242 在 project DB 中不存在
 ///   updated payload = "MissingReviewer" / Claude / "Should not be persisted."
 ///   target id = 4242，选取一个远离 AUTOINCREMENT 初始值的固定整数，避免和自动生成主键碰撞
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 直接调用 update(id=4242) → 触发 WHERE id = 4242 的 UPDATE
 ///   2. SQLite 返回 0 rows changed → 调用方应收到错误，而不是 synthetic AgentDefinition
-///
 /// 预期结果：
 ///   - 正断言：update() 返回 Err
 ///   - 正断言：错误类型应为 AgentDefinitionNotFound(4242) 以便上层处理缺失记录
@@ -331,17 +316,14 @@ fn test_agent_definition_store_update_missing_id_returns_typed_error() {
 }
 
 /// AD-3: list() 遇到非法 runtime_profile 脏数据时，应返回 typed StorageError 供调用方上报迁移问题。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   valid business columns = 7 个写入值：name/runtime_profile/workflow_description/enabled/sort_order/created_at_unix/updated_at_unix
 ///   runtime_profile = "bad-runtime"，故意绕过 store 校验直接插入 SQLite
 ///   timestamps = 1/1，满足 NOT NULL 约束且不影响 profile 解码路径
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. open_project_connection(project.sqlite) → 确保 migration 已创建 agent_definitions
 ///   2. execute INSERT ... runtime_profile='bad-runtime' → 制造脏数据
 ///   3. AgentDefinitionStore::list() → 读取并尝试 decode runtime_profile
-///
 /// 预期结果：
 ///   - 正断言：list() 返回 StorageError::InvalidAgentProfile("bad-runtime")
 ///   - 负断言：不应把 bad-runtime 静默映射成 Claude/Codex/OpenCode 之一
@@ -389,17 +371,14 @@ fn test_agent_definition_store_invalid_runtime_profile_returns_typed_error() {
 }
 
 /// AD-6：定义仓库本身必须拒绝非法呼叫名，不能只依赖 Settings 或语音入口校验。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   invalid name = "Alan 2"，共 6 个字符但包含 1 个空格和 1 个数字
 ///   合法英文规则 = 2–16 个 ASCII 字母，因此该名称不满足字符集合约束
 ///   初始 definitions = 0，失败后仍应 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 直接调用 AgentDefinitionStore::create，绕过 app 层输入校验
 ///   2. 仓库在打开写事务前解析 AgentName
 ///   3. list() 检查数据库未产生部分写入
-///
 /// 预期结果：
 ///   - 正断言：create 返回 InvalidAgentName("Alan 2")
 ///   - 正断言：失败后 definitions 仍为空
@@ -433,17 +412,14 @@ fn test_agent_definition_store_rejects_invalid_name_at_storage_boundary() {
 }
 
 /// AD-7：删除已关闭 Agent 时应同时清理其委派记录并释放名称。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions = 1 条 Alan；dispatch tasks = 1 条 Done
 ///   active cards = 0，调用方已满足“先关闭卡片”前置条件
 ///   删除事务涉及 2 张表：agent_dispatch_tasks + agent_definitions
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 定义并写入一条已完成委派记录
 ///   2. delete(Alan.id) 在同一事务先清理关联记录，再删除定义
 ///   3. 再次创建同名 Alan，验证名称已释放
-///
 /// 预期结果：
 ///   - 正断言：delete 返回 true，定义和委派记录都为空
 ///   - 正断言：同名 Alan 可以再次创建

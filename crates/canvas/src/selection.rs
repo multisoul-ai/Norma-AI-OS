@@ -1,4 +1,4 @@
-//! 选择集（零 gpui）。本切片用 BTreeSet 保证遍历顺序稳定、便于测试。
+//! 用 BTreeSet 保证遍历顺序稳定、便于测试。
 
 use crate::node::NodeId;
 use std::collections::BTreeSet;
@@ -59,11 +59,9 @@ mod tests {
     use super::*;
 
     /// 单击选中语义：select_only 清空旧选择并只保留当前 id。
-    ///
     /// 执行过程：
     ///   1. select_only(10) → {10}
     ///   2. select_only(20) → {20}（10 被清掉）
-    ///
     /// 预期结果：
     ///   - 正断言：选中 20（contains(20)==true）
     ///   - 负断言：不再选中 10（contains(10)==false）—— 证明是"替换"而非"累加"
@@ -83,12 +81,10 @@ mod tests {
     }
 
     /// add 累加多选；toggle 在选中/未选中间翻转。
-    ///
     /// 执行过程：
     ///   1. add(1), add(2)        → {1,2}
     ///   2. toggle(2)             → {1}（2 原本在，翻转移除）
     ///   3. toggle(3)             → {1,3}（3 原本不在，翻转加入）
-    ///
     /// 预期结果：
     ///   - 正断言：contains(1)==true（自始至终保留）
     ///   - 负断言：contains(2)==false（被 toggle 移除）
@@ -107,7 +103,6 @@ mod tests {
     }
 
     /// deselect 移除指定 id；clear 清空全部。
-    ///
     /// 预期结果：
     ///   - 正断言：deselect 后该 id 不在、其余仍在
     ///   - 正断言：clear 后 is_empty()==true

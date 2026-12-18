@@ -5,19 +5,16 @@ use norma::protocol::{
 };
 
 /// Ego 展示：首次创建后绑定来源 Agent，但保持普通画布布局；同 Agent 复用，第二 Agent 被拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   可见区域 = 1200×800，zoom=1.0
 ///   source Agent A node_id=10，竞争 Agent B node_id=20
 ///   首次请求 + 同 Agent 复用 + 第二 Agent 请求 = 3 次展示调用
 ///   单实例上限=1 张 Ego 卡片
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Agent A `present ego` → 创建 Ego 节点并绑定 A
 ///   2. Agent A 再次 `present ego` → 复用同一节点
 ///   3. Agent B `present ego` → Runtime 忙碌守卫拒绝
 ///   4. 检查 Master 布局始终未开启
-///
 /// 预期结果：
 ///   - 正断言：首次 disposition=created、阶段=preparing_agent、capture=external_window
 ///   - 正断言：第二次 disposition=reused 且 node_id 不变
@@ -120,18 +117,15 @@ fn test_present_ego_is_single_non_master_card_with_agent_busy_guard() {
 }
 
 /// Ego CLI 生命周期：只有绑定 Agent 可报告工作、交接、完成，并能查询精确 Task Space。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Ego node_id 由 Runtime 分配，绑定 Agent node_id=10
 ///   Task Space ID="space-7"，名称="Norma · Ego"
 ///   生命周期命令数=4：running → handoff → status → complete(非法阶段)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Ego、绑定 Agent 10，并记录 Task Space 精确 ID
 ///   2. Agent 10 报告 running，再 handoff 给用户
 ///   3. 查询状态并检查 AwaitingUser/所有权
 ///   4. Agent 20 尝试 complete，验证授权先失败
-///
 /// 预期结果：
 ///   - 正断言：running 进入 agent_working，handoff 进入 awaiting_user
 ///   - 正断言：status 返回精确 task_space_id 与外部窗口模式
@@ -252,19 +246,16 @@ fn test_ego_agent_commands_preserve_task_id_and_authorization() {
 }
 
 /// Ego --new：已完成任务必须复用卡片、对协议隐藏旧 ID 但持久化保留它；运行中任务必须返回 Busy 且不改变卡片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   可见区域 = 1200×800，zoom=1.0
 ///   绑定 Agent A node_id=10
 ///   old Task Space ID = "old-7"
 ///   调用数 = 2：已完成 --new + 运行中 --new
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Ego、记录 old-7、让 Agent A 工作并完成。
 ///   2. 以 create_new=true 再次展示，分别读取协议状态和持久化 ID。
 ///   3. 让新任务重新进入 AgentWorking。
 ///   4. 再次以 create_new=true 请求，检查 Busy 错误和原 node。
-///
 /// 预期结果：
 ///   - 正断言：完成态返回 replaced、复用 node，协议暂不暴露 old-7。
 ///   - 正断言：后台所有权确认未完成前，持久化仍保留 old-7，失败时不会丢失可信标识。

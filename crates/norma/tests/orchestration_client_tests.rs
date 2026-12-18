@@ -4,18 +4,15 @@ use norma::protocol::{AgentProfile, CardCommand};
 use std::fs;
 
 /// Agent CLI 请求上下文：受管 Provider 凭据和来源节点必须进入 WireRequest，且调试输出隐藏 Token。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider = Codex
 ///   source_node_id = 42
 ///   token = "codex-secret-token"
 ///   request_id = 77
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离用户目录写入 Norma 管理的 Codex 凭据。
 ///   2. 从显式 Provider/节点值加载 ClientRequestContext。
 ///   3. 构造 `agent list` WireRequest 并检查序列化字段与 Debug 文本。
-///
 /// 预期结果：
 ///   - 正断言：请求携带 Codex 身份、原 Token 和 source_node_id=42。
 ///   - 负断言：Debug 输出不得出现 Token，来源不得由 CLI 参数自由伪造。
@@ -95,16 +92,13 @@ fn agent_request_loads_managed_provider_context_and_redacts_token_from_debug() {
 }
 
 /// Agent CLI 请求上下文：缺少来源或 Provider 安装时必须在连接 Socket 前失败。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已安装凭据数 = 0
 ///   非法上下文数 = 2：缺 source_node_id、Codex 未安装
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对有 Provider 但无节点的 Agent 命令构造上下文。
 ///   2. 对有 Provider 和节点但无凭据的 Agent 命令构造上下文。
 ///   3. 比较两次结构化失败，不发起本地 Socket 连接。
-///
 /// 预期结果：
 ///   - 正断言：缺节点返回 source_agent_unavailable。
 ///   - 正断言：缺凭据返回 provider_not_installed。

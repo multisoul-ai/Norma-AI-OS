@@ -5,15 +5,12 @@ fn builtin(rel: &str) -> WallpaperReference {
 }
 
 /// 首页地球图可以作为 workspace 壁纸保存，其余 home 路径仍被拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   允许路径 1 条：home/earth-horizon.png；拒绝路径 1 条：home/other.png。
 ///   独立数据库中创建 workspace 1 个，避免触碰用户数据。
-///
 /// 执行过程：
 ///   1. 用地球图创建 workspace 并重新读取。
 ///   2. 用其他 home 路径创建 workspace。
-///
 /// 预期结果：
 ///   - 正断言：地球图引用可持久化并恢复。
 ///   - 负断言：未经登记的 home 路径不能保存。
@@ -43,15 +40,12 @@ fn earth_home_asset_is_a_valid_wallpaper_reference() {
 }
 
 /// WP-01：工作空间壁纸独立持久化，新空间复制来源选择后不再跟随来源。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   工作空间 = Alpha + Beta = 2；Alpha 初始 aurora，Beta 复制 aurora。
 ///   修改 Alpha 为 nebula 后，两空间有效选择数 = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alpha 并把它的壁纸作为 Beta 初始选择。
 ///   2. 修改 Alpha，使用新 Store 模拟重启读取。
-///
 /// 预期结果：
 ///   - 正断言：Alpha 恢复 nebula，Beta 保留 aurora。
 ///   - 负断言：Beta 不能随 Alpha 改变。

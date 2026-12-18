@@ -1,5 +1,3 @@
-//! Unit tests for LayoutStore.
-
 use crate::{
     layout_store::{LayoutMode, LayoutOriginalBounds, LayoutStateSnapshot, LayoutStore},
     migrations::migrate_project_db,
@@ -17,18 +15,15 @@ fn make_store() -> (LayoutStore, tempfile::TempDir) {
 }
 
 /// LS-1: active master/detail layout state can round-trip through SQLite.
-///
 /// Data construction:
 ///   mode = MasterDetail
 ///   master_id = 2
 ///   original_bounds = node 1 at (10,20,300,200), node 2 at (40,50,320,240)
 ///   row count = 1 because layout_state is a singleton table with id=1
-///
 /// Execution:
 ///   1. save_state(active snapshot)
 ///   2. load_state()
 ///   3. compare mode, master id, and each original bound exactly
-///
 /// Expected:
 ///   - Positive: active mode, master_id=2, and both bounds are preserved
 ///   - Negative: loaded state must not degrade to Tiled or drop node 1
@@ -85,17 +80,14 @@ fn test_active_master_layout_state_round_trips() {
 }
 
 /// LS-2: saving tiled state overwrites a previous active state in the singleton row.
-///
 /// Data construction:
 ///   first save = MasterDetail(master_id=7, one original bound)
 ///   second save = Tiled(master_id=None, no original bounds)
 ///   expected row count stays 1 due to ON CONFLICT(id) update
-///
 /// Execution:
 ///   1. save active state
 ///   2. save tiled state
 ///   3. load_state()
-///
 /// Expected:
 ///   - Positive: loaded mode is Tiled and original_bounds is empty
 ///   - Negative: old master_id=7 must not survive after tiled save
@@ -146,16 +138,13 @@ fn test_tiled_state_overwrites_previous_active_state() {
 }
 
 /// LS-3: invalid stored mode fails with a typed storage error.
-///
 /// Data construction:
 ///   layout_state row mode = "split" (unsupported)
 ///   master_id = NULL
 ///   original_bounds_json = "[]"
-///
 /// Execution:
 ///   1. Insert malformed row directly through rusqlite
 ///   2. load_state()
-///
 /// Expected:
 ///   - Positive: load returns InvalidLayoutMode("split")
 ///   - Negative: malformed mode must not be silently treated as Tiled

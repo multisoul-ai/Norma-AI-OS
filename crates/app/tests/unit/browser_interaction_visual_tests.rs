@@ -1,15 +1,12 @@
 /// B-14：Browser 地址栏聚焦后必须能通过鼠标落点折叠全选，并持续绘制可见插入光标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   - 初始 URL 长度 = N bytes；进入编辑态时选区为 `0..N`，用于保留浏览器地址栏全选体验。
 ///   - 第二次左键点击坐标 = `event.position.x`；文字布局将该坐标映射到 `0..=N` 的 UTF-8 边界。
 ///   - caret 宽度至少为 2px；即使选区非空，也要在 active edge 绘制，避免用户只看到一层淡选区。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 地址栏已聚焦时接收第二次 MouseDownEvent。
 ///   2. 输入实体通过最后一次文字布局把点击坐标换算为字符边界，并把选区折叠到该位置。
 ///   3. 渲染层独立计算 selection 与 caret；聚焦时先画选区，再画文字和 caret。
-///
 /// 预期结果：
 ///   - 正断言：鼠标落点参与插入位置计算，第二次点击不再维持全选。
 ///   - 正断言：I-beam 鼠标指针和至少 2px 的 caret 都存在。
@@ -42,17 +39,14 @@ fn test_browser_address_click_places_a_visible_caret_even_with_selection() {
 }
 
 /// B-15：Browser 工具栏按钮必须提供静止、悬停和按下三段视觉反馈。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   - 按钮数量 = 3（Back、Forward、Reload），三者复用同一个 `toolbar_button` builder。
 ///   - 交互状态 = rest、hover、active 共 3 段；只要 builder 覆盖一次，三个按钮都会获得一致反馈。
 ///   - active 使用 accent_cyan；与普通 edge_highlight 区分，按下时形成明确“选中”效果。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 `toolbar_button` 的生产渲染区。
 ///   2. 检查按钮是否声明 pointer cursor 和稳定默认底色/边框。
 ///   3. 检查 hover 与 active 是否分别覆盖背景和边框颜色。
-///
 /// 预期结果：
 ///   - 正断言：按钮 hover 时有轻量反馈，active 时使用强调色反馈。
 ///   - 正断言：鼠标进入按钮时显示 pointer cursor。

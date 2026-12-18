@@ -4,18 +4,15 @@ use crate::{
 };
 
 /// ASR-CAT-1：受控模型库必须按不可变 ID 返回 Paraformer 的用户能力描述。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog entry count = 4，Paraformer + Zipformer Bilingual + 两个中文 Zipformer
 ///   language count      = 2，中文 zh + 英文 en
 ///   required files      = 3，encoder + decoder + tokens
 ///   unknown id          = "unknown-asr-model-2099"，不在受控模型库
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 获取内置模型库 → 包含 Paraformer、Zipformer Bilingual 与两个中文 Zipformer
 ///   2. 按 PARAFORMER_MODEL_ID 查询 → 返回显示信息与流式能力
 ///   3. 按 unknown id 查询 → 返回 None
-///
 /// 预期结果：
 ///   - 正断言：Paraformer 存在且明确支持 zh/en 与流式 partial
 ///   - 负断言：未知 ID 不能被伪造成可用条目
@@ -71,18 +68,15 @@ fn test_builtin_catalog_finds_paraformer_and_rejects_unknown_id() {
 }
 
 /// ASR-CAT-2：Zipformer 条目必须绑定唯一官方资产及 Transducer 所需文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   language count      = 1，仅中文 zh
 ///   required files      = 4，encoder + decoder + joiner + tokens
 ///   archive bytes       = 132,634,597，来自官方 GitHub release 资产元数据
 ///   pinned SHA-256      = 64 个十六进制字符
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 按不可变 Zipformer ID 查询受控模型库
 ///   2. 读取能力、归档大小、完整性摘要和必要文件
 ///   3. 检查发布推荐标记 → 质量门禁前保持 false
-///
 /// 预期结果：
 ///   - 正断言：Zipformer 支持中文流式识别并要求 joiner
 ///   - 负断言：未经质量/性能门禁不得标记为推荐
@@ -131,18 +125,15 @@ fn test_zipformer_catalog_entry_pins_official_artifact_without_recommendation() 
 }
 
 /// ASR-CAT-3：Zipformer Streaming CTC ZH 必须固定官方 CTC 归档与必要文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   language count = 1，仅中文 zh
 ///   required files = 2，model.int8.onnx + tokens.txt（无 encoder/decoder/joiner）
 ///   archive bytes  = 127,965,713，来自官方 GitHub release 资产元数据
 ///   pinned SHA-256 = f2ab7a5deb02717801f6a5b26c751b42f8a2db891b07f5b095e6da7442081448
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 按不可变 Zipformer CTC ID 查询受控模型库
 ///   2. 读取显示名、语言、流式能力、归档 URL/大小/哈希与必要文件
 ///   3. 检查推荐标记 → 质量门禁前保持 false
-///
 /// 预期结果：
 ///   - 正断言：条目指向 streaming-zipformer-ctc 官方资产且要求 model.int8.onnx
 ///   - 负断言：不得要求 Transducer 的 joiner；未门禁前不得推荐
@@ -204,19 +195,16 @@ fn test_zipformer_ctc_catalog_entry_pins_official_ctc_artifact() {
 }
 
 /// ASR-CAT-4：Zipformer Bilingual 必须以独立不可变条目提供中英流式识别。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog entry count = 4，现有 3 个模型 + Zipformer Bilingual
 ///   language count      = 2，中文 zh + 英文 en
 ///   required files      = 5，int8 encoder + fp32 decoder + int8 joiner + tokens + bpe.vocab
 ///   archive bytes       = 511,274,346，来自官方 GitHub release 资产元数据
 ///   pinned SHA-256      = 27ffbd9ee24ad186d99acc2f6354d7992b27bcab490812510665fa8f9389c5f8
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用版本化模型 ID 查询受控模型库 → 返回独立 Zipformer Bilingual 条目
 ///   2. 读取中英能力、固定归档元数据与 Transducer 文件布局
 ///   3. 检查推荐状态 → 未完成双语质量与性能门禁前保持 false
-///
 /// 预期结果：
 ///   - 正断言：条目支持 zh/en 流式 partial，且精确固定官方归档和五个必要文件
 ///   - 负断言：不得复用纯中文 ID，也不得在未完成发布门禁时标记为推荐

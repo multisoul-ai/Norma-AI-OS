@@ -95,7 +95,7 @@ export function createRelay({ key, deliver, now = Date.now }) {
       let saved = events.get(id);
       if (saved && saved.fingerprint !== fingerprint) { reply(result(409, 'event_conflict')); return; }
       if (!saved) {
-        // ponytail: one process, 4096 live dedupe entries until event expiry (max five minutes).
+        // One process, 4096 live dedupe entries until event expiry (max five minutes).
         // Durable shared idempotency is required before running multiple replicas or retrying after restarts.
         if (events.size >= 4096) { reply(result(503, 'relay_busy')); return; }
         saved = { fingerprint, expires: event.expires_at, outcome: Promise.resolve().then(() => deliver(event)).catch(unknown) };
@@ -193,7 +193,7 @@ export function createAPNs({ privateKey, teamID, keyID, environment, topic }, { 
       });
     } catch { return unknown(); }
   }
-  // ponytail: one APNs stream at a time, at most eight accepted requests in the relay.
+  // One APNs stream at a time, at most eight accepted requests in the relay.
   // Multiplex only after the first token-authenticated success if measured bursts require it.
   let queue = Promise.resolve();
   return { send: event => {

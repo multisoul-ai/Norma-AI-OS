@@ -26,7 +26,6 @@ fn local_kokoro_state() -> (VoiceSettingsState, tts::TtsVoiceId) {
 /// 数据构造：当前生效 = Kokoro + af_bella + local。草稿切到 off，不点应用。
 ///
 /// 执行过程：打开选择器，选关闭，再取消。
-///
 /// 预期结果：
 ///   - 正断言：取消后 Provider 仍是 local，音色仍是 Bella。
 ///   - 负断言：选择器关闭，不得留下 off。
@@ -65,7 +64,6 @@ fn test_off_draft_cancel_keeps_the_active_local_voice() {
 /// 数据构造：当前生效 = Kokoro + af_bella。草稿选 off 后提交。
 ///
 /// 执行过程：打开选择器，选关闭，提交输出模式，再读 Provider、音色和 SpokenReplies。
-///
 /// 预期结果：
 ///   - 正断言：生效 Provider 为 off，SpokenReplies 为 Ready。
 ///   - 负断言：本机 model/voice 不变，选择器不再打开。
@@ -109,11 +107,9 @@ fn test_off_commit_is_ready_for_text_and_keeps_the_local_voice() {
 ///
 /// 数据构造：隔离 SQLite。先把 Kokoro + af_bella + local 写完并清空队列，
 /// 再分别提交 off，以及名单内的系统声音 Bad News。
-///
 /// 执行过程：
 ///   1. 提交后、执行队列前读取数据库；
 ///   2. 执行待写并重载。
-///
 /// 预期结果：
 ///   - 正断言：执行后重载得到 off，或 system + Bad News。
 ///   - 负断言：提交当下数据库仍是 local；本机 Bella 不被清掉。
@@ -216,12 +212,10 @@ fn flush_voice_writes(state: &mut VoiceSettingsState) {
 ///
 /// 数据构造：当前生效 = Kokoro + af_bella。枚举名单只有 Tingting 与 Bad News。
 /// 未入名单的 Samantha 不得写入草稿。
-///
 /// 执行过程：
 ///   1. 未注入名单时选择系统旁白并尝试提交；
 ///   2. 注入两个人声，拒绝名单外声音；
 ///   3. 选中 Bad News 后提交。
-///
 /// 预期结果：
 ///   - 正断言：提交后 Provider 为 system，声音名为 Bad News，SpokenReplies 为 Ready。
 ///   - 负断言：名单外声音不能选中；本机 Bella 保持不变。

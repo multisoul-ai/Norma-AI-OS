@@ -91,19 +91,16 @@ mod tests {
     }
 
     /// 方向键空间导航：从中心卡片出发，四个方向都选到几何方向最近的卡片。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   center id=1 bounds=(100,100,100,80) center=(150,140)
     ///   right  id=2 center=(290,140)，dx=140, dy=0，Right score=0*2+140=140
     ///   left   id=3 center=(10,140)， dx=-140, dy=0，Left  score=140
     ///   up     id=4 center=(150,0)，  dx=0, dy=-140，Up    score=140
     ///   down   id=5 center=(150,280)，dx=0, dy=140，Down  score=140
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. selected_id=Some(1)，以 center(150,140) 作为起点
     ///   2. 分别执行 Right/Left/Up/Down
     ///   3. 每个方向只在对应半平面内挑选最小 score 候选
-    ///
     /// 预期结果：
     ///   - 正断言：Right/Left/Up/Down 分别返回 2/3/4/5
     ///   - 负断言：Right 不应返回左侧 id=3，Up 不应返回下方 id=5
@@ -132,18 +129,15 @@ mod tests {
     }
 
     /// 无当前选择时，导航以可见画布中心附近卡片作为起点继续寻找方向候选。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   visible area=(0,0,500,300)，visible center=(250,150)
     ///   centerish id=10 center=(250,150)，距离视口中心 0，作为导航起点
     ///   right    id=11 center=(390,150)，Right primary=140, lateral=0, score=140
     ///   far left id=12 center=(50,150)，位于起点左侧，不是 Right 候选
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. selected_id=None → 找到离 visible center 最近的 id=10 作为起点
     ///   2. 执行 Right 导航
     ///   3. 在 id=10 右侧候选中选择 score 最小的 id=11
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Some(11)
     ///   - 负断言：不返回起点 id=10，也不返回左侧 id=12
@@ -168,18 +162,15 @@ mod tests {
     }
 
     /// 当前选择已失效时，应回退到可见画布中心附近卡片作为起点。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   selected_id=Some(99)，但 nodes 中不存在 id=99
     ///   visible center=(250,150)
     ///   fallback anchor id=20 center=(250,150)，距离视口中心 0
     ///   down target id=21 center=(250,290)，Down primary=140, lateral=0, score=140
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. selected_id=99 查找失败
     ///   2. 回退到 visible center 最近的 id=20
     ///   3. 执行 Down 导航并选择 id=21
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Some(21)
     ///   - 负断言：不返回失效 id=99，也不返回起点 id=20
@@ -200,17 +191,14 @@ mod tests {
     }
 
     /// 目标方向没有候选时返回 None，调用方应保持当前选择不变。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   selected id=30 center=(150,140)
     ///   only_left id=31 center=(10,140)，相对起点 dx=-140
     ///   执行 Right 时要求 dx>0，因此没有合法候选
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. selected_id=Some(30)，以 id=30 为起点
     ///   2. 执行 Right 导航
     ///   3. 过滤后无 dx>0 的候选
-    ///
     /// 预期结果：
     ///   - 正断言：返回 None
     ///   - 负断言：不返回反方向 id=31

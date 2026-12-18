@@ -1,10 +1,3 @@
-//! Bottom voice bar rendering — Apple-style, state-driven.
-//!
-//! 这条悬浮在画布底部的语音条按 `VoiceVisual` 分类决定外观（图标、颜色、
-//! 内容分支），`chrome.rs` 只负责把它放进画布的居中底部锚点。所有 8 个
-//! `VoicePhase` 在 `control.rs` 里已被压缩成 5 类视觉，这里不再处理 phase
-//! 细节，只翻译"应该长什么样"。
-
 use super::caption::{voice_waveform, VoiceWaveformState};
 use super::control::VoiceVisual;
 use crate::app::MultisoulApp;
@@ -27,7 +20,6 @@ impl MultisoulApp {
     }
 }
 
-/// 渲染可见的 pill 容器及其内部内容。按 `visual` 选择图标、状态色与内容分支。
 fn voice_pill(
     theme: Theme,
     visual: VoiceVisual,
@@ -218,8 +210,6 @@ fn voice_icon_cell(color: u32) -> Div {
         )
 }
 
-/// pill 右侧的内容区，按 `visual` 分支：
-/// Idle = 快捷键提示；Recording = 状态文字与快捷键；其余 = 状态文字。
 fn voice_content(
     theme: Theme,
     visual: VoiceVisual,
@@ -416,8 +406,7 @@ struct VoicePalette {
     border: u32,
 }
 
-/// `(color & 0xffffff00) | alpha`：把 0xRRGGBBAA 的 alpha 通道替换掉，
-/// 与 `chrome.rs` / `settings/*` 里的同名本地约定保持一致。
+/// 颜色按 0xRRGGBBAA 排列，低字节为透明度。
 fn with_alpha(color: u32, alpha: u8) -> u32 {
     (color & 0xffffff00) | u32::from(alpha)
 }

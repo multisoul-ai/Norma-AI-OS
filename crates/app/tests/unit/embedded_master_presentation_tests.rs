@@ -3,17 +3,14 @@ use crate::canvas::layout_strategy::CanvasLayoutStrategy;
 use canvas::{CanvasNodeKind, CanvasRect, Document, TermSpec};
 
 /// 场景：Cmd+M 主从布局下打开右抽屉（画布变窄），master 不得被拍平成与其他卡片等大的单列。
-///
 /// 数据构造：
 ///   三张终端 a / master / b，各 350×280；
 ///   抽屉后嵌入画布宽 472px（≤ 650px，触发窄画布分支），高 710px。
 ///   主从布局：master 宽 = 内容宽 × 2/3，detail 占剩余列；
 ///   detail 在窄画布中会变小，但必须仍落在画布内且宽高 > 0。
-///
 /// 执行过程：
 ///   1. 传入 master=Some(master) 计算展示布局 → 走主从布局
 ///   2. 传入 master=None 作对照 → 走等宽单列堆叠
-///
 /// 预期结果：
 ///   - master 面积严格大于 detail a：主从层级在抽屉打开后仍保留
 ///   - master 面积严格大于 detail b：同上

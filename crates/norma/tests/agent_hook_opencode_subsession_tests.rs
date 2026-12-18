@@ -75,7 +75,6 @@ console.log(JSON.stringify(posted));
 ///   child idle 与 deleted 之后，root 才 idle。
 ///
 /// 执行过程：安装真实插件 → 以 { id, setup } 调用 setup → 订阅流推入上述 7 个事件 → 读取 POST 序列。
-///
 /// 预期结果：
 ///   - 正断言：序列恰为 SessionStart:root、UserPromptSubmit:root、PreToolUse:child、Stop:root。
 ///   - 负断言：没有 SessionStart:child、UserPromptSubmit:child、Stop:child、SessionEnd:child。
@@ -250,7 +249,6 @@ fn opencode_v2_form_events_mark_question_on_parent_only() {
 /// 数据构造：插件文件只含 OPENCODE_PLUGIN_MARKER 和一行旧代码。
 ///
 /// 执行过程：检查安装状态 → install_hook_config → 再检查。
-///
 /// 预期结果：
 ///   - 正断言：安装后状态为 true，内容不再是旧代码。
 ///   - 负断言：过期插件安装前不得报告为已安装（否则启动 reconcile 不会刷新它）。

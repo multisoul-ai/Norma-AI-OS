@@ -1,16 +1,13 @@
 /// License Key 交互：激活壳必须提供可聚焦、可键盘编辑的真实输入框。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   input entity count = 1（激活壳只需一个 License Key 单行输入）
 ///   old static preview = key_preview（只能显示粘贴结果，无键盘输入能力）
 ///   removed copy      = "未激活无法进入工作台。开发可设 NORMA_SKIP_LICENSE=1。"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. GateRoot 创建 InputState entity → 获得 GPUI 原生焦点、IME 和键盘编辑
 ///   2. render 挂载 Input::new → 用户可点击并直接输入 Key
 ///   3. 用户通过系统 Cmd+V 粘贴 → InputState 原生编辑链路接收内容
 ///   4. 激活时读取 value → 提交用户当前可见内容
-///
 /// 预期结果：
 ///   - 正断言：GateRoot 持有 Entity<InputState> 并渲染 Input
 ///   - 正断言：激活读取通过输入状态

@@ -3,19 +3,16 @@ use canvas::{CanvasNodeKind, CanvasRect, RectNode};
 use storage::{NodeSession, NodeSessionKind, ProjectStore};
 
 /// P-1: scheduler debounce 期间不写 SQLite，超过窗口后合并写一次 canvas snapshot。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   debounce = 360ms
 ///   first tick = 12ms，12 < 360，因此不应 flush
 ///   second tick = 360ms，累计 372 >= 360，因此应 flush
 ///   runtime document 添加 Rect 节点，node_id=1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 初始化 schema 后 set_project_store(project.sqlite)，避免后台 writer 与首个 flush 并发迁移。
 ///   2. mark_canvas_dirty()
 ///   3. tick(12ms) → dirty 未达到 debounce，load_snapshot 应为 None
 ///   4. tick(360ms) → flush_now 写入 canvas snapshot
-///
 /// 预期结果：
 ///   - 正断言：第一次 tick 返回 false 且没有 snapshot
 ///   - 正断言：第二次 tick 返回 true 且 snapshot 包含 node_id=1
@@ -96,18 +93,15 @@ fn test_scheduler_debounces_canvas_snapshot_flush() {
 }
 
 /// P-2: 没有脏数据时 flush_now 应快速返回，不能重写 node_sessions 表。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   stale node session = node_id=99, cwd="/tmp/stale"
 ///   canvas_dirty=false，session_dirty=false，因此 pending work = 0
 ///   runtime document = empty，若错误调用 replace_all_sessions([]) 会把 node_id=99 删掉
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. set_project_store(project.sqlite) 后保持无脏标记
 ///   2. 预写入 node_sessions[node_id=99]
 ///   3. flush_now(runtime empty, master_layout default)
 ///   4. load_sessions() 检查 node_id=99 是否还在
-///
 /// 预期结果：
 ///   - 正断言：flush_now 返回 false，表示没有执行持久化工作
 ///   - 正断言：node_id=99 仍存在，证明无脏 flush 没有写 node_sessions
@@ -171,18 +165,15 @@ fn test_flush_now_without_dirty_state_does_not_touch_node_sessions() {
 }
 
 /// P-3: 保存失败状态必须由 PersistenceScheduler 独立维护，并在下一次成功 flush 后恢复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始 dirty 数 = 0，因此 save_state=Clean。
 ///   第一次 flush result = Err(MissingHomeDirectory)，因此 save_state=Failed。
 ///   第二次 flush result = Ok(true)，并清除 1 个 canvas dirty 标记，因此 save_state=Clean。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 新建默认 scheduler，确认初始状态为 Clean。
 ///   2. 标记 canvas dirty，并记录一次失败 flush。
 ///   3. 模拟成功 flush 清除 dirty，再记录 Ok(true)。
 ///   4. 检查失败状态已恢复，不依赖 workspace_state.error 的字符串内容。
-///
 /// 预期结果：
 ///   - 正断言：失败后为 Failed，成功后恢复 Clean。
 ///   - 正断言：有 dirty 且无失败时为 Pending。

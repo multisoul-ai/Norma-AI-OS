@@ -55,7 +55,7 @@ function echoText(text) {
 function matchesEcho(candidate, reference) {
   if (!reference) return false;
   if (reference.includes(candidate)) return true;
-  // ponytail: bounded transcript fallback after native AEC; similar simultaneous repetitions
+  // Bounded transcript fallback after native AEC; similar simultaneous repetitions
   // remain ambiguous. Acoustic speaker separation is required to distinguish those cases.
   // Require >=6 characters, tolerate <=1 error per 8 (at most 2); short commands stay exact-only.
   if (candidate.length < 6) return false;
@@ -313,7 +313,7 @@ export function createPlanUpstream({key, fetchImpl = fetch, asrFactory = (url, o
             if (!pcm.length || pcm.length%2 || pcm.toString('base64') !== event.data) throw new Error('invalid_tts_pcm');
             r.bytes += pcm.length; sentenceBytes += pcm.length;
             if (r.bytes > 1440000) throw new Error('reply_audio_too_long');
-            // ponytail: one bounded 30-second reply buffer; use a chunk deque if longer replies are needed.
+            // One reply buffer holds at most 30 seconds.
             if (!r.interrupted) r.audio = Buffer.concat([r.audio,pcm]);
           }
         });

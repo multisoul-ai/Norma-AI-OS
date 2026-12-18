@@ -4,7 +4,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 
 /// [想法与工作空间分离]：文字和语音想法只进入想法库，工作空间数量与配置保持独立。
-/// 数据构造（含关键数值的推导过程）：初始 2 条想法、2 个工作空间；新增文字 1 条与语音转写 1 条后，应有 4 条想法、仍只有 2 个工作空间。
+/// 数据构造：初始 2 条想法、2 个工作空间；新增文字 1 条与语音转写 1 条后，应有 4 条想法、仍只有 2 个工作空间。
 /// 执行过程：1. 打开新版 P01；2. 保存文字想法；3. 经语音页编辑转写并保存；4. 从抽屉进入工作空间列表。
 /// 预期结果：两条新想法均可见；工作空间没有被自动创建；P01、P02、P03 使用对应新参考图。
 (async () => {
@@ -36,7 +36,7 @@ const {chromium} = require('playwright');
     assert.equal(await page.getByLabel('工作空间列表').locator('[data-workspace-id]').count(),2,'记录两条想法后工作空间数仍应为 2');
 
     /// [各工作空间独立配置]：在移动端体验添加项目和 Agent，不改变发布质量的配置。
-    /// 数据构造（含关键数值的推导过程）：移动端初始 2 项目、3 位 Agent；发布质量初始 1 项目、2 位 Agent；新增后移动端分别为 3 和 4。
+    /// 数据构造：移动端初始 2 项目、3 位 Agent；发布质量初始 1 项目、2 位 Agent；新增后移动端分别为 3 和 4。
     /// 执行过程：打开移动端设置 → 添加 Web Portal 与 Research → 返回列表 → 打开发布质量设置核对。
     /// 预期结果：移动端新增两项可见；发布质量不出现 Web Portal 或 Research；设置页使用 P04 参考图。
     await page.getByRole('button',{name:'打开移动端体验设置',exact:true}).click();
@@ -55,7 +55,7 @@ const {chromium} = require('playwright');
     await page.getByRole('button',{name:'返回工作空间列表',exact:true}).click();
 
     /// [工作线程与来源想法]：具体任务留在工作线程，来源想法只作为可追溯引用。
-    /// 数据构造（含关键数值的推导过程）：移动端 1 条首屏交接线程引用 1 条语音想法；发送 1 条 @Codex 消息后追加 1 条用户消息和 1 条 Agent 回执。
+    /// 数据构造：移动端 1 条首屏交接线程引用 1 条语音想法；发送 1 条 @Codex 消息后追加 1 条用户消息和 1 条 Agent 回执。
     /// 执行过程：从工作空间卡进入线程 → 查看来源想法 → 发出 @Codex 指令 → 核对线程回执。
     /// 预期结果：线程显示 P05 图；来源想法仍可查看；Codex 具名回应；想法库不新增工作空间。
     await page.getByRole('button',{name:'打开改进首屏交接',exact:true}).click();

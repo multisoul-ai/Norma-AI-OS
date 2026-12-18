@@ -92,9 +92,6 @@ pub(super) fn hooks_settings(
         ))
 }
 
-/// Content bundle for one [`hook_provider_row`] (provider labels, paths, and
-/// install state). Grouped so the row builder stays under clippy's
-/// `too_many_arguments` threshold without losing call-site clarity.
 struct HookProviderRowSpec<'a> {
     title: &'static str,
     hint: &'static str,
@@ -339,17 +336,14 @@ mod tests {
     use std::path::Path;
 
     /// 安装 hook 后，Settings 必须提示用户重启既有 Agent，避免旧 Codex 进程遗漏运行态事件。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   command_path = "/tmp/Norma OS Dev.app/Contents/MacOS/norma-hook"
     ///   该路径模拟 cargo run 开发 bundle 中刚安装的 bridge 二进制
     ///   已运行 Agent 在安装前启动，Codex 只在会话启动时读取 hooks.json，不能热加载
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 将开发 bundle 的 hook command_path 传给安装成功消息生成函数
     ///   2. 读取返回的 Settings 状态文本
     ///   3. 检查文本同时说明安装位置与既有 Agent 的重启动作
-    ///
     /// 预期结果：
     ///   - 正断言：文本包含 command_path，用户可定位实际 bridge
     ///   - 正断言：文本包含 restart，用户知道重新创建 Agent 后才会加载 hook

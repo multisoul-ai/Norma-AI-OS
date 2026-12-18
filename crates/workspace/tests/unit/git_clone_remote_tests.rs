@@ -1,16 +1,13 @@
 use super::{CloneTransport, GitHubRemote, GitHubRemoteParseError};
 
 /// GC-R1：HTTPS、SCP 风格 SSH 与 ssh:// 地址应归一化为同一个 GitHub 仓库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   支持的输入形式 = HTTPS(1) + 末尾斜杠 HTTPS(1) + SCP 风格 SSH(1) + ssh://(1) = 4 种。
 ///   每个输入都指向 owner="openai"、repository="codex"，可选 `.git` 后缀出现 3 次。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别解析四个远端地址。
 ///   2. 提取 owner、repository 与原始传输方式。
 ///   3. 从每个解析结果重新生成 canonical HTTPS 和 SSH 地址。
-///
 /// 预期结果：
 ///   - 正断言：四个输入都解析为 openai/codex。
 ///   - 正断言：HTTPS 输入保留 HTTPS，两个 SSH 输入归一为 SSH。
@@ -69,16 +66,13 @@ fn github_remote_normalizes_supported_https_and_ssh_forms() {
 }
 
 /// GC-R2：仅接受无歧义的 github.com 仓库地址，并返回可展示的分类错误。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   非 GitHub host(1) + 不安全凭据(1) + 缺仓库名(1) + 多余路径(1) + 不支持协议(1)
 ///   + 换行注入(1) = 6 个无效输入。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐个解析六个无效输入。
 ///   2. 在 host、用户信息、路径段和协议边界处拒绝输入。
 ///   3. 检查错误分类，供 UI 显示针对性提示。
-///
 /// 预期结果：
 ///   - 正断言：每类无效输入都返回对应错误。
 ///   - 负断言：非 GitHub 或带凭据的地址不得被当作可克隆仓库。
@@ -135,16 +129,13 @@ fn github_remote_rejects_ambiguous_or_unsafe_addresses() {
 }
 
 /// GC-R3：输入清理只允许首尾空白，不应放宽仓库标识符规则。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   首尾空白 = leading(2) + trailing(2) = 4 个 ASCII 空格。
 ///   合法 owner/repository 各 1 个；非法 owner 以连字符结尾，非法 repository 含空格。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. trim 合法 HTTPS 地址的首尾空白后解析。
 ///   2. 校验 owner 不以连字符开头或结尾。
 ///   3. 校验 repository 仅含 GitHub 仓库名允许的安全字符。
-///
 /// 预期结果：
 ///   - 正断言：带首尾空白的合法地址成功解析。
 ///   - 负断言：非法 owner 与含空格 repository 均被拒绝。

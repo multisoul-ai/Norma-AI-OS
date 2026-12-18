@@ -136,7 +136,6 @@ fn restarted_services_do_not_reuse_turn_ids() {
 /// 旧默认是 `Duration::from_secs(180)`。
 ///
 /// 执行：只读默认值，不启动会话。
-///
 /// 预期结果：
 ///   - 正断言：`prompt_timeout` 为 None，这一轮没有固定截止
 ///   - 负断言：不是 Some(180 秒)
@@ -165,16 +164,13 @@ fn default_prompt_timeout_is_unlimited() {
 }
 
 /// 场景：不传超时时，慢于旧 200 毫秒探测窗的部分输出仍能正常结束；中途取消记为 cancelled，不是 timeout。
-///
 /// 数据构造：
 ///   FAKE_PARTIAL_SLEEP 先发「取消前的部分输出」，再睡 600 毫秒（fake_acp.py 的 time.sleep(0.6)），
 ///   然后以 end_turn 结束。显式超时测试仍用 200 毫秒，会在这 600 毫秒里被掐掉。
 ///   本测试传 None，不设截止。取消用例在进度回调看到这段文字后把 AtomicBool 设为 true。
-///
 /// 执行过程：
 ///   1. prompt_observed(..., None) 等到适配器自己结束
 ///   2. 另一次同样的 prompt，收到部分输出后置取消位
-///
 /// 预期结果：
 ///   - 不限时：Ok，正文同时含「取消前的部分输出」和随后的「收到」，stop_reason 是 end_turn
 ///   - 不限时：不是 Timeout，stop_reason 不是 timeout

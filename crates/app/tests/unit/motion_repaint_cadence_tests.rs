@@ -5,20 +5,17 @@ fn cadence_rect() -> CanvasRect {
 }
 
 /// MRC-1：稳定 working snake 跨过 67ms 边界后必须保留余量，且不超过 15fps。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fade-in tick = 150ms（完成 chase_fade，节流累计清零）
 ///   steady ticks = 50ms × 4 = 200ms
 ///   repaint interval = ceil(1000ms / 15fps) = 67ms
 ///   expected repaint count = floor(200 / 67) = 2
 ///   expected remainder = 200 - 67 × 2 = 66ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建节点并进入 working snake 状态。
 ///   2. tick(150ms) 完成淡入，使后续只经过稳定期节流分支。
 ///   3. 连续输入四个 50ms tick，逐次记录是否请求 repaint。
 ///   4. 读取 chase_repaint_elapsed，验证两个边界后的 66ms 余量仍被保存。
-///
 /// 预期结果：
 ///   - 正断言：第 2、3 个 tick 分别跨过 67ms 边界并请求 repaint。
 ///   - 负断言：第 1、4 个 tick 尚未跨过下一边界，不应请求 repaint。
@@ -66,20 +63,17 @@ fn test_working_snake_repaint_cadence_preserves_overshoot() {
 }
 
 /// MRC-2：稳定 breathing 跨过 67ms 边界后必须保留余量，且不超过 15fps。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   fade-in + flash tick = 520ms（淡入 150ms、首次亮起 520ms 均结束，节流累计清零）
 ///   steady ticks = 50ms × 4 = 200ms
 ///   repaint interval = ceil(1000ms / 15fps) = 67ms
 ///   expected repaint count = floor(200 / 67) = 2
 ///   expected remainder = 200 - 67 × 2 = 66ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建节点并进入 Cool breathing 状态。
 ///   2. tick(520ms) 完成淡入与首次亮起，使后续只经过稳定期节流分支。
 ///   3. 连续输入四个 50ms tick，逐次记录是否请求 repaint。
 ///   4. 读取 breathing_repaint_elapsed，验证 66ms 余量被保留。
-///
 /// 预期结果：
 ///   - 正断言：第 2、3 个 tick 请求 repaint。
 ///   - 负断言：第 1、4 个 tick 不请求 repaint。

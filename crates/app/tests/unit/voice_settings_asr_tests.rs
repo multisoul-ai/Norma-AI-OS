@@ -1,17 +1,14 @@
 use super::*;
 
 /// VS-ASR-1：新 Voice Settings 必须用单次语音指令触发和共享模型 ID 表达语音行为。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   default mode       = single_voice_command，无总开关时的安全缺省
 ///   default trigger    = hold，与固定 ⌘E 按住行为一致
 ///   default model      = None，未安装 Ready 模型前不伪造选择
 ///   saved model count  = 1，Zipformer 不可变 ID 由两种模式共享
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve(empty saved/env) → SingleVoiceCommand + Hold + no model
 ///   2. resolve(saved ContinuousListening + Toggle + Zipformer) → 读回精确值
-///
 /// 预期结果：
 ///   - 正断言：已保存的模式、触发和 Zipformer ID 被保留
 ///   - 负断言：缺省状态不能启用持续聆听或伪造模型选择
@@ -68,17 +65,14 @@ fn test_voice_settings_resolve_new_interaction_mode_trigger_and_shared_model_id(
 }
 
 /// VS-ASR-1B：升级用户的 Dictation 设置必须迁移为单次语音指令与新 trigger key。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy mode keys     = 1（voice.interaction.mode = dictation）
 ///   legacy trigger keys  = 1（voice.dictation.trigger = toggle）
 ///   canonical writes     = 3（新 mode + 新 trigger + 删除旧 trigger）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向隔离 SQLite 写入旧 Dictation 值和旧 trigger key
 ///   2. load_from_store 解析旧值为 SingleVoiceCommand / Toggle
 ///   3. 执行挂起写入后，从 SQLite 读取新 key 和旧 key
-///
 /// 预期结果：
 ///   - 正断言：内存与新 key 精确表达 SingleVoiceCommand / Toggle
 ///   - 负断言：旧 trigger key 不得在迁移后继续存在
@@ -139,17 +133,14 @@ fn test_legacy_dictation_values_migrate_to_single_voice_command_keys() {
 }
 
 /// VS-ASR-2：模式、听写触发和共享模型选择必须通过后台写队列持久化。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   setting changes = 3（mode + trigger + model）
 ///   expected writes = 3（每个稳定 key 各一次）
 ///   selected model  = zipformer-streaming-zh-int8-2025-06-30
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从空 SQLite SettingsStore 加载状态 → 三个新 key 均不存在
 ///   2. 选择 ContinuousListening、Toggle 和 Zipformer → 只更新内存并排队写入
 ///   3. 执行三个 pending writes → 再次加载并解析稳定值
-///
 /// 预期结果：
 ///   - 正断言：后台执行后精确读回三个设置
 ///   - 负断言：执行 pending writes 前 SQLite 中不存在模型选择
@@ -202,17 +193,14 @@ fn test_voice_interaction_and_model_selection_persist_through_deferred_writes() 
 }
 
 /// VS-ASR-3：新架构必须忽略旧 Paraformer 路径与 Always Listening 布尔设置。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy keys = 2（voice.paraformer.model_dir + voice.realtime.enabled）
 ///   canonical voice keys = 0（mode / trigger / model ID 均未保存）
 ///   preserved Agent keys = 2（provider + model）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向 SQLite 写入两个旧语音 key 和两个 Agent key
 ///   2. 通过 VoiceSettingsState::load_from_store 加载新架构设置
 ///   3. 读取交互模式、模型 ID 和 Agent profile
-///
 /// 预期结果：
 ///   - 正断言：语音设置回到 SingleVoiceCommand / no model，Agent 配置仍保留
 ///   - 负断言：旧 realtime=true 不得隐式启用 ContinuousListening
@@ -260,17 +248,14 @@ fn test_legacy_asr_and_realtime_keys_are_ignored_while_agent_settings_survive() 
 }
 
 /// VS-ASR-6：旧 Azure profile 的迟到验证成功不得把已编辑的新草稿标记 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   original profile = eastus + zh-CN + credential-old
 ///   edited profile = westus2 + en-US + 同一 credential
 ///   validation completions = 1（只完成 original）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 建立 original Draft 并保存其不可变快照
 ///   2. 在请求返回前把 region/locale 改成 edited Draft
 ///   3. 尝试把 original 的成功结果写回当前状态
-///
 /// 预期结果：
 ///   - 正断言：写回被拒绝，当前 profile 仍是 westus2/en-US
 ///   - 负断言：未经验证的新草稿不得进入 Ready 或激活 Azure
@@ -314,17 +299,14 @@ fn test_stale_azure_validation_cannot_mark_edited_profile_ready() {
 }
 
 /// VS-ASR-4：升级后必须默认保留 Local Sherpa，并独立保存 Azure 草稿。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   provider keys       = 0，模拟升级前没有多 Provider 设置
 ///   local model ids     = 1，保留现有 Zipformer 选择
 ///   Azure draft fields  = 3（region + locale + credential reference）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve 旧设置 → 当前 Provider 缺省为 Local Sherpa
 ///   2. 保存 Azure 草稿但不激活 → 当前 Provider 仍为 Local Sherpa
 ///   3. 将草稿标记 Ready 并显式激活 → 当前 Provider 原子切换为 Azure
-///
 /// 预期结果：
 ///   - 正断言：Azure profile 与原 Local model 都被保留
 ///   - 负断言：仅编辑 Azure 草稿不得隐式切换当前 Provider
@@ -382,17 +364,14 @@ fn test_azure_draft_does_not_replace_local_until_ready_and_explicitly_activated(
 }
 
 /// VS-ASR-5：Azure locale 必须来自内置目录且缺省为 zh-CN。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   default locale      = zh-CN（中文用户缺省）
 ///   accepted locale     = en-US（目录内不同语言）
 ///   rejected locale     = xx-NOT-REAL（目录外值）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. resolve 空设置 → Azure profile 使用 zh-CN
 ///   2. 查询内置目录并选择 en-US → 校验成功
 ///   3. 校验目录外 locale → 明确拒绝
-///
 /// 预期结果：
 ///   - 正断言：zh-CN 与 en-US 均存在且可选择
 ///   - 负断言：目录外 locale 不得进入可激活 profile
@@ -425,20 +404,17 @@ fn test_azure_locale_catalog_defaults_to_zh_cn_and_rejects_unknown_locale() {
 }
 
 /// VS-ASR-6：Azure Keychain 写入失败必须恢复旧引用并撤销 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   previous reference  = azure-old-account（1 个可恢复引用）
 ///   replacement secret  = fake-new-secret（只进入待执行 Keychain 写）
 ///   queued writes       = StoreCredential(1) + previous credential Delete(1) = 2
 ///                         （本测试由 from_sources 构造，无 SQLite store，因此不产生 Set）
 ///   persistence result  = Err 1 次（模拟 Keychain 拒绝）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以旧引用 + Ready profile 构造 Azure 设置
 ///   2. 提交替换密钥 → 内存暂时指向新 opaque reference
 ///   3. 领取包含 2 项 Keychain 写入的后台批次 → 将 Azure rollback 绑定到该批次
 ///   4. 注入后台持久化失败 → 回滚到旧引用并撤销 Ready
-///
 /// 预期结果：
 ///   - 正断言：旧引用被恢复，可供用户重试
 ///   - 负断言：失败的新引用不得保持 Ready 或激活 Azure

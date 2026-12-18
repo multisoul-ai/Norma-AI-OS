@@ -20,18 +20,15 @@ fn hook_paths(root: &std::path::Path) -> HookInstallPaths {
 }
 
 /// JSON Hook 完整性：缺少任一必需事件时不得误报已安装，Repair 必须补回。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = Codex
 ///   required events = hook_events_for_source(Codex).len() = N
 ///   removed events  = 1
 ///   incomplete set  = N - 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用生产安装器写入 Codex 全量事件。
 ///   2. 从 JSON 精确删除最后一个必需事件。
 ///   3. 重新检测完整性，再执行一次 install 修复。
-///
 /// 预期结果：
 ///   - 正断言：全量安装与修复后均检测为已安装。
 ///   - 负断言：仅剩 N-1 个事件时不得因“至少一个命中”而误报已安装。
@@ -74,18 +71,15 @@ fn codex_requires_every_hook_event_and_repair_restores_missing_event() {
 }
 
 /// Cursor Hook 完整性：扁平 handlers 配置也必须要求全部事件存在。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = Cursor
 ///   required events = N
 ///   removed events  = 1
 ///   remaining events = N - 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 安装 Cursor 全量扁平 Hook 配置。
 ///   2. 精确删除第一个必需事件。
 ///   3. 检查安装状态。
-///
 /// 预期结果：
 ///   - 正断言：完整 Cursor 配置报告已安装。
 ///   - 负断言：缺一个事件后必须报告未安装。

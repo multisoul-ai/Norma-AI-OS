@@ -3,17 +3,14 @@ use std::time::Duration;
 use super::{PerformanceRecorder, PerformanceState, ProcessCounters, RawPerformanceSample};
 
 /// macOS 进程采样：libproc 必须直接返回当前主进程的 CPU、phys_footprint 与线程数
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   observed_at = 7s（显式单调时间输入）
 ///   repaint_count = 58；render_count = 57（显式 UI 累计计数输入）
 ///   queried pid = std::process::id()（当前 app 单测主进程）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 macOS `proc_pidinfo(PROC_PIDTASKINFO)` 读取 CPU 累计时间和线程数。
 ///   2. 调用 `proc_pid_rusage(RUSAGE_INFO_V2)` 读取 phys_footprint 和 wakeups。
 ///   3. 将系统计数与显式 repaint/render 计数组合为 ProcessCounters。
-///
 /// 预期结果：
 ///   - 正断言：当前测试进程存在非零 CPU 时间、phys_footprint 和线程数。
 ///   - 负断言：调用方传入的 repaint/render 计数不得被系统查询覆盖或清零。
@@ -59,20 +56,17 @@ fn macos_sampler_reads_current_process_without_spawning_commands() {
 }
 
 /// 采样差值换算：一秒内 CPU、wakeups、repaint 和 render 增量必须换算为每秒指标
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   elapsed       = 2s - 1s = 1s
 ///   cpu delta     = 2.5s - 2.0s = 0.5s → 0.5 / 1 × 100 = 50%
 ///   wakeups delta = 242 - 100 = 142 → 142 / 1 = 142/s
 ///   repaints delta = 68 - 10 = 58 → 58 / 1 = 58/s
 ///   renders delta  = 77 - 20 = 57 → 57 / 1 = 57/s
 ///   memory         = 316 × 1024 × 1024 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造前后两次单调递增的进程累计计数。
 ///   2. 以 terminal_active 状态计算两个观测点之间的原始样本。
 ///   3. 逐项读取换算后的 CPU、内存、wakeups、线程、repaint 和 render。
-///
 /// 预期结果：
 ///   - 正断言：所有速率都与一秒增量完全一致，内存保留 phys_footprint 字节值。
 ///   - 负断言：CPU 不得被错误缩小为 5%，状态不得退化成 idle。
@@ -141,8 +135,7 @@ fn raw_sample_converts_monotonic_counter_deltas_to_per_second_metrics() {
 }
 
 /// 三十分钟摘要：每秒采样时，第 1800 个样本才输出一条结构化汇总
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   summary interval = 30min × 60s/min = 1800s
 ///   sample interval  = 1s → sample count = 1800s / 1s = 1800
 ///   CPU values       = 900 × 1% + 900 × 10%
@@ -150,12 +143,10 @@ fn raw_sample_converts_monotonic_counter_deltas_to_per_second_metrics() {
 ///   P95 index        = ceil(1800 × 0.95) - 1 = 1709 → value 10%
 ///   memory           = 每个样本 316 MiB → latest/peak 都为 316 MiB
 ///   wakeups          = 每个样本 142/s；repaints = 58/s；renders = 57/s
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续推入前 1799 个 terminal_active 样本并累计提前摘要次数。
 ///   2. 单独观察第 10 秒与第 1799 秒，确认旧十秒边界和新边界前都没有摘要。
 ///   3. 推入第 1800 个样本触发唯一摘要，并读取所有关联指标。
-///
 /// 预期结果：
 ///   - 正断言：第 1800 秒产生的摘要包含 1800 个样本和可复算的统计值。
 ///   - 负断言：前 1799 秒摘要数为 0，旧十秒边界不得再输出摘要。
@@ -257,18 +248,15 @@ fn recorder_emits_one_summary_after_thirty_minutes_with_correlated_metrics() {
 }
 
 /// 连续高 CPU 捕获：第五个超阈值样本触发一次最近两分钟诊断，并保持环形容量
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ring capacity = 120 samples × 1s = 120s = 2min
 ///   initial low samples = 120，时间戳 0..119
 ///   high idle CPU = 10% ≥ idle threshold 5%
 ///   trigger streak = 5 samples，加入时间戳 120..124 后保留 5..124 共 120 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 推入 120 个 CPU=1% 的 idle 样本填满环形缓冲。
 ///   2. 逐一推入四个 CPU=10% 样本，确认尚未达到连续五秒。
 ///   3. 推入第五个高样本并读取诊断快照，再推入第六个高样本检查去重。
-///
 /// 预期结果：
 ///   - 正断言：第五秒触发的诊断包含 120 条、首尾时间戳 5 和 124。
 ///   - 负断言：前四秒和同一高 CPU episode 的第六秒都不得重复触发。

@@ -2,17 +2,14 @@ use super::*;
 use norma::agent_hook::{parse_hook_event, HookSource};
 
 /// Hook mailbox 隔离：每个 token 只能把事件送入自己的 Workspace 邮箱。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   registrations = alpha(1) + beta(1) = 2 个 token
 ///   events        = alpha/node 7(1) + beta/node 7(1) = 2 条
 ///   node collision = 两边 node_id 都为 7，刻意验证 token 隔离
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注册 alpha 与 beta 两个独立邮箱。
 ///   2. 使用各自 token 投递同 node_id 的不同 Provider 事件。
 ///   3. 分别从两个 receiver 读取结果。
-///
 /// 预期结果：
 ///   - 正断言：alpha 只收到 Codex 事件，beta 只收到 Claude 事件。
 ///   - 负断言：任一邮箱都不得收到第二条串线事件。
@@ -72,17 +69,14 @@ fn hook_tokens_route_same_node_id_to_distinct_workspace_mailboxes() {
 }
 
 /// Hook 晚到事件：Workspace 注销后必须返回终态失败，不能虚假接受。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   registrations = 1 个 token
 ///   unregisters   = 1 次
 ///   late events   = 1 条 Stop 事件
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注册邮箱并立即注销 token。
 ///   2. 使用相同 token 投递一条晚到事件。
 ///   3. 检查 receiver 与投递状态。
-///
 /// 预期结果：
 ///   - 正断言：注销成功且晚到事件返回 Retired（HTTP 层映射 410）。
 ///   - 负断言：receiver 不得收到事件，系统不得返回 Accepted。

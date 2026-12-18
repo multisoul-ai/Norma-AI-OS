@@ -8,17 +8,14 @@ use image::{Delay, Frame};
 use super::preview::{decode_image_preview, render_preview_from_rgba, PreviewCache};
 
 /// 壁纸预览缩放：高分辨率像素源只能生成 640px 最长边的单帧预览。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = 1280 × 720 RGBA = 1280 × 720 × 4 = 3,686,400 bytes
 ///   scale  = 640 / 1280 = 0.5
 ///   output = 640 × 360 RGBA = 640 × 360 × 4 = 921,600 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 1280×720 的纯色 RGBA 像素源。
 ///   2. 通过壁纸预览公共入口生成 GPUI RenderImage。
 ///   3. 读取预览帧数、像素尺寸和实际字节长度。
-///
 /// 预期结果：
 ///   - 正断言：输出恰好一帧，避免 GIF/视频预览保留动画帧。
 ///   - 正断言：输出尺寸为 640×360，保持宽高比且最长边不超过 640px。
@@ -63,19 +60,16 @@ fn wallpaper_preview_downscales_to_one_bounded_frame() {
 }
 
 /// GIF 预览解码：多帧源只能暴露缩放后的第一帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source frames = 2
 ///   each frame    = 800 × 400 × 4 = 1,280,000 bytes
 ///   expanded GIF  = 2 × 1,280,000 = 2,560,000 bytes
 ///   scale         = 640 / 800 = 0.8
 ///   preview       = 640 × 320 × 4 = 819,200 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入红色首帧与绿色第二帧组成的临时 GIF。
 ///   2. 通过文件预览入口解码并生成 GPUI RenderImage。
 ///   3. 检查帧数、缩放尺寸、字节预算与首像素颜色。
-///
 /// 预期结果：
 ///   - 正断言：预览只有一帧且尺寸为 640×320。
 ///   - 正断言：预览字节数为 819,200，首像素来自红色第一帧。
@@ -146,20 +140,17 @@ fn wallpaper_gif_preview_decodes_only_first_frame() {
 }
 
 /// 壁纸预览缓存：达到字节预算后按最近最少使用顺序精确淘汰。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   budget = 12 bytes
 ///   A/B/C/D 每张 = 1 × 1 × 4 = 4 bytes
 ///   A + B + C = 12 bytes，恰好满额
 ///   访问 A 后 LRU 顺序 = B, C, A
 ///   插入 D 后临时总量 = 16 bytes > 12 bytes，因此只需淘汰 B(4 bytes)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 依次完成 A、B、C 三个预览请求，填满缓存。
 ///   2. 读取 A，使 A 成为最近使用项。
 ///   3. 完成 D 请求，收集被淘汰的 RenderImage。
 ///   4. 查询 A、B、C、D 的最终存在状态与总字节数。
-///
 /// 预期结果：
 ///   - 正断言：A、C、D 均保留，总量仍为 12 bytes。
 ///   - 正断言：淘汰列表恰好包含 B 的 image id。
@@ -215,18 +206,15 @@ fn wallpaper_preview_cache_evicts_least_recently_used_image_by_byte_budget() {
 }
 
 /// 壁纸预览缓存关闭：清空已缓存图片并拒绝关闭前启动的后台结果。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   budget = 64 bytes
 ///   stale A = 1 × 1 × 4 = 4 bytes，在 generation 0 发起但尚未完成
 ///   ready B = 1 × 1 × 4 = 4 bytes，在 clear 后的新 generation 1 完成
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 generation 0 登记 A 请求，模拟用户立即关闭 Settings 并 clear。
 ///   2. 让 A 的旧后台结果完成，尝试写回缓存。
 ///   3. 在新 generation 登记并完成 B，确认缓存重新可用。
 ///   4. 再次 clear，收集应交给 GPUI 释放的 B RenderImage。
-///
 /// 预期结果：
 ///   - 正断言：旧 A 被拒绝并作为释放项返回，缓存保持 0 bytes。
 ///   - 正断言：新 B 可以写入，第二次 clear 恰好返回 B。

@@ -15,18 +15,15 @@ impl AgentCardAdapter for NoopAdapter {
 }
 
 /// HISTORY-1：连续回合必须用 Rig 返回的完整历史替换旧快照，不能重复追加
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first snapshot  = 2 messages（user-1 + assistant-1）
 ///   second snapshot = 4 messages（前 2 条 + user-2 + assistant-2）
 ///   third snapshot  = 6 messages（前 4 条 + user-3 + assistant-3）
 ///   expected final  = 6，而不是 2 + 4 + 6 = 12 messages
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 注入第一轮完整快照
 ///   2. 用第二轮完整快照替换第一轮
 ///   3. 用第三轮完整快照再次替换
-///
 /// 预期结果：
 ///   - 正断言：最终只保留六条按顺序排列的消息
 ///   - 负断言：第一轮 user/assistant 各只出现一次，不发生历史重复膨胀
@@ -96,17 +93,14 @@ fn complete_rig_history_replaces_previous_snapshot() {
 }
 
 /// STREAM-1：分片到达的 think 标签与推理正文不能泄漏到可见增量。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   chunks = 3（"答复<thi" + "nk>秘密</thi" + "nk>完成"）
 ///   raw length > visible length，最终可见文本 = "答复完成"
 ///   hidden blocks = 1，泄漏字符数应为 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 首片只出现 `<think>` 的前缀，先扣住不发送
 ///   2. 第二片进入推理块并继续丢弃未闭合正文
 ///   3. 第三片闭合标签后恢复输出正文
-///
 /// 预期结果：
 ///   - 正断言：各阶段可见快照保持单调，最终为“答复完成”
 ///   - 负断言：标签片段和“秘密”均不出现在任何可见快照
@@ -139,17 +133,14 @@ fn streaming_visibility_holds_split_thinking_blocks() {
 }
 
 /// STREAM-2：工具轮的前置承诺文本必须丢弃，只发布最终无工具轮的可信文本。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   tool preface chunks = 1（“我来处理”）
 ///   final response chunks = 2（“已” + “创建”）
 ///   expected published = 2 chunks，preface published = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 暂存工具轮前置文本
 ///   2. 模拟 ToolExecutionStart 清空本轮暂存
 ///   3. 暂存最终轮文本并按最终答复完成增量
-///
 /// 预期结果：
 ///   - 正断言：发布增量只重建“已创建”
 ///   - 负断言：“我来处理”不进入发布列表或最终拼接文本
@@ -184,18 +175,15 @@ fn tool_turn_preface_is_discarded_before_final_stream_is_published() {
 }
 
 /// HISTORY-2：长会话裁剪必须从真实 user 回合边界开始，不能留下孤立 tool result。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   completed turns = 60
 ///   messages per turn = 2（user + assistant）
 ///   total = 60 × 2 = 120 messages
 ///   budget = 96 messages，因此至少移除 120 - 96 = 24 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造六十轮完整协议历史
 ///   2. 以 Rig 完整快照替换当前历史并触发裁剪
 ///   3. 检查长度、起始角色和最新回复
-///
 /// 预期结果：
 ///   - 正断言：裁剪后不超过 96 条，且从 user 消息开始
 ///   - 正断言：最后一轮 assistant 回复仍然保留
@@ -238,17 +226,14 @@ fn protocol_history_prunes_at_human_turn_boundaries() {
 }
 
 /// MODEL-1：同一项目切换 Rig 模型时保留既有协议历史
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial history = 2 messages（1 条 user + 1 条 assistant）
 ///   model switches  = 1（model-a → model-b）
 ///   expected history = 2 + 0 = 2 messages
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建无需联网的 OpenAI-compatible NormaSession
 ///   2. 注入一轮已经完成的协议历史
 ///   3. 调用 `switch_model` 构造并替换 Rig 模型
-///
 /// 预期结果：
 ///   - 正断言：切换成功且两条历史完整保留
 ///   - 负断言：切换不得清空会话或创建空历史
@@ -295,18 +280,15 @@ fn switch_model_preserves_protocol_history() {
 }
 
 /// HISTORY-3：消息数量很少但正文超过模型上下文预算时，也必须按完整回合裁剪。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   context window = 256 tokens
 ///   history budget = 256 × 3 / 4 × 2 chars/token = 384 bytes
 ///   turns = 2；第一轮正文 = 160 chars，第二轮正文 = 12 chars
 ///   messages = 4 < 96-message hard cap
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建仅有 64-token 上下文窗口的会话
 ///   2. 注入一轮超长历史和一轮短历史
 ///   3. 触发替换与字符预算裁剪
-///
 /// 预期结果：
 ///   - 正断言：短的最新一轮 user/assistant 配对完整保留
 ///   - 负断言：超长旧回合被整体删除，历史不从 assistant 或 tool result 开始

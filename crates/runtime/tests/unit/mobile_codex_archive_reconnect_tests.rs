@@ -77,17 +77,14 @@ fn serve_connection(listener: &UnixListener, workspace: &Path, reply: &str) {
 }
 
 /// Codex 归档连接断开后，下一次读取必须建立新连接并恢复对话。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   connection-1 = 1 个完整回合，回复为 "first"
 ///   connection-2 = 1 个完整回合，回复为 "second"
 ///   RPC deadline = 2s（本地 Unix socket，无网络；高于 1s 断线观察上限）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 首次 read → 建立 connection-1，返回 first，服务端随后主动断开
 ///   2. 等待客户端确认断线 → 缓存仍持有旧 CodexConnection
 ///   3. 再次 read → 应丢弃旧连接，建立 connection-2，返回 second
-///
 /// 预期结果：
 ///   - 首次读取存在 first，证明测试先经过正常路径
 ///   - 第二次读取存在 second，证明断线后已重新连接

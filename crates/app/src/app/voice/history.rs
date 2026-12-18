@@ -1,13 +1,8 @@
-//! Voice history persistence helpers.
-
 use crate::app::MultisoulApp;
 use storage::VoiceHistoryEntry;
 use voice_sherpa::SpeechError;
 
-/// Outcome label pair for a voice turn's history record. `risk` and `status`
-/// are always set together and read together downstream, so grouping them
-/// keeps `save_voice_history` under clippy's `too_many_arguments` threshold
-/// without splitting a single concern across many parameters.
+/// History readers consume the risk and status of a turn together.
 pub(crate) struct VoiceOutcome {
     pub risk: &'static str,
     pub status: &'static str,

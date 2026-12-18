@@ -306,11 +306,9 @@ fn assistant_file_tab_uses_shared_rich_preview() {
 /// 场景：右侧抽屉的「所有文件」树默认折叠，「已更改的文件」保持原默认（展开）。
 ///
 /// 数据构造：隔离数据库启动一个全新 MultisoulApp，不做任何点击。
-///
 /// 执行过程：
 ///   1. new_with_database_context 构造桌面工作区 → workbench 取 desktop.rs 中的初始值
 ///   2. 读取 files_section_open 与 changes_section_closed；再模拟切换项目/关标签时的 `Default::default()` 重置
-///
 /// 预期结果：
 ///   - files_section_open 为 false：整棵文件树首次打开时不展开
 ///   - 重置后的 WorkbenchState 仍折叠：controller/tabs 里都会整体重建状态，默认值必须天然折叠
@@ -337,13 +335,11 @@ fn files_section_is_collapsed_by_default_and_changes_section_is_not() {
 /// 场景：文件正文通过禁用的 Input 渲染，因此可以鼠标选中并 Cmd+C。
 ///
 /// 数据构造：file = "alpha\nbeta"（版本 v1），随后换成 "gamma"（版本 v2）。
-///
 /// 执行过程：
 ///   1. 无文件时同步 → read_input 为空
 ///   2. 设置 v1 文件并同步 → 创建只读 Input，内容等于文件正文
 ///   3. 同版本再次同步 → 复用同一个 Input 实体（不重建，保留选区）
 ///   4. 换成 v2 并同步 → 重建，内容变为新正文
-///
 /// 预期结果：
 ///   - 步骤 1 无 Input；步骤 2 内容为 "alpha\nbeta"
 ///   - 步骤 3 实体 id 不变；步骤 4 内容为 "gamma" 且版本为 v2

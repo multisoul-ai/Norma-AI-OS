@@ -55,7 +55,6 @@ mod tests {
     /// 数据构造：PATH=`/usr/bin:/bin`（系统目录里没有 pi）；stdin 为空，使兜底 `zsh -l` 立即结束。
     ///
     /// 执行过程：以 `/bin/zsh -fc` 运行 `pi_launch_script("")`。
-    ///
     /// 预期结果：
     ///   - 正断言：输出含 npm 安装命令、Node 22.19、https://pi.dev/。
     ///   - 负断言：输出不含 `command not found`（说明没有走到 exec pi）。
@@ -81,7 +80,6 @@ mod tests {
     ///
     /// 数据构造：临时目录放一个可执行假 `pi`（echo 参数），PATH=`<临时目录>:/usr/bin:/bin`；
     ///   参数 `--session-id 'abc'`。
-    ///
     /// 预期结果：
     ///   - 正断言：输出为 `ARGS:--session-id abc`。
     ///   - 负断言：不含安装提示 `was not found`。

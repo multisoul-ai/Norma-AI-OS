@@ -2,11 +2,9 @@ use crate::session_state::{SessionEvent, SessionPhase, SessionState};
 use crate::SpeechError;
 
 /// SS-1: Normal flow Idle → Recording → Finished
-///
 /// Execution:
 ///   1. Start event → Idle → Recording
 ///   2. Finish event → Recording → Finished
-///
 /// Expected results:
 ///   - Both transitions return Ok
 ///   - Final phase == Finished
@@ -36,7 +34,6 @@ fn test_session_state_normal_flow() {
 }
 
 /// SS-2: Double Finish from Finished state → AlreadyFinished
-///
 /// Expected results:
 ///   - Second Finish returns Err(AlreadyFinished)
 #[test]
@@ -52,7 +49,6 @@ fn test_session_state_double_finish_is_error() {
 }
 
 /// SS-3: Finish from Idle state → NotRecording
-///
 /// Expected results:
 ///   - Err(NotRecording)
 #[test]
@@ -69,11 +65,9 @@ fn test_session_state_finish_without_start_is_error() {
 ///
 /// Data:
 ///   Initial state: Idle → Recording (via first Start)
-///
 /// Execution:
 ///   1. apply(Idle, Start) → Recording (ok)
 ///   2. apply(Recording, Start) → error
-///
 /// Expected:
 ///   - Positive: error is Err(SpeechError::AlreadyFinished)
 ///   - Negative: error is NOT Err(SpeechError::NotRecording)

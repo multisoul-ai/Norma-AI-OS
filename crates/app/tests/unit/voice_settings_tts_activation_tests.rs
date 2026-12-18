@@ -1,17 +1,14 @@
 use super::*;
 
 /// TTS-ACTIVATION-1：Apply 进行中必须锁定精确 Provider/Model/Voice Draft。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   applying tuple = On-device + Matcha + default
 ///   competing edits = 2（切到 MiniMax；改为 Kokoro + af_heart）
 ///   accepted tuples = 1（仅原 Matcha/default）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 Matcha/default 打开统一选择器并进入 applying 状态。
 ///   2. 模拟持久化期间点击 MiniMax，再尝试写入 Kokoro/af_heart。
 ///   3. 读取最终 Draft，并分别校验原 tuple 与竞争 tuple 的完成资格。
-///
 /// 预期结果：
 ///   - 正断言：Draft 继续保持 applying，原 Matcha tuple 可被完成回调接纳。
 ///   - 负断言：Provider 不得切到 MiniMax，Kokoro tuple 不得覆盖或获得完成资格。

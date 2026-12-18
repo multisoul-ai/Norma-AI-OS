@@ -1,19 +1,16 @@
 use super::DialogueControlState;
 
 /// STR-SCHED-1：backlog 已 drain 后若 worker command channel 意外关闭，Finish 不得静默丢失。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   pending characters              = 0
 ///   submitted-unconsumed characters = 0
 ///   active characters               = 0 + 0 = 0
 ///   command capacity                = 8（保持生产 worker handoff 容量）
 ///   command receivers               = 0（显式 drop 唯一 receiver）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建空 SpeechBacklog 并关闭 input，使其达到 ready-to-finish。
 ///   2. 安装容量 8 但 receiver 已关闭的 command sender。
 ///   3. 调用 scheduler 的非阻塞 flush，尝试投递唯一 Finish command。
-///
 /// 预期结果：
 ///   - 正断言：flush 返回明确的 command-channel-closed 终止错误。
 ///   - 负断言：不得把 Finish 标成已排队，也不得以 Ok 假装回复仍可完成。

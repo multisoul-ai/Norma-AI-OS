@@ -9,19 +9,16 @@ use support::{
 };
 
 /// 单个后台 Bash：非空 Stop 不得完成；结清后的空 Stop 过窗口才完成。
-///
 /// 数据构造：
 ///   node=7
 ///   PostToolUse.tool_response.backgroundTaskId="bd0jz0gti"
 ///   第一次 Stop.background_tasks=[{id:"bd0jz0gti", status:"running"}]
 ///   task-notification status=completed 后，第二次 Stop.background_tasks=[]
 ///   确认窗口 800ms：799 不确认，800 确认
-///
 /// 执行过程：
 ///   1. 登记后台 Bash，再喂非空 Stop。
 ///   2. 在 800ms 处 poll。
 ///   3. notification 按 task-id 结清，再喂空 Stop，poll 到窗口结束。
-///
 /// 预期结果：
 ///   - 正断言：空 Stop 后 800ms 确认，且 background_unsettled=false。
 ///   - 负断言：非空 Stop 后 800ms 没有 Confirm；notification 本身也不立即 Confirm。
@@ -61,14 +58,12 @@ fn single_background_bash_waits_for_empty_stop_and_window() {
 }
 
 /// 两个后台任务：快照里还剩一个时不得完成。
-///
 /// 数据构造：
 ///   短任务 bjc3a4knv，长任务 bsbkuauz1
 ///   第一次 Stop 快照只剩 bsbkuauz1（短任务已结束）
 ///   最后一次 Stop.background_tasks=[]
 ///
 /// 执行过程：登记两个 → 第一次 Stop → 结清长任务 → 空 Stop → 窗口。
-///
 /// 预期结果：
 ///   - 正断言：最后的空 Stop 在 800ms 确认。
 ///   - 负断言：只剩一个 id 的 Stop 不确认。
@@ -106,7 +101,6 @@ fn first_of_two_background_tasks_does_not_release_the_turn() {
 /// 数据构造：backgroundTaskId=b845c8imr；TaskStop 的 input 与 response 都是这个 id。
 ///
 /// 执行过程：登记 → TaskStop → 空 Stop → poll 799/800。
-///
 /// 预期结果：
 ///   - 正断言：800ms 确认且标记为已结清。
 ///   - 负断言：TaskStop 本身不产生 Confirm。
@@ -148,7 +142,6 @@ fn task_stop_clears_the_background_id_before_the_empty_stop() {
 /// 窗口从 0 起算，100 < 800，所以 900 时仍不能确认。
 ///
 /// 执行过程：空 Stop → 迟到的登记 → poll(900) → 新的空 Stop(1000) → poll(1800)。
-///
 /// 预期结果：
 ///   - 正断言：第二次空 Stop 在 1800 确认。
 ///   - 负断言：第一次窗口被登记作废，900 没有 Confirm。
@@ -174,13 +167,11 @@ fn stop_arriving_before_background_registration_stays_open() {
 }
 
 /// 前台工具、失败工具和其他节点都不进入这个节点的账本。
-///
 /// 数据构造：
 ///   node=7 的前台 Bash（没有 run_in_background）与 PostToolUseFailure
 ///   node=8 的后台任务不得影响 node=7
 ///
 /// 执行过程：node=7 前台 + 失败 + 缺字段 Stop；node=8 只登记后台。
-///
 /// 预期结果：
 ///   - 正断言：node=7 的空账本 Stop 在 800ms 确认。
 ///   - 负断言：node=8 在同一时刻不确认。
@@ -238,7 +229,6 @@ fn foreground_failure_and_other_nodes_do_not_enter_the_ledger() {
 /// 数据构造：已登记 bd0jz0gti；Stop JSON 没有 background_tasks。
 ///
 /// 执行过程：登记 → 缺字段 Stop → poll(800) → 带空数组的 Stop → 窗口。
-///
 /// 预期结果：
 ///   - 正断言：后来的空数组 Stop 在其自身 800ms 确认。
 ///   - 负断言：缺字段 Stop 后 800ms 不确认。
@@ -275,7 +265,6 @@ fn missing_background_tasks_field_is_not_an_empty_snapshot() {
 /// notification 只带 tool-use-id，不带匹配的 task-id。
 ///
 /// 执行过程：登记 → 非空 Stop → 只含别名的 notification → 空 Stop。
-///
 /// 预期结果：
 ///   - 正断言：空 Stop 后 800ms 确认。
 ///   - 负断言：别名 notification 之后、空 Stop 之前不确认。
@@ -311,14 +300,12 @@ fn task_notification_can_settle_by_tool_use_id_alias() {
 }
 
 /// 子 Agent 的 SubagentStop 快照仍列出自己时，不能当成已结清。
-///
 /// 数据构造：
 ///   agentId=aaa94264eb612c225，status=async_launched
 ///   SubagentStop.background_tasks 仍是该 id 且 status=running
 ///   父 Stop 空数组之后 36ms 到来 notification
 ///
 /// 执行过程：启动 → SubagentStop → 父空 Stop → 36ms notification → 再一次父空 Stop。
-///
 /// 预期结果：
 ///   - 正断言：第二次父空 Stop 在 800ms 确认。
 ///   - 负断言：SubagentStop 后以及第一次父 Stop 后 800ms 都不确认。
@@ -392,7 +379,6 @@ fn subagent_stop_snapshot_does_not_finish_while_the_agent_is_still_listed() {
 /// 数据构造：Codex Stop，node=9。时间直接跳到 30 分钟之后。
 ///
 /// 执行过程：observe 一次，再 poll。
-///
 /// 预期结果：
 ///   - 正断言：唯一动作是 Forward，且 provider_event=Stop。
 ///   - 负断言：没有任何 Confirm 或 Probe。

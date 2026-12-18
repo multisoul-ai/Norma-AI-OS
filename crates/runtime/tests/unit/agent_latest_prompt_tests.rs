@@ -25,17 +25,14 @@ fn prompt(node_id: NodeId, to: AgentTaskState, event: &str, text: Option<&str>) 
 }
 
 /// 运行概览需要“会话名称 + 最新一条输入”：标题锁定首条，最新输入每轮刷新。
-///
 /// 数据构造：
 ///   同一个 Claude 节点连续提交两条 UserPromptSubmit，文本分别为“帮我重构”“现在再做别的”；
 ///   中间夹一个不带文本的 PostToolUse，用来确认非提示词事件不会清空最新输入。
-///
 /// 执行过程：
 ///   1. 提交第一条提示词，读取标题与最新输入。
 ///   2. 提交 PostToolUse（无文本）。
 ///   3. 提交第二条提示词，再读取。
 ///   4. 触发 SessionStart（Ready），读取。
-///
 /// 预期结果：
 ///   - 正断言：第一条后标题与最新输入均为“帮我重构”。
 ///   - 正断言：PostToolUse 后最新输入仍为“帮我重构”。

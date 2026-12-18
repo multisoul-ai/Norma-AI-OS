@@ -4,18 +4,15 @@ use canvas::{
 };
 
 /// C-1: CanvasStore 保存并恢复画布快照，保留节点、viewport 与 id 递增语义。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot.nodes = [id=9,z=4,bounds(10,20,300,200)]
 ///   viewport.pan = (5,6)，zoom = 1.25
 ///   恢复为 Document 后 next_id 应为 max_id(9)+1 = 10
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_snapshot(snapshot) → JSON 写入 SQLite 单例行 id=1
 ///   2. load_snapshot() → 读回 JSON 并反序列化
 ///   3. Document::from_snapshot(loaded) → 恢复 Document
 ///   4. add_node(Rect) → 新节点 id 应为 10
-///
 /// 预期结果：
 ///   - 正断言：读回 snapshot 与写入 snapshot 相同
 ///   - 正断言：新增节点 id=10

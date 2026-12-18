@@ -4,19 +4,16 @@ use canvas::{geometry::CanvasRect, AgentProfile, NodeType};
 use terminal::{Key, KeyInput, PtyCommand, TerminalStatus};
 
 /// workspace Runtime 新建 terminal 时应让 shell 从 workspace root 启动。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   workspace root = temp_dir/multisoul-runtime-terminal-cwd-{pid}
 ///   terminal cols/rows = 200×24，200 列足够容纳 temp path，避免 PWD 输出换行
 ///   输入命令 = `printf 'RUNTIME_PWD:%s' "$PWD"; exit`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime::new_for_workspace(canonical root) → runtime.workspace_root = root
 ///   2. spawn_terminal("/bin/sh", 200, 24) → PtyCommand.cwd(root) → shell 从 root 启动
 ///   3. 逐字符发送 printf 命令并 Enter
 ///   4. drain_all 直到 terminal 退出或 3 秒超时
 ///   5. 汇总 terminal snapshot 文本
-///
 /// 预期结果：
 ///   - 正断言：runtime.workspace_root() 返回 canonical root
 ///   - 正断言：屏幕文本包含 `RUNTIME_PWD:{root}`
@@ -66,19 +63,16 @@ fn test_workspace_runtime_spawns_terminal_in_workspace_root() {
 }
 
 /// workspace Runtime 新建 agent-backed live node 时应继承 workspace root。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   workspace root = temp_dir/multisoul-runtime-agent-cwd-{pid}
 ///   agent profile = Claude（profile 只影响 canvas 描述，测试命令替代真实 claude CLI）
 ///   command = /bin/sh -lc "printf 'AGENT_PWD:%s' \"$PWD\"; exit"
 ///   terminal cols/rows = 200×24，避免 temp path 换行
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime::new_for_workspace(root)
 ///   2. spawn_agent_with_command(Claude, command) → command.with_cwd(root)
 ///   3. drain_all 直到命令退出
 ///   4. 汇总 NodeView::Term snapshot 文本
-///
 /// 预期结果：
 ///   - 正断言：Agent 屏幕文本包含 `AGENT_PWD:{root}`
 ///   - 正断言：节点描述仍是 Agent

@@ -5,13 +5,10 @@ use crate::speaking::{
 };
 
 /// SPK-1: Speaking 阶段收到 SpeechStart 应回到 Listening 且 models_resident 不变。
-///
-/// 数据构造：
-///   会话经 Listening → Thinking → Speaking。
+/// 数据构造：会话经 Listening → Thinking → Speaking。
 ///
 /// 执行过程：
 ///   1. handle_barge_in_speech_start
-///
 /// 预期结果：
 ///   - 正断言：返回 true
 ///   - 正断言：phase == Listening
@@ -41,7 +38,6 @@ fn test_barge_in_speech_start_returns_to_listening() {
 }
 
 /// SPK-2: 非 Speaking 阶段忽略 SpeechStart，phase 不变。
-///
 /// 预期结果：
 ///   - 负断言：Listening 下返回 false
 ///   - 正断言：phase 仍为 Listening
@@ -72,13 +68,10 @@ fn test_format_stub_reply_prefixes_transcript() {
 }
 
 /// SPK-4: 未分类麦克风 SpeechStart 可能是 assistant 回声，不得直接截断 Speaking。
-///
-/// 数据构造：
-///   会话经 Listening → Thinking → Speaking；source = UnclassifiedMicrophone。
+/// 数据构造：会话经 Listening → Thinking → Speaking；source = UnclassifiedMicrophone。
 ///
 /// 执行过程：
 ///   1. handle_speaking_speech_start(session, UnclassifiedMicrophone)
-///
 /// 预期结果：
 ///   - 负断言：返回 false，不触发 barge-in；
 ///   - 正断言：phase 仍为 Speaking，完整 TTS 可继续播放。

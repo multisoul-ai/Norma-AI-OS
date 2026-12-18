@@ -458,16 +458,13 @@ mod tests {
     use std::path::Path;
 
     /// 顶部工作区标题：绝对工作区根目录只显示末级项目名称。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   workspace root = `/Users/alan/Documents/mybook/multisoul-desktop`
     ///   路径层级数 = 5（Users / alan / Documents / mybook / multisoul-desktop）
     ///   project name = 最末级目录 `multisoul-desktop`
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 将完整绝对工作区路径传入顶部栏标题的展示边界。
     ///   2. 展示边界提取路径的末级目录名，供 GPUI 标题元素渲染。
-    ///
     /// 预期结果：
     ///   - 正断言：标题为 `multisoul-desktop`，让用户识别当前项目。
     ///   - 负断言：标题不应保留 `/Users/alan/Documents/mybook/` 等绝对路径前缀。

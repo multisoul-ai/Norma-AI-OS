@@ -99,16 +99,13 @@ fn open(
 }
 
 /// 场景：Grok 的 ask_user_question 进入岛待答，Bash 不进入；写完 deny 后卡片结束。
-///
 /// 数据构造：
 ///   一张 Grok 卡片，session sess-spike，tool_use_id call-spike
 ///   选择第 0 个选项 Blue
-///
 /// 执行过程：
 ///   1. SessionStart 后接收 PreToolUse(ask_user_question)
 ///   2. 尝试把 Bash 登记成问题，必须失败
 ///   3. 岛内提交 Blue，写出 hook stdout，再结算 deny
-///
 /// 预期结果：
 ///   - 正断言：待答 provider 是 Grok，结算后为 Answered 且不再阻塞
 ///   - 负断言：结算前仍是 Submitted，不能把未写出的 hook 当成已答

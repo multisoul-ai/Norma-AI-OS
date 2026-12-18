@@ -365,16 +365,13 @@ mod tests {
     use super::{should_reconcile_orchestration_integrations, OrchestrationBootstrap};
 
     /// 启动期编排升级：普通 App 自动 reconcile，canonical 预览不得触碰本机安装状态。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   startup modes = normal(1) + visual preview(1) + isolated test(1) = 3 cases
     ///   expected reconciles = normal startup(1) + visual preview(0) + isolated test(0) = 1
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 普通启动传入 `visual_preview=false` → 自动 reconcile 已授权 Provider。
     ///   2. canonical 截图启动传入 `visual_preview=true` → 跳过 reconcile，保留固定验收数据。
     ///   3. 隔离测试传入 `Skip` → 不得扫描或改写真实用户目录。
-    ///
     /// 预期结果：
     ///   - 正断言：普通启动必须自动修复 App 升级造成的受管组件漂移。
     ///   - 负断言：视觉预览不得读写本机编排组件，避免污染 canonical 状态。

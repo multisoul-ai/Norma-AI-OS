@@ -1,18 +1,15 @@
 use crate::AsrModelId;
 
 /// ASR-ID-1：模型 ID 必须是可持久化的非空不可变身份。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   valid id   = "zipformer-streaming-zh-int8-2025-06-30"，包含精确版本
 ///   newer id   = "zipformer-streaming-zh-int8-2026-01-01"，版本日期不同
 ///   empty id   = "   "，trim 后长度 = 0
 ///   JSON count = 1 个字符串值，不包含路径或模型字节
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. parse(valid) → 生成 AsrModelId
 ///   2. 序列化后再反序列化 → 恢复同一身份
 ///   3. parse(empty) → 拒绝空身份
-///
 /// 预期结果：
 ///   - 正断言：有效 ID 序列化往返后保持不变
 ///   - 负断言：空白 ID 不能构造成模型身份

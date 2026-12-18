@@ -2,13 +2,10 @@ use crate::session::{DialoguePhase, DialogueSession};
 use crate::DialogueError;
 
 /// DS-1: 开始聆听后进入 Listening，且模型驻留标志为 true。
-///
-/// 数据构造：
-///   新建 DialogueSession，初始 phase=Idle，models_resident=false。
+/// 数据构造：新建 DialogueSession，初始 phase=Idle，models_resident=false。
 ///
 /// 执行过程：
 ///   1. 调用 on_listening_started()
-///
 /// 预期结果：
 ///   - 正断言：phase == Listening
 ///   - 正断言：models_resident == true
@@ -41,13 +38,10 @@ fn test_listening_started_enters_listening_with_models_resident() {
 }
 
 /// DS-2: 停止聆听后回到 Idle，但 models_resident 仍为 true。
-///
-/// 数据构造：
-///   会话先 on_listening_started()，models_resident=true。
+/// 数据构造：会话先 on_listening_started()，models_resident=true。
 ///
 /// 执行过程：
 ///   1. on_listening_stopped()
-///
 /// 预期结果：
 ///   - 正断言：phase == Idle
 ///   - 正断言：models_resident 仍为 true（模型不卸载）
@@ -74,13 +68,10 @@ fn test_listening_stopped_returns_idle_keeps_models_resident() {
 }
 
 /// DS-3: 窗口关闭后 models_resident 变为 false。
-///
-/// 数据构造：
-///   会话曾 on_listening_started()，models_resident=true。
+/// 数据构造：会话曾 on_listening_started()，models_resident=true。
 ///
 /// 执行过程：
 ///   1. on_window_closed()
-///
 /// 预期结果：
 ///   - 正断言：phase == Idle
 ///   - 正断言：models_resident == false
@@ -107,12 +98,10 @@ fn test_window_closed_clears_models_resident() {
 }
 
 /// DS-4: 完整一轮：final utterance → Thinking → reply ready → Speaking。
-///
 /// 执行过程：
 ///   1. on_listening_started() → Listening
 ///   2. on_utterance_final() → Thinking
 ///   3. on_reply_ready() → Speaking
-///
 /// 预期结果：
 ///   - 每步 Result 为 Ok
 ///   - 最终 phase == Speaking
@@ -202,16 +191,13 @@ fn test_background_report_from_idle_is_rejected() {
 }
 
 /// DS-4d：明确来自单次语音指令的延迟报告可以从 Idle 占用回复播放槽。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial phase = Idle：单次语音的静默入队回复已经结束
 ///   deferred reports = 1：真实 Agent 派发回执
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 新建会话并保持 Idle
 ///   2. 调用 on_deferred_single_voice_report_pending
 ///   3. 调用 on_reply_ready 复用正常 TTS 状态迁移
-///
 /// 预期结果：
 ///   - 正断言：明确的延迟单次语音报告从 Idle 进入 Thinking，再进入 Speaking
 ///   - 负断言：通用 on_report_pending 的 Idle 拒绝规则仍由 DS-4c 保持
@@ -242,13 +228,10 @@ fn test_deferred_single_voice_report_can_start_from_idle() {
 }
 
 /// DS-5: 播放结束且 keep_listening=true 时回到 Listening。
-///
-/// 数据构造：
-///   会话处于 Speaking（经 Listening → Thinking → Speaking）。
+/// 数据构造：会话处于 Speaking（经 Listening → Thinking → Speaking）。
 ///
 /// 执行过程：
 ///   1. on_playback_finished_or_interrupted(true)
-///
 /// 预期结果：
 ///   - 正断言：phase == Listening
 #[test]
@@ -273,11 +256,9 @@ fn test_playback_finished_with_keep_listening_returns_to_listening() {
 }
 
 /// DS-6: 播放结束且 keep_listening=false 时回到 Idle。
-///
 /// 执行过程：
 ///   1. 会话在 Speaking
 ///   2. on_playback_finished_or_interrupted(false)
-///
 /// 预期结果：
 ///   - 正断言：phase == Idle
 ///   - 负断言：phase != Listening
@@ -303,7 +284,6 @@ fn test_playback_finished_without_keep_listening_returns_to_idle() {
 }
 
 /// DS-7: 非 Listening 阶段调用 on_utterance_final 应返回 Err，不 panic。
-///
 /// 预期结果：
 ///   - 负断言：Idle 下 on_utterance_final 返回 Err
 ///   - 正断言：phase 仍为 Idle
@@ -325,7 +305,6 @@ fn test_utterance_final_from_idle_returns_error() {
 }
 
 /// DS-8: 非 Thinking 阶段调用 on_reply_ready 应返回 Err。
-///
 /// 预期结果：
 ///   - 负断言：Listening 下 on_reply_ready 返回 Err
 #[test]

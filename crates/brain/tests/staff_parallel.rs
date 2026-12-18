@@ -135,12 +135,10 @@ fn different_tasks_run_in_parallel_with_their_own_tokens() {
 ///
 /// 数据构造：任务 a 的消息含 FAKE_HOLD。假适配器一直睡到放行文件出现；
 /// 本测试不创建该文件，也不设置 prompt_timeout（默认不限时，不会在 180 秒被掐掉）。
-///
 /// 执行过程：
 ///   1. 请求任务，等到回复状态为 Running
 ///   2. release_scope 置上这条路由的取消位
 ///   3. 等到回复离开 Running
-///
 /// 预期结果：
 ///   - 正断言：状态是 ReplyStatus::Stopped
 ///   - 负断言：不是 ReplyStatus::Failed，也不是仍在 Running

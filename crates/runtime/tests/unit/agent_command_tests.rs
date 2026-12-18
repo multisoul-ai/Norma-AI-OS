@@ -4,17 +4,14 @@ use canvas::AgentProfile;
 use storage::{NodeSession, NodeSessionKind};
 
 /// Grok Build Agent：Runtime 必须通过用户 login shell 启动官方 `grok` TUI。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   shell argv 段数 = 2：`-lic` + `exec grok`
 ///   `-lic` = login(`l`) + interactive(`i`) + command(`c`)，使 GUI 进程读取用户 PATH
 ///   权限参数数量 = 0：一期保留 Grok 官方默认 `ask`，不自动附加 `--always-approve`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 `Runtime::agent_command(AgentProfile::Grok)`
 ///   2. Runtime 构造 `/bin/zsh -lic` 命令
 ///   3. zsh 以 `exec grok` 替换自身并进入 Grok Build TUI
-///
 /// 预期结果：
 ///   - 正断言：命令精确为 `/bin/zsh -lic "exec grok"`
 ///   - 正断言：命令包含官方 CLI 名称 `grok`
@@ -45,18 +42,15 @@ fn grok_agent_command_starts_official_tui_without_bypassing_approvals() {
 }
 
 /// Grok Build 会话恢复：已保存的 hook session_id 必须传给官方 `--resume` 参数。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 21
 ///   session_id = `grok-session-21`，由 SessionStart hook 缓存到项目 NodeSession
 ///   workspace_root = `/tmp/norma-grok-workspace`
 ///   恢复候选数量 = 2：保存值 1 + 后台发现值 1；保存值优先级更高
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 profile=Grok 且带保存 session_id 的 Agent NodeSession
 ///   2. 调用公开测试 seam 构造恢复命令，并传入冲突的发现值
 ///   3. Runtime 选择保存值并生成 `grok --resume <ID>`
-///
 /// 预期结果：
 ///   - 正断言：命令包含 `grok --resume 'grok-session-21'`
 ///   - 正断言：cwd 保持为当前 workspace
@@ -100,21 +94,18 @@ fn grok_agent_restore_uses_saved_hook_session_id() {
 }
 
 /// Claude/Codex/OpenCode Agent profile 映射到精确的启动命令。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   Claude profile → /bin/zsh -lic "exec claude --dangerously-skip-permissions"
 ///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
 ///   OpenCode profile → /bin/zsh -lic "exec \"${OPENCODE_BIN:-opencode}\""
 ///   InfCode profile → /bin/zsh -lic "exec \"${INFCODE_BIN:-infcode}\" --yolo"
 ///   使用 -lic：login shell 先读 ~/.zprofile，再以交互模式读取 ~/.zshrc，exec 替换 shell 进程
-///
 /// 执行过程：
 ///   1. Runtime::agent_command(Claude)
 ///   2. Runtime::agent_command(Codex)
 ///   3. Runtime::agent_command(OpenCode)
 ///   4. Runtime::agent_command(InfCode)
 ///   5. 分别检查 program 与 args
-///
 /// 预期结果：
 ///   - 正断言：Claude/Codex/OpenCode/InfCode program 都是 /bin/zsh
 ///   - 正断言：Claude/Codex/OpenCode/InfCode args 精确匹配计划中的命令
@@ -180,19 +171,16 @@ fn test_agent_command_specs_are_exact() {
 }
 
 /// Codex agent restore 应使用保存的 session_id 构造交互式 resume 命令。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   profile = Codex
 ///   session_id = "019f1bdb-40df-7813-8057-60f429c38986"
 ///   discovered_session_id = "019f-latest-but-wrong"（同工作空间最新文件，不属于此卡片）
 ///   workspace_root = "/tmp/multisoul-codex-workspace"
 ///   NodeSession.kind = Agent，因此应允许 profile-specific resume
-///
 /// 执行过程：
 ///   1. 构造带 Codex session_id 的 NodeSession
 ///   2. 调用 Agent 恢复命令构造边界，同时传入冲突的后台发现结果
 ///   3. 检查 args 中 Codex 使用持久化的 `resume <session_id>`，并包含 workspace `--cd`
-///
 /// 预期结果：
 ///   - 正断言：命令包含 `codex`、`resume`、session_id、`--cd`
 ///   - 负断言：Codex restore 不应回退到 fresh command（即缺少 resume）
@@ -243,16 +231,13 @@ fn test_restore_codex_agent_uses_saved_session_id_for_resume() {
 }
 
 /// T-title-1: 首次 UserPromptSubmit 将 task_title 写入 runtime，后续调用不覆盖。
-///
 /// 数据构造：
 ///   node_id = 1, profile = Claude
 ///   第一次 apply_agent_task_update task_title = Some("帮我重构")
 ///   第二次 apply_agent_task_update task_title = Some("现在再做别的")
-///
 /// 执行过程：
 ///   1. 两次 apply_agent_task_update，task_title 分别为 Some("帮我重构") 和 Some("现在再做别的")
 ///   2. 读取 runtime.agent_task_title(node_id)
-///
 /// 预期结果：
 ///   - 正断言：agent_task_title 为 "帮我重构"（首次写入，锁定）
 ///   - 负断言：不应为 "现在再做别的"（第二次不应覆盖）
@@ -299,15 +284,12 @@ fn test_task_title_locked_on_first_set() {
 }
 
 /// T-title-2: task_title 为 None 时不写入，agent_task_title 返回 None。
-///
 /// 数据构造：
 ///   node_id = 1, profile = Codex
 ///   apply_agent_task_update task_title = None
-///
 /// 执行过程：
 ///   1. apply_agent_task_update task_title = None
 ///   2. 读取 runtime.agent_task_title(node_id)
-///
 /// 预期结果：
 ///   - 正断言：agent_task_title 返回 None
 #[test]
@@ -342,15 +324,12 @@ fn test_task_title_none_does_not_write() {
 }
 
 /// T-title-3: 节点被移除后，task_title 也应清除。
-///
-/// 数据构造：
-///   node_id = 1, profile = Claude, task_title = "test task"
+/// 数据构造：node_id = 1, profile = Claude, task_title = "test task"
 ///
 /// 执行过程：
 ///   1. 写入 task_title
 ///   2. runtime.remove_node(node_id)
 ///   3. 读取 runtime.agent_task_title(node_id)
-///
 /// 预期结果：
 ///   - 正断言：agent_task_title 返回 None
 #[test]
@@ -385,20 +364,17 @@ fn test_task_title_cleared_on_node_remove() {
 }
 
 /// Claude Agent 恢复在持久化 session_id 缺失时，应使用后台发现的工作空间历史会话。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   profile = Claude
 ///   NodeSession.kind = Agent
 ///   NodeSession.session_id = None（旧库未持久化 hook session id）
 ///   discovered_session_id = "claude-session-from-history"（后台扫描发现的历史会话）
 ///   workspace_root = "/tmp/multisoul-claude-workspace"
-///
 /// 执行过程：
 ///   1. 构造 session_id=None 的 Claude NodeSession
 ///   2. 后台会话发现返回 claude-session-from-history
 ///   3. 调用 Agent 恢复命令构造边界，合并持久化值与后台发现结果
 ///   4. 检查命令进入 `claude --resume claude-session-from-history`
-///
 /// 预期结果：
 ///   - 正断言：命令包含 `--resume` 与 claude-session-from-history
 ///   - 负断言：命令不得退回不带 `--resume` 的全新 Claude Session
@@ -432,19 +408,16 @@ fn test_restore_claude_agent_without_saved_id_uses_background_discovery() {
 }
 
 /// T-title-4: 新 session 开始（Ready 状态）时，旧 task_title 被清除，允许新 prompt 写入。
-///
 /// 数据构造：
 ///   node_id = 1, profile = Claude
 ///   第一次 UserPromptSubmit task_title = "旧任务"
 ///   之后触发 SessionStart → Ready 状态
 ///   第二次 UserPromptSubmit task_title = "新任务"
-///
 /// 执行过程：
 ///   1. apply_agent_task_update task_title=Some("旧任务"), to=Thinking
 ///   2. apply_agent_task_update task_title=None, to=Ready（SessionStart）
 ///   3. apply_agent_task_update task_title=Some("新任务"), to=Thinking
 ///   4. 读取 runtime.agent_task_title(node_id)
-///
 /// 预期结果：
 ///   - 正断言：agent_task_title 为 "新任务"（新 session 的首次 prompt）
 ///   - 负断言：不应为 "旧任务"（旧 session 的标题已被 Ready 状态清除）

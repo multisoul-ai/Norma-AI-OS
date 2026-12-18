@@ -1,14 +1,12 @@
 use super::TerminalGrid;
 
 /// OSC 8 文件链接：标签被 CLI 换行后，两行都应打开语义目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   URI = file:///tmp/docs/report.md；标签两行分别为 docs/ 和 report.md。
 ///   grid = 20 cols × 4 lines；最长标签 9 cells < 20，CRLF 是主动换行。
 /// 执行过程：
 ///   1. 写入 OSC 8 开始、两行标签与结束序列。
 ///   2. 分别点击第 0 行与第 1 行的首字符。
-///
 /// 预期结果：
 ///   - 两行均返回完整 URI，不返回标签残段。
 #[test]
@@ -35,15 +33,13 @@ fn test_preview_osc8_target_survives_label_newline() {
 }
 
 /// CLI 主动折行路径：任一行命中均提供完整候选，不把普通相邻文件拼接。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   第一行 = 两格缩进 + /project/docs/（14 cells）= 16 cells。
 ///   第二行 = 两格缩进 + quality/report.md（17 cells）= 19 cells。
 ///   width = 30，完整首行需 16 + 17 = 33 > 30，因此 CLI 在目录后换行。
 /// 执行过程：
 ///   1. 用 CRLF 写入两行，分别提取第一行、第二行候选。
 ///   2. 写入两个完整独立文件，确认它们不被拼接。
-///
 /// 预期结果：
 ///   - 两个点击位置都含 /project/docs/quality/report.md。
 ///   - 独立文件仍各自命中，候选中不存在错误拼接路径。
@@ -81,21 +77,18 @@ fn test_preview_candidates_recover_cli_wrapped_path() {
 }
 
 /// 自动折行的 Preview 路径：点击任一视觉行都应恢复同一个完整本机文件目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   path = "docs/design-docs/assets/voice-input-overflow/prototype-a-floating-voice-draft.png"
 ///   path length = 81 ASCII cells
 ///   control grid width = 100 cols > path(81)，路径保持单行
 ///   wrapped grid width = 66 cols
 ///   row 0 = path[0..66]，结尾为 "floating-"；row 1 = 剩余 81 - 66 = 15 cells
 ///   点击 A = row 0,col 0；点击 B = row 1,col 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先把完整路径写入 100 列 control grid，确认同一文本在不折行时可识别。
 ///   2. 再连续写入 66 列 ANSI grid，触发终端软折行而不插入换行符。
 ///   3. 确认折行边界和 `soft_wrap` 标记，再从两行分别调用 `preview_path_at`。
 ///   4. 比较两次命中是否都还原为写入前的 81 字符路径。
-///
 /// 预期结果：
 ///   - 正断言：同一路径在 100 列 control grid 中可识别，排除路径格式校验问题。
 ///   - 正断言：66 列网格折行边界无额外空白，且首行带 `soft_wrap`。
@@ -160,18 +153,15 @@ fn test_snapshot_detects_preview_path_across_terminal_soft_wrap() {
 }
 
 /// 真实换行的两个路径片段：不得被误拼成一个可点击 Preview 目标。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first = "docs/design-docs/assets/voice-input-overflow/prototype-a-floating-"，66 cells
 ///   second = "voice-draft.png"，15 cells
 ///   input = first + CRLF(2 bytes) + second
 ///   grid width = 100 cols > first(66)，因此换行来自 CRLF，不是终端软折行
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 把两个片段用真实 CRLF 写入 100 列 ANSI grid。
 ///   2. 确认第一行不带 `soft_wrap`。
 ///   3. 分别从两行调用 `preview_path_at`。
-///
 /// 预期结果：
 ///   - 正断言：真实换行边界保持为非 soft-wrap。
 ///   - 负断言：第一行和第二行都不得被拼成完整路径或独立 Preview 目标。
@@ -215,15 +205,13 @@ fn test_snapshot_does_not_join_preview_path_fragments_across_hard_newline() {
 }
 
 /// 三行路径与不支持的语义链接：完整路径可恢复，语义目标不能被标签覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   width = 20；两格缩进 + /project/docs/(14) + design-docs/(12) = 28 > 20；
 ///   两格缩进 + design-docs/(12) + report-name.md(14) = 28 > 20，形成三行。
 ///   对照标签为 docs/report.md，实际 OSC 8 目标为 ssh://host/private.md。
 /// 执行过程：
 ///   1. 对三行路径的中间行和末行调用候选提取。
 ///   2. 对 SSH 目标的文件形标签调用候选提取。
-///
 /// 预期结果：
 ///   - 中间行和末行都包含完整路径候选。
 ///   - SSH 链接不能退回可打开的本机文件标签。
@@ -265,7 +253,6 @@ fn test_preview_candidates_keep_multiline_paths_and_semantic_boundaries() {
 /// 数据构造：52 列网格，第 0 行 `SHA-256 和完整验证记录：artifacts/dev-local-package-`（恰好占满），
 /// 第 1 行 `20261030-102859/verification.md`，二者之间为 CLI 硬换行；
 /// 另有单行 `验证记录：docs/a.md`。
-///
 /// 预期结果：
 ///   - 正断言：折行候选包含不带前缀的完整路径，点击两行都能得到。
 ///   - 正断言：单行路径的区间起点在「：」之后。

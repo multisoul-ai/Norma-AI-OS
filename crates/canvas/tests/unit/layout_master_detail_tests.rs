@@ -10,8 +10,7 @@ fn approx_rect(a: CanvasRect, b: CanvasRect) -> bool {
 }
 
 /// Master/detail 布局：四张卡时 master 占左侧 2/3，另外三张在右侧 1/3 纵向自适应。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ordered_ids = [1,2,3,4]，master_id = 1
 ///   area = origin(0,0), size(1000x600)
 ///   safe_area = 0 → usable = 1000x600
@@ -22,12 +21,10 @@ fn approx_rect(a: CanvasRect, b: CanvasRect) -> bool {
 ///   detail area = x=650.6667,w=349.3333；三张 detail 单列：
 ///     tile_width = 349.3333 - 16*2 = 317.3333
 ///     tile_height = (600 - 16*4) / 3 = 178.6667
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 识别 master_id=1 存在于 ordered_ids
 ///   2. 在安全区内按 2/3 master + 1/3 detail 切分
 ///   3. master 放入左侧 2/3；[2,3,4] 交给响应式网格放入右侧 1/3
-///
 /// 预期结果：
 ///   - 正断言：id=1 位于左侧 2/3 master 区
 ///   - 正断言：id=2/id=3/id=4 位于右侧 1/3 同一列并纵向排列
@@ -91,17 +88,14 @@ fn test_master_detail_layout_places_master_left_and_details_right_column() {
 }
 
 /// Master/detail 布局：master 是中间节点时，右侧 detail 保持原文档顺序并排除 master。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ordered_ids = [1,2,3,4]，master_id = 3
 ///   detail_ids 应为 [1,2,4]，不能排序为 [1,2,3] 或把 master 留在右侧
 ///   area/gap 与上个测试相同，因此左侧 2/3 master bounds 仍为 (16,16,634.6667,568)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从 ordered_ids 过滤 master_id=3
 ///   2. 输出顺序为 master assignment 在前，detail assignments 之后按 [1,2,4]
 ///   3. 检查输出 id 顺序与 bounds
-///
 /// 预期结果：
 ///   - 正断言：第一个 assignment 是 master id=3
 ///   - 正断言：右侧 detail 顺序为 id=1、id=2、id=4
@@ -147,15 +141,12 @@ fn test_master_detail_layout_keeps_detail_order_when_master_is_middle_node() {
 }
 
 /// Master/detail 布局：master_id 不存在时返回空布局，避免错误移动全部卡片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   ordered_ids = [1,2,4]，master_id = 3
 ///   3 不在节点列表中，说明 hover/selection 目标已失效
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. compute_master_detail_layout 先检查 master_id 是否存在
 ///   2. 不存在 → 返回空 Vec
-///
 /// 预期结果：
 ///   - 正断言：结果为空，调用方可回退普通 reflow 或忽略
 ///   - 负断言：结果不应包含 id=1，避免失效 master 触发错误布局

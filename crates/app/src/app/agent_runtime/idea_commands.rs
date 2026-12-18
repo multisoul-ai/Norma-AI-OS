@@ -61,7 +61,7 @@ pub(crate) struct IdeaFlight {
     pub(crate) user_initiated: bool,
 }
 
-/// 想法派发的飞行起点；左抽屉已移除，使用固定的屏幕左侧位置。
+/// 想法派发的飞行起点；使用固定的屏幕左侧位置。
 pub(super) fn drawer_origin() -> DispatchVisualOrigin {
     DispatchVisualOrigin::IdeaRow { x: 140, y: 240 }
 }

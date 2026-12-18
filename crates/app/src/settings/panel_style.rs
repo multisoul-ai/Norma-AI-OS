@@ -1,5 +1,3 @@
-//! Shared Settings panel style helpers.
-//!
 //! Theme colors are `0xRRGGBBAA` (alpha in the low byte). Keep `with_alpha` in
 //! that layout — swapping to AARRGGBB turns panel fills into bright red.
 

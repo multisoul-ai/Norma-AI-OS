@@ -6,19 +6,16 @@ use super::super::{
 use canvas::AgentProfile;
 
 /// 子委派审计：来源、父/根引用、目标与运行实例身份应完整持久化并可按 task_ref 查询。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions = 2：Alan(id=1) + Bella(id=2)
 ///   runtime_instance_id = "runtime-a"
 ///   runtime_task_id = 7；task_ref = "runtime-a:7"
 ///   parent/root = "runtime-a:1"
 ///   source_node_id=101；target_node_id=102
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 与 Bella 定义。
 ///   2. 通过 orchestration create seam 写入 Alan → Bella 子任务。
 ///   3. 按 task_ref 查询并逐字段核对来源、父/根、目标和状态。
-///
 /// 预期结果：
 ///   - 正断言：所有关系字段与输入一致，状态为 Queued、tracking=Managed。
 ///   - 负断言：source_definition_id 不得被目标 Bella id 覆盖，task_ref 不得为空。
@@ -123,17 +120,14 @@ fn orchestration_task_persists_runtime_source_parent_root_and_target_fields() {
 }
 
 /// 任务结果审计：终态更新必须把 Agent 最终回复绑定到精确 runtime task。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime_task_id = 7；task_ref = "runtime-a:7"
 ///   result.text = "测试通过，共 12 项"，11 个字符 < 1200 字符上限
 ///   result.truncated = false；terminal state = Done
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Bella 定义和一条 Submitted 编排任务审计。
 ///   2. 以 runtime_task_id=7 原子写入 Done 与 captured result。
 ///   3. 按 task_ref 重新读取任务记录。
-///
 /// 预期结果：
 ///   - 正断言：任务状态为 Done，结果正文和 truncated=false 均被保留。
 ///   - 正断言：结果记录明确存在，即使正文列本身允许 NULL。
@@ -208,18 +202,15 @@ fn terminal_update_persists_result_for_exact_runtime_task() {
 }
 
 /// Agent 子委派后台写入：父子引用与来源信息必须通过同一串行 writer 原样落库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime_instance_id = "runtime-a"
 ///   task_ref = "runtime-a:2"
 ///   parent/root = "runtime-a:1"
 ///   source_definition/node = 1/101；target_definition/node = 2/202
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建来源和目标两个 Agent Definition。
 ///   2. 通过 BackgroundAgentDispatchStore enqueue 一条 orchestration 审计记录。
 ///   3. flush 等待后台 SQLite 写入，再按 task_ref 精确读取。
-///
 /// 预期结果：
 ///   - 正断言：来源、目标、父任务、根任务和 Provider 全部保留。
 ///   - 负断言：后台写入不得降级成 task_ref 为空的旧记录。
@@ -297,17 +288,14 @@ fn background_dispatch_store_persists_orchestration_lineage_without_foreground_s
 }
 
 /// App 重启清理：所有非终态审计行转为 Interrupted，终态记录保持不变。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   非终态 = 4：accepted、queued、submitted、untracked
 ///   终态 = 1：done
 ///   总记录 = 5；预期 interrupted ids = 前 4 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入同一目标的五种状态记录。
 ///   2. 调用 mark_incomplete_interrupted 模拟新 App 运行实例启动。
 ///   3. 读取五条记录，逐条核对清理结果。
-///
 /// 预期结果：
 ///   - 正断言：accepted/queued/submitted/untracked 全部变为 Interrupted。
 ///   - 正断言：done 保持 Done，清理返回恰好四个 id。

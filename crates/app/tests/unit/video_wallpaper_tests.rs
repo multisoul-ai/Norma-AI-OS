@@ -8,18 +8,15 @@ fn failed_slot(path: &str) -> VideoWallpaperState {
 }
 
 /// 导览与视频合成层协调：模态可见时所有页面必须释放视频路径，关闭后恢复原路径。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   requested video paths = 1（/tmp/canvas.mp4）
 ///   guide visibility states = hidden(1) + visible(1) = 2
 ///   allowed paths while hidden = 1
 ///   allowed paths while visible = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在导览不可见时传入 Canvas 视频路径。
 ///   2. 在导览可见时传入相同视频路径。
 ///   3. 比较共享视频槽在两种模态状态下的解析结果。
-///
 /// 预期结果：
 ///   - 正断言：导览不可见时保留原视频路径，关闭导览可恢复播放。
 ///   - 负断言：导览可见时返回 None，避免原生 Surface 旧帧盖住 GPUI 模态。
@@ -46,14 +43,11 @@ fn test_feature_guide_releases_shared_video_wallpaper_path() {
 }
 
 /// Failed slot with the same path should not restart decode.
-///
 /// Data setup:
 ///   slot.path = "/tmp/a.mov"; resolved.path = "/tmp/a.mov"; is_video = true
-///
 /// Execution:
 ///   1. decide_video_sync sees a video wallpaper request.
 ///   2. It compares the failed slot path with the resolved path.
-///
 /// Expected:
 ///   - Positive: action is Keep because retrying the same failed asset can spin.
 ///   - Negative: action is not Restart for the same path.
@@ -74,14 +68,11 @@ fn test_failed_slot_same_path_does_not_restart() {
 }
 
 /// Failed slot with a new path should restart decode.
-///
 /// Data setup:
 ///   slot.path = "/tmp/a.mov"; resolved.path = "/tmp/b.mov"; is_video = true
-///
 /// Execution:
 ///   1. decide_video_sync sees a video wallpaper request.
 ///   2. It compares the failed slot path with the newly resolved path.
-///
 /// Expected:
 ///   - Positive: action is Restart with "/tmp/b.mov".
 ///   - Negative: action is not Keep because the requested asset changed.
@@ -104,14 +95,11 @@ fn test_failed_slot_different_path_restarts() {
 }
 
 /// Existing video slot should clear when wallpaper kind is not video.
-///
 /// Data setup:
 ///   slot.path = "/tmp/a.mov"; is_video = false; resolved.path = none
-///
 /// Execution:
 ///   1. decide_video_sync sees a non-video wallpaper kind.
 ///   2. It returns the cleanup action for the existing slot.
-///
 /// Expected:
 ///   - Positive: action is Clear.
 ///   - Negative: action is not Keep because the video worker must be cancelled.
@@ -132,14 +120,11 @@ fn test_failed_slot_cleared_when_kind_not_video() {
 }
 
 /// Empty slot with a resolved video path should start decode.
-///
 /// Data setup:
 ///   slot = none; resolved.path = "/tmp/a.mov"; is_video = true
-///
 /// Execution:
 ///   1. decide_video_sync sees there is no current slot.
 ///   2. It builds a Restart action from the resolved path.
-///
 /// Expected:
 ///   - Positive: action is Restart with "/tmp/a.mov".
 ///   - Negative: action is not Keep because no frame worker exists yet.
@@ -161,14 +146,11 @@ fn test_none_slot_video_kind_restarts() {
 }
 
 /// Empty slot with an unresolved video path should keep state unchanged.
-///
 /// Data setup:
 ///   slot = none; resolved.path = none; is_video = true
-///
 /// Execution:
 ///   1. decide_video_sync sees the wallpaper kind is video.
 ///   2. It cannot resolve a path, so it avoids starting a worker.
-///
 /// Expected:
 ///   - Positive: action is Keep.
 ///   - Negative: action is not Restart because there is no concrete file.
@@ -188,14 +170,11 @@ fn test_none_slot_unresolvable_path_keeps() {
 }
 
 /// Empty slot with non-video wallpaper should keep state unchanged.
-///
 /// Data setup:
 ///   slot = none; resolved.path = none; is_video = false
-///
 /// Execution:
 ///   1. decide_video_sync sees a non-video wallpaper kind.
 ///   2. It sees there is no current video slot to clear.
-///
 /// Expected:
 ///   - Positive: action is Keep.
 ///   - Negative: action is not Clear because no video worker exists.
@@ -215,13 +194,10 @@ fn test_none_slot_non_video_keeps() {
 }
 
 /// Identical slot and worker paths should match.
-///
 /// Data setup:
 ///   current.path = "/tmp/a.mov"; spawned.path = "/tmp/a.mov"
-///
 /// Execution:
 ///   1. slot_path_matches compares both paths by value.
-///
 /// Expected:
 ///   - Positive: identical paths return true.
 ///   - Negative: this case must not return false, or poll loops will stop early.
@@ -241,13 +217,10 @@ fn test_slot_path_matches_same_path() {
 }
 
 /// Different slot and worker paths should not match.
-///
 /// Data setup:
 ///   current.path = "/tmp/a.mov"; spawned.path = "/tmp/b.mov"
-///
 /// Execution:
 ///   1. slot_path_matches compares both paths by value.
-///
 /// Expected:
 ///   - Positive: different paths return false.
 ///   - Negative: this case must not return true, or stale workers can update UI.
@@ -267,17 +240,14 @@ fn test_slot_path_matches_different_path() {
 }
 
 /// VW-LIFECYCLE-1：同一路径视频快速重启后，旧 poll 必须失去新槽所有权。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   video paths = 1（`/tmp/a.mov`，Clear 前后路径相同）
 ///   mailbox tokens = old(1) + restarted(1) = 2
 ///   expected active poll owners = 1（仅 restarted token）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 old mailbox 模拟 Clear 前的解码槽与 poll。
 ///   2. 用 restarted mailbox 模拟导览关闭后立即恢复的同路径新槽。
 ///   3. 分别校验新 poll 与旧 poll 对 restarted 槽的所有权。
-///
 /// 预期结果：
 ///   - 正断言：restarted token 与新槽匹配，新的 40ms poll 可以继续。
 ///   - 负断言：old token 即使路径相同也不得匹配，旧 poll 必须退出。
@@ -312,17 +282,14 @@ fn test_same_path_restart_rejects_stale_video_poll_owner() {
 }
 
 /// VW-SETTINGS-1：Settings 遮住 Canvas 时，视频新帧不得请求整窗重绘。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   mailbox state_changed = true（后台解码器交付一帧新视频）
 ///   settings states = 2（closed 作为正对照，open 验证遮罩降载）
 ///   foreground cadence = 40ms（每秒约 1,000 / 40 = 25 次潜在 repaint）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 模拟视频 mailbox 已将新帧交换到 App state。
 ///   2. 在 Settings 关闭时解析 repaint 决策。
 ///   3. 保持新帧状态不变，仅打开 Settings，再次解析 repaint 决策。
-///
 /// 预期结果：
 ///   - 正断言：Settings 关闭时新视频帧必须刷新可见壁纸。
 ///   - 负断言：Settings 打开时新视频帧不得以约 25fps 重绘被遮住的 Canvas。
@@ -344,8 +311,7 @@ fn test_video_wallpaper_repaint_pauses_while_settings_occludes_canvas() {
 }
 
 /// V-PTS-1：视频 worker 必须按相邻帧 PTS 等待，并扣除本帧已经消耗的解码时间。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   previous_pts = 2,000,000µs
 ///   current_pts  = 2,033,333µs（约 30fps，帧间隔 33,333µs）
 ///   decode_time  = 5,000µs
@@ -353,14 +319,12 @@ fn test_video_wallpaper_repaint_pauses_while_settings_occludes_canvas() {
 ///   first_frame  = previous None + current 0ms → 0ms（首帧立即显示）
 ///   fallback     = 40ms - 10ms = 30ms（缺少 PTS 时保持旧约 25fps 行为）
 ///   max_gap      = 1,000ms，安全上限 = 250ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 计算正常 30fps 相邻帧的剩余等待时间
 ///   2. 模拟第一帧只有 current PTS，检查立即显示
 ///   3. 模拟视频循环后 PTS 从 14.9s 回到 0，检查立即重建时钟
 ///   4. 模拟无 PTS 输入，检查回退到旧 40ms cadence
 ///   5. 模拟 1 秒异常间隙，检查等待被限制到 250ms
-///
 /// 预期结果：
 ///   - 正断言：30fps 帧等待精确为 28,333µs，不再固定 sleep 40ms
 ///   - 正断言：第一帧等待为零
@@ -420,21 +384,18 @@ fn test_video_frame_delay_tracks_pts_without_adding_decode_time() {
 }
 
 /// V-PTS-3：后台视频循环必须消费解码帧 PTS，不得继续在每帧后固定 sleep 40ms。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   production source = video_wallpaper.rs
 ///   正向锚点 = frame.presentation_time() + video_frame_delay
 ///   worker 函数体边界 = `fn decode_video_wallpaper_frames` 到 `#[cfg(test)]`
 ///   旧错误锚点 = std::thread::sleep(Duration::from_millis(VIDEO_PTS_FALLBACK_INTERVAL_MS))
 ///   30fps 旧时长倍率 = 40ms / 33.33ms ≈ 1.20（约慢放 20%）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取真实后台 worker 源码
 ///   2. 截取 `decode_video_wallpaper_frames` 函数体，排除同文件函数定义造成的假阳性
 ///   3. 确认 worker 从每个 DecodedVideoFrame 读取 PTS
 ///   4. 确认 worker 调用已验证的剩余延迟计算
 ///   5. 排除旧固定 40ms thread sleep
-///
 /// 预期结果：
 ///   - 正断言：worker 同时包含 PTS 读取和 `video_frame_delay` 调用
 ///   - 负断言：worker 不得保留固定 40ms sleep，否则 29.93fps 4K 源会慢放

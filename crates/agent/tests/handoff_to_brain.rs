@@ -78,7 +78,6 @@ async fn handoff_passes_the_request_and_rejects_bad_arguments() {
 }
 
 /// 工具定义与系统提示都要提到交接工具，否则模型不会使用它。
-///
 /// 预期结果：
 ///   - 正断言：定义里有 handoff_to_brain，参数只有必填的 request；系统提示提到它
 ///   - 负断言：定义里没有重复的工具名

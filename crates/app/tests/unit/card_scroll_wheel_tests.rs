@@ -3,17 +3,14 @@ use crate::canvas::text_selection::TextPoint;
 use runtime::NodeScroll;
 
 /// 选中拖拽越界自动滚动方向：指针在内容区上方回看历史、下方回到底部、区内不滚动。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   content_height = 240.0（终端内容区高度，示意值）
 ///   local_y = -10.0  → 指针在内容区上方 → 应回看历史（+1）
 ///   local_y = 120.0  → 指针在内容区内 → 不应滚动（0）
 ///   local_y = 260.0  → 指针在内容区下方 → 应回到底部（-1）
-///
 /// 执行过程：
 ///   1. 分别用三个 local_y 调用 terminal_selection_auto_scroll_lines
 ///   2. 检查返回的行方向
-///
 /// 预期结果：
 ///   - 正断言：上方 +1、下方 -1、区内 0
 ///   - 负断言：区内不应产生 ±1 滚动，否则 mouse_move 会误滚动
@@ -42,17 +39,14 @@ fn test_terminal_selection_auto_scroll_lines_direction() {
 }
 
 /// app 层将 terminal-owned wheel 转成 NodeScroll：有正文坐标时用 TermWheel，缺失坐标时回退 TermLines。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   lines = +2，来自 +32px / 16px = 2 行
 ///   text point = row 3, col 7，均在 u16 范围内，应保留为 TermWheel 坐标
 ///   fallback text point = None，说明 session gone 或无法读取 snapshot，应使用旧 TermLines(2)
-///
 /// 执行过程：
 ///   1. terminal_scroll_for_text_point(2, Some(row=3,col=7))
 ///   2. terminal_scroll_for_text_point(2, None)
 ///   3. 分别检查 NodeScroll variant
-///
 /// 预期结果：
 ///   - 正断言：有坐标时返回 TermWheel{lines=2,row=3,col=7}
 ///   - 正断言：无坐标时返回 TermLines(2)，兼容旧 scrollback

@@ -54,7 +54,6 @@ mod tests {
     /// 数据构造：PATH=`/usr/bin:/bin`（无 zcode）；stdin 为空，使兜底 `zsh -l` 立即正常结束。
     ///
     /// 执行过程：以 `/bin/zsh -fc` 运行 `zcode_launch_script("")`。
-    ///
     /// 预期结果：
     ///   - 正断言：输出含 Node 24.14.0、pnpm 10.33.2、仓库链接；兜底 shell 正常退出。
     ///   - 负断言：输出不含 `command not found`（没有走到 exec zcode）。
@@ -80,7 +79,6 @@ mod tests {
     /// zcode 存在时守卫透明：原样 exec 并带上恢复参数，不打印提示。
     ///
     /// 数据构造：临时目录放可执行假 `zcode`（echo 参数），PATH 含该目录；参数 `--resume 'abc'`。
-    ///
     /// 预期结果：
     ///   - 正断言：输出为 `ARGS:--resume abc`。
     ///   - 负断言：不含 `was not found`。

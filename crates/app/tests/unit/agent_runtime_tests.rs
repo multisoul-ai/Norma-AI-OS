@@ -13,18 +13,15 @@ fn echo_factory() -> runtime::PtyFactory {
 }
 
 /// ART-1: 对话模型把内部推理包在 `<think>` 标签中时，可见回复只移除推理并完整保留长正文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   标签外英文正文 = 49 个 Unicode 字符
 ///   历史截断边界   = 15 个 Unicode 字符
 ///   超出历史边界   = 49 - 15 = 34 个 Unicode 字符
 ///   流式事件按真实网络分为 3 块：开始 think、结束 think、英文正文
-///
 /// 执行过程：
 ///   1. 将三个 DialogueTextDelta 交给 Agent 运行时的 reply 提取边界；
 ///   2. 移除完整 `<think>` 区段；
 ///   3. 将剩余正文完整交给 UI 与 TTS。
-///
 /// 预期结果：
 ///   - 正断言：标签外 49 字符英文正文完整保留；
 ///   - 负断言：内部 `<think>` 推理及其标签不得进入中文 TTS，避免产生 OOV 警告。
@@ -127,16 +124,13 @@ fn test_task_interrupted_event_reports_interruption() {
 }
 
 /// ART-4b：用户主动查询任务状态时必须得到完整状态回报，不能截断或落入空回复兜底。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task_id = 12，state = Running，completed_tool_calls = 2
 ///   完整状态文本 = 29 个 Unicode 字符
 ///   超出历史边界 = 29 - 15 = 14 个 Unicode 字符
-///
 /// 执行过程：
 ///   1. 将状态事件转换为完整内部状态文本；
 ///   2. 将面向用户的状态文本完整交给 UI 与 TTS。
-///
 /// 预期结果：
 ///   - 正断言：回复保留任务 id、running 状态和工具调用次数；
 ///   - 负断言：Running 状态不得声称已派发或已成功完成。
@@ -163,18 +157,15 @@ fn test_task_status_event_generates_status_reply() {
 }
 
 /// ART-5：后台事件泵只把真实终态转换为待播报文本，并保留部分派发与取消事实。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   dispatch terminal states = 3：成功 + 部分派发 + 失败
 ///   lifecycle terminal states = 3：无副作用取消 + 部分副作用取消 + 中断
 ///   non-terminal states       = 1：Running
 ///   total cases               = 3 + 3 + 1 = 7
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 逐个调用后台事件泵使用的终态报告映射
 ///   2. 核对成功、混合回执、失败、取消与中断的用户可听文本
 ///   3. 用 Running 验证中间态不会主动进入待播报队列
-///
 /// 预期结果：
 ///   - 正断言：六种终态得到准确文本，部分派发同时保留成功与失败 Agent
 ///   - 负断言：Running 不生成主动语音报告
@@ -298,18 +289,15 @@ fn test_agent_card_command_adapter_creates_multiple_terminals_in_real_runtime() 
 }
 
 /// ART-NORMA-1：生产 AgentCardAdapter 用一次命令创建内置 Agent 并派发任务
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Initial Agent definitions = 0
 ///   `agent_create(codex, task)` calls = 1 → definitions=1、AgentCard=1、active tasks=1
 ///   Additional `agent_assign` calls = 0
 ///   Expected task_id = initial next id 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 headless GPUI 的真实 MultisoulApp 上执行一次带 task 的 Norma `CreateAgent`。
 ///   2. Adapter 创建并激活系统命名的 AgentCard。
 ///   3. Adapter 在同一命令内把完整任务交给生产 FIFO。
-///
 /// 预期结果：
 ///   - 正断言：同一回执为 accepted，并同时包含唯一 node_id 与 task_id=1。
 ///   - 正断言：Coordinator 中存在同一 Agent 的运行任务
@@ -394,17 +382,14 @@ fn test_norma_adapter_creates_builtin_agent_and_dispatches_without_confirmation(
 }
 
 /// ART-8：Hook 终态通知必须区分完成、失败和中断，运行中状态不能提前播报。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent name = Alan
 ///   terminal states = 3：Done、Failed("tests failed")、Ended
 ///   non-terminal states = 1：Thinking
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将 Alan 与三个终态交给完成通知格式化边界
 ///   2. 将 Thinking 交给相同边界
 ///   3. 比较可播报文本与 None
-///
 /// 预期结果：
 ///   - 正断言：Done/Failed/Ended 分别返回完成、失败、中断文本
 ///   - 负断言：Thinking 不得产生完成通知

@@ -1,4 +1,4 @@
-//! 纯路由：根据当前输入模式 + 事件，决定动作。无副作用，便于 TDD。
+//! 纯路由：根据当前输入模式 + 事件，决定动作。无副作用。
 
 use crate::focus::InputMode;
 use canvas::NodeId;
@@ -23,7 +23,7 @@ pub enum InputEvent {
         current_master: Option<NodeId>,
         target: Option<NodeId>,
     },
-    /// Esc。
+    /// 仅在节点聚焦时退出焦点，画布选择模式下忽略。
     Escape,
 }
 
@@ -103,7 +103,6 @@ mod tests {
     use super::*;
 
     /// 画布模式下单击命中节点 → 选中该节点。
-    ///
     /// 预期结果：
     ///   - 正断言：CanvasSelect + Click(hit=5) → SelectNode(5)
     ///   - 负断言：结果不是 ClearSelection（命中了就不该清空）
@@ -118,7 +117,6 @@ mod tests {
     }
 
     /// 画布模式下点空白 → 清空选择。
-    ///
     /// 预期结果：
     ///   - 正断言：CanvasSelect + Click(hit=None) → ClearSelection
     ///   - 负断言：结果不是 SelectNode（未命中任何节点，不应选中）
@@ -130,16 +128,13 @@ mod tests {
     }
 
     /// 画布模式下激活可聚焦节点 → 聚焦节点；激活不可聚焦节点 → 选中节点。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   focusable node id = 9
     ///   non-focusable node id = 10
     ///   is_focusable 由 runtime Caps.focusable 提供，route 不自行查询 runtime
-    ///
     /// 执行过程：
     ///   1. DoubleClick(hit=9, is_focusable=true) → route
     ///   2. DoubleClick(hit=10, is_focusable=false) → route
-    ///
     /// 预期结果：
     ///   - 正断言：可聚焦节点激活后 FocusNode(9)
     ///   - 正断言：不可聚焦节点激活后 SelectNode(10)
@@ -175,7 +170,6 @@ mod tests {
     }
 
     /// 节点聚焦模式下按键 → 发送到该节点；Esc → 退出聚焦。
-    ///
     /// 预期结果：
     ///   - 正断言：NodeFocused(7) + Key → SendInputToNode(7)
     ///   - 正断言：NodeFocused(7) + Escape → ExitNodeFocus
@@ -191,7 +185,6 @@ mod tests {
     }
 
     /// 画布模式下按键被忽略（没有聚焦节点，键无处可去）。
-    ///
     /// 预期结果：
     ///   - 正断言：CanvasSelect + Key → Ignore
     ///   - 负断言：不应是 SendInputToNode（画布模式无节点接收按键）
@@ -207,15 +200,12 @@ mod tests {
     }
 
     /// 画布选择模式下方向导航事件只在已有目标时选中目标；没有目标则忽略。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   target node id = 12（由 app 层空间导航纯函数提前算出）
     ///   missing target = None（目标方向无候选）
-    ///
     /// 执行过程：
     ///   1. CanvasSelect + NavigateSelection(Some(12)) → route
     ///   2. CanvasSelect + NavigateSelection(None) → route
-    ///
     /// 预期结果：
     ///   - 正断言：Some(12) 路由为 SelectNode(12)
     ///   - 正断言：None 路由为 Ignore
@@ -249,15 +239,12 @@ mod tests {
     }
 
     /// 节点聚焦模式下方向导航事件被忽略，保留卡片内部方向键输入。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   focused node id = 7（Terminal/Agent 正在接收键盘输入）
     ///   navigation target id = 8（即使 app 层误传 target，也不能抢走聚焦态方向键）
-    ///
     /// 执行过程：
     ///   1. NodeFocused(7) + NavigateSelection(Some(8)) → route
     ///   2. NodeFocused(7) + Key → route，用于对照现有 PTY 输入路径
-    ///
     /// 预期结果：
     ///   - 正断言：NavigateSelection 返回 Ignore
     ///   - 正断言：普通 Key 仍返回 SendInputToNode(7)
@@ -288,7 +275,6 @@ mod tests {
     }
 
     /// 画布模式下 Esc 也被忽略（未聚焦节点时 Esc 无意义）。
-    ///
     /// 预期结果：
     ///   - 正断言：CanvasSelect + Escape → Ignore
     ///   - 负断言：不应是 ExitNodeFocus（未处于节点聚焦态）
@@ -304,7 +290,6 @@ mod tests {
     }
 
     /// 节点聚焦模式下双击空白 → 清空选择并隐式退出（ClearSelection，不是 ExitNodeFocus）。
-    ///
     /// 预期结果：
     ///   - 正断言：NodeFocused(3) + DoubleClick(hit=None) → ClearSelection
     ///   - 负断言：不是 ExitNodeFocus（双击空白不算显式退出节点）
@@ -330,16 +315,13 @@ mod tests {
     }
 
     /// 点击节点标题栏的关闭按钮 → 路由为 RemoveNode，而不是普通选中或清空。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   close target node_id = 7（来自 UI 渲染时捕获的卡片 id）
     ///   当前模式分别覆盖 CanvasSelect 与 NodeFocused(7)
-    ///
     /// 执行过程：
     ///   1. CanvasSelect + CloseNode(7) → route
     ///   2. NodeFocused(7) + CloseNode(7) → route
     ///   3. 对结果做正负断言
-    ///
     /// 预期结果：
     ///   - 正断言：两个模式下都返回 RemoveNode(7)
     ///   - 负断言：关闭按钮不应退化为 SelectNode 或 ClearSelection
@@ -374,21 +356,18 @@ mod tests {
     }
 
     /// Master layout 快捷键：未激活时进入，当前 master 无新目标时退出，不同目标时切换。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   target node id = 8（来自 hover 优先、selection 兜底的 app 层解析）
     ///   current master id = 3
     ///   inactive event = ToggleMasterLayout { current_master=None, target=Some(8) }
     ///   exit missing   = ToggleMasterLayout { current_master=Some(3), target=None }
     ///   exit same      = ToggleMasterLayout { current_master=Some(3), target=Some(3) }
     ///   switch event   = ToggleMasterLayout { current_master=Some(3), target=Some(8) }
-    ///
     /// 执行过程：
     ///   1. inactive event → route(CanvasSelect)
     ///   2. exit missing → route(CanvasSelect)
     ///   3. exit same → route(CanvasSelect)
     ///   4. switch event → route(CanvasSelect)
-    ///
     /// 预期结果：
     ///   - 正断言：None + target 返回 EnterMasterLayout(8)
     ///   - 正断言：current + None 返回 ExitMasterLayout

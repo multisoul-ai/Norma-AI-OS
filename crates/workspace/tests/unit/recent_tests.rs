@@ -1,18 +1,15 @@
 use super::*;
 
 /// R-1: record_opened_at 生成显示名、按最近时间倒序，并对同一路径去重。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first path  = /tmp/alpha-project，opened_at=10
 ///   second path = /tmp/beta-project，opened_at=20
 ///   reopen first opened_at=30，因此排序应变为 first(30), second(20)
 ///   max count = 50，本测试只放 2 条，不触发截断
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 记录 first@10 → records=[first]
 ///   2. 记录 second@20 → records=[second, first]
 ///   3. 再记录 first@30 → 删除旧 first，再插入新 first，并按时间倒序
-///
 /// 预期结果：
 ///   - 正断言：最终只有 2 条，first 被去重且在第一位
 ///   - 正断言：display_name 来自路径 basename
@@ -54,17 +51,14 @@ fn test_record_opened_sorts_by_latest_and_dedupes_path() {
 }
 
 /// R-2: 最近项目超过 50 条时只保留最新 50 条。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   MAX_RECENT_WORKSPACES = 50
 ///   插入总数 = MAX + 2 = 52
 ///   opened_at 使用 0..51，最新两条为 51 与 50，最旧两条为 0 与 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 依次插入 52 个不同路径
 ///   2. 每次插入后 sort_and_truncate，最终只保留 opened_at 51..2
 ///   3. 查询第一条、最后一条与被裁剪的路径
-///
 /// 预期结果：
 ///   - 正断言：records.len() == 50
 ///   - 正断言：第一条是 opened_at=51，最后一条是 opened_at=2
@@ -105,18 +99,15 @@ fn test_recent_workspaces_retains_latest_fifty_records() {
 }
 
 /// R-3: 用户删除一个 Recent projects 项目时，仅移除该路径且保留其余排序记录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   alpha path = /tmp/alpha-project，opened_at=30，因此初始排序第 1
 ///   beta path  = /tmp/beta-project，opened_at=20，因此初始排序第 2
 ///   gamma path = /tmp/gamma-project，opened_at=10，因此初始排序第 3
 ///   删除目标数 = 1；预期剩余数 = 3 - 1 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 依次记录 alpha、beta、gamma，得到按时间倒序的三个最近项目。
 ///   2. remove_path(beta) 从 RecentWorkspaces 中移除精确匹配的路径。
 ///   3. 查询删除结果与剩余项目顺序。
-///
 /// 预期结果：
 ///   - 正断言：remove_path 返回 true，alpha 与 gamma 仍存在且保持相对顺序。
 ///   - 负断言：beta 不应继续存在，重复删除 beta 应返回 false。

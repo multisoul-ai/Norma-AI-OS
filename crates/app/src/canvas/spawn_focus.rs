@@ -13,18 +13,15 @@ mod tests {
     use runtime::InputMode;
 
     /// 新建 Claude/Codex Agent 后应立即选中并聚焦，保证输入不会被画布层吞掉。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   document.next_id 初始为 1
     ///   Claude Agent 先加入 document，因此 claude_id = 1
     ///   Codex Agent 后加入 document，因此 codex_id = 2
     ///   两者共用 activate_spawned_node 路径，模拟菜单/工具栏新建 Agent 后的 app 状态收口
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. activate_spawned_node(claude_id) → 应 select_only(1) 且 focus_node(1)
     ///   2. activate_spawned_node(codex_id) → 应 select_only(2) 且 focus_node(2)
     ///   3. 查询 selection 与 focus，确认旧 Claude 不再保持选中/聚焦
-    ///
     /// 预期结果：
     ///   - 正断言：Claude 激活后 selection/focus 都指向 claude_id
     ///   - 正断言：Codex 激活后 selection/focus 都指向 codex_id

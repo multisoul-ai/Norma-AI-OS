@@ -82,7 +82,7 @@ import Observation
         try await flush() // A previous clear may still be unsaved even when its draft is already absent in memory.
     }
     private func persist() {
-        // ponytail: rewrite at most 128 drafts / 4 MiB; use per-draft files if measured typing IO warrants it.
+        // A rewrite covers at most 128 drafts (4 MiB total).
         generation = UUID(); saving = true; failure = nil
         guard write == nil else { return }
         write = Task {

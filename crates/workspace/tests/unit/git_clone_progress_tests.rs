@@ -1,16 +1,13 @@
 use super::{parse_git_progress_line, CloneStage};
 
 /// GC-P1：Git stderr 的主要 clone 阶段应映射为稳定阶段与百分比。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   connecting(无百分比) + receiving(42%) + resolving(100%) = 3 行 Git 输出。
 ///   百分比边界：42 位于 0..=100；100 为完成上界。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `Cloning into` 启动行。
 ///   2. 解析带吞吐信息的 Receiving objects 行。
 ///   3. 解析 Resolving deltas 完成行。
-///
 /// 预期结果：
 ///   - 正断言：三行分别映射 Connecting、Receiving、Resolving。
 ///   - 正断言：Receiving=42%，Resolving=100%。
@@ -61,16 +58,13 @@ fn git_progress_parser_maps_clone_stages_and_percentages() {
 }
 
 /// GC-P2：控制字符、remote 前缀与未知噪声不应污染用户可见进度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   carriage-return 前缀(1) + remote Counting(75%)(1) + 未知 warning(1) = 3 行。
 ///   合法解析数 = 2；忽略数 = 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 清理 Receiving 行首尾的 `\r`。
 ///   2. 移除 `remote: ` 前缀并识别 Counting objects。
 ///   3. 对未知 warning 返回 None。
-///
 /// 预期结果：
 ///   - 正断言：Receiving 与 Counting 均被识别并提取百分比。
 ///   - 负断言：未知 warning 不生成误导性的进度事件。
@@ -102,16 +96,13 @@ fn git_progress_parser_handles_remote_prefix_and_ignores_unknown_noise() {
 }
 
 /// GC-P3：越界或畸形百分比不应进入 UI 状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   最大合法百分比 = 100；越界值 = 101 = 100 + 1；畸形值 = "xx"。
 ///   输入行数 = 2，预期均保留阶段但 percent=None。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 识别两行 Receiving objects 的阶段前缀。
 ///   2. 尝试解析 `%` 之前的 token。
 ///   3. 对 >100 或非数字 token 放弃百分比。
-///
 /// 预期结果：
 ///   - 正断言：两行仍返回 Receiving 阶段，避免进度文案消失。
 ///   - 负断言：101 与 xx 均不得成为 percent。

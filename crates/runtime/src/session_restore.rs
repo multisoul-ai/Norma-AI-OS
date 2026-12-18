@@ -1,5 +1,4 @@
 //! Session checkpoint and node-session save/restore helpers.
-//! Extracted from runtime.rs to keep that file under 500 lines.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,8 +31,6 @@ pub use test_support::{
     build_agent_restore_command_for_test, build_agent_restore_command_with_discovery_for_test,
     build_terminal_restore_command_for_test,
 };
-
-// ── Moved from runtime.rs ──────────────────────────────────────────────────
 
 /// Collect session checkpoints for all live nodes.
 pub fn collect_session_checkpoints(
@@ -153,7 +150,6 @@ impl RestoreCtx<'_> {
     }
 }
 
-/// Restore live sessions from checkpoints.
 pub fn restore_live_sessions(
     checkpoints: &[SessionCheckpoint],
     document: &Document,
@@ -237,7 +233,6 @@ pub fn restore_live_sessions_with_node_sessions(
                     .and_then(|cp| cp.shell.as_deref())
                     .unwrap_or(DEFAULT_TERMINAL_SHELL);
 
-                // Apply saved cwd if available.
                 let command = match node_session.and_then(|s| s.cwd.as_deref()) {
                     Some(cwd) => session_snapshot::build_terminal_restore_command(shell, cwd),
                     None => terminal_shell_command(shell).with_cwd(ctx.workspace_root),

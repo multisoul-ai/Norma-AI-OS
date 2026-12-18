@@ -50,7 +50,7 @@ impl super::PreviewStore {
 
 /// Replace a text file atomically, checking the version the user actually read.
 pub(super) fn save_text_file(path: &Path, original: &str, edited: &str) -> Result<(), String> {
-    // ponytail: serialize rare file saves across cards; use per-path locks if throughput matters.
+    // File saves are serialized across cards.
     static SAVE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let save = || -> anyhow::Result<()> {
         let _guard = SAVE_LOCK

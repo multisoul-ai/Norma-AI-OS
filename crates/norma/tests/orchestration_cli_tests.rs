@@ -8,17 +8,14 @@ use norma::protocol::{
 };
 
 /// Agent CLI 命令树：list/assign/status/wait/cancel 应映射为窄命令且默认 JSON。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   命令数 = 5：list、assign、status、wait、cancel
 ///   assign 目标 = Bella，任务正文 = "运行测试"
 ///   wait timeout = 未显式传入 → 默认 60 秒
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别解析五条 `norma agent ...` argv。
 ///   2. 检查每条 argv 只生成一个对应 CardCommand。
 ///   3. 检查 Agent 命令未指定 `--format` 时统一选择 JSON。
-///
 /// 预期结果：
 ///   - 正断言：五条命令映射到 ListAgents/Dispatch/Status/Status/Cancel。
 ///   - 正断言：wait 保留默认 60 秒的本次调用等待策略。
@@ -109,16 +106,13 @@ fn agent_command_tree_parses_narrow_commands_with_json_default() {
 }
 
 /// Agent CLI 参数边界：一次 assign 不得接收第二个目标或空任务正文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   非法目标数 = 2：Bella + Cora；协议上限 = 1
 ///   空白任务 = "   "，trim 后长度 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析带两个位置目标的 assign。
 ///   2. 解析只含空白字符的 `--task`。
 ///   3. 在连接 App 之前由 CLI 参数层拒绝两者。
-///
 /// 预期结果：
 ///   - 正断言：两个非法调用均返回 clap 错误。
 ///   - 负断言：不得产生 DispatchAgentTasks 命令或依赖服务端猜测。
@@ -148,17 +142,14 @@ fn assign_rejects_multiple_targets_and_blank_task_before_transport() {
 }
 
 /// 跨 Workspace CLI：显式目标与 operation ID 必须进入调用元数据，不能混入任务正文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   commands = workspace list(1) + agent list target B(1) + assign target B(1) = 3 条
 ///   explicit operation IDs = 1 个固定 UUID
 ///   implicit target guesses = 0 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `workspace list`。
 ///   2. 解析带 `--workspace workspace-b` 的 `agent list`。
 ///   3. 解析带相同 Workspace 和固定 `--operation-id` 的 assign。
-///
 /// 预期结果：
 ///   - 正断言：workspace list 映射独立命令，两个目标命令都保留 workspace-b。
 ///   - 正断言：assign 保留调用方 operation ID，供响应未知时安全重放。
@@ -222,18 +213,15 @@ fn cross_workspace_cli_preserves_explicit_target_and_operation_identity() {
 }
 
 /// JSON 成功输出契约：stdout 只含 schema/request/result，且任务回执不泄露 Token。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   schema_version = 1
 ///   request_id = "request-42"
 ///   task_id = "runtime-a:7"，status=queued
 ///   敏感哨兵 = "secret-provider-token"（不得出现）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一条真实 AgentTasksDispatched 回执。
 ///   2. 以 JSON format 渲染 CLI 成功结果。
 ///   3. 解析 stdout 并检查 schema、ok、request_id、result。
-///
 /// 预期结果：
 ///   - 正断言：stdout 是单个合法 JSON 对象，stderr 为空，exit_code=0。
 ///   - 正断言：result 中保留 task_id、target_name、target_node_id 与 queued 状态。
@@ -311,18 +299,15 @@ fn json_success_output_has_stable_envelope_and_no_diagnostics_or_token() {
 }
 
 /// JSON 错误输出契约：稳定错误码进入 stdout，退出码按错误类别稳定映射。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   error.code = unauthorized
 ///   retryable = false
 ///   request_id = "request-unauthorized"
 ///   Provider = Codex（只用于构造错误消息，不输出 Token）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造未授权 Provider 的结构化 CardCommandError。
 ///   2. 以 JSON format 渲染错误结果。
 ///   3. 解析 stdout 并检查稳定 code/message/retryable 与退出码。
-///
 /// 预期结果：
 ///   - 正断言：stdout 为 ok=false 且 code=unauthorized。
 ///   - 正断言：授权错误退出码固定为 4。
@@ -365,17 +350,14 @@ fn json_error_output_preserves_stable_error_code_and_exit_code() {
 }
 
 /// Agent CLI 解析错误：默认 JSON 模式必须输出稳定错误 envelope。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   argv commands = 1
 ///   task bytes = 3 个 ASCII space
 ///   trim length = 3 - 3 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过进程级解析入口提交空白 assign。
 ///   2. 在连接 App 前渲染解析失败。
 ///   3. 解析 stdout JSON 并读取 code。
-///
 /// 预期结果：
 ///   - 正断言：stdout 为 ok=false、code=empty_task 的合法 JSON。
 ///   - 正断言：退出码非零且 stderr 为空。
@@ -406,16 +388,13 @@ fn agent_parse_error_uses_json_envelope_with_empty_task_code() {
 }
 
 /// Text 输出完整性：Agent roster 与派发回执必须保留后续操作所需字段。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   roster rows = 1，字段 = id/profile/name/alias/node/enabled/busy/tracking 共 8 个
 ///   receipt rows = 1，字段 = task/id/name/node/status/tracking/parent/root 共 8 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造完整 AgentSummary 并渲染 text。
 ///   2. 构造带 parent/root 的派发回执并渲染 text。
 ///   3. 检查稳定标识、状态和 lineage。
-///
 /// 预期结果：
 ///   - 正断言：roster 包含 alias、active node、busy 与 tracking。
 ///   - 正断言：回执包含 task_id、definition、status、tracking、parent/root。

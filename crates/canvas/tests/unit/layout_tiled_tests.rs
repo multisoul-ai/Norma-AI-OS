@@ -10,8 +10,7 @@ fn approx_rect(a: CanvasRect, b: CanvasRect) -> bool {
 }
 
 /// 默认卡片比例：在原 16:10 基础上增加 40% 后，再把当前卡片高度减少 10%。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   base_aspect_ratio = 16 / 10 = 1.6
 ///   previous_height_multiplier = 1 + 40% = 1.4
 ///   default_height_multiplier = 1.4 * (1 - 10%) = 1.26
@@ -21,12 +20,10 @@ fn approx_rect(a: CanvasRect, b: CanvasRect) -> bool {
 ///   old_height = 944 / 1.6 = 590
 ///   previous_height = 590 * 1.4 = 826
 ///   new_height = 944 / 1.2698413 = 743.4 = 826 * 0.9
-///
 /// 执行过程：
 ///   1. 使用 DEFAULT_CARD_ASPECT_RATIO 计算单节点布局
 ///   2. 宽度仍由 area 和 gap 决定，应保持 944
 ///   3. 高度按新比例计算，应比上一版默认高度减少 10%
-///
 /// 预期结果：
 ///   - 正断言：默认比例等于 16:10 / 1.26
 ///   - 正断言：单节点默认高度为 743.4
@@ -68,17 +65,14 @@ fn test_default_card_aspect_ratio_reduces_current_height_by_ten_percent() {
 }
 
 /// 空节点列表三列平铺：没有参与者时不生成任何 assignment。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   ordered_ids=[]
 ///   area = origin(0,0) size(960x600)
 ///   max_columns=3, aspect_ratio=16/10, gap_canvas=8
 ///   节点数为 0，因此 columns 不计算，gap/比例不应产生任何 bounds
-///
 /// 执行过程：
 ///   1. compute_tiled_grid_layout([], area, config)
 ///   2. 入口看到 ordered_ids 为空 → 直接返回空 Vec
-///
 /// 预期结果：
 ///   - 正断言：assignments.len() == 0
 ///   - 负断言：结果不应包含任何 node_id=1 的 assignment
@@ -102,20 +96,17 @@ fn test_tiled_grid_empty_ids_returns_no_assignments() {
 }
 
 /// 单节点三列平铺：唯一窗口使用整行宽度并按 16:10 计算高度。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(960x600)
 ///   node_count=1 → columns=min(1,3)=1
 ///   gap_canvas=8
 ///   tile_width = (960 - 8*(1+1)) / 1 = 944
 ///   tile_height = 944 / 1.6 = 590
 ///   origin = area.origin + (gap, gap) = (8,8)
-///
 /// 执行过程：
 ///   1. ordered_ids=[7] → row=0, col=0
 ///   2. 按公式计算 bounds=(8,8,944,590)
 ///   3. 生成 node_id=7 的 LayoutAssignment
-///
 /// 预期结果：
 ///   - 正断言：恰好生成 1 个 assignment
 ///   - 正断言：node_id=7 的 bounds 等于 (8,8,944,590)
@@ -155,8 +146,7 @@ fn test_tiled_grid_single_node_uses_full_row_width_with_aspect_ratio() {
 }
 
 /// 双节点三列平铺：节点少于三时列数等于节点数，两个窗口同一行等宽。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(960x600)
 ///   node_count=2 → columns=min(2,3)=2
 ///   gap_canvas=8
@@ -164,12 +154,10 @@ fn test_tiled_grid_single_node_uses_full_row_width_with_aspect_ratio() {
 ///   tile_height = 468 / 1.6 = 292.5
 ///   id=1 origin=(8,8)
 ///   id=2 origin=(8 + (468+8)*1, 8) = (484,8)
-///
 /// 执行过程：
 ///   1. id=1 → row=0, col=0
 ///   2. id=2 → row=0, col=1
 ///   3. 两个节点使用相同 size=(468,292.5)
-///
 /// 预期结果：
 ///   - 正断言：id=1 在第一列
 ///   - 正断言：id=2 在第二列
@@ -218,8 +206,7 @@ fn test_tiled_grid_two_nodes_share_one_row_equally() {
 }
 
 /// 三节点三列平铺：达到最大列数时三个窗口同一行三等分。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(960x600)
 ///   node_count=3 → columns=min(3,3)=3
 ///   gap_canvas=8
@@ -229,12 +216,10 @@ fn test_tiled_grid_two_nodes_share_one_row_equally() {
 ///     col0 x = 8
 ///     col1 x = 8 + (309.33334+8)*1 = 325.33334
 ///     col2 x = 8 + (309.33334+8)*2 = 642.6667
-///
 /// 执行过程：
 ///   1. id=1/id=2/id=3 均在 row=0
 ///   2. col 按 0/1/2 递增
 ///   3. 三个节点使用相同 size
-///
 /// 预期结果：
 ///   - 正断言：三个节点分别在第一行三列
 ///   - 正断言：第三个节点右边界为 952，保留右侧 8 gap
@@ -288,8 +273,7 @@ fn test_tiled_grid_three_nodes_use_three_columns() {
 }
 
 /// 四节点三列平铺：第四个窗口进入第二行第一列，尾行保持三分之一列宽。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(10,20) size(960x600)
 ///   node_count=4 → columns=min(4,3)=3
 ///   gap_canvas=8
@@ -298,12 +282,10 @@ fn test_tiled_grid_three_nodes_use_three_columns() {
 ///   row0 y = 20 + 8 = 28
 ///   row1 y = 28 + 193.33334 + 8 = 229.33334
 ///   id=4 row=1, col=0 → origin=(18,229.33334)
-///
 /// 执行过程：
 ///   1. id=1/id=2/id=3 分配到第一行三列
 ///   2. id=4 分配到第二行第一列
 ///   3. 尾行不铺满，因此 id=4 width 仍为 309.33334
-///
 /// 预期结果：
 ///   - 正断言：id=4 在第二行第一列
 ///   - 正断言：id=4 width 与 id=1 相同

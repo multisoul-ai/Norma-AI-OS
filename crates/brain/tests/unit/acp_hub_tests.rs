@@ -230,7 +230,6 @@ fn codex_staff_never_grants_persistent_command_permission() {
 ///   1. 线程里发第 1 条 prompt，主线程置 cancel，得到 Cancelled。
 ///   2. 投递 "OLD" 通知、权限请求（id 99）、旧响应。
 ///   3. 发第 2 条 prompt，投递 "NEW" 和第 2 条的 end_turn 响应。
-///
 /// 预期结果：
 ///   - 第 2 轮回复是 "NEW"，不含 "OLD"（尾巴被排干）。
 ///   - 旧权限请求被回了错误响应（适配器不会一直等）。

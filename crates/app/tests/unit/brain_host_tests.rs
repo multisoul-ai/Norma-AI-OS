@@ -146,7 +146,6 @@ fn summaries_are_clipped_to_sixty_characters() {
 }
 
 /// 配置解析：缺失、损坏、关闭都不启动大脑；正常配置读出后端和策略。
-///
 /// 预期结果：
 ///   - 正断言：`{"enabled":true,"backend":"claude","strategy":"speed"}` 读出 Claude Code 与 Speed
 ///   - 负断言：空文本、非 JSON、没有 enabled 的配置都是关闭；未知后端为 None

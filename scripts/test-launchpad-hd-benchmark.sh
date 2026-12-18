@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Launchpad 高清实验入口契约：基准计划必须覆盖当前基线、同源分辨率、编码和帧率变量。
 #
-# 数据构造（含关键数值的推导过程）：
+# 数据构造：
 #   baseline       = 1280x720 / H.264 / 24fps / current overlay
 #   resolution set = 720p + 1080p + 1440p + 2160p（四档，同源、同编码、同帧率）
 #   codec pair     = H.264 + HEVC CRF20 + HEVC CRF18 at 1440p/30fps
 #                    （CRF20 比体积；CRF18 逼近 H.264 CRF18 质量）
 #   fps pair       = HEVC 1440p at 30fps + 24fps（只改变帧率）
 #
-# 执行过程（逐步说明系统如何处理）：
+# 执行过程：
 #   1. 调用 run-launchpad-hd-benchmark.sh --plan 输出实验矩阵
 #   2. 逐项匹配必须存在的精确计划行
 #   3. 检查计划不得包含 GIF，避免把有损调色板路径混入视频低拷贝实验

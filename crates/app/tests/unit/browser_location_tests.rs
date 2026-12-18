@@ -1,18 +1,15 @@
 use super::*;
 
 /// Browser 当前地址事件：Wry 必须上报主页面加载地址，CEF 必须提供无 Client 的安全轮询。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   backend 数量=2：Wry 事件回调 + CEF main_frame URL 轮询
 ///   BrowserEvent 地址事件数量=1：LocationChanged
 ///   CEF Client wrapper 数量=0：继续规避 invalid version 崩溃
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Browser 事件、Wry、CEF、NativeBrowserView 与 Store 源码。
 ///   2. 检查 Wry page-load handler 提供主页面 URL，由 Store 核对回调归属后发为 LocationChanged。
 ///   3. 检查 CEF 从 main_frame 读取 current_url，且不重新引入 Client wrapper。
 ///   4. 检查 Store 接受地址变化并更新缓存 URL，供 Canvas 节点持久化。
-///
 /// 预期结果：
 ///   - 正断言：两种后端都能提供真实当前 URL。
 ///   - 正断言：Store 只在 URL 变化时发出规范化 LocationChanged。
@@ -55,17 +52,14 @@ fn test_browser_backends_report_current_main_frame_location_without_cef_client()
 }
 
 /// Browser 地址规范化：网页回调的等价 URL 必须折叠为同一个持久化地址。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   输入 1=https://example.com（根路径无斜杠）
 ///   输入 2=https://example.com/（canonical 根路径）
 ///   输入 3=custom://host/path（自定义层级 scheme）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别调用 canonical_browser_location。
 ///   2. URL parser 规范化根路径与 scheme/host。
 ///   3. 比较两个 HTTP 根地址，并检查自定义 scheme 未被改写为 https。
-///
 /// 预期结果：
 ///   - 正断言：两个 HTTP 根地址都得到 https://example.com/。
 ///   - 正断言：自定义 scheme 保持 custom://。

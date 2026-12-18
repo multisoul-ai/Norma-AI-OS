@@ -4,20 +4,17 @@ use dialogue::LegacyTtsClient;
 use std::path::{Path, PathBuf};
 
 /// TTS-9：官方 ZipVoice INT8 发布包必须经生产安装入口完成中英文克隆合成。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   archive bytes    = 109,162,785
 ///   vocoder bytes    = 54,157,409
 ///   installed inputs = 109,162,785 + 54,157,409 = 163,320,194 bytes
 ///   reference WAV    = 官方 `leijun-1.wav` 重采样为 16 kHz mono PCM、时长不变
 ///   expected output  = 24,000 Hz × mono × PCM16，即每 frame 2 bytes
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 校验并安装官方 ZipVoice INT8 archive 与 24 kHz Vocos；
 ///   2. 将官方 24 kHz 示例重采样为产品接受的 16 kHz，再导入匹配转写；
 ///   3. 通过生产 `SherpaTtsClient` 加载模型，依次合成中文和英文；
 ///   4. 输出单次完整 PCM 耗时与 RTF，供 M4 实验性 gate 留证。
-///
 /// 预期结果：
 ///   - 正断言：中英文都返回非空 24 kHz mono PCM16；
 ///   - 负断言：两种语言不得生成完全相同 PCM，也不得退化为 16 kHz 参考输入格式。

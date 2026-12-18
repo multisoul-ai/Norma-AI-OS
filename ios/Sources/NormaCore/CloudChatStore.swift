@@ -50,7 +50,6 @@ public actor CloudChatStore {
     public func search(_ query: String) throws -> [CloudChatMessage] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return try all() }
-        // ponytail: local visible history is small; add FTS only when this scan is measurably slow.
         return try all().filter { $0.text.localizedStandardContains(term) }
     }
 

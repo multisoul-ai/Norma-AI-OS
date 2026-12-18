@@ -7,16 +7,13 @@ use norma::protocol::{
 };
 
 /// Agent 任务结果查询：`result` 必须映射为独立的只读结果命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task_ref = "runtime-a:7"，由 runtime_instance_id("runtime-a") + task_id(7) 组成
 ///   等待预算 = 0 秒：result 是单次查询，不进入 wait 轮询
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `norma agent task result runtime-a:7 --format json`。
 ///   2. CLI 将不透明 task_ref 原样放入结果查询命令。
 ///   3. 检查调用没有等待预算，也没有产生取消或派发副作用。
-///
 /// 预期结果：
 ///   - 正断言：生成 `AgentTaskResult`，task_ref 精确等于 `runtime-a:7`。
 ///   - 正断言：输出格式为 JSON，且 wait timeout 为 None。
@@ -60,17 +57,14 @@ fn task_result_command_maps_to_distinct_result_query() {
 }
 
 /// wait 终态 JSON：完成状态必须直接携带与任务绑定的 Agent 最终回复。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task_id = "runtime-a:7"
 ///   result.text = "测试通过，共 12 项"，字符数 11 < 结果上限 1200 → truncated=false
 ///   status = done，属于 4 个可信终态之一
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 wait 在终态收到的 `AgentTaskStatus`。
 ///   2. 通过 CLI 公共 JSON 输出 seam 渲染响应。
 ///   3. 调用方从 `result.task.result` 直接读取回复与截断标记。
-///
 /// 预期结果：
 ///   - 正断言：JSON 同时保留 done 状态和完整结果正文。
 ///   - 正断言：结果 availability=available 且 truncated=false。
@@ -128,17 +122,14 @@ fn terminal_wait_json_includes_bound_agent_result() {
 }
 
 /// result 成功 JSON：独立查询必须保留与 wait 相同的稳定 task/result 结构。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task_id = "runtime-a:9"，status = done
 ///   result.text = "结果已生成"，5 个字符 < 1200 字符上限
 ///   result 字段数 = availability + text + truncated = 3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造独立 `AgentTaskResult` 协议响应。
 ///   2. 通过 CLI JSON 输出 seam 渲染成功 envelope。
 ///   3. 从 `result.task.result` 读取任务绑定结果。
-///
 /// 预期结果：
 ///   - 正断言：task_id、done、available、text 和 truncated 均稳定输出。
 ///   - 负断言：不得使用顶层 message，也不得丢失 task 包装层。
@@ -203,17 +194,14 @@ fn task_result_json_uses_the_same_stable_task_result_shape() {
 }
 
 /// result 未就绪错误：非终态查询必须提供稳定、可重试且带当前状态的 JSON。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   task status = submitted，终态集合大小 = 4（done/failed/cancelled/interrupted）
 ///   submitted ∉ 终态集合 → result 尚不可读
 ///   retryable = true，退出码使用一般领域错误码 5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 `TaskResultNotReady`，并附带当前 submitted 状态。
 ///   2. 通过公开 JSON 错误输出 seam 渲染 CLI 响应。
 ///   3. 调用方读取稳定 code、retryable 与 current_status 决定稍后重试。
-///
 /// 预期结果：
 ///   - 正断言：code=task_result_not_ready、retryable=true、current_status=submitted。
 ///   - 正断言：退出码为 5 且 stderr 为空。

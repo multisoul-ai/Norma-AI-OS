@@ -116,7 +116,6 @@ fn detects_installed_backends() {
 }
 
 /// 策略映射到模型；非 Claude 后端不指定模型。
-///
 /// 预期结果：
 ///   - 正断言：自动策略主会话 opus、审批 haiku；速度优先两者都是 haiku
 ///   - 负断言：Codex 与 OpenCode 的模型都是 None
@@ -197,7 +196,6 @@ fn codex_session_uses_supported_workspace_mode() {
 }
 
 /// Codex 的策略对应推理强度：主会话按速度、自动、质量取 low、medium、high，审批会话始终 low。
-///
 /// 预期结果：
 ///   - 正断言：Codex 各档取值如上
 ///   - 负断言：Claude Code 与 OpenCode 不设推理强度

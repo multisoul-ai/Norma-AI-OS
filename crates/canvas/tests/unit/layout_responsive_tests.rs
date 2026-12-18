@@ -10,17 +10,14 @@ fn approx_rect(a: CanvasRect, b: CanvasRect) -> bool {
 }
 
 /// 响应式编排：空节点列表不会因为安全区或列宽配置生成任何 assignment。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   ordered_ids=[]
 ///   area = origin(0,0) size(1280x800)
 ///   safe_area = left(96)+top(86)+right(32)+bottom(84)
 ///   usable_width = 1280 - 96 - 32 = 1152，但节点数为 0，不应计算列宽
-///
 /// 执行过程：
 ///   1. compute_responsive_grid_layout([], area, config)
 ///   2. 入口看到 ordered_ids 为空 → 返回空 Vec
-///
 /// 预期结果：
 ///   - 正断言：assignments.len() == 0
 ///   - 负断言：结果不应包含 node_id=1
@@ -50,8 +47,7 @@ fn test_responsive_grid_empty_ids_returns_no_assignments() {
 }
 
 /// 响应式编排：窄宽度下即使有三个节点也退回一列，并按三行填满可用高度。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(420x700)
 ///   safe_area = 0 → usable_width = 420
 ///   gap = 16, min_column_width = 320
@@ -60,12 +56,10 @@ fn test_responsive_grid_empty_ids_returns_no_assignments() {
 ///   tile_width = 420 - 16*(1+1) = 388
 ///   rows = ceil(3 / 1) = 3
 ///   tile_height = (700 - 16*(3+1)) / 3 = 212
-///
 /// 执行过程：
 ///   1. id=1 分到 row=0,col=0 → origin=(16,16)
 ///   2. id=2 分到 row=1,col=0 → y=16+212+16=244
 ///   3. id=3 分到 row=2,col=0
-///
 /// 预期结果：
 ///   - 正断言：id=1/id=2 均为一列宽 388、高 212
 ///   - 正断言：id=2 位于第二行第一列
@@ -112,8 +106,7 @@ fn test_responsive_grid_narrow_area_uses_one_column() {
 }
 
 /// 响应式编排：中等宽度可放两列但不够三列，并按两行填满可用高度。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(760x700)
 ///   gap = 16, min_column_width = 320
 ///   candidate 2 宽度 = (760 - 16*(2+1)) / 2 = 356 >= 320 → 可用
@@ -121,12 +114,10 @@ fn test_responsive_grid_narrow_area_uses_one_column() {
 ///   columns = 2
 ///   rows = ceil(3 / 2) = 2
 ///   tile_height = (700 - 16*(2+1)) / 2 = 326
-///
 /// 执行过程：
 ///   1. id=1 → row=0,col=0, origin=(16,16)
 ///   2. id=2 → row=0,col=1, origin=(388,16)
 ///   3. id=3 → row=1,col=0, origin=(16,358)
-///
 /// 预期结果：
 ///   - 正断言：id=2 位于第一行第二列
 ///   - 正断言：id=3 换到第二行第一列
@@ -173,8 +164,7 @@ fn test_responsive_grid_medium_area_uses_two_columns() {
 }
 
 /// 响应式编排：宽区域使用三列并保留安全区，单行填满可用高度。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   area = origin(0,0) size(1280x800)
 ///   safe_area = left(96)+top(86)+right(32)+bottom(84)
 ///   usable = origin(96,86) size(1152x630)
@@ -184,12 +174,10 @@ fn test_responsive_grid_medium_area_uses_two_columns() {
 ///   tile_height = 630 - 16*(1+1) = 598
 ///   id=1 origin=(96+16,86+16)=(112,102)
 ///   id=3 origin.x = 112 + (362.6667+16)*2 = 869.3334
-///
 /// 执行过程：
 ///   1. 先应用安全区得到 usable rect
 ///   2. 在 usable rect 内计算三列
 ///   3. 三个节点保持 row-major 位于第一行
-///
 /// 预期结果：
 ///   - 正断言：id=1 位于安全区之后的第一列，卡片高 598
 ///   - 正断言：id=3 位于第一行第三列，卡片高 598

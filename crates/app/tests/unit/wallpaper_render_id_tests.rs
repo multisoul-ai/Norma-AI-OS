@@ -1,8 +1,3 @@
-//! T-W10: render_id_key 契约测试 —— 防止 GPUI 0.2.2 跨源复用 ImgState 的越界 panic。
-//!
-//! 独立文件以守住 `wallpaper_settings_tests.rs` 的 500 行上限。挂在
-//! `settings/wallpaper.rs` 的 `mod render_id_tests`（与 `mod tests` 同级）。
-
 use super::state::{WallpaperSelection, WallpaperSettingsState};
 use super::tests::TestRootGuard;
 
@@ -13,8 +8,7 @@ use super::tests::TestRootGuard;
 /// 旧 frame_index 会索引新单帧 RenderImage.data → `index out of bounds` panic
 /// （gpui assets.rs:79）。修复让 img().id 由 render_id_key 派生，切换源即换 id。
 /// 本测试验证 render_id_key 的核心契约：不同选择 → 不同 key。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   s = load_from_store(temp/app.sqlite) → 默认选择 Builtin{wallpapers/norma-awake.mp4}
 ///   switch1 = select_builtin("wallpapers/220240.gif") → Builtin{220240.gif}（多帧 GIF）
 ///   switch2 = select_custom("mine.png") → Custom{mine.png}（单帧静态图）
@@ -23,13 +17,11 @@ use super::tests::TestRootGuard;
 ///     switch1 = "builtin:wallpapers/220240.gif"
 ///     switch2 = "custom:mine.png"
 ///   三者必须互不相同。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 载入默认 state → 读 render_id_key（k_default）
 ///   2. select_builtin(gif) → 读 render_id_key（k_gif）
 ///   3. select_custom(png) → 读 render_id_key（k_custom）
 ///   4. 比较三个 key
-///
 /// 预期结果：
 ///   - 正断言：k_default 与 k_gif 不同（切换内置源 → key 变）
 ///   - 正断言：k_gif 与 k_custom 不同（内置→自定义 → key 变）
@@ -93,10 +85,8 @@ fn test_wallpaper_selection_variants_are_distinct() {
 ///
 /// 数据构造：选择 = Builtin{DEFAULT_WALLPAPER_ASSET = home/earth-horizon.png}；测试环境里
 ///   `CARGO_MANIFEST_DIR/assets/home/earth-horizon.png` 确实存在，所以旧实现必然返回路径来源。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 取该选择的 image_source_for_selection
-///
 /// 预期结果：
 ///   - 正断言：返回 `Resource::Embedded("home/earth-horizon.png")`
 ///   - 负断言：不是 `Resource::Path`，否则仍会读取磁盘上的源码资源

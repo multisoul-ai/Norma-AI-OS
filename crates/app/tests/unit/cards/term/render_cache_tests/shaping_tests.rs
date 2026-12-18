@@ -43,21 +43,18 @@ fn two_run_snapshot() -> GridSnapshot {
 }
 
 /// TRC-7：三次 animation-only GPUI 绘制必须只为两条 terminal text run shaping 一次。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   snapshot rows = ["AB", "CD"]，每行相同样式连续字符合并为 1 run
 ///   visible text runs = row0(1) + row1(1) = 2
 ///   terminal node_id = 107；revision = 13；zoom = 1.0；selection=None
 ///   animation-only draws = 3；cursor phase = 0.00 / 0.25 / 0.75
 ///   expected frame prepares = first miss(1) + two hits(0) = 1
 ///   expected shape prepares = runs(2) × cache misses(1) = 2，而不是 2 × 3 = 6
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 GPUI TestAppContext/Window 与共享 TerminalRenderCache handle。
 ///   2. 第一次 draw：prepaint 构建 layout 并 shape "AB"/"CD"，paint 提交两条文字。
 ///   3. 保持 node/revision/metrics/theme/selection 不变，只改 cursor phase 再 draw 两次。
 ///   4. 从 cache 读取 prepared frame 身份、文字位置与 prepare 诊断。
-///
 /// 预期结果：
 ///   - 正断言：三次 draw 后 frame prepare=1、shape prepare=2、缓存仍含两条 shaped run。
 ///   - 正断言：两条 run 文本分别为 AB/CD，位置为 row0/row1、start_col=0。

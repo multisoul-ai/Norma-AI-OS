@@ -2,8 +2,7 @@ use super::*;
 use crate::motion::{DispatchReceiptVisualStatus, MotionStore};
 use std::time::Duration;
 /// FS-1：闲时动画降频默认关闭，只有用户显式开启后才使用 250ms 定时巡检。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   voice active = false
 ///   canvas motion active = false
 ///   cursor active = false
@@ -13,13 +12,11 @@ use std::time::Duration;
 ///   default throttle = false → expected wakeup = Timer(16ms)
 ///   enabled throttle = true  → expected wakeup = Timer(250ms)
 ///   explicit ambient timer = 67ms，来自 ceil(1000ms / 15fps)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造没有任何动画活动源的前台 Canvas 状态。
 ///   2. 用默认关闭配置调用纯 AnimationSchedule seam 计算下一次唤醒方式。
 ///   3. 再显式开启降频，比较两种配置对应的定时巡检间隔。
 ///   4. 验证生产 timer 保留显式 67ms，而 NextFrame 只使用 250ms idle 兜底。
-///
 /// 预期结果：
 ///   - 正断言：默认关闭时空闲唤醒必须精确为 Timer(16ms)，优先保证动画响应。
 ///   - 正断言：显式开启后空闲唤醒必须精确为 Timer(250ms)，保留节能能力。
@@ -75,19 +72,16 @@ fn test_animation_schedule_disables_idle_throttling_by_default() {
 }
 
 /// FS-2：可见 Canvas 有活动动画时必须交给 GPUI 下一帧回调驱动。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initialization next boundary = 7ms
 ///   display callback = NextFrame(16ms)（显示帧对齐 + 约 60Hz cadence）
 ///   ambient interval = ceil(1000ms / 15fps) = 67ms
 ///   fixed timer negative control = Timer(16ms)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造可见、前台且 motion active 的 Canvas，未提供更近边界。
 ///   2. 计算基础动画唤醒方式。
 ///   3. 在同一活动状态加入 7ms 初始化视觉边界并再次计算。
 ///   4. 分别改为稳定 ambient 与 cursor-only，验证两者共享 67ms timer。
-///
 /// 预期结果：
 ///   - 正断言：普通活动 Canvas 返回 NextFrame(16ms)。
 ///   - 正断言：存在 7ms 视觉边界时返回 NextFrame(7ms)，避免错过边界。
@@ -154,17 +148,14 @@ fn test_animation_schedule_uses_next_frame_for_visible_active_canvas() {
 }
 
 /// FS-3：半透明 Settings 覆盖层打开时，可见 Canvas 动画仍须按显示帧推进。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   voice active wakeup = NextFrame(12ms)
 ///   settings-open Canvas-only wakeup = NextFrame(16ms)
 ///   background Canvas-only wakeup = Timer(250ms)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 Voice active + Settings open + window background 的组合状态。
 ///   2. 分别构造 Settings 打开和窗口后台时的 Canvas-only 活动。
 ///   3. 比较 Voice、Settings Canvas 与后台 Canvas 的调度结果。
-///
 /// 预期结果：
 ///   - 正断言：Voice 在遮挡和后台组合下仍返回 NextFrame(12ms)。
 ///   - 正断言：Settings 打开但窗口前台时，Canvas-only 返回 NextFrame(16ms)，让透过覆盖层可见的贪吃蛇保持平滑。
@@ -224,18 +215,15 @@ fn test_animation_schedule_keeps_exposed_canvas_motion_on_next_frame_while_setti
 }
 
 /// FS-DR-1：dispatch effect 存活时必须使用 16ms 显示帧，清理后恢复 250ms idle。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   dispatch effects = 1
 ///   flight = 900ms = 18 × 50ms（与想法流星一致）
 ///   impact = 430ms = 8 × 50ms + 30ms
 ///   active cadence = 16ms；idle cadence = 250ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 MotionStore 创建一个 Submitted dispatch effect。
 ///   2. 把 Motion activity 投影进 AnimationSchedule，读取存活期唤醒方式。
 ///   3. 推进完整 900ms + 430ms 生命周期，再次投影并读取空闲唤醒方式。
-///
 /// 预期结果：
 ///   - 正断言：effect 存活时返回 NextFrame(16ms)。
 ///   - 正断言：effect 清理后返回 Timer(250ms)。
@@ -291,18 +279,15 @@ fn test_dispatch_effect_activity_drives_next_frame_then_returns_idle() {
 }
 
 /// RG-1：16ms 预算内的三次 Runtime dirty 必须合并成一次 repaint。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   focused budget = 16ms
 ///   dirty timestamps = 0ms、4ms、8ms
 ///   4ms < 16ms，8ms < 16ms → 两次中间 poll 均不得放行
 ///   boundary timestamp = 16ms → 恰好放行 1 次
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 0ms 请求 runtime_changed，并立即 poll。
 ///   2. 在 4ms/8ms 追加 runtime_events/agent_hook 原因并分别 poll。
 ///   3. 在 16ms poll，再在 32ms 验证没有重复放行。
-///
 /// 预期结果：
 ///   - 负断言：0ms、4ms、8ms 都不得提前放行。
 ///   - 正断言：16ms 恰好放行一次，且合并三个原因。
@@ -362,19 +347,16 @@ fn test_repaint_gate_coalesces_three_runtime_changes_into_one_16ms_repaint() {
 }
 
 /// RG-2：只有一次 dirty 时，也必须一直保留到预算边界并绘制最终帧。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   focused budget = 16ms
 ///   single dirty = 0ms
 ///   before boundary = 15ms < 16ms
 ///   boundary = 16ms
 ///   post boundary = 32ms（已无新的 dirty）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 仅在 0ms 请求一次 TerminalOutput。
 ///   2. 15ms poll，确认 pending 未被丢弃。
 ///   3. 16ms poll 放行，32ms 再 poll 检查不会重复。
-///
 /// 预期结果：
 ///   - 负断言：15ms 不得提前放行。
 ///   - 正断言：16ms 必须放行这一条最终输出。
@@ -406,17 +388,14 @@ fn test_repaint_gate_preserves_single_pending_change_until_deadline() {
 }
 
 /// RB-1：前台聚焦且仍在运行的 Terminal 必须使用 16ms repaint 预算。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   display cadence ≈ 1000ms / 60Hz = 16.67ms
 ///   selected focused budget = 16ms
 ///   background negative control = 33ms
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 Canvas 可见、窗口前台、聚焦运行中 Terminal 的上下文。
 ///   2. 调用纯 repaint_budget 策略。
 ///   3. 与 16ms 正值和 33ms 后台对照比较。
-///
 /// 预期结果：
 ///   - 正断言：预算精确为 16ms。
 ///   - 负断言：不得错误采用 33ms，避免输入回显多等一帧。
@@ -445,18 +424,15 @@ fn test_repaint_budget_is_16ms_for_focused_running_terminal() {
 }
 
 /// RB-2：后台 Terminal 输出使用 33ms，Settings 遮挡时暂停 Canvas repaint。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   background cadence ≈ 1000ms / 30Hz = 33.33ms
 ///   selected background budget = 33ms
 ///   focused negative control = 16ms
 ///   settings open = true → no Canvas repaint budget
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造窗口后台但 Canvas 仍为当前 screen 的上下文。
 ///   2. 读取后台 repaint 预算。
 ///   3. 保持其余状态不变，仅打开 Settings 后再次读取预算。
-///
 /// 预期结果：
 ///   - 正断言：后台预算精确为 33ms。
 ///   - 负断言：后台不得继续采用 16ms。

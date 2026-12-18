@@ -1,17 +1,14 @@
 use agent::visible_norma_reply;
 
 /// REPLY-1：Provider 把内部推理放进 think 标签时，Norma 最终答复只保留可见正文
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Complete think blocks = 1（内部中文推理）
 ///   Visible answers = 1（“任务已派发给 Alan。”）
 ///   TTS-visible think blocks = 1 - 1 stripped = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入真实 MiniMax 风格的 `<think>...</think>` 加正文
 ///   2. NormaSession 的最终答复边界移除完整推理块
 ///   3. 对剩余正文做首尾空白归一化
-///
 /// 预期结果：
 ///   - 正断言：正文逐字保留
 ///   - 负断言：think 标签及内部推理不进入最终答复或 TTS
@@ -32,16 +29,13 @@ fn final_norma_reply_strips_provider_thinking_blocks() {
 }
 
 /// REPLY-2：未闭合 think 块不能把内部推理作为失败兜底泄露给用户
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Opening tags = 1
 ///   Closing tags = 0
 ///   Safe visible characters after opening tag = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入只有起始标签的截断 Provider 文本
 ///   2. 清洗器保留标签前正文并丢弃未闭合块之后的内容
-///
 /// 预期结果：
 ///   - 正断言：返回空字符串，让上层走明确的空答复错误
 ///   - 负断言：截断推理内容不得泄露
@@ -60,17 +54,14 @@ fn unclosed_thinking_block_is_discarded_instead_of_leaked() {
 }
 
 /// REPLY-3：Norma 的用户可见回复超过十五个 Unicode 字符时仍须完整保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   原始可见正文 = 17 字（“诺诺知道啦，马上帮你处理这个事情哦”）
 ///   历史截断边界 = 15 字
 ///   超出历史边界 = 17 - 15 = 2 字
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Provider 返回一段超过十五字的口语回复
 ///   2. 最终可见答复边界只移除内部 think 块并清理首尾空白
 ///   3. UI 与 TTS 消费同一条完整文本
-///
 /// 预期结果：
 ///   - 正断言：第十五字之后的“情哦”仍保留，完整输出 17 字
 ///   - 负断言：回复不得被改写为省略号结尾的十五字截断文本

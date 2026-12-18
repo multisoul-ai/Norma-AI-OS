@@ -1,19 +1,16 @@
 use super::*;
 
 /// WN-4：生产窗口必须以 gpui-component Root 为第一层，供 Settings 原生输入安全绘制。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   production windows = 1 个（通过 `open_multisoul_window` 创建 Launchpad）
 ///   expected component roots = 1 个
 ///   expected raw roots = 0；focused app handles = 1（原生菜单 action 依赖 focused dispatch node）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 初始化 gpui-component，并调用生产窗口工厂创建 Launchpad 窗口。
 ///   2. 从真实 Window 查询第一层是否为 `ui::component::Root`。
 ///   3. 同时查询第一层是否错误地直接暴露 `MultisoulApp`，并检查 app focus handle。
 ///   4. 模拟 macOS 菜单接管焦点，使 active window 暂时为空。
 ///   5. 查询全局 action availability，再派发 `OpenFeatureGuide`。
-///
 /// 预期结果：
 ///   - 正断言：生产窗口第一层必须存在 gpui-component Root，Input 绘制才能读取上下文。
 ///   - 正断言：MultisoulApp focus handle 必须已聚焦，Help 等菜单 action 才能投递。

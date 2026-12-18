@@ -99,8 +99,7 @@ fn run(shared: &Shared) -> Result<(), String> {
                 }
             }
         }
-        // ponytail: one Mac-owned worker checks at 2Hz, at most 128 waiting / 8 sending.
-        // Replace idle polling with an enqueue signal only if measured wakeups warrant it.
+        // One Mac worker polls at 2 Hz, with at most 128 waiting and 8 sending.
         std::thread::sleep(Duration::from_millis(500));
     }
     // No foreground join or write on shutdown. A new owner projects unconfirmed sends as unknown.

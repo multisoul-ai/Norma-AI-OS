@@ -2,16 +2,13 @@ use agent::{MemoryEntryId, MemoryMutation, MemoryRevision, MemoryScope, MemorySo
 use storage::{DatabasePaths, MemoryError, MemoryStore};
 
 /// 中文偏好保存后，重新打开 Store 仍能读取正文和同版本目录。
-///
 /// 数据构造：
 ///   - 独占临时 App 数据根，个人范围包含一个 preferences 主题。
 ///   - frontmatter 名称“交流偏好”、描述“用户希望简洁中文”，正文保留原始 UTF-8。
-///
 /// 执行过程：
 ///   1. 取得空库快照，按该版本提交主题。
 ///   2. 丢弃 Store，重新打开并取得已发布快照。
 ///   3. 经公共 read 接口读取主题，检查目录名称、描述和链接。
-///
 /// 预期结果：
 ///   - 正断言：正文逐字保存，目录包含名称、描述和主题链接。
 ///   - 负断言：无关的 project-facts 主题不存在。
@@ -74,16 +71,13 @@ fn chinese_memory_survives_reopening_with_its_generated_catalog() {
 }
 
 /// 旧快照保持完整，旧版本写入被拒绝，回滚以新版本恢复旧主题与目录。
-///
 /// 数据构造：
 ///   - V1 名称“旧交流”/正文“偏好中文”；V2 名称“新交流”/正文“偏好英文”。
 ///   - rollback 指向 V1，预期产生大于 V2 的新版本，不重新使用 V1 身份。
-///
 /// 执行过程：
 ///   1. 保存 V1 并持有旧快照，再通过另一 Store 实例保存 V2。
 ///   2. 用 V1 版本提交“迟到写入”，检查冲突且当前正文仍是 V2。
 ///   3. 基于 V2 回滚 V1，重新打开并读取；旧快照继续读取 V1。
-///
 /// 预期结果：
 ///   - 正断言：旧快照与新快照各自保持匹配的目录/正文；回滚恢复 V1。
 ///   - 负断言：迟到写入不得覆盖 V2，回滚不得复用 V1 或 V2 的版本。
@@ -191,15 +185,12 @@ fn upsert(id: &MemoryEntryId, markdown: &str) -> MemoryMutation {
 }
 
 /// 项目约定按宿主项目 ID 共享，工作树事实和其他项目保持隔离。
-///
 /// 数据构造：
 ///   - repo-a 共享主题 conventions；repo-a/worktree-a 主题 task-result。
 ///   - repo-b 和 repo-a/worktree-b 均未写入主题；同一数据根打开两个 Store。
-///
 /// 执行过程：
 ///   1. 分别提交共享约定和 worktree-a 的任务事实。
 ///   2. 第二实例读取 repo-a 共享范围，随后查询其他三个范围。
-///
 /// 预期结果：
 ///   - 正断言：同项目第二实例能读共享约定，worktree-a 能读自己的任务事实。
 ///   - 负断言：共享库没有任务事实；repo-b 和 worktree-b 没有另一范围的主题。
@@ -295,15 +286,12 @@ fn project_shared_and_worktree_scopes_do_not_leak() {
 }
 
 /// 来源引用随主题保存，但空来源标识在提交边界被拒绝。
-///
 /// 数据构造：
 ///   - 原始来源为 UserTurn(session-1, turn-1)。
 ///   - 无效候选来源为 SettingsEdit(edit_id="")，正文尝试覆盖为“错误更新”。
-///
 /// 执行过程：
 ///   1. 写入有效来源并重开读取。
 ///   2. 在当前版本提交无效来源，检查失败后原文与版本未改变。
-///
 /// 预期结果：
 ///   - 正断言：原始来源逐项保留，拒绝后仍能读取“偏好中文”。
 ///   - 负断言：空来源不得提交，错误更新不得发布。

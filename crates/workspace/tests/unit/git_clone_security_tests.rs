@@ -12,16 +12,13 @@ fn init_git_repository(path: &Path) {
 }
 
 /// GC-S1：仓库跟踪 `.multisoul` 时必须保留文件并阻止自动打开。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Git 仓库 = 1；被跟踪的不可信状态文件 = `.multisoul/project.sqlite`(1)。
 ///   安全处理后的删除文件数 = 0；自动打开许可数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 初始化仓库并创建 `.multisoul/project.sqlite`。
 ///   2. `git add` 将该文件放入 index，模拟远端仓库携带 Norma 状态。
 ///   3. 执行克隆后安全收口，检查 tracked path 并拒绝信任。
-///
 /// 预期结果：
 ///   - 正断言：返回 TrackedNormaState，供 App 阻止自动打开并提示用户。
 ///   - 正断言：不可信文件仍保留，用户可自行审查。
@@ -69,16 +66,13 @@ fn cloned_workspace_blocks_tracked_norma_state_without_deleting_repository() {
 }
 
 /// GC-S2：安全仓库应幂等地本地排除 Norma 状态，且不修改项目 `.gitignore`。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   安全收口调用 = first(1) + repeat(1) = 2 次。
 ///   `.multisoul/` 期望出现次数 = 1，而不是 2；项目 `.gitignore` 写入次数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 初始化不跟踪 `.multisoul` 的空仓库。
 ///   2. 连续执行两次安全收口。
 ///   3. 读取 `.git/info/exclude` 与项目根 `.gitignore`。
-///
 /// 预期结果：
 ///   - 正断言：两次调用都成功，exclude 精确包含一条 `.multisoul/`。
 ///   - 负断言：不得创建或修改项目 `.gitignore`，避免污染用户仓库。
@@ -116,16 +110,13 @@ fn cloned_workspace_adds_norma_to_local_exclude_idempotently() {
 }
 
 /// GC-S3：非 Git 仓库或异常 Git 元数据不能被误判为可安全打开。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   普通目录 = 1；`.git` 元数据目录 = 0；Git index = 0。
 ///   安全成功数 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建普通临时目录，不运行 git init。
 ///   2. 尝试执行克隆后安全收口。
 ///   3. 检查错误分类与文件系统副作用。
-///
 /// 预期结果：
 ///   - 正断言：返回 GitInspectionFailed。
 ///   - 负断言：不得为了继续流程而创建伪 `.git` 或 `.multisoul` 目录。

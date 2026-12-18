@@ -135,7 +135,7 @@ pub enum TerminalWheelAction {
     WriteBytes(Vec<u8>),
 }
 
-/// 实现 alacritty 的 Dimensions：仅可见屏幕（本切片不做 scrollback 虚拟化）。
+/// 实现 alacritty 的 Dimensions：仅可见屏幕。
 #[derive(Clone, Copy)]
 struct TermDimensions {
     columns: usize,
@@ -181,7 +181,6 @@ pub struct TerminalGrid {
 }
 
 impl TerminalGrid {
-    /// 创建指定尺寸的终端网格。
     pub fn new(cols: u16, lines: u16) -> TerminalGrid {
         let dims = TermDimensions {
             columns: cols as usize,
@@ -207,7 +206,6 @@ impl TerminalGrid {
         self.pty_write_rx.try_iter().flatten().collect()
     }
 
-    /// 调整终端尺寸。
     pub fn resize(&mut self, cols: u16, lines: u16) {
         self.dims = TermDimensions {
             columns: cols as usize,

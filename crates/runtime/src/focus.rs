@@ -47,15 +47,12 @@ mod tests {
 
     /// FocusState 初始模式为 CanvasSelect；focus_node 切换到 NodeFocused；
     /// exit_to_canvas 退回 CanvasSelect。
-    ///
-    /// 数据构造：
-    ///   node_id = 42（任意非零 id，用于标识目标终端节点）
+    /// 数据构造：node_id = 42（任意非零 id，用于标识目标终端节点）
     ///
     /// 执行过程：
     ///   1. FocusState::new() → mode = CanvasSelect
     ///   2. focus_node(42) → mode = NodeFocused(42)
     ///   3. exit_to_canvas() → mode = CanvasSelect
-    ///
     /// 预期结果：
     ///   - 正断言：new() 后 mode == CanvasSelect
     ///   - 正断言：focus_node(42) 后 mode == NodeFocused(42)
@@ -97,14 +94,11 @@ mod tests {
     }
 
     /// 连续切换不同节点：最后一次 focus_node 覆盖前一次。
-    ///
-    /// 数据构造：
-    ///   先聚焦 node_id=1，再聚焦 node_id=7
+    /// 数据构造：先聚焦 node_id=1，再聚焦 node_id=7
     ///
     /// 执行过程：
     ///   1. focus_node(1) → mode = NodeFocused(1)
     ///   2. focus_node(7) → mode = NodeFocused(7)（覆盖）
-    ///
     /// 预期结果：
     ///   - 正断言：mode == NodeFocused(7)（最新赋值生效）
     ///   - 负断言：mode != NodeFocused(1)（旧节点已被覆盖）

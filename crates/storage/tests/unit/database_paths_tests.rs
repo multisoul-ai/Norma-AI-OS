@@ -3,18 +3,15 @@ use crate::ProjectStore;
 use std::path::Path;
 
 /// DP-1：同一 HOME 下 Production 与本地 Test 必须解析到物理隔离的全局和项目数据库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home = /Users/tester
 ///   workspace = /work/project
 ///   数据库模式数 = Production(1) + Test(1) = 2
 ///   每种模式路径数 = app DB(1) + project DB(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用相同 HOME 构造 Production 路径 → 全局库进入 `Norma OS`。
 ///   2. 用相同 HOME 构造 Test 路径 → 全局库进入 `Norma OS Test`。
 ///   3. 分别解析同一 workspace 的项目库 → 进入各模式全局 projects 目录。
-///
 /// 预期结果：
 ///   - 正断言：Production 使用既有 `app.sqlite` 和 `project.sqlite`。
 ///   - 正断言：Test 使用独立 `app.sqlite` 和 `project.test.sqlite`。
@@ -70,17 +67,14 @@ fn production_and_local_test_database_paths_are_physically_isolated() {
 }
 
 /// DP-2：自动化测试显式提供数据根时，全局库和项目库必须留在测试边界内。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   data root = /tmp/norma-case-1
 ///   workspace = /tmp/norma-case-1/workspace
 ///   允许的数据库文件数 = app DB(1) + project DB(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用测试用例的临时数据根构造隔离路径。
 ///   2. 直接取得 app DB 路径。
 ///   3. 对临时 workspace 解析项目 DB 路径。
-///
 /// 预期结果：
 ///   - 正断言：app DB 位于测试用例临时根。
 ///   - 正断言：项目 DB 使用 `project.test.sqlite`。
@@ -123,17 +117,14 @@ fn isolated_test_paths_stay_under_the_explicit_test_boundary() {
 }
 
 /// DP-3：已有测试 SettingsStore 文件必须能成为同一 App 实例的唯一全局数据库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   settings DB = /tmp/norma-case-2/custom-settings.sqlite
 ///   workspace = /tmp/norma-case-2/workspace
 ///   显式数据库文件数 = app DB(1) + project DB(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用已有 settings DB 文件路径构造 Test 路径集合。
 ///   2. 读取 app DB 路径，确认没有被重写为固定 `app.sqlite`。
 ///   3. 为 workspace 解析项目数据库路径。
-///
 /// 预期结果：
 ///   - 正断言：app DB 精确保留调用方提供的文件路径。
 ///   - 正断言：项目库仍使用 `project.test.sqlite`。
@@ -168,17 +159,14 @@ fn isolated_test_database_preserves_the_explicit_app_database_file() {
 }
 
 /// DP-4：Test ProjectStore migration 只能创建测试项目库，不能触碰 Production 文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace = temp/workspace，已存在目录
 ///   Production project DB = .multisoul/project.sqlite，初始不存在
 ///   Test project DB = data/projects/<项目路径哈希>/project.test.sqlite，初始不存在
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用隔离 Test 路径和临时 workspace 构造 ProjectStore。
 ///   2. 对 ProjectStore 执行现有 Schema migration。
 ///   3. 检查 Test 与 Production 两个候选数据库文件。
-///
 /// 预期结果：
 ///   - 正断言：ProjectStore 指向并创建 `project.test.sqlite`。
 ///   - 负断言：同一 workspace 的 `project.sqlite` 不得被创建。
@@ -211,18 +199,15 @@ fn test_project_store_migration_never_creates_the_production_project_db() {
 }
 
 /// DP-5：全局 Test 项目数据库不可初始化时必须报告模式和目标文件，不能回退 Production。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace = temp/workspace，真实目录
 ///   blocked path = data/projects，类型为普通文件
 ///   Test project DB = data/projects/<项目路径哈希>/project.test.sqlite
 ///   Production project DB = .multisoul/project.sqlite
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用普通文件占用全局 `projects` 目录位置。
 ///   2. 通过 Test DatabasePaths 初始化 ProjectStore。
 ///   3. 检查错误信息与 Production 候选文件。
-///
 /// 预期结果：
 ///   - 正断言：初始化错误包含 Test 模式和 `project.test.sqlite` 完整路径。
 ///   - 负断言：失败时不得改用或创建 `project.sqlite`。

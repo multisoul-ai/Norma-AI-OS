@@ -5,19 +5,16 @@ use norma::protocol::{
 };
 
 /// Present Socket 生产路径：复用编排授权、刷新 Preview、切换 Master 并合并来源通知。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   来源 Agent = Alan/Codex，初始 Agent 节点数=1
 ///   有效请求数=2：Preview + Browser；非法请求数=1：错误 Token Browser
 ///   Preview 文件 bytes=8（"# Report"）
 ///   同来源通知窗口=5 秒；连续展示计数期望=2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 打开临时项目、登记 Codex Token 并激活 Alan。
 ///   2. 通过生产 execute_card_command 展示 Preview，再展示 Browser。
 ///   3. 立即读取 Preview Loading、Master、Canvas 焦点和合并通知。
 ///   4. 用错误 Token 再请求一个 Browser，确认鉴权先于副作用。
-///
 /// 预期结果：
 ///   - 正断言：两个有效请求均返回 Created/Master，最后 Browser 成为 Master。
 ///   - 正断言：Preview 已进入后台 Loading；通知来源为 Alan 且 count=2。

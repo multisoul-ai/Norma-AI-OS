@@ -2,8 +2,7 @@ import XCTest
 
 final class CloudChatFlowTests: XCTestCase {
     /// 没有连接 Mac 或云端邀请时，Norma 单聊页仍能切换文字输入并明确显示受邀状态。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   1 个独立本机测试命名空间；已配对 Mac 数量为 0，云凭据数量为 0。
     ///   8 秒等待 = App 首启约 3 秒 + 本地 SQLite/Keychain 与页面转场余量 5 秒。
     ///

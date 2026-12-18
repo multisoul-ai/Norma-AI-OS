@@ -22,19 +22,16 @@ fn new_store() -> (tempfile::TempDir, TaskStore) {
 }
 
 /// [场景描述]：同一回合内，同 agent、标题只差大小写/空白/全角的三条提议，只保留最新一条待采用。
-///
 /// 数据构造：
 ///   提议 1：agent=Bella，title="Fix Staff Layout"，prompt="A"
 ///   提议 2：agent=Bella，title="fix  staff layout"（小写 + 双空格），prompt="B"
 ///   提议 3：agent=Bella，title="ＦＩＸ staff layout"（全角大写），prompt="C"
 ///   三条 prompt 互不相同，所以现有「agent+prompt 全文相同」的去重不会命中。
 ///   三条都在同一回合（round=0），所以现有 `supersede_stale_proposals`（只替换更早轮次）不会命中。
-///
 /// 执行过程：
 ///   1. 依次 execute 三条 Propose → 各自入库，id 分别为 1、2、3
 ///   2. 第 2 条入库时，id=1 同 key 且未采用 → 标记 superseded
 ///   3. 第 3 条入库时，id=2 同 key 且未采用 → 标记 superseded
-///
 /// 预期结果：
 ///   - id=1、id=2 为 superseded，否则用户会看到三张待采用卡
 ///   - id=3 不是 superseded，是唯一待采用的提议
@@ -70,13 +67,11 @@ fn same_round_proposals_with_the_same_normalized_title_keep_only_the_latest() {
 }
 
 /// [场景描述]：标题不同，或 agent 不同，互不覆盖；已派发的旧提议也不被标记。
-///
 /// 数据构造：
 ///   提议 1：Bella / "Build"，已采用并绑定 Worker（dispatch_id 存在）
 ///   提议 2：Bella / "Test"（标题不同）
 ///   提议 3：Simon / "Test"（agent 不同，标题与 2 相同）
 ///   提议 4：Bella / "Build"（与已派发的 1 同 key）
-///
 /// 预期结果：
 ///   - id=1 已派发，不得被标记 superseded
 ///   - id=2 不被 3 覆盖（agent 不同），保持待采用

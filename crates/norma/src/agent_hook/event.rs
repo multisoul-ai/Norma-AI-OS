@@ -317,17 +317,14 @@ mod tests {
     use serde_json::json;
 
     /// Agent 启动事件：Claude、Codex、Cursor、OpenCode 都必须归一化为 Ready。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   provider 数 = 4；每个 provider 各构造 1 个启动事件；
     ///   Claude/Codex/OpenCode 使用 `SessionStart`，Cursor 使用原生 `sessionStart`；
     ///   node_id 依次为 1、2、3、4，避免不同 provider 的事件互相混淆。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 分别解析四种 provider 的原生启动事件；
     ///   2. Cursor 的小写事件名被归一化为 `SessionStart`；
     ///   3. 将四个标准事件分别映射为 Agent task state。
-    ///
     /// 预期结果：
     ///   - 正断言：四种 provider 都分别得到 Ready；
     ///   - 负断言：任何启动事件都不应误映射为 Thinking。
@@ -401,15 +398,12 @@ mod tests {
     }
 
     /// extract_prompt_text: UserPromptSubmit raw_json 中有 "prompt" 字段时返回截断后的文本。
-    ///
     /// 数据构造：
     ///   raw_json = {"prompt": "帮我重构 user_service.rs 的错误处理逻辑"}（26字，< 60）
     ///   raw_json_long: prompt 为 70 字的字符串
-    ///
     /// 执行过程：
     ///   1. 调用 extract_prompt_text(&raw_json)
     ///   2. 调用 extract_prompt_text(&raw_json_long)
-    ///
     /// 预期结果：
     ///   - 正断言：短 prompt 原样返回
     ///   - 正断言：长 prompt 截断到 60 字 + "…"
@@ -447,17 +441,14 @@ mod tests {
     }
 
     /// extract_prompt_text: "message" 和 "user_message" 字段作为备选键；无任何已知键时返回 None。
-    ///
     /// 数据构造：
     ///   with_message = {"message": "hello"}
     ///   with_user_message = {"user_message": "hey"}
     ///   no_keys = {}（无任何已知 prompt 键）
-    ///
     /// 执行过程：
     ///   1. 调用 extract_prompt_text(&with_message) → 应返回 Some("hello")
     ///   2. 调用 extract_prompt_text(&with_user_message) → 应返回 Some("hey")
     ///   3. 调用 extract_prompt_text(&no_keys) → 应返回 None
-    ///
     /// 预期结果：
     ///   - 正断言：有 "message" 时返回 Some("hello")
     ///   - 正断言：有 "user_message" 时返回 Some("hey")

@@ -139,7 +139,7 @@ pub(super) fn run(
     registry: Arc<Mutex<AgentHookRegistry>>,
     shutdown: Arc<AtomicBool>,
 ) {
-    // ponytail: one bounded O(n) poll loop; use readiness IO if >64 concurrent Hooks is needed.
+    // Polling is linear in the number of waiting hooks (at most 64).
     let mut waiting: Vec<WaitingHook> = Vec::new();
     while !shutdown.load(Ordering::Acquire) {
         if waiting.len() < CAPACITY {

@@ -65,19 +65,16 @@ fn integration(
 }
 
 /// App 升级自动修复：只更新已授权 Provider 的 Norma 受管组件，不重新授权或安装新 Provider。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已安装 Provider = 2：Codex + Claude；未安装 Provider = 1：OpenCode。
 ///   旧版本 = 1.0.0；新版本 = 2.0.0。
 ///   共享二进制 = 2：CLI `cli-v1`→`cli-v2`，Hook `hook-v1`→`hook-v2`。
 ///   初始授权写入 = Codex(1) + Claude(1) = 2 次；自动修复新增授权预期 = 0 次。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用旧 bundle 安装 Codex 与 Claude，保留 Codex 凭据原文和授权调用数。
 ///   2. 将同一 bundle 的 CLI/Hook 替换为新字节，并用新版本安装器重新检查。
 ///   3. 调用 reconcile_installed，自动升级已授权 Provider 的 Skill、CLI 与 Hook。
 ///   4. 检查 Codex/Claude 最终状态、OpenCode 空状态、共享二进制和授权副作用。
-///
 /// 预期结果：
 ///   - 正断言：Codex 与 Claude 从 NeedsRepair 恢复为 Ready，共享二进制和 Skill（含 ask-norma 入口）升至 v2。
 ///   - 正断言：Codex 凭据和总授权次数保持不变。
@@ -205,19 +202,16 @@ fn app_upgrade_reconciles_authorized_providers_without_installing_new_provider()
 }
 
 /// App 升级遇到用户文件冲突：自动 reconcile 必须保留原文并继续显示 NeedsRepair。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已授权 Provider = 1：Cursor。
 ///   旧版本 = 1.0.0；新版本 = 2.0.0。
 ///   冲突文件 = Cursor orchestration rule，内容 `# user-owned cursor rule`。
 ///   初始授权写入 = 1 次；自动 reconcile 新增授权预期 = 0 次。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完整安装旧版 Cursor，使凭据和授权均有效。
 ///   2. 用无 Norma marker 的用户 rule 替换受管 rule，并升级 bundle 字节与版本。
 ///   3. 调用 reconcile_installed，允许修复其他受管组件但跳过冲突 rule。
 ///   4. 读取最终 Cursor 状态、冲突文件、共享二进制和授权调用数。
-///
 /// 预期结果：
 ///   - 正断言：Cursor Skill 精确报告 Conflict，汇总保持 NeedsRepair。
 ///   - 正断言：其他受管二进制升级成功，授权调用数保持 1。
@@ -296,18 +290,15 @@ fn app_upgrade_preserves_user_conflict_for_manual_repair() {
 }
 
 /// OpenCode 插件冲突：用户插件保持人工处理，共享 Hook 二进制仍必须独立升级。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   已授权 Provider = 1：OpenCode。
 ///   旧/新 Hook = `hook-v1` / `hook-v2`；冲突插件 = `// user-owned plugin`。
 ///   共享 Hook 更新目标 = 1 次全局受管文件；用户插件覆盖次数预期 = 0。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 安装旧版 OpenCode，使 Skill、CLI、Hook 和授权全部 Ready。
 ///   2. 用无 Norma marker 的用户插件替换受管插件，并把 bundle 升级到 v2。
 ///   3. 调用 reconcile_installed，先处理共享二进制，再处理 Provider 专属配置。
 ///   4. 读取最终共享 Hook、用户插件与 OpenCode 汇总状态。
-///
 /// 预期结果：
 ///   - 正断言：共享 Hook 独立升级到 v2，OpenCode 插件仍精确报告 Conflict。
 ///   - 正断言：OpenCode 保持 NeedsRepair，等待用户处理冲突。
@@ -370,16 +361,13 @@ fn opencode_plugin_conflict_does_not_block_shared_hook_upgrade() {
 }
 
 /// 撤销授权：App 升级不得自动重装组件或重新启用 Provider。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider = 1：Codex；初始授权写入 = 1 次；随后显式 revoke = 1 次。
 ///   bundle CLI = `cli-v1`→`cli-v2`；受管 CLI 预期保持 `cli-v1`。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完整安装旧版 Codex，然后从授权注册表撤销 Codex。
 ///   2. 将 bundle 升级为 v2，并执行 reconcile_installed。
 ///   3. 检查授权、受管 CLI、Provider 状态和授权写入次数。
-///
 /// 预期结果：
 ///   - 正断言：Codex 精确保持 InstallFailed，旧受管 CLI 不被自动更新。
 ///   - 负断言：reconcile 不得重新写授权或恢复被撤销的 Token。

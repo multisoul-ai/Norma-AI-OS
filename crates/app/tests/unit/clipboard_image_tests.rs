@@ -12,16 +12,13 @@ fn test_image(format: ImageFormat, bytes: &[u8]) -> Image {
 }
 
 /// 图片格式映射：剪切板图片应保存为与原始编码匹配的扩展名。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   supported formats = 7（PNG/JPEG/WebP/GIF/SVG/BMP/TIFF）
 ///   每个 format 只映射 1 个小写 ASCII 扩展名，避免路径注入和 shell quoting 需求
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对每个 GPUI ImageFormat 调用 clipboard_image_extension
 ///   2. 检查返回扩展名是否精确匹配保存文件名预期
 ///   3. 检查 PNG/JPEG 不会互相误映射
-///
 /// 预期结果：
 ///   - 正断言：全部 7 种格式都有稳定扩展名
 ///   - 负断言：PNG 不应保存为 jpg，JPEG 不应保存为 png
@@ -75,20 +72,17 @@ fn test_clipboard_image_extension_matches_original_format() {
 }
 
 /// Agent 图片粘贴协议：Codex/Claude 走原生快捷键，Cursor/OpenCode 保留路径回退。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   agent nodes = 4：Codex、Claude、Cursor、OpenCode 各 1 个
 ///   native profiles = 2：Codex + Claude
 ///   path profiles = 2：Cursor + OpenCode
 ///   rect node = 1 个，非 Agent
 ///   missing id    = 99，不存在于 document
 ///   共 6 个候选目标，其中 4 个有图片协议、2 个返回 None
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Runtime document 加入四种 Agent profile 与一个 Rect 节点
 ///   2. 对每个 node id 调用 clipboard_image_paste_mode
 ///   3. 对比原生快捷键、路径回退和不支持三类结果
-///
 /// 预期结果：
 ///   - 正断言：Codex/Claude 精确返回 NativeShortcut
 ///   - 正断言：Cursor/OpenCode 精确返回 PathFallback
@@ -181,17 +175,14 @@ fn test_clipboard_image_paste_mode_matches_agent_profile_protocol() {
 }
 
 /// GPUI 剪切板 entries 选择：含文本和图片时应优先取图片。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   image bytes = [0x89, b'P', b'N', b'G']，长度 4
 ///   text item   = "https://example.test/image.png"，长度 30
 ///   entries     = 2，其中 Image 位于文本之后，验证不是简单取 first
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造含 String + Image 的 ClipboardItem
 ///   2. 调用 image_from_clipboard_item
 ///   3. 检查返回图片格式和字节，而不是返回 None 或文本
-///
 /// 预期结果：
 ///   - 正断言：返回 PNG 图片，字节精确保留
 ///   - 负断言：返回值不应为空
@@ -225,18 +216,15 @@ fn test_image_from_clipboard_item_prefers_image_over_text() {
 }
 
 /// 图片落盘：保存路径应位于系统临时图片目录，文件名安全且内容精确。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   temp root = tempfile 目录
 ///   now = UNIX_EPOCH + 1_700_000_000s（固定时间戳，避免测试随当前时间变化）
 ///   image bytes = 4 bytes: [1,2,3,4]
 ///   expected dir = temp_root / "multisoul-clipboard-images"
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. save_clipboard_image_to_temp_root(temp_root, image, now)
 ///   2. 读取返回 path 和文件内容
 ///   3. 检查文件名只包含 ASCII 安全字符，并以 .png 结尾
-///
 /// 预期结果：
 ///   - 正断言：文件在 multisoul-clipboard-images 目录内
 ///   - 正断言：文件内容等于原始 bytes
@@ -289,19 +277,16 @@ fn test_save_clipboard_image_to_temp_root_writes_safe_absolute_path() {
 }
 
 /// 临时图片清理：只删除超过 24 小时的本目录文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   max_age = 24h = 86_400s
 ///   now = UNIX_EPOCH + 200_000s
 ///   old.png modified = now - 86_401s → 超过 24h，应删除
 ///   fresh.png modified = now - 86_399s → 未超过 24h，应保留
 ///   missing metadata 模拟错误 1 次 → 应跳过，不影响其他文件
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时目录创建 old.png、fresh.png、unknown.png
 ///   2. 注入 modified_at 函数返回固定修改时间或错误
 ///   3. cleanup_expired_clipboard_images 删除过期文件
-///
 /// 预期结果：
 ///   - 正断言：old.png 被删除
 ///   - 正断言：fresh.png 保留

@@ -7,8 +7,7 @@ import {makeGateway} from '../server.mjs';
 import {createCloudSessions} from '../cloud/sessions.mjs';
 
 /// 场景：真实 Redis 在不同网关实例间消费一次性票据、互斥付费会话并恢复已播放上下文。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   随机 32 bytes = 256 bits，隔离生产 Redis 命名空间；两个独立 store/网关代表两个云实例。
 ///   票据有效 30s，过期检查等 31s = 30s + 1s 调度余量；全检查最多 55s。
 ///   一条已播“你好，”与未播“听我说。”区分恢复历史；只保存前者。

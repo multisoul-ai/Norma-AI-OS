@@ -2,16 +2,13 @@ use agent::{MemoryEntryId, MemoryMutation, MemoryRevision, MemoryScope};
 use storage::{DatabasePaths, MemoryStore};
 
 /// 进程重启复用旧 PID 时，残留的临时指针不会阻止第一次新提交。
-///
 /// 数据构造：
 ///   - 独立测试二进制仅有此测试，尚未调用 commit。
 ///   - scope 中预先保留 .CURRENT-<本进程PID>-1，模拟旧进程在 rename 前中断。
 ///   - 新正文为“重启后的偏好”，初始有效版本仍为空库。
-///
 /// 执行过程：
 ///   1. 准备旧 PID/首次序号的残留文件，重新打开 Store。
 ///   2. 执行第一次 commit，随后重开并读取主题及活动版本。
-///
 /// 预期结果：
 ///   - 正断言：第一次新提交成功，主题正确且可持久读取。
 ///   - 负断言：旧临时指针不得成为有效快照或阻止发布。

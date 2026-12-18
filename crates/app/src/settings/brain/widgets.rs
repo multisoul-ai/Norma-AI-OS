@@ -136,7 +136,6 @@ pub(super) fn segmented(
     ButtonGroup::new(id).outline().children(buttons)
 }
 
-/// 后端列表里的一项。
 pub(super) struct BackendItem {
     pub id: &'static str,
     pub name: &'static str,

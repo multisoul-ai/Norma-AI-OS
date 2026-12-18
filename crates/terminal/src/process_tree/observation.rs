@@ -92,7 +92,7 @@ impl ChildProcessObserver {
                 return None;
             }
             let pids = checked_child_pids(i32::try_from(self.root.pid).ok()?)?;
-            // ponytail: observe at most 64 direct children. Larger/unknown trees use transcript evidence.
+            // Observe at most 64 direct children. Larger/unknown trees use transcript evidence.
             if pids.len() > 64 {
                 return None;
             }

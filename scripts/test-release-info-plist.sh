@@ -5,7 +5,7 @@
 #   A release build receives a public Ed25519 key at runtime and produces a
 #   complete plist without weakening existing privacy or minimum-OS metadata.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   fixture base64 key length = 44 = 43 data characters + 1 padding character
 #   invalid key length        = 12, which cannot encode a 32-byte Ed25519 public key
 #

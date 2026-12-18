@@ -45,8 +45,7 @@ fn screenshot_viewport_config() -> ResponsiveGridConfig {
 }
 
 /// R-1: 截图窗口下单卡、双卡、六卡都按可用高度填满行。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   viewport = 1512x945 logical px（3024x1890 截图按 2x 缩放）
 ///   safe area = left 96 + top 86 + right 32 + bottom 84
 ///   usable_width  = 1512 - 96 - 32 = 1384
@@ -55,12 +54,10 @@ fn screenshot_viewport_config() -> ResponsiveGridConfig {
 ///   单卡：columns=1, rows=1, width=1384 - 16*2 = 1352, height=775 - 16*2 = 743
 ///   双卡：columns=2, rows=1, width=(1384 - 16*3)/2 = 668, height=743
 ///   六卡：columns=3, rows=2, width=(1384 - 16*4)/3 = 440, height=(775 - 16*3)/2 = 363.5
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 对 [1] 执行响应式布局 → 单卡位于安全区内第一行，底部保留 16px 内部 gap
 ///   2. 对 [1,2] 执行响应式布局 → 两卡同一行，沿用同一行高 743
 ///   3. 对 [1,2,3,4,5,6] 执行响应式布局 → 三列两行，总高度填满安全区
-///
 /// 预期结果：
 ///   - 正断言：单卡高度为 743，max.y=845，不超过安全区底部 861
 ///   - 正断言：双卡高度同为 743，第二卡 x=796

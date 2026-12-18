@@ -1,4 +1,3 @@
-//! Browser card renderer.
 mod status;
 use status::{ego_badge, ego_status_text};
 

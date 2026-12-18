@@ -1,18 +1,15 @@
 /// 设置面板主题色：Settings 壳层与参考图式主题预览必须完全由主题 token 驱动。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = settings_panel.rs + settings_content.rs + settings_appearance.rs
 ///   shell tokens = panel / panel_high / text_primary / text_secondary / text_tertiary
 ///   preview tokens = canvas_from / canvas_to / title_bar / node_fill / node_stroke
 ///   selection token = accent
 ///   banned colors = 0xfffffff8 / 0xfbfbfdff / 0xe9e9efff / 0x24213dff
 ///                   （上一版参考图白色 Settings 面板残留）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 拼接 Settings 生产渲染源码
 ///   2. 检查面板壳层、主题预览与选中态是否由项目 token 驱动
 ///   3. 检查旧白底/深蓝文字常量是否被移除
-///
 /// 预期结果：
 ///   - 正断言：Settings 壳层引用 panel 与文字 token。
 ///   - 正断言：主题预览引用 canvas、title bar、node fill/stroke 与 accent token。

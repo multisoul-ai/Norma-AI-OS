@@ -2,7 +2,7 @@
 //! The non-macOS stub always returns None — this project is macOS-only today,
 //! but the stub keeps CI on other platforms compilable.
 //!
-//! TODO(Phase 6): verify proc_pidinfo works under App Sandbox before notarization.
+//! TODO: verify proc_pidinfo works under App Sandbox before notarization.
 
 #[cfg(target_os = "macos")]
 pub(crate) fn process_cwd(pid: u32) -> Option<String> {

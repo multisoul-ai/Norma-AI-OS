@@ -1,7 +1,5 @@
 use super::*;
 
-// ── Internal attach helpers ────────────────────────────────────────────────
-
 fn allocate_session_id(next: &mut u64) -> u64 {
     let sid = *next;
     *next += 1;

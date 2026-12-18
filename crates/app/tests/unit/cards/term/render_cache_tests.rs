@@ -14,21 +14,18 @@ mod lifecycle_tests;
 mod shaping_tests;
 
 /// TRC-1：相同节点、revision 与渲染输入必须复用同一 prepared frame。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 101
 ///   terminal revision = 7
 ///   zoom = 1.0 → metrics = 13px font / 16px line / 8px cell
 ///   resolve calls with identical key = 2
 ///   expected prepares = first miss(1) + second hit(0) = 1
 ///   first prepared marker = 11；第二个闭包的负对照 marker = 22
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用 node 101/revision 7/固定 metrics/theme/无 selection 构造 key。
 ///   2. 第一次 resolve，prepare 闭包返回 marker 11。
 ///   3. 使用完全相同的 key 第二次 resolve，负对照闭包会返回 marker 22。
 ///   4. 比较 outcome、Arc 身份、实际 marker 与累计 prepare count。
-///
 /// 预期结果：
 ///   - 正断言：第一次为 Miss、第二次为 Hit，且两次 Arc 身份相同。
 ///   - 正断言：第二次仍读到 marker 11，prepare count 精确为 1。
@@ -79,20 +76,17 @@ fn test_terminal_render_cache_reuses_prepared_frame_for_same_revision_and_inputs
 }
 
 /// TRC-2：cursor 与工作蛇动画 phase 变化不得使 terminal prepared frame 失效。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   terminal key：node=102，revision=9，zoom=1.0，selection=None
 ///   resolve calls = 2；terminal key changes = 0
 ///   cursor phase：0.00 → 0.25（正弦包络从中点到峰值，样式应变化）
 ///   snake phase：0.10 → 0.80（head_phase 差值 = 0.70，视觉应变化）
 ///   expected prepares = first miss(1) + animation-only hit(0) = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用固定 terminal key resolve 首帧 marker 31。
 ///   2. 独立计算两种 cursor phase 与两种工作蛇 phase 的视觉模型。
 ///   3. 不改 terminal key 再次 resolve，负对照闭包 marker 为 32。
 ///   4. 比较 cache outcome/Arc 与两个动画视觉模型。
-///
 /// 预期结果：
 ///   - 正断言：第二次 resolve 为 Hit、Arc 身份相同、prepare count 仍为 1。
 ///   - 正断言：cursor 样式与工作蛇模型都随 phase 变化，证明动画没有被冻结。

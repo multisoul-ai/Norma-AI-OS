@@ -364,16 +364,13 @@ mod tests {
     }
 
     /// 入口背压与超时：过载、关闭和副作用未知必须使用不同结构化错误。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   transport failures = queue full(1) + shutting down(1) + timed out(1) = 3 类
     ///   operation IDs = timeout 携带固定 ID(1)，其余为 0
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 分别把队列满、App 关闭和带 operation ID 的超时映射为 WireResponse。
     ///   2. 解构三条 Agent failure。
     ///   3. 检查错误码、重试性和副作用未知元数据。
-    ///
     /// 预期结果：
     ///   - 正断言：队列满为 server_overloaded，关闭为 app_shutting_down。
     ///   - 正断言：副作用超时为 outcome_unknown，并保留原 operation ID。

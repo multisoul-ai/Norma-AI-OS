@@ -10,7 +10,6 @@ use support::{
 };
 
 /// 空 Stop 之后迟到的后台登记，没有下一次 Stop 时仍在 30 分钟降级完成。
-///
 /// 数据构造：
 ///   BACKGROUND_WAIT_LIMIT_MS = 30 * 60 * 1000
 ///   t=0 空 Stop 打开窗口并清掉超时时钟
@@ -19,7 +18,6 @@ use support::{
 ///   900 = 100+800，仍远早于 30 分钟
 ///
 /// 执行过程：空 Stop → 迟到登记 → running notification → 在 900、LIMIT 边界和 100+LIMIT 边界 poll → 新的空 Stop。
-///
 /// 预期结果：
 ///   - 正断言：t=100+LIMIT 的 Confirm.background_unsettled=true；之后的新空 Stop 在 800ms 确认且 unsettled=false。
 ///   - 负断言：900 与 100+LIMIT-1 都不确认；确认只发生一次。running notification 不结清。
@@ -68,7 +66,6 @@ fn late_background_registration_still_times_out_without_another_stop() {
 /// 30 分钟从 100 起算，不是从 0 起算。
 ///
 /// 执行过程：空 Stop → SubagentStart → poll(LIMIT) → poll(100+LIMIT)。
-///
 /// 预期结果：
 ///   - 正断言：100+LIMIT 确认且 unsettled=true。
 ///   - 负断言：若时钟仍停在被清掉的 0，t=LIMIT 就会确认；这里不得确认。
@@ -105,7 +102,6 @@ fn late_subagent_start_rearms_the_timeout_without_another_stop() {
 /// 若活动把 turn_ended 清掉，t=LIMIT 不会确认。
 ///
 /// 执行过程：非空 Stop → PreToolUse → poll(LIMIT-1) → poll(LIMIT)。
-///
 /// 预期结果：
 ///   - 正断言：t=LIMIT 确认且 unsettled=true。
 ///   - 负断言：t=LIMIT-1 不确认。
@@ -137,7 +133,6 @@ fn foreground_activity_does_not_disarm_an_unsettled_timeout() {
 /// 数据构造：已登记且 Stop 快照仍含 bd0jz0gti；随后 SessionEnd。
 ///
 /// 执行过程：登记 → 非空 Stop → SessionEnd → poll(20+LIMIT)。
-///
 /// 预期结果：
 ///   - 正断言：SessionEnd 只有 Forward。
 ///   - 负断言：动作和之后的 poll 都没有 Confirm。
@@ -179,7 +174,6 @@ fn session_end_with_open_work_does_not_confirm() {
 /// 数据构造：t=0 空 Stop；t=34 StopFailure。34 < 800。
 ///
 /// 执行过程：空 Stop → StopFailure → poll(800) → poll(34+800)。
-///
 /// 预期结果：
 ///   - 正断言：动作只有 Forward(StopFailure)。
 ///   - 负断言：动作和两个 poll 都没有 Confirm。

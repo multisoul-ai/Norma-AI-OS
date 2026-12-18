@@ -88,19 +88,16 @@ fn install_paths(root: &Path) -> InstallPaths {
 }
 
 /// 编排 Skill 契约：跨 Workspace 委派必须显式选目标，并安全处理重试与 untracked。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 数 = 1（Codex）
 ///   Workspace 发现命令数 = 1（workspace list）
 ///   目标选择参数数 = 1（--workspace <workspace_id>）
 ///   幂等键数 = 1（同一 operation_id 在不确定结果后继续复用）
 ///   结果读取路径 = wait 终态直返(1) + result 单次查询(1) = 2 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离目录安装 Codex 的受管编排 Skill。
 ///   2. 读取安装后的 SKILL.md，检查跨 Workspace 发现与显式路由说明。
 ///   3. 检查诊断、幂等重试、终态结果读取和 untracked 安全边界。
-///
 /// 预期结果：
 ///   - 正断言：Skill 要求使用 workspace list、--workspace、doctor、version 和 operation_id。
 ///   - 正断言：不确定结果只能复用原 operation_id，终态结果可以直接完成。
@@ -202,20 +199,17 @@ fn managed_orchestration_skill_documents_global_cross_workspace_contract() {
 }
 
 /// 编排 Skill 发现契约：中文口语化与链式子委派请求必须在读取正文前命中描述。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 数 = 1（Codex）
 ///   中文直接委派示例 = 1（给 Simon 发布一个任务）
 ///   中文链式委派示例 = 1（让 Simon 给浩辰发布一个任务）
 ///   语音转写噪音类型 = 2（多余空格 + 标点）
 ///   负向边界 = 2（仅提及 Agent + 自主委派）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离目录安装 Codex 的受管编排 Skill。
 ///   2. 只读取 YAML frontmatter 的 description，模拟 Provider 加载正文前的发现阶段。
 ///   3. 检查描述能召回中文直接委派、链式子委派和带空格/标点的语音转写。
 ///   4. 检查正文只派发首个目标，并把下一层委派完整保留在任务正文中。
-///
 /// 预期结果：
 ///   - 正断言：description 明确要求在 assign/delegate/publish 与中文发布任务表达下使用 Skill。
 ///   - 正断言：description 覆盖 Simon → 浩辰的链式子委派和语音转写噪音。
@@ -283,18 +277,15 @@ fn managed_orchestration_skill_description_recalls_chinese_nested_delegation() {
 
 /// 编排 Skill 契约：确定性拒绝码（self_dispatch_forbidden / delegation_cycle /
 /// delegation_budget_exceeded）必须给出停止动作，并明确禁止换 operation_id 重试。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   确定性拒绝码数 = 3（self_dispatch_forbidden、delegation_cycle、delegation_budget_exceeded）
 ///   禁止动作数     = 1（不得生成新 operation_id）
 ///   停止语义       = 2（立即停止 + 不换目标拼写/Workspace）
 ///   Provider 数    = 1（Codex）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离目录安装 Codex 的受管编排 Skill。
 ///   2. 读取 SKILL.md 源文本。
 ///   3. 检查三个确定性拒绝码、停止动作与新 operation_id 禁令。
-///
 /// 预期结果：
 ///   - 正断言：源文本包含 self_dispatch_forbidden 的自身身份解释与停止动作。
 ///   - 正断言：源文本包含 delegation_cycle、delegation_budget_exceeded 的停止规则。
@@ -348,17 +339,14 @@ fn managed_orchestration_skill_stops_on_deterministic_rejection_codes() {
 }
 
 /// 编排 Skill 契约：同 Workspace 委派前必须先用 `agent self` 识别自我身份，跨 Workspace 同名不算自己。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   决策规则数 = 5（先 self 再 list、命中自我不 assign、跨 Workspace 同名非 self、
 ///   self 查询失败停止、Workspace 作用域声明）
 ///   Provider 数 = 1（Codex）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离目录安装 Codex 的受管编排 Skill。
 ///   2. 读取 SKILL.md 源文本。
 ///   3. 检查自我身份自查规则与 Workspace 作用域边界。
-///
 /// 预期结果：
 ///   - 正断言：Skill 要求同 Workspace 委派前运行 `agent self --format json`。
 ///   - 正断言：命中自我时不得生成 operation_id、不得调用 assign。

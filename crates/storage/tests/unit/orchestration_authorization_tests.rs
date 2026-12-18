@@ -1,17 +1,14 @@
 use super::super::{OrchestrationAuthorizationCache, OrchestrationAuthorizationStore};
 
 /// Provider 长期授权：SQLite 只保存 Token 哈希，同 Token 仅可用于原 Provider。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex token = 64 个十六进制字符 "aa…"
 ///   Claude token = 64 个十六进制字符 "bb…"
 ///   Provider 数 = 2；共享 Token 尝试 = 1 次（Codex token → Claude）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 Codex 与 Claude 分别登记长期 Token。
 ///   2. 读取审计记录并用公开授权校验接口验证原 Provider。
 ///   3. 把 Codex Token 用于 Claude，验证跨 Provider 被拒绝。
-///
 /// 预期结果：
 ///   - 正断言：两个原 Provider Token 均授权成功，数据库存在两条独立记录。
 ///   - 正断言：记录只含固定长度哈希，不等于原始 Token。
@@ -74,17 +71,14 @@ fn provider_tokens_are_hashed_and_cannot_cross_provider_boundaries() {
 }
 
 /// Provider 授权撤销：卸载后立即拒绝旧 Token，同时保留撤销审计时间。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider = OpenCode
 ///   token = "cc"×32
 ///   状态转换 = enabled(true) → revoked(false)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 登记 OpenCode Token 并验证当前可用。
 ///   2. 调用 revoke(OpenCode)。
 ///   3. 再次校验旧 Token并读取同一 Provider 审计记录。
-///
 /// 预期结果：
 ///   - 正断言：撤销前可用，撤销后 enabled=false 且 revoked_at 存在。
 ///   - 负断言：撤销后旧 Token 不得继续通过授权，记录不得被物理删除。
@@ -131,17 +125,14 @@ fn revocation_invalidates_token_immediately_but_preserves_audit_record() {
 }
 
 /// 前台授权快照：后台加载哈希后，Socket 热路径可在内存中校验且保持 Provider 隔离。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex token = "dd"×32
 ///   Claude token = "ee"×32
 ///   SQLite 后台加载记录数 = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 Store 登记两个 Provider Token 并读取只含哈希的记录。
 ///   2. 用记录构造 OrchestrationAuthorizationCache。
 ///   3. 在不再访问 SQLite 的情况下校验原 Token 与跨 Provider Token。
-///
 /// 预期结果：
 ///   - 正断言：Codex、Claude 原 Token 均通过内存快照。
 ///   - 负断言：Codex Token 不得通过 Claude，缓存 Debug 不得泄露明文。

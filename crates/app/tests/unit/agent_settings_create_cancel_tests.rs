@@ -3,19 +3,16 @@ use canvas::AgentProfile;
 use storage::{NewAgentDefinition, ProjectStore};
 
 /// AS-20：取消 New Agent 应回到进入新建前的选择，而不是留下空 Inspector。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   definitions       = 2 条：Alan + Bella
 ///   selected before   = Bella.id
 ///   temporary draft   = 1 份，无持久化 id
 ///   definitions after = 2 条，取消不增不减
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 与 Bella，绑定 store 后显式选择 Bella。
 ///   2. 调用 create_new_card 进入未保存的新建态。
 ///   3. 调用 cancel_card_edit 取消临时草稿。
 ///   4. 读取 selection、draft、creating 状态与 definitions。
-///
 /// 预期结果：
 ///   - 正断言：取消成功，重新选中 Bella 并恢复 Bella draft。
 ///   - 正断言：definitions 仍恰好为原来的 2 条。

@@ -31,18 +31,15 @@ fn coordinator() -> AgentTaskCoordinator {
 }
 
 /// 子委派身份校验：来源 Agent 不得把当前任务再次派给自己。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime_instance_id = "runtime-test"
 ///   顶层任务数 = 1：Norma → Alan，runtime_task_id=1
 ///   子任务尝试数 = 1：Alan(definition_id=1, node_id=101) → Alan
 ///   未完成后代预算 = 0 / 32，不构成预算拒绝
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Norma 向 Alan 派发顶层任务 → Alan 当前任务成为父任务。
 ///   2. 服务端来源上下文绑定 Alan 的 definition_id 与 node_id。
 ///   3. Alan 尝试向 Alan 派发 → 在写入队列前命中自派发校验。
-///
 /// 预期结果：
 ///   - 正断言：返回 SelfDispatchForbidden，且携带 Alan 的 definition_id。
 ///   - 负断言：协调器任务总数仍为 1，不得创建第二条自派发任务。
@@ -81,18 +78,15 @@ fn delegation_rejects_self_dispatch_before_queue_mutation() {
 }
 
 /// 活跃祖先循环：A → B → A 必须拒绝，但已存在的 A → B 关系保持不变。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   顶层任务：Norma → Alan，task_id=1，root=runtime-test:1
 ///   第一代子任务：Alan → Bella，task_id=2，parent=runtime-test:1
 ///   循环尝试：Bella → Alan；Alan 位于 task_id=2 的活跃祖先链
 ///   未完成后代 = 1 < 32，因此拒绝原因只能是祖先循环
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 根任务，再以 Alan 来源创建 Bella 子任务。
 ///   2. 服务端从 Bella 当前任务解析 parent/root。
 ///   3. 沿 parent 链检查来源与目标定义，发现 Alan 已是活跃祖先。
-///
 /// 预期结果：
 ///   - 正断言：返回 DelegationCycle，target_definition_id=1。
 ///   - 正断言：Bella 子任务仍保存 Alan 父任务和同一 root 引用。
@@ -150,18 +144,15 @@ fn delegation_rejects_active_ancestor_cycle_and_preserves_existing_child() {
 }
 
 /// 根任务后代预算：第 32 个未完成后代允许，第 33 个必须拒绝。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   根任务 = 1 条：Norma → Alan
 ///   允许后代 = 32 条：Alan → Bella，task_id=2..33
 ///   拒绝尝试 = 第 33 个后代：task_id 不应分配
 ///   root 未完成后代计数 = 32 / 32
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 Alan 根任务。
 ///   2. 连续创建 32 条以该根任务为 parent 的 Bella 子任务。
 ///   3. 再提交第 33 条，协调器读取有界 root 计数并拒绝。
-///
 /// 预期结果：
 ///   - 正断言：前 32 条全部存在，最后一条 task_id=33。
 ///   - 正断言：第 33 次返回 DelegationBudgetExceeded(limit=32)。
@@ -223,17 +214,14 @@ fn delegation_allows_thirty_second_descendant_and_rejects_thirty_third() {
 }
 
 /// 后代预算释放：一个后代进入终态后，应允许补入一个新后代。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   初始未完成后代 = 32 / 32
 ///   Bella 当前后代进入 done → 未完成后代 = 31 / 32
 ///   新增“替补后代”1 条 → 未完成后代恢复为 32 / 32
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建根任务及 32 条 Bella 后代，填满预算。
 ///   2. 完成 Bella 当前运行任务，协调器推进 FIFO 下一条。
 ///   3. Alan 再派发一条替补后代。
-///
 /// 预期结果：
 ///   - 正断言：替补后代成功获得新 task_id=34。
 ///   - 正断言：原第一条后代状态为 done。
@@ -293,17 +281,14 @@ fn terminal_descendant_releases_one_root_budget_slot() {
 }
 
 /// 精确取消非级联：取消父任务只影响父任务，子任务继续运行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   父任务 = Norma → Alan，task_id=1，状态 running
 ///   子任务 = Alan → Bella，task_id=2，状态 running
 ///   精确取消目标 = task_ref(runtime-test:1)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建父任务和子任务。
 ///   2. 按父任务不透明 task_ref 请求取消。
 ///   3. 协调器只把父任务转为 cancel_requested，并重新查询子任务。
-///
 /// 预期结果：
 ///   - 正断言：取消结果为 CancelRequested，父任务状态同步更新。
 ///   - 正断言：子任务仍为 running，父/根引用保持不变。
@@ -361,17 +346,14 @@ fn cancelling_parent_by_task_ref_does_not_cascade_to_child() {
 }
 
 /// 可信中断确认：目标会话结束时，运行任务与同卡队列都应保留为 interrupted 终态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Alan 当前任务 = 1 条：task_id=1，状态 running。
 ///   Alan FIFO 等待 = 1 条：task_id=2，状态 queued。
 ///   会话结束影响数 = running(1) + queued(1) = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向空闲 Alan 连续派发两项任务，形成一个运行槽和一个 FIFO 等待项。
 ///   2. 模拟 Hook 确认 Agent 会话已结束，调用 finish_all_with_state(interrupted)。
 ///   3. 按两个不透明 task_ref 分别查询终态和队列占用。
-///
 /// 预期结果：
 ///   - 正断言：方法报告原运行槽存在且清理一条等待任务。
 ///   - 正断言：task_id=1 与 task_id=2 都保留为 interrupted，可继续查询。

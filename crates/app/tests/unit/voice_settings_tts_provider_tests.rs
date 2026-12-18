@@ -1,17 +1,14 @@
 use super::*;
 
 /// TTS-PERSIST-1：旧版本地模型与音色必须迁移为 On-device，而全新配置不得暗选供应商。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   legacy TTS fields = 2（model_id + voice_id）
 ///   explicit provider fields = 0（模拟升级前数据库）
 ///   fresh settings keys = 0（模拟首次启动）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离 SQLite 只写入旧版 Kokoro model 与 af_bella Voice。
 ///   2. 加载设置并读取 active provider、model 与 Voice。
 ///   3. 从另一个空 SQLite 加载全新设置并读取 active provider。
-///
 /// 预期结果：
 ///   - 正断言：旧配置激活 On-device，并完整保留 Kokoro 与 af_bella。
 ///   - 负断言：升级不得激活 MiniMax；全新安装不得暗选任意 TTS Provider。
@@ -74,18 +71,15 @@ fn test_legacy_local_tts_migrates_without_defaulting_new_users() {
 }
 
 /// TTS-PERSIST-2：本地与 MiniMax Profile 必须独立持久化，手动 Voice ID 不得被切换覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   providers = 2（On-device + MiniMax）
 ///   local tuple = Kokoro + af_bella
 ///   remote tuple = speech-2.8-turbo + external_voice_42 + Manual
 ///   provider switches = 2（MiniMax → On-device → MiniMax）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 保存本地 tuple，再保存 MiniMax 的 model、手动 Voice ID 与 provenance。
 ///   2. 激活 MiniMax、切回 On-device、再次激活 MiniMax，并执行延迟写入。
 ///   3. 从相同 SQLite 重载并读取 active provider 与两个独立 Profile。
-///
 /// 预期结果：
 ///   - 正断言：重载后 active provider 为 MiniMax，手动 Voice ID 和 provenance 原样保留。
 ///   - 正断言：本地 Kokoro/af_bella 仍存在。
@@ -168,18 +162,15 @@ fn test_provider_profiles_persist_manual_voice_independently() {
 }
 
 /// TTS-PERSIST-3：手动 Voice ID 的成功预览证明必须绑定 credential、model 与 Voice 三元组。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   profile writes = 3（model + Voice ID + Manual provenance）
 ///   credential writes = 2（Keychain item + SQLite credential ref）
 ///   validation writes = 3（credential ref + model + Voice）
 ///   Total = 3 + 2 + 3 = 8 个合并后的后台写入
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 配置手动 Voice，连接测试账户并记录一次成功 Preview。
 ///   2. 执行 8 个延迟写入，模拟重启后从 SQLite 和测试 Keychain 恢复。
 ///   3. 用同一账户重新连接，再把 model 从 Turbo 切换到 HD。
-///
 /// 预期结果：
 ///   - 正断言：同一 credential/Turbo/Voice 三元组重启后仍为 Ready。
 ///   - 正断言：改成 HD 后必须重新 Preview，状态为 VoiceValidationRequired。
@@ -265,17 +256,14 @@ fn test_manual_voice_validation_persists_only_for_exact_tuple() {
 }
 
 /// TTS-CRED-1：替换 API Key 的连接校验失败时必须保留上一份可用 Keychain 凭据。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   credentials = 2（working candidate + rejected replacement）
 ///   accepted connections = 1；replacement attempts = 2；rejected connections = 1
 ///   replacement persistence writes = 0（失败候选不得落盘）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 成功连接 working credential 并完成其延迟写入。
 ///   2. 输入 replacement candidate，连续发起两次连接，再让最新请求返回 Authentication 错误。
 ///   3. 再次读取已保存 credential ref、内存 secret 与待写入队列。
-///
 /// 预期结果：
 ///   - 正断言：失败被识别为 rejected candidate，working account 继续保持 Ready。
 ///   - 正断言：旧 ref 与旧 secret 均保留。
@@ -367,16 +355,13 @@ fn test_failed_minimax_key_replacement_preserves_working_credential() {
 }
 
 /// TTS-SEARCH-1：Voice 搜索只过滤当前页面，不得持久化或改写已选 Voice。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   search edits = 2（"narrator" → 空字符串）
 ///   persistent keys = 0（搜索属于瞬时 UI 状态）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 开始编辑 MiniMax Voice 搜索并自动保存 narrator 查询。
 ///   2. 读取查询值，再自动保存空字符串以清除过滤。
 ///   3. 检查延迟持久化队列。
-///
 /// 预期结果：
 ///   - 正断言：查询与清空操作都立即反映到状态。
 ///   - 负断言：两次搜索编辑均不得生成 SQLite 写入。
@@ -416,16 +401,13 @@ fn test_minimax_voice_search_is_ephemeral_and_clearable() {
 }
 
 /// TTS-CRED-2：用户清除 MiniMax 凭据后必须删除引用并立即失去 Ready 状态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial credential writes = Keychain(1) + SQLite ref(1) = 2
 ///   clear writes = Keychain delete(1) + SQLite ref delete(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连接一个测试凭据并执行最初两项持久化。
 ///   2. 调用公开的 clear_minimax_credential。
 ///   3. 执行删除写入并重新读取 credential ref 与 readiness。
-///
 /// 预期结果：
 ///   - 正断言：恰好生成并成功执行两项删除，状态回到 Unconfigured。
 ///   - 负断言：内存与设置值均不再保留 API Key 或 credential ref。

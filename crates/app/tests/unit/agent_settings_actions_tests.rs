@@ -20,19 +20,16 @@ fn make_agent_definition_store(workspace_name: &str) -> storage::AgentDefinition
 }
 
 /// AS-8: save_draft() 应把一个有效草稿创建为真实 definition，并同时刷新内存列表与底层 project store。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial definitions         = 0 条，验证创建前为空
 ///   draft name                 = "Catalog Agent"，长度 13 <= 80
 ///   draft workflow             = "Handle project catalog actions"，长度 30 <= 2000
 ///   runtime_profile            = Claude
 ///   persisted definitions      = 1 条，验证 save_draft() 成功创建
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 temp project store，并 bind 到 AgentDefinitionsState
 ///   2. 设置合法 draft.name / runtime_profile / workflow_description
 ///   3. 调用 save_draft()，随后分别读取 state.definitions() 与 store.list()
-///
 /// 预期结果：
 ///   - 正断言：save_draft() 返回 true
 ///   - 正断言：内存 definitions 列表新增 1 条并保留输入字段
@@ -106,18 +103,15 @@ fn test_agent_definitions_state_save_draft_creates_definition() {
 }
 
 /// AS-9: edit_definition() 加载已有 definition 后，再次 save_draft() 应更新原记录，而不是新增重复记录。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial definitions        = 1 条，name = "Original"
 ///   edited name                = "Edited"，长度 6 <= 16
 ///   edited workflow            = "Updated workflow"，长度 16 <= 2000
 ///   final persisted count      = 1 条，验证 update 而非 create
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 temp project store，并先写入 1 条初始 definition
 ///   2. bind_project_store() 后调用 edit_definition(id) 把旧值载入 draft
 ///   3. 修改 draft 字段并调用 save_draft()，最后读取 state.definitions() 与 store.list()
-///
 /// 预期结果：
 ///   - 正断言：edit_definition() 返回 true 并把旧 definition 装入 draft
 ///   - 正断言：save_draft() 返回 true，内存与持久化都只保留 1 条更新后的记录
@@ -204,18 +198,15 @@ fn test_agent_definitions_state_edit_and_save_updates_definition() {
 }
 
 /// AS-11: 当草稿名称与同项目已有 definition 重名时，save_draft() 应失败并暴露可读错误消息，而不是底层 SQLite 文本。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   existing definition        = 1 条，name = "Duplicate"
 ///   duplicate draft name       = "Duplicate"，与现有记录完全相同
 ///   duplicate workflow         = "Another workflow"，长度 16 <= 2000
 ///   expected persisted count   = 1 条，验证失败不会写入第二条记录
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 temp project store，并先写入 1 条现有 definition
 ///   2. bind_project_store() 后进入新建模式，设置同名 draft，再调用 save_draft()
 ///   3. 读取 state.status()、state.definitions() 与 store.list()，确认失败路径
-///
 /// 预期结果：
 ///   - 正断言：save_draft() 返回 false
 ///   - 正断言：status 为 "Agent name already exists in this project"

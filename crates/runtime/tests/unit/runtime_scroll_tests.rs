@@ -4,22 +4,19 @@ use canvas::{geometry::CanvasRect, AgentProfile};
 use terminal::PtyCommand;
 
 /// Runtime::scroll_node 应把 TermLines 委托给 terminal-backed Agent live node。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent command 输出 5 行：A0/B1/C2/D3/E4
 ///   terminal size = 4 cols × 3 rows
 ///   history_size = 输出行数(5) - viewport 行数(3) = 2
 ///   NodeScroll::TermLines(2) → display_offset 从 0 增到 2
 ///   NodeScroll::TermLines(-2) → display_offset 从 2 回到 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn_agent_with_command(Codex, command, 4, 3) 创建 terminal-backed live node
 ///   2. drain_all 直到子进程退出并把 PTY 输出喂给 TerminalGrid
 ///   3. 读取 node_view，确认初始 display_offset=0 且 history_size=2
 ///   4. scroll_node(node, TermLines(2)) → live.scroll → session.scroll_display
 ///   5. 再次读取 node_view，确认 display_offset=2
 ///   6. scroll_node(node, TermLines(-2)) 回到底部
-///
 /// 预期结果：
 ///   - 断言 A：第一次 scroll_node 返回 true，说明 terminal viewport 确实移动
 ///   - 断言 B：display_offset 变为 2，能回看两行 history
@@ -102,19 +99,16 @@ fn test_scroll_node_delegates_term_lines_to_agent_live_node() {
 }
 
 /// Runtime::scroll_node 的 TermWheel 在普通 terminal 下必须退回本地 scrollback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent command 输出 5 行：A0/B1/C2/D3/E4
 ///   terminal size = 4 cols × 3 rows
 ///   history_size = 输出行数(5) - viewport 行数(3) = 2
 ///   NodeScroll::TermWheel{lines=2,row=1,col=2} 在非 alt_screen 下应等价于 TermLines(2)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn_agent_with_command(OpenCode, command, 4, 3) 创建 terminal-backed Agent
 ///   2. drain_all 直到输出进入 grid，初始 display_offset=0
 ///   3. scroll_node(node, TermWheel{lines=2,row=1,col=2})
 ///   4. 读取 node_view，确认 display_offset=2
-///
 /// 预期结果：
 ///   - 断言 A：TermWheel 返回 true，说明普通 terminal scrollback 移动
 ///   - 断言 B：display_offset 从 0 变成 2
@@ -186,19 +180,16 @@ fn test_term_wheel_preserves_scrollback_for_plain_opencode_agent() {
 }
 
 /// alternate screen + SGR mouse 下 TermWheel 应写 PTY mouse bytes，而不是移动本地 scrollback。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   capture_path = 临时文件，dd 从 PTY stdin 读取 10 bytes 写入该文件
 ///   启动序列：ESC[?1049h(alt_screen) + ESC[?1000h(mouse mode) + ESC[?1006h(SGR mouse)
 ///   TermWheel{lines=1,row=2,col=4} → SGR mouse bytes = ESC[<64;5;3M，长度 10
 ///   坐标推导：col 4 → x=5；row 2 → y=3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. spawn OpenCode Agent 替身：先输出 TUI mode 序列，再用 dd 等待 10 bytes
 ///   2. drain_all 直到 snapshot.alt_screen/mouse_mode/sgr_mouse 都为 true
 ///   3. scroll_node(node, TermWheel{lines=1,row=2,col=4})
 ///   4. 等待 dd 退出并读取 capture_path
-///
 /// 预期结果：
 ///   - 断言 A：capture_path 内容精确为 ESC[<64;5;3M
 ///   - 断言 B：snapshot.display_offset 保持 0，说明没有错误走本地 scrollback
@@ -295,17 +286,14 @@ fn test_term_wheel_writes_sgr_mouse_bytes_in_alt_screen() {
 }
 
 /// Runtime::scroll_node 对没有 live node 的目标应返回 MissingNode。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   missing_id = 999：document/live 中都不存在
 ///   preview_id：spawn_preview_from_path 只创建 CanvasNodeKind::Preview，不注册 live node
 ///   NodeScroll::TermLines(1)：尝试滚动一行
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. scroll_node(999, TermLines(1)) 查询 live registry
 ///   2. spawn_preview_from_path 创建 Preview 描述节点
 ///   3. scroll_node(preview_id, TermLines(1)) 再次查询 live registry
-///
 /// 预期结果：
 ///   - 断言 A：缺失 id 返回 NodeError::MissingNode
 ///   - 断言 B：Preview id 返回 NodeError::MissingNode，因为 Preview 没有 terminal live runtime

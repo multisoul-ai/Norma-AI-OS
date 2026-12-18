@@ -1,11 +1,3 @@
-//! Wallpaper import helpers (Task 8).
-//!
-//! Holds the [`ImportResult`] enum and the non-colliding destination resolver
-//! used by [`super::state::WallpaperSettingsState::import_custom`]. Split out
-//! of `state.rs` to respect the 500-line file cap; the import *method* itself
-//! stays on the main `impl WallpaperSettingsState` block in `state.rs` so it
-//! can call the private `persist` helper.
-
 use std::path::{Path, PathBuf};
 
 /// Outcome of importing a file as a custom wallpaper.
@@ -42,12 +34,10 @@ pub(super) fn non_colliding_dest(dir: &Path, src: &Path) -> PathBuf {
         dir.join(name)
     };
 
-    // First attempt: no suffix.
     let primary = make("");
     if !primary.exists() {
         return primary;
     }
-    // Suffix loop: _2, _3, … capped to avoid an unbounded run.
     for n in 2..u32::MAX {
         let candidate = make(&format!("_{n}"));
         if !candidate.exists() {

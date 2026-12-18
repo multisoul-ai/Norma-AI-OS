@@ -5,14 +5,12 @@ use norma::agent_hook::{
 use serde_json::json;
 
 /// Claude 的 task-notification 自动回合不能被当成新的用户根任务。
-///
 /// 数据构造：
 ///   纯通知 = 一个 completed 的 `<task-notification>`，没有其它正文。
 ///   用户句子 = "继续重构"，以及夹了一段通知但仍有正文的 prompt。
 ///   running 通知没有结清 id，不能当成已结束回合。
 ///
 /// 执行过程：对三种 prompt 调用 `prompt_is_only_settled_task_notification`。
-///
 /// 预期结果：
 ///   - 正断言：只有纯 settled 通知返回 true。
 ///   - 负断言：用户句子、夹杂正文、以及 running 通知都返回 false。
@@ -47,15 +45,12 @@ fn only_settled_task_notification_prompts_skip_root_registration() {
 }
 
 /// 标题截断到 60 字后会丢掉 `</task-notification>`，跳过判断必须看原文。
-///
 /// 数据构造：
 ///   纯 completed 通知长度 77 字符，大于标题上限 60。
 ///   raw_json.prompt 放这份原文。
-///
 /// 执行过程：
 ///   1. 用 extract_prompt_text 得到截断标题。
 ///   2. 用 user_prompt_is_only_settled_task_notification 看原文。
-///
 /// 预期结果：
 ///   - 正断言：原文判断为 true，登记根任务时必须跳过。
 ///   - 负断言：截断标题自己不能判成已结清通知。

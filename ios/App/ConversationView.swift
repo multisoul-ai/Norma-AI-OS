@@ -60,7 +60,6 @@ struct ConversationView: View {
         GeometryReader { viewport in
         ScrollView {
             // Lazy height estimates can loop when a selectable reply is taller than the viewport.
-            // ponytail: lay out loaded history eagerly; use message virtualization if history size becomes costly.
             VStack(alignment: .leading, spacing: 20) {
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
                     Label(machine.name, systemImage: "laptopcomputer")

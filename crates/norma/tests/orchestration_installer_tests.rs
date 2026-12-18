@@ -94,18 +94,15 @@ fn install_paths(root: &Path) -> InstallPaths {
 }
 
 /// 默认安装路径：Provider 发现路径、共享二进制和凭据必须从同一用户根稳定推导。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home = `<temp>/home`
 ///   bundle bin = `<temp>/bundle`
 ///   共享二进制数 = 2：norma + norma-hook
 ///   Provider 能力路径数 = 4：Claude、Codex、Cursor、OpenCode
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用显式 home 与 bundle bin 构造 InstallPaths。
 ///   2. 分别读取受管根、二进制、Skill/rule 和凭据路径。
 ///   3. 验证路径只落在用户目录与 App bundle，不写系统级目录。
-///
 /// 预期结果：
 ///   - 正断言：共享二进制落在用户 Application Support，bundle 来源位于传入目录。
 ///   - 正断言：四个 Provider 使用各自原生可发现路径。
@@ -161,19 +158,16 @@ fn default_install_paths_are_user_scoped_and_provider_native() {
 }
 
 /// Codex 幂等安装：写入受管 Skill、共享 CLI、Hook 与 0600 独立凭据，重复安装不换 Token。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   bundled CLI bytes = b"#!/bin/sh\necho norma\n"（21 bytes）
 ///   required_version = "1.0.0"
 ///   Provider 数 = 1（Codex），组件数 = 4
 ///   凭据权限 = 0o600；重复安装次数 = 2；预期 authorize 调用数 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时 bundle 写入可执行 norma，创建空授权注册表。
 ///   2. 第一次 install_or_repair(Codex) 安装四组件并登记 Token 哈希边界。
 ///   3. 读取 Skill、CLI、Hook、凭据及权限，再次执行相同安装。
 ///   4. 比较两次凭据 Token 与受管文件内容。
-///
 /// 预期结果：
 ///   - 正断言：两次结果均 Ready，CLI 字节与 bundle 一致，Hook 可检测。
 ///   - 正断言：Token 文件权限为 0600，重复安装保留同一 Token。
@@ -277,17 +271,14 @@ fn codex_install_is_idempotent_and_keeps_token_out_of_skill_and_status() {
 }
 
 /// 用户文件冲突：未带 Norma 受管标记的目标 Skill 不得被安装或修复覆盖。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   目标 = Cursor 原生 rule 路径
 ///   用户内容 = "# My private Cursor rule"（无 Norma marker）
 ///   bundled CLI = 合法可执行测试文件
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预先在 Cursor rule 路径写入用户文件。
 ///   2. 执行 install_or_repair(Cursor)。
 ///   3. 重新读取冲突文件并检查组件/汇总状态。
-///
 /// 预期结果：
 ///   - 正断言：Skill 组件为 Conflict，汇总状态为 NeedsRepair。
 ///   - 正断言：冲突路径与原因可见，原用户内容逐字保留。
@@ -345,18 +336,15 @@ fn installer_reports_conflict_without_overwriting_unmanaged_user_skill() {
 }
 
 /// 精确卸载：只删除目标 Provider 的受管内容，并撤销授权，其他用户 Hook 保留。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider = Claude
 ///   用户 Hook = command "echo keep-me"
 ///   Norma Hook + Skill + Credential = 安装器创建
 ///   审计替身 = registry.revoked（只记录撤销，不删除历史）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预置一个第三方 Claude Hook，再安装 Claude 编排组件。
 ///   2. 执行 uninstall(Claude)。
 ///   3. 检查 Skill/凭据删除、授权撤销和第三方 Hook 保留。
-///
 /// 预期结果：
 ///   - 正断言：Claude 受管组件进入 Missing，registry 只撤销 Claude。
 ///   - 正断言：第三方 Hook 内容仍存在。

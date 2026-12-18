@@ -16,16 +16,13 @@ fn minimax_profile(voice_id: &str, provenance: VoiceSelectionProvenance) -> TtsP
 }
 
 /// 内置 Provider 注册表只公开首期支持的本地与 MiniMax 能力。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   built-in providers = local(1) + minimax(1) = 2
 ///   MiniMax models     = turbo(1) + hd(1) = 2
-///
 /// 执行过程：
 ///   1. 读取只读内置注册表。
 ///   2. 按稳定 Provider ID 查找 local 与 minimax。
 ///   3. 读取 MiniMax 的静态模型目录。
-///
 /// 预期结果：
 ///   - 正断言：local、minimax、Turbo 与 HD 均存在。
 ///   - 负断言：不存在第三个 Provider，也不存在旧版 2.6 模型。
@@ -92,16 +89,13 @@ fn builtin_registry_exposes_only_supported_providers_and_minimax_models() {
 }
 
 /// 目录中的 Voice ID 在账户验证成功后直接达到 Ready。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog voices = selected(1) + unrelated(1) = 2
 ///   manual validations = 0
-///
 /// 执行过程：
 ///   1. 构造来源为 Catalog 的 MiniMax profile。
 ///   2. 提供 Ready 账户状态与包含该 Voice ID 的目录。
 ///   3. 通过公共 readiness seam 求值。
-///
 /// 预期结果：
 ///   - 正断言：目录精确命中时状态为 Ready。
 ///   - 负断言：不要求额外的手动 Preview 验证。
@@ -133,16 +127,13 @@ fn catalog_voice_is_ready_after_authenticated_catalog_match() {
 }
 
 /// 目录外手填 Voice ID 必须完成绑定当前配置的显式验证。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   catalog voices = 1（不含 manual-voice）
 ///   matching tuple = credential(1) + model(1) + voice(1)
-///
 /// 执行过程：
 ///   1. 构造来源为 Manual 的目录外 Voice ID。
 ///   2. 先在没有 Preview 证明时求值。
 ///   3. 再加入完全匹配的已验证三元组并重新求值。
-///
 /// 预期结果：
 ///   - 正断言：验证前要求 Voice Validation，验证后 Ready。
 ///   - 负断言：字段齐全本身不能让目录外 ID 直接 Ready。
@@ -190,16 +181,13 @@ fn manual_voice_requires_matching_preview_validation_before_ready() {
 }
 
 /// 手填 Voice 的验证证明不能跨凭据、模型或 Voice ID 复用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   original tuple = credential-a + turbo + manual-voice
 ///   changed tuple  = credential-b + turbo + manual-voice
 ///   differing fields = 1（credential）
-///
 /// 执行过程：
 ///   1. 用 credential-a 为 profile 生成已验证三元组。
 ///   2. 在当前凭据已经变为 credential-b 的上下文中求值。
-///
 /// 预期结果：
 ///   - 正断言：状态回到 VoiceValidationRequired。
 ///   - 负断言：旧凭据产生的证明不能让新凭据配置 Ready。

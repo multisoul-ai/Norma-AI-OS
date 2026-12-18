@@ -1,5 +1,3 @@
-//! Hermes Agent 恢复命令与启动命令的单元测试。
-
 use std::path::Path;
 
 use crate::nodes::agent::agent_command;
@@ -7,13 +5,11 @@ use crate::session_snapshot::{build_agent_resume_command, find_agent_session_id_
 use canvas::AgentProfile;
 
 /// HM-1: 有 hook 缓存会话 ID 时，Hermes 用已实测的 `--resume <id>` 恢复。
-///
 /// 数据构造：
 ///   session_id = "20261018_101500_abcdef"（实测格式 YYYYMMDD_HHMMSS_hex）
 ///   shell = "/bin/zsh"，不注入 hook 环境，cwd 为 /tmp/hm-ws
 ///
 /// 执行过程：调用 build_agent_resume_command(Hermes, ...)，读取 args 与 cwd。
-///
 /// 预期结果：
 ///   - 正断言：args 为 ["-lic", "exec hermes --resume '20261018_101500_abcdef'"]。
 ///   - 负断言：不得出现 -c（工作区作用域不可靠）、--yolo、--accept-hooks。

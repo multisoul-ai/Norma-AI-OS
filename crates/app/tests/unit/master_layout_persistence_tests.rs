@@ -10,17 +10,14 @@ fn add_rect(runtime: &mut Runtime, color: u32, bounds: CanvasRect) -> NodeId {
 }
 
 /// Master 布局状态快照：active master/detail 应保留 master_id 与进入前原始 bounds。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   A/B 初始 bounds 分别为 (0,0,100,80)/(120,0,100,80)
 ///   master = B，因此 snapshot.master_id 应为 B
 ///   original_bounds 数量 = 2，对应 A/B 两个进入 master 前的 bounds
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. enter_master_layout_for_area(B) → state active，并保存 A/B 原始 bounds
 ///   2. state.to_snapshot() → 导出 LayoutStateSnapshot
 ///   3. fresh_state.restore_from_snapshot(snapshot, runtime) → 恢复 active 状态
-///
 /// 预期结果：
 ///   - 正断言：snapshot.mode 为 MasterDetail，master_id 为 B
 ///   - 正断言：fresh_state 恢复后 active master 仍是 B
@@ -79,17 +76,14 @@ fn test_master_layout_snapshot_round_trips_active_state() {
 }
 
 /// Master 布局状态恢复：snapshot 指向不存在的 master_id 时应降级为 tiled。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   runtime 只包含 A(id=1)
 ///   snapshot.master_id = 999，不存在于 document
 ///   original_bounds 也包含 node_id=999，不能恢复为 active
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造无效 MasterDetail snapshot
 ///   2. restore_from_snapshot(snapshot, runtime)
 ///   3. 查询 state.is_active/master_id
-///
 /// 预期结果：
 ///   - 正断言：restore 返回 false，state inactive
 ///   - 负断言：master_id 不应保留 999

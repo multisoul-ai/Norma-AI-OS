@@ -3,12 +3,10 @@ use crate::settings::voice::{EnvVoiceSettings, SavedVoiceSettings};
 use gpui::TestAppContext;
 
 /// ASR 安装先失败、旧扫描后返回：扫描不能把终态错误覆盖为未安装。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   1 个接收会话和空模型目录；模拟 1 个 Zipformer 下载，不发网络请求。
 ///   安装进度 = 0 / 目录提供的 archive_bytes；1 个已排队扫描只会发现目录缺失。
 ///   安装失败原因 = "download failed"，必须在后台回调后仍保留该具体错误。
-///
 /// 执行过程：
 ///   1. 标记模型 Installing，调用生产重扫入口排队旧扫描。
 ///   2. 通过生产安装失败入口先处理 Failed，移除安装令牌并记录错误。

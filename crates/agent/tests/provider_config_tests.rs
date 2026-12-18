@@ -56,17 +56,14 @@ fn provider_config_rejects_blank_model_before_network_io() {
 }
 
 /// PC-3：Provider 可声明模型上下文窗口，供会话按真实容量裁剪协议历史。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   requested context = 32,768 tokens
 ///   expected stored context = 32,768 tokens
 ///   api key occurrences in Debug = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建 OpenAI-compatible 配置并声明上下文窗口
 ///   2. 读取上下文窗口 getter
 ///   3. 检查脱敏 Debug 输出
-///
 /// 预期结果：
 ///   - 正断言：配置保留 32,768 token 上下文容量
 ///   - 负断言：新增字段不得导致 Debug 泄露 API Key

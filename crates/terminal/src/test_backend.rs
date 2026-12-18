@@ -116,18 +116,15 @@ mod tests {
     use crossbeam_channel::unbounded;
 
     /// echo 模式回显：write `b"hi"` → 从配对 rx 收到含 `hi` 的 `PtyEvent::Output`。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   输入 bytes = b"hi"  = 2 字节
     ///   echo 模式 → emit(bytes) → tx.send(Output(b"hi".to_vec()))
     ///   通道为 unbounded，send 同步成功，rx 立即可 recv
-    ///
     /// 执行过程：
     ///   1. unbounded() 建立 (tx, rx) 通道
     ///   2. echo(tx) 构造回显后端，mode = Echo，killed = false
     ///   3. write(b"hi") → emit(b"hi") → 通道收到 Output(b"hi")
     ///   4. rx.recv() 取出事件
-    ///
     /// 预期结果：
     ///   - 正断言：收到 PtyEvent::Output（而非 Exited）
     ///   - 正断言：output 字节含子串 "hi"
@@ -164,20 +161,17 @@ mod tests {
 
     /// scripted 模式按 trigger 回吐：rules 含 (b"echo hi", b"hi\r\n")，
     /// write `b"echo hi\r"` → 收到含 `hi` 的 Output。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   rule = (b"echo hi".to_vec(), b"hi\r\n".to_vec())
     ///   trigger "echo hi" = 7 字节
     ///   write 输入 b"echo hi\r" = 8 字节（含尾部 \r）
     ///   contains_subslice(b"echo hi\r", b"echo hi") → true（前 7 字节匹配）
     ///   → emit(b"hi\r\n") = 4 字节
-    ///
     /// 执行过程：
     ///   1. unbounded() 建立 (tx, rx) 通道
     ///   2. scripted(tx, [rule]) 构造剧本后端，mode = Scripted
     ///   3. write(b"echo hi\r") → 遍历 rules 匹配 trigger "echo hi" → emit(b"hi\r\n")
     ///   4. rx.recv() 取出事件
-    ///
     /// 预期结果：
     ///   - 正断言：收到 PtyEvent::Output（而非 Exited）
     ///   - 正断言：output 含 "hi"
@@ -221,20 +215,17 @@ mod tests {
 
     /// scripted 模式无匹配时静默：write `b"ls\r"` 与 rule trigger `b"echo hi"`
     /// 不匹配 → 通道不应收到任何事件。同时验证 resize/kill 为 no-op 且 kill 置 flag。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   rule = (b"echo hi".to_vec(), b"hi\r\n".to_vec())
     ///   write 输入 b"ls\r" = 3 字节
     ///   contains_subslice(b"ls\r", b"echo hi") → false（长度 3 < 7，windows 为空）
     ///   → 不 emit，write 返回 Ok(())
-    ///
     /// 执行过程：
     ///   1. scripted(tx, [rule]) 构造剧本后端
     ///   2. write(b"ls\r") → 无 trigger 匹配 → 静默 Ok
     ///   3. resize(80, 24) → no-op Ok
     ///   4. kill() → killed = true
     ///   5. rx.recv_timeout(50ms) → 应超时无事件
-    ///
     /// 预期结果：
     ///   - 负断言：50ms 内通道不应收到任何事件（try_recv 为空）
     ///   - 正断言：was_killed() 为 true（kill 被调用并记录 flag）

@@ -1,20 +1,17 @@
 use super::*;
 
 /// 恢复的 Agent Session 必须继承所属 Norma socket，不能在 App 重启后回退到其他实例。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   restored Agent = Henry/Codex/node 45(1)
 ///   owning socket = /tmp/multisoul-norma-dev.sock(1)
 ///   foreign socket = /tmp/multisoul-norma.sock(1)
 ///   saved session = codex-session-henry(1)
 ///   workspace identity = workspace-alpha + route-alpha-7(2 fields)
 ///   empty RestoreCtx next_session_id = 1（首个可分配的 PTY session）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用开发版 Workspace 配置构造生产 RestoreCtx。
 ///   2. RestoreCtx 为 Henry 生成 AgentHookEnv。
 ///   3. 复用真实 resume command builder 构造恢复命令并检查最终环境。
-///
 /// 预期结果：
 ///   - 正断言：Henry 继续 resume 原 Codex session。
 ///   - 正断言：恢复命令携带开发版 socket、Workspace ID 与 route ID。

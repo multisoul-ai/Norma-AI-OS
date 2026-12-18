@@ -1,19 +1,16 @@
 use super::chrome_auth::{parse_cookie_export, ChromeAuthRequest, SameSitePolicy};
 
 /// CA-1：匹配当前 Browser URL 的 Chrome 导出应保留可移植的会话 Cookie 属性。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   protocol_version = 1，当前协议唯一支持版本；
 ///   request_id = 7、node_id = 42，用于把异步响应绑定回唯一请求和卡片；
 ///   now = 1_900_000_000，expiry = 2_000_000_000，因此剩余有效期
 ///         = 2_000_000_000 - 1_900_000_000 = 100_000_000 秒；
 ///   cookies = 1 条，低于单次导入上限。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 `https://accounts.example.test/dashboard` 构造 URL-scoped 请求。
 ///   2. 解析扩展返回的同 request/node/url JSON。
 ///   3. 校验 Cookie 未过期、未分区，转换为 native Browser 可消费的结构。
-///
 /// 预期结果：
 ///   - 正断言：导入批次恰有 1 条 Cookie，且 name/domain/path/value 精确保留。
 ///   - 正断言：HttpOnly、Secure、SameSite=Lax 和 expiry 精确保留。
@@ -81,19 +78,16 @@ fn test_url_scoped_cookie_export_preserves_supported_auth_attributes() {
 }
 
 /// CA-2：Chrome 导出只能导入当前 URL 可用的未过期、未分区 Cookie。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   request_host = accounts.example.test；
 ///   cookies = 4 条：同 host session 1 条、evil.test 跨域 1 条、过期 1 条、分区 1 条；
 ///   now = 1_900_000_000，expired = 1_800_000_000，已过期
 ///         = 1_900_000_000 - 1_800_000_000 = 100_000_000 秒；
 ///   expected_imported = 4 - 3（跨域/过期/分区）= 1。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析匹配当前 Browser 请求的 4 条 Cookie 导出。
 ///   2. 逐条校验 domain scope、expiry 与 partitionKey。
 ///   3. 只输出当前 host 的普通 session Cookie，并累计跳过数量。
-///
 /// 预期结果：
 ///   - 正断言：只保留 `host_session`，且它仍是 session Cookie。
 ///   - 正断言：skipped 精确为 3。
@@ -193,17 +187,14 @@ fn test_cookie_export_rejects_cross_domain_expired_and_partitioned_credentials()
 }
 
 /// CA-3：Browser-neutral Cookie 必须无损转换为 Wry/WKWebView Cookie。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   expiry = 2_000_000_000 Unix seconds，落在 i64 与 Wry time 支持范围；
 ///   attributes = domain/path + Secure + HttpOnly + SameSite=Strict；
 ///   cookie_count = 1，验证一次单 Cookie backend 边界。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造已通过 Chrome 协议验证的 BrowserCookie。
 ///   2. 通过 Wry backend conversion seam 生成 `wry::cookie::Cookie`。
 ///   3. 从 Wry public accessors 读取所有授权相关属性。
-///
 /// 预期结果：
 ///   - 正断言：name/value/path 精确保留，domain 按 cookie crate 规范去除前导点。
 ///   - 正断言：Secure、HttpOnly、SameSite=Strict、expiry 精确保留。
@@ -269,18 +260,15 @@ fn test_wry_backend_cookie_conversion_preserves_auth_scope_and_expiry() {
 }
 
 /// CA-4：Chrome auth 请求与响应必须同时绑定合法 HTTP(S) URL 和唯一请求身份。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   valid request_id = 21、node_id = 128；
 ///   mismatched response request_id = 22，因此 identity delta = 22 - 21 = 1；
 ///   invalid schemes = 2 个：`file:` 与 `chrome:`；
 ///   valid schemes = 2 个：`http:` 与 `https:`。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别创建 HTTP、HTTPS、file 与 chrome URL 请求。
 ///   2. 确认只接受带 host 的 HTTP(S)。
 ///   3. 用 request_id 相差 1 的响应攻击 pending request identity 校验。
-///
 /// 预期结果：
 ///   - 正断言：HTTP 与 HTTPS 请求均可创建。
 ///   - 负断言：file/chrome 请求均被拒绝。
@@ -323,17 +311,14 @@ fn test_auth_protocol_rejects_non_http_urls_and_mismatched_response_identity() {
 }
 
 /// CA-5：Chrome auth 响应必须同时受 1 MiB frame 与 512 Cookie 数量上限约束。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   max bytes = 1024 * 1024 = 1_048_576；oversized = max + 1 = 1_048_577；
 ///   max cookies = 512；oversized count = 512 + 1 = 513；
 ///   request_id = 31、node_id = 256，与 count fixture 身份精确匹配。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 输入 1_048_577-byte payload，确认 JSON parse 前即拒绝。
 ///   2. 构造合法 JSON 但包含 513 条同域 Cookie。
 ///   3. 确认 identity 校验后、逐 Cookie 转换前由 count guard 拒绝。
-///
 /// 预期结果：
 ///   - 正断言：两条错误分别命中 size 与 count safety limit。
 ///   - 负断言：超限输入不得返回空的成功导入批次。
@@ -387,17 +372,14 @@ fn test_auth_protocol_rejects_oversized_payload_and_cookie_count() {
 }
 
 /// CA-6：CEF 转换必须用空 domain 保持 host-only，并保留普通 domain Cookie scope。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Cookie count = 2：host-only `__Host-session` 与 domain `shared_session`；
 ///   host-only domain input = `accounts.example.test`；CEF expected domain = empty；
 ///   domain Cookie input/expected = `.example.test`；expiry = session，因此无时间换算。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别构造 host-only 与普通 domain BrowserCookie。
 ///   2. 通过 CEF conversion 使用的纯 domain seam 计算两个值。
 ///   3. 比较两种 scope 表达；不在未加载 CEF framework 的单测进程构造 CefString。
-///
 /// 预期结果：
 ///   - 正断言：host-only Cookie 的 CEF domain 为空，由 source URL 锁定 host。
 ///   - 正断言：普通 domain Cookie 继续保留 `.example.test`。

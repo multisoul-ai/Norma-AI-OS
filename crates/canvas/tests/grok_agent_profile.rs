@@ -1,16 +1,13 @@
 use canvas::AgentProfile;
 
 /// Grok Build Agent profile：画布节点必须保留稳定身份、标题和序列化值。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent profile 数量：现有 4（Claude/Codex/Cursor/OpenCode）+ Grok 1 = 5
 ///   Grok serde 值：枚举 variant `Grok` → JSON 字符串 `"Grok"`
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造 `AgentProfile::Grok` → 作为 Agent 节点的稳定运行时身份
 ///   2. 调用 `display_title` → 生成用户可见标题
 ///   3. 使用 serde_json 序列化 → 生成画布持久化值
-///
 /// 预期结果：
 ///   - 正断言：标题为 `Grok`
 ///   - 正断言：序列化值为 `"Grok"`

@@ -5,16 +5,13 @@ use norma::agent_hook::{
 use serde_json::json;
 
 /// Claude Stop 事件携带最终 assistant 文本时，应产出完整 Agent 回复观察，而非工具输出。
-///
 /// 数据构造：
 ///   node_id=11；session_id="claude-s1"；turn_id="t1"
 ///   last_assistant_message = "方案 A：快速上线；方案 B：先补测试。"
 ///   同载荷另含 tool_output，验证不得误用工具字段。
-///
 /// 执行过程：
 ///   1. parse_hook_event(Claude, …)
 ///   2. observe_conversation(event)
-///
 /// 预期结果：
 ///   - 正断言：kind=CompleteAgentReply，text 为 assistant 正文
 ///   - 负断言：text 不得等于 tool_output
@@ -58,7 +55,6 @@ fn claude_stop_event_extracts_complete_agent_reply_not_tool_output() {
 /// 数值推导：
 ///   MAX_CONVERSATION_MESSAGE_CHARS = 1_200
 ///   long_chars = 1_200 + 40 = 1_240
-///
 /// 预期结果：
 ///   - 正断言：短消息原样；长消息长度=1200 且 truncated=true
 ///   - 负断言：长消息不得保留 1240 字
@@ -115,7 +111,6 @@ fn user_prompt_submit_captures_full_user_message_within_1200_chars() {
 /// 重复的 Stop 完成事件不得重复写入会话尾部状态。
 ///
 /// 数据构造：同一 Claude Stop 载荷观察两次。
-///
 /// 预期结果：
 ///   - 正断言：第一次 apply=true；第二次 apply=false；last_agent 仍只有一份正文
 ///   - 负断言：第二次不得覆盖为另一条独立记录
@@ -149,7 +144,6 @@ fn duplicate_stop_events_are_idempotent_for_conversation_observation() {
 }
 
 /// 工具输出与无最终正文的 Stop 不得变成 CompleteAgentReply。
-///
 /// 预期结果：
 ///   - 正断言：工具载荷 / 空 Stop → UnavailableCompleteAgentReply
 ///   - 负断言：PreToolUse 不产生会话观察

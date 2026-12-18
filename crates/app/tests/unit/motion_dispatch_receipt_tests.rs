@@ -2,21 +2,18 @@ use super::*;
 use std::time::Duration;
 
 /// DR-M-1：一条已接受的 dispatch receipt 必须经历飞行、命中并在结束后停止帧活动。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   target_node_id = 901
 ///   previous flight boundary = 480ms = 9 × 50ms + 30ms
 ///   flight duration = 900ms = 480ms + 8 × 50ms + 20ms（与想法流星一致）
 ///   previous impact boundary = 260ms = 5 × 50ms + 10ms
 ///   impact duration = 430ms = 260ms + 3 × 50ms + 20ms
 ///   active effects = 1 → 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向空 MotionStore 写入一条 Submitted receipt。
 ///   2. 先推进旧 Flight 边界 480ms，确认仍未提前命中，再推进到 900ms。
 ///   3. 先推进旧 Impact 边界 260ms，确认仍未提前消失，再推进到 430ms。
 ///   4. 读取 presentation 与 activity summary，确认 effect 在新边界被回收。
-///
 /// 预期结果：
 ///   - 正断言：spawn 后存在唯一 Flight presentation，目标为 901。
 ///   - 正断言：900ms 后进入 Impact，且 Canvas 仍保持 active。
@@ -213,21 +210,18 @@ fn test_dispatch_receipt_reduce_motion_keeps_full_meteor() {
 }
 
 /// DR-M-3：突发 receipt 必须受三路并发、八条等待和 task_ref 去重约束保护。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   concurrent cap = 3
 ///   pending cap = 8
 ///   launch stagger = 40ms
 ///   initial burst = 1 active + 8 pending = 9 retained effects
 ///   after 2 × 40ms = 3 active + 6 pending
 ///   refill = 2 pending → 3 active + 8 pending = 11 retained effects
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入首条 receipt，并用相同 task_ref/target 再写一次。
 ///   2. 再连续写入八条唯一 receipt，填满 pending 队列。
 ///   3. 尝试写入第九条等待 receipt，验证容量拒绝。
 ///   4. 推进两个 40ms stagger，将两条 pending 提升为 active，再补满 pending。
-///
 /// 预期结果：
 ///   - 正断言：相同 task_ref/target 只保留一次并返回 Duplicate。
 ///   - 正断言：任一时刻 active 不超过 3、pending 不超过 8。
@@ -359,18 +353,15 @@ fn test_dispatch_receipt_deduplicates_and_bounds_burst_capacity() {
 }
 
 /// DR-M-4：单次超长帧间隔必须被限制为 50ms，避免恢复前台时特效瞬间跳完。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   supplied delta = 1000ms
 ///   max accepted delta = 50ms
 ///   flight duration = 900ms
 ///   expected progress = 50 / 900 ≈ 0.05555556
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建一条 Flight effect。
 ///   2. 模拟 App 从后台恢复，一次传入 1000ms delta。
 ///   3. 读取 effect 当前 phase 与 progress。
-///
 /// 预期结果：
 ///   - 正断言：progress 精确限制在约 0.05555556。
 ///   - 负断言：effect 不得跳到 Impact，也不得在一帧内结束。
@@ -404,18 +395,15 @@ fn test_dispatch_receipt_clamps_long_frame_delta() {
 }
 
 /// DR-M-5：动态目标定位必须读取卡片当前 presentation rect，而不是未来布局终点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   origin rect = (0, 0, 200, 120)
 ///   target rect = (100, 80, 200, 120)
 ///   layout duration = 420ms
 ///   sampled elapsed = 210ms = 420ms / 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 以 origin rect 初始化 node 951。
 ///   2. 设置新的 target rect，但在 tick 前读取当前 presentation rect。
 ///   3. 推进 210ms 后再次读取当前 presentation rect。
-///
 /// 预期结果：
 ///   - 正断言：tick 前命中点仍锚定 origin rect。
 ///   - 正断言：中途 rect 已朝 target 移动。
@@ -456,17 +444,14 @@ fn test_dispatch_receipt_target_uses_current_animated_node_rect() {
 }
 
 /// DR-M-6：目标 Agent Card 被删除后必须立即取消相关特效并恢复空闲调度。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   live target = node 961（1 个）
 ///   active effects before retain = 1
 ///   retained live nodes = 0 → removed effects = 1 - 0 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 为 node 961 创建一条 Submitted Flight。
 ///   2. 以空节点集合调用 `retain_nodes`，模拟目标卡片被删除。
 ///   3. 读取 presentation、诊断计数与动画 activity。
-///
 /// 预期结果：
 ///   - 正断言：删除前存在唯一活动特效，删除后取消计数增加一次。
 ///   - 负断言：删除后不得保留 Flight/Impact，也不得继续请求 Canvas 动画帧。

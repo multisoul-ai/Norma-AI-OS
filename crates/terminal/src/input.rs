@@ -83,7 +83,6 @@ mod tests {
     ///
     /// 数值推导：control code = ascii(letter) & 0x1f
     ///   'c' = 0x63；0x63 & 0x1f = 0x03（ETX，即 SIGINT 触发字节）
-    ///
     /// 预期结果：
     ///   - 正断言：encode(Ctrl+'c') == [0x03]
     ///   - 负断言：!= [0x63]（不是裸字符 'c'，证明 ctrl 生效）
@@ -100,7 +99,6 @@ mod tests {
     }
 
     /// 普通可见字符按 UTF-8 编码。
-    ///
     /// 预期结果：
     ///   - 正断言：'a' → [0x61]
     #[test]
@@ -166,7 +164,6 @@ mod tests {
     /// 方向键编码为 CSI 序列 ESC [ A/B/C/D。
     ///
     /// 数值推导：Up = ESC '[' 'A' = [0x1b, 0x5b, 0x41]
-    ///
     /// 预期结果：
     ///   - 正断言：Up → [0x1b, b'[', b'A']
     ///   - 负断言：Up 序列长度为 3（不是裸字节）
@@ -213,16 +210,13 @@ mod tests {
     }
 
     /// 修饰方向键使用 xterm CSI 1;modifier 序列，保留 TUI 快捷键语义。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   modifier = 1(default) + 1(shift) + 2(alt) + 4(ctrl)。
     ///   Option+Up = 1+2=3 → ESC[1;3A；Ctrl+Right = 1+4=5 → ESC[1;5C。
     ///   Shift+Down = 1+1=2 → ESC[1;2B；Shift+Option+Ctrl+Left = 1+1+2+4=8 → ESC[1;8D。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 分别编码四种修饰方向键。
     ///   2. 对照各自应发送给 PTY 的完整字节序列。
-    ///
     /// 预期结果：
     ///   - 正断言：四个组合均保留方向和修饰键。
     ///   - 负断言：Option+Up 不得退化为普通 Up。
@@ -263,7 +257,6 @@ mod tests {
     /// Alt+char 前缀 ESC（meta 键约定：ESC 后跟字符）。
     ///
     /// 数值推导：Alt+'b' = ESC 'b' = [0x1b, 0x62]
-    ///
     /// 预期结果：
     ///   - 正断言：Alt+'b' → [0x1b, 0x62]
     #[test]
@@ -278,18 +271,15 @@ mod tests {
     }
 
     /// Shift+Enter 仅在终端应用启用增强键盘协议后保留 Shift 修饰。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   key = Enter = Unicode code point 13
     ///   Shift modifier value = 1(default) + 1(shift bit) = 2
     ///   enhanced encoding = CSI 13;2u = ESC(1) + "[13;2u"(6) = 7 bytes
     ///   legacy encoding = CR = [0x0d] = 1 byte
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造 `KeyInput { key: Enter, shift: true }`，其余修饰键关闭。
     ///   2. 在 enhanced_keyboard=true 下编码，终端应保留 Shift bit。
     ///   3. 在 enhanced_keyboard=false 下编码，终端应按 legacy 兼容规则回退为 CR。
-    ///
     /// 预期结果：
     ///   - 正断言：增强模式精确返回 CSI 13;2u。
     ///   - 正断言：legacy 模式精确返回 CR，避免普通 shell 收到无法识别的 CSI-u 文本。

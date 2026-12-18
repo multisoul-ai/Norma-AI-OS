@@ -76,18 +76,15 @@ mod tests {
     use super::*;
 
     /// W-1: open_workspace 记录最近项目、设置 current_root，并清空旧错误。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   temp workspace = temp/opened-workspace，真实目录，因此 path.is_dir() = true
     ///   storage path = temp/state/app.sqlite
     ///   最近项目记录数：初始 0，打开后 1
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. WorkspaceState::load_from_storage(storage) → recent=[]
     ///   2. 预置 error=Some("old")
     ///   3. open_workspace(workspace, Open) → storage.record_opened → recent 写入 SQLite
     ///   4. 查询 current_root / recent / error
-    ///
     /// 预期结果：
     ///   - 正断言：返回 canonical root，current_root 与 recent[0].path 都等于 root
     ///   - 正断言：error 被清空
@@ -125,16 +122,13 @@ mod tests {
     }
 
     /// W-2: open_workspace 遇到不存在路径时保留启动页状态所需错误，不写入最近项目。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   missing path = temp/missing-workspace，未创建目录，因此 path.is_dir() = false
     ///   初始 recent count = 0
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. WorkspaceState::load_from_storage(storage)
     ///   2. open_workspace(missing, Open) → 早返回 Err
     ///   3. 查询 recent 与 error
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Err 且 error 包含 missing path
     ///   - 正断言：recent 仍为空

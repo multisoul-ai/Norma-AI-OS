@@ -3,19 +3,16 @@ use crate::settings::voice::{EnvVoiceSettings, SavedVoiceSettings, VoiceSettings
 use voice_sherpa::SpeechError;
 
 /// VAD-START-1：语音启动前必须重新校验共享 VAD，损坏文件不得进入 Provider 或麦克风阶段
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   官方 VAD 大小 = 643,854 bytes（来自内置目录常量）
 ///   损坏 VAD 大小 = 1 byte（写入单字节 0x01）
 ///   大小差 = 643,854 - 1 = 643,853 bytes，因此 SHA-256 必定与目录值不一致
 ///   Azure 配置项 = 4（region + locale + credential_ref + ready=true）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建符合目录结构但内容仅 1 byte 的 silero_vad.onnx
 ///   2. 构造已验证并激活的 Azure ASR 设置
 ///   3. 调用语音启动阶段的 RecognizerFactory 解析入口
 ///   4. 入口先校验 VAD SHA-256，再决定是否解析 Provider 凭据
-///
 /// 预期结果：
 ///   - 正断言：返回 SpeechError::ModelNotFound，错误中明确包含共享支持文件 SHA 不匹配
 ///   - 负断言：不得返回 Provider 错误，证明损坏 VAD 在访问 Azure 凭据前已被拦截

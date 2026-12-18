@@ -13,16 +13,13 @@ fn put(id: &MemoryEntryId, markdown: &str) -> MemoryMutation {
 }
 
 /// 另一个进程持有范围 OS 锁时，公开 commit 必须拒绝写入且不改变正文。
-///
 /// 数据构造：
 ///   - 个人库 V1 保存“原偏好”；父进程持有该范围的 LOCK 文件排他锁。
 ///   - 子进程打开同一隔离数据根并尝试提交“跨进程覆盖”。
-///
 /// 执行过程：
 ///   1. 父进程锁住 LOCK，启动当前测试二进制的 child_commit_respects_os_lock。
 ///   2. 子进程调用公共 snapshot/commit 并验证 Busy。
 ///   3. 父进程释放锁，检查原主题并再次提交。
-///
 /// 预期结果：
 ///   - 正断言：子进程成功完成 Busy 检查，释放锁后提交可用。
 ///   - 负断言：另一进程不得覆盖正文或推进活动版本。
@@ -79,15 +76,12 @@ fn another_process_cannot_publish_while_scope_is_locked() {
 }
 
 /// 独立进程锁探针：仅在父测试指定隔离根时验证 commit 的 OS 锁边界。
-///
 /// 数据构造：
 ///   - 根目录由 NORMA_MEMORY_LOCK_PROBE_ROOT 指定，父进程已持有个人范围 LOCK。
 ///   - 新正文“跨进程覆盖”用于检测是否错误绕过跨进程锁。
-///
 /// 执行过程：
 ///   1. 没有专用环境变量时直接返回，避免接触真实 App 数据。
 ///   2. 有变量时打开 Store，取得当前版本并尝试提交。
-///
 /// 预期结果：
 ///   - 正断言：commit 返回 Busy。
 ///   - 负断言：正文和活动版本都没有变化。
@@ -126,15 +120,12 @@ fn child_commit_respects_os_lock() {
 }
 
 /// 范围目录和 CURRENT 指针的符号链接均不得将读写引向受管根外。
-///
 /// 数据构造：
 ///   - 个人范围原本为空，将 personal 指向外部 sentinel 目录。
 ///   - 随后建立真实 personal 并发布，将有效 CURRENT 复制到外部 pointer.json 再链接。
-///
 /// 执行过程：
 ///   1. 尝试向符号链接范围提交，预期失败。
 ///   2. 移除目录链接，创建真实空范围，再注入指针链接并请求快照。
-///
 /// 预期结果：
 ///   - 正断言：外部 sentinel 文件保留原样。
 ///   - 负断言：范围 symlink 不得产生外部 revisions，指针 symlink 不得读取成功。
@@ -188,15 +179,12 @@ fn symlink_scope_and_pointer_are_rejected() {
 }
 
 /// 校验值拒绝被修改的目录/正文，同时 Test 数据根不会落入 Production 目录。
-///
 /// 数据构造：
 ///   - fake-home 使用 local_test_for_home，只创建 Norma OS Test/norma/memory。
 ///   - V1 主题 preferences；外部故意把 MEMORY.md 改为“不完整目录”。
-///
 /// 执行过程：
 ///   1. 按 Test DatabasePaths 写入 V1，检查生产目录没有创建。
 ///   2. 破坏目录内容，要求新的快照拒绝完整性错误。
-///
 /// 预期结果：
 ///   - 正断言：记忆位于显式 Test 数据根。
 ///   - 负断言：真实/模拟生产记忆不被创建，损坏目录不得成功读取。

@@ -5,7 +5,7 @@ use tokio_util::sync::CancellationToken;
 
 /// 未取消的正常回复应进入历史，先发布文本再发布 Speaking，以继续 TTS。
 ///
-/// 数据构造（含关键数值的推导过程）：历史含一条 user，追加一条 assistant 后总数为 2；
+/// 数据构造：历史含一条 user，追加一条 assistant 后总数为 2；
 ///   AssistantReply 与 Speaking 各占一个槽位，状态通道容量为 2。
 /// 执行过程：
 ///   1. 使用未取消 token 调用生产回复提交函数。
@@ -44,7 +44,7 @@ async fn active_reply_is_committed_and_published() {
 
 /// 历史锁等待期间发生插话后，旧回复不能写入历史或发布 Speaking。
 ///
-/// 数据构造（含关键数值的推导过程）：历史只有一条 user，新生成的旧 assistant 尚未提交；
+/// 数据构造：历史只有一条 user，新生成的旧 assistant 尚未提交；
 ///   状态通道容量为 1，足以容纳单次 Speaking，用显式 poll 控制锁等待而非时间延迟。
 /// 执行过程：
 ///   1. 持有历史锁，poll 生产回复提交函数，确认它等待该锁。
@@ -81,7 +81,7 @@ async fn cancelled_reply_waiting_for_history_is_not_published() {
 
 /// 状态通道拥塞期间发生插话后，旧 Speaking 不能在新 Thinking 之后迟到。
 ///
-/// 数据构造（含关键数值的推导过程）：状态通道容量 = 一个 Thinking，占满后旧 Speaking 等待；
+/// 数据构造：状态通道容量 = 一个 Thinking，占满后旧 Speaking 等待；
 ///   已提交的 assistant 写入早于取消，应保留其真实历史，只有迟到状态需要丢弃。
 /// 执行过程：
 ///   1. 填入新回合 Thinking，poll 生产提交函数，确认 Speaking 等待通道空间。

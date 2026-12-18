@@ -32,7 +32,6 @@ pub(crate) struct AutoAction {
     pub node_id: u64,
     /// 做了什么：命令、路径或任务文字。
     pub summary: String,
-    /// 大脑给的理由。
     pub reason: String,
     /// “以后这类先问我”要加入的类别键。
     pub ask_key: String,

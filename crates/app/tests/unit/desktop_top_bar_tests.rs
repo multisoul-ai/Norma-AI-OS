@@ -2,8 +2,7 @@ use crate::app::{AppScreen, MultisoulApp};
 use gpui::{point, px, size, AppContext, TestAppContext};
 
 /// 首页、工作空间总览与项目画布的顶部栏贴顶铺满可用画布，标题按抽屉状态定位。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   1 个空间 Studio，2 个空目录 project-alpha/project-beta；不创建 PTY 或 Agent。
 ///   窗口 1280×800；左抽屉已移除，右抽屉关闭时顶栏宽 = 窗口宽 1280px。
 ///   栏高 = 按钮 36px + 上下各 8px = 52px；标题纵向中心 = 52 / 2 = 26px。
@@ -13,7 +12,6 @@ use gpui::{point, px, size, AppContext, TestAppContext};
 ///   1. 打开 Studio 并完成镜头，检查顶部栏贴顶铺满窗口且没有覆盖项目。
 ///   2. 展开 alpha、切换到 beta，检查左栏保持展开时的顶部栏仍贴合抽屉，并更新当前项目名称。
 ///   3. 缩至窄窗后检查标题紧贴 logo 左对齐，再返回目录并检查首页顶部仍与画布对齐。
-///
 /// 预期结果：
 ///   - 正断言：左栏展开时标题靠画布左侧；窄窗收起态贴 logo 左对齐；alpha/beta 各自在当前项目时出现。
 ///   - 负断言：顶部栏不能保留悬浮偏移或遮住项目；切换后不残留 alpha；返回目录不残留项目顶部栏。

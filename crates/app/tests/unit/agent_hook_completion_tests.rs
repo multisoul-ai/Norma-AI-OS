@@ -4,7 +4,6 @@ use norma::agent_hook::{parse_hook_event, HookSource};
 use serde_json::json;
 
 /// drain 在后台任务未结清时不得把 Stop 交给完成副作用。
-///
 /// 数据构造：
 ///   Claude 卡 1 张
 ///   PostToolUse.backgroundTaskId = "bd0jz0gti"
@@ -12,12 +11,10 @@ use serde_json::json;
 ///   800ms 后的空轮询仍不得完成
 ///   t=3000 的 task-notification + 空 Stop 打开窗口
 ///   t=3800 = 3000+800 才确认
-///
 /// 执行过程：
 ///   1. 用 TestPty 创建 Claude 卡，经 hook channel drain。
 ///   2. 非空 Stop 后立即 drain，再在 +800ms drain。
 ///   3. 结清并空 Stop 后，窗口到期再 drain。
-///
 /// 预期结果：
 ///   - 正断言：到期后 terminal_tasks 恰好 1 条，状态 Done，changed=true，标记为已结清。
 ///   - 负断言：持有期间 terminal_tasks 为空，事件流里没有 Stop，状态不是 Done。
@@ -138,7 +135,6 @@ fn drain_keeps_background_stop_off_the_completion_path() {
 /// 数据构造：同一 drain 里 t=34 先到空 Stop，再到 SessionEnd。34 < 800。
 ///
 /// 执行过程：两条 hook 进同一队列，一次 drain_into_runtime_at，再在 34+800 drain。
-///
 /// 预期结果：
 ///   - 正断言：terminal_tasks 顺序是 Done 然后 Ended；事件里 Stop 在 SessionEnd 之前。
 ///   - 负断言：到期再 drain 不再产生终态任务。最终卡片状态是 Ended，不是停在 Done。
@@ -224,13 +220,11 @@ fn drain_session_end_in_the_quiet_window_publishes_done_before_ended() {
 }
 
 /// 同一 drain 里先到的 Stop 必须排在后到的 UserPromptSubmit 前面。
-///
 /// 数据构造：
 ///   Codex 卡 1 张。Codex 的 Stop 会立刻变成 Done，不进确认窗口。
 ///   事件顺序：Stop，然后 UserPromptSubmit「下一句」。
 ///
 /// 执行过程：两条事件放进同一条 hook channel，一次 drain。
-///
 /// 预期结果：
 ///   - 正断言：queue_effects 先是 Terminal，再是 Started。
 ///   - 负断言：不得把 Started 排到 Terminal 前面，否则新根会被这次 Stop 清掉。

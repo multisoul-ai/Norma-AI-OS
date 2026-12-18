@@ -2,18 +2,15 @@ use super::dirs::custom_wallpapers_dir_from_roots;
 use std::fs;
 
 /// T-D1: 生产数据根迁移到 Norma OS 时，应复制旧 Multisoul wallpapers 目录。
-///
 /// 数据构造：
 ///   current_root = temp/Library/Application Support/Norma OS，初始不存在 wallpapers
 ///   legacy_root = temp/Library/Application Support/Multisoul，存在 wallpapers/old.png
 ///   old.png 内容 = b"legacy-wallpaper"，共 16 bytes
-///
 /// 执行过程：
 ///   1. 在 legacy_root/wallpapers/old.png 写入旧自定义壁纸
 ///   2. custom_wallpapers_dir_from_roots(current_root, Some(legacy_root))
 ///      → current wallpapers 不存在，legacy wallpapers 存在，复制目录
 ///   3. 读取 current_root/wallpapers/old.png 和 legacy_root/wallpapers/old.png
-///
 /// 预期结果：
 ///   - 正断言：返回目录为 current_root/wallpapers
 ///   - 正断言：current old.png 内容等于 b"legacy-wallpaper"

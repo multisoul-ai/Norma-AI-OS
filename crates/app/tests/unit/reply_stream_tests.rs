@@ -8,17 +8,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// MEM-TTS-1：Dialogue 与 Agent announcement 顺序使用 TTS 后只能保留一个模型实例。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial clients     = 1 个 FakeTtsClient（代表已加载的 Kokoro/ONNX runtime）
 ///   sequential users    = 2 个（Dialogue、Agent announcement）
 ///   expected residents  = 1 个，而不是 1 × 2 = 2 个
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. Dialogue 通过共享 runtime 合成一次；factory 创建第 1 个 FakeTtsClient。
 ///   2. Agent announcement 再通过同一 runtime 合成；应复用 resident client。
 ///   3. 检查两次业务调用的 PCM 和最终 resident/factory 计数。
-///
 /// 预期结果：
 ///   - 正断言：两条业务路径都能得到非空 PCM。
 ///   - 正断言：两次顺序使用后共享 runtime 仍恰好保留 1 个 client。
@@ -74,18 +71,15 @@ fn pcm16_mono_chunk(sample_rate_hz: u32, duration: Duration) -> PcmAudioChunk {
 }
 
 /// STR-SILENT-1：TaskQueued 的静默临时回复必须完整结束生命周期且不启动音频工作。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial phase          = Thinking：Listening 经 1 次 utterance final 后得到
 ///   display replies        = 1：“任务处理中：检查当前项目”
 ///   expected speech items  = 0
 ///   expected PCM chunks    = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 把 DialogueSession 从 Idle 切到 Listening，再以 utterance final 进入 Thinking
 ///   2. 调用 finish_silent_reply 保存临时文字并结束当前 reply stream
 ///   3. 读取 phase、显示文本、TTS task、speech queue 与 PCM pending 数
-///
 /// 预期结果：
 ///   - 正断言：phase 回到 Listening，处理中临时文字仍可显示
 ///   - 负断言：不得创建 speech task、speech segment 或 PCM 播放块
@@ -129,18 +123,15 @@ fn test_silent_queued_reply_returns_to_listening_without_tts_or_pcm() {
 }
 
 /// STR-TRACE-1：诊断日志必须用稳定的 PCM 指纹区分“同一块被重复播放”和“不同音频块”。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   first  = 4 bytes = 2 个 16-bit PCM 样本（字节为 [1, 2, 3, 4]）
 ///   clone  = 4 bytes = first 的逐字节副本
 ///   second = 4 bytes = 仅最后 1 byte 与 first 不同（字节为 [1, 2, 3, 5]）
 ///   Total  = 3 个相同格式、各 2 samples 的最小 PCM 块
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别计算 first、clone 与 second 的日志指纹；
 ///   2. 比较 first 与 clone，验证相同音频在同一次复现中可关联；
 ///   3. 比较 first 与 second，验证单字节变化不会被误报成同一块音频。
-///
 /// 预期结果：
 ///   - 断言 A：first 与 clone 的指纹相同，因为两者 PCM 字节完全一致；
 ///   - 断言 B：first 与 second 的指纹不同，因为它们不是同一段 PCM。
@@ -166,18 +157,15 @@ fn test_pcm_trace_fingerprint_is_stable_and_distinguishes_changed_audio() {
 }
 
 /// STR-CAPTURE-1：开启诊断时，播放前的 PCM 必须按原格式写入可复听的 WAV 文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   sample rate = 16_000 Hz（诊断用合法单声道 PCM 采样率）
 ///   PCM bytes   = 4 bytes = 2 个 i16 样本（[1, 0]、[2, 0]）
 ///   chunks      = 1（最小可验证的一段回复音频）
 ///   WAV samples = 4 bytes / 2 bytes 每样本 = 2 samples
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 构造一个 16kHz、单声道、含两个 PCM16 样本的块；
 ///   2. 调用诊断 WAV 写入函数，把块写到隔离临时文件；
 ///   3. 用 WAV reader 重新打开文件并读取格式与样本数。
-///
 /// 预期结果：
 ///   - 断言 A：文件必须存在，供人工复听合成输出；
 ///   - 断言 B：WAV 必须保留 16kHz mono，不能被诊断层改采样；
@@ -275,18 +263,15 @@ fn test_stream_playback_buffer_flushes_short_final_audio_without_fake_silence() 
 }
 
 /// STR-TTS-1：模型或 Voice 配置变更必须失效旧代际并取消正在进行的试听。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   initial configuration generation = 0（新建 DialogueControlState）
 ///   preview controls                 = 1（唯一的独立试听 sink 控制器）
 ///   queued speech segments            = 1（模拟旧 Voice 正在等待合成）
 ///   configuration changes            = 1（一次模型/Voice 变更）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 把一个未取消的试听控制器注册到 DialogueControlState；
 ///   2. 排入一段旧语音并标记合成活跃，再记录变更前的两个 generation；
 ///   3. 调用统一的配置变更取消路径并读取代际、队列与试听控制器状态。
-///
 /// 预期结果：
 ///   - 断言 A：generation 必须恰好增加 1，使旧异步结果失效；
 ///   - 断言 B：已登记的试听必须被取消，不能与后续回复混音；

@@ -10,8 +10,7 @@ fn facts(size: u64) -> PathFacts {
 }
 
 /// 终端路径分流：md/图片进预览标签；项目内小文本进工作台；其余交给系统应用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   MAX = MAX_TEXT_BYTES = 1 MiB = 1_048_576 bytes（与工作台读取上限一致，超过则 read_text 必然报错）
 ///   README.md（项目内）、shot.png（项目外）→ 预览标签
 ///   src/lib.rs 大小 2_048 bytes ≤ MAX、项目内、非二进制 → 工作台
@@ -54,12 +53,9 @@ fn test_route_terminal_path_prefers_preview_for_markdown_and_images_and_workbenc
 }
 
 /// 目录分流：项目内目录在工作台文件树中定位；项目外目录交系统应用（Finder）。
-///
-/// 数据构造：
-///   is_dir=true 模拟目录（size=0、binary=false）；/p/src 在项目内，/tmp/out 在项目外
+/// 数据构造：is_dir=true 模拟目录（size=0、binary=false）；/p/src 在项目内，/tmp/out 在项目外
 ///
 /// 执行过程：分别以 in_project=true / false 调用纯函数 `route_terminal_path`。
-///
 /// 预期结果：
 ///   - 项目内目录 → Directory（工作台文件树展开并选中）。
 ///   - 项目外目录 → System（工作台无法承载项目外目录）。
@@ -88,7 +84,6 @@ fn test_route_terminal_path_reveals_project_directory_and_sends_outside_to_syste
 }
 
 /// 边界：恰好 1 MiB 仍进工作台，多 1 字节、二进制、视频与 pdf 不进工作台。
-///
 /// 数据构造：
 ///   MAX = 1_048_576；等于 MAX → 允许；MAX + 1 = 1_048_577 → 超限
 ///   binary=true 模拟前 8 KiB 含 NUL；movie.mp4 / doc.pdf 属 Video/Other 扩展名
@@ -130,7 +125,6 @@ fn test_route_terminal_path_sends_oversized_binary_and_media_to_system() {
 }
 
 /// 文件探测：真实临时文件的大小、NUL 字节嗅探和目录判定。
-///
 /// 数据构造：
 ///   text.rs 内容 "fn main() {}\n" = 13 bytes；bin.rs 内容 [b'a', 0, b'b'] = 3 bytes（含 NUL）；一个目录。
 ///
@@ -158,18 +152,14 @@ fn test_inspect_path_reports_size_binary_and_directory() {
 }
 
 /// 项目定位：来源区域优先；否则最深的包含根；根外文件无归属。
-///
 /// 数据构造：
 ///   outer = /w（area-a），inner = /w/pkg（area-b，嵌套在 outer 内）
 ///   文件 /w/pkg/src/x.rs 同时被两个根包含：outer 下相对路径 pkg/src/x.rs，inner 下 src/x.rs
 ///   文件 /elsewhere/y.rs 不在任何根内
-///
 /// 执行过程：
 ///   1. 无来源区域 → 取路径组件更多的 inner（/w/pkg 共 3 个组件，含根 `/`；/w 共 2 个）
 ///   2. 来源区域 = area-a → 尊重来源，取 outer
 ///   3. 根外文件、项目根目录本身 → None
-///
-/// 预期结果：见断言。
 #[test]
 fn test_locate_in_areas_prefers_source_area_then_deepest_root() {
     let areas = vec![
@@ -208,7 +198,6 @@ fn test_locate_in_areas_prefers_source_area_then_deepest_root() {
 ///   扩展名大小写混用的 "Run.COMMAND" 用来确认比较不区分大小写
 ///
 /// 执行过程：对每个组合调用纯函数 `system_open_mode(path, is_dir, unix_mode)`。
-///
 /// 预期结果：
 ///   - /tmp/x.command（0o644）→ RevealInFinder：macOS 的 open 会在终端里执行 .command。
 ///   - /Applications/Foo.app（目录）→ RevealInFinder：open 会启动应用。

@@ -2,8 +2,7 @@ use super::VisualPreview;
 use ui::ThemeId;
 
 /// 视觉验收场景解析：只允许已登记的 Agent、Dispatch、Orchestration 与 Voice 截图状态
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   supported values = working-snake(1) + agent-queue(1)
 ///                      + dispatch-flight(1) + dispatch-impact(1)
 ///                      + agent-handoff-flight(1)
@@ -16,14 +15,12 @@ use ui::ThemeId;
 ///                      + tts-backlog-recovered(1) = 23
 ///   unsupported values = empty(1) + unknown(1) = 2
 ///   total cases = 23 + 2 = 25
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 `working-snake` → WorkingSnake
 ///   2. 解析 `agent-queue` → AgentQueue
 ///   3. 继续解析其余二十一个已登记场景 → 各自唯一枚举值
 ///   4. 解析空字符串 → None
 ///   5. 解析未知值 → None
-///
 /// 预期结果：
 ///   - 正断言：二十三个受支持值分别映射到唯一场景
 ///   - 负断言：Launchpad 不得复用 GithubClone；空值和未知值不得开启视觉预览
@@ -162,16 +159,13 @@ fn visual_preview_parser_accepts_only_explicit_scenarios() {
 }
 
 /// Orchestration 视觉验收主题：canonical golden 的深色层级必须在隔离用户目录中仍可复现。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   visual preview = Orchestration(1)
 ///   canonical theme = SapphireNight(1)
 ///   用户持久化主题输入 = 0（固定验收不得依赖本机历史设置）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Orchestration 视觉预览的 canonical theme。
 ///   2. 将结果与 golden 使用的 SapphireNight 精确比较。
-///
 /// 预期结果：
 ///   - 正断言：Orchestration 固定使用 SapphireNight。
 ///   - 负断言：不得回退到默认浅色 PaperBlue。

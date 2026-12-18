@@ -9,20 +9,17 @@ fn approx(a: f32, b: f32) -> bool {
 }
 
 /// MWS-5: running snake phase 应由渲染时间决定，而不是由 12ms tick 次数决定。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   node_id = 64（任意稳定 id，与其它 working snake 用例区分）。
 ///   start_at = Instant::now()。
 ///   完整绕行周期 = 1200ms。
 ///   render_at = start_at + 480ms，因此 expected_phase = 480 / 1200 = 0.4。
 ///   motion tick 只执行一次 12ms，旧 fixed-step 方案会得到 12 / 1200 = 0.01。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. ensure_node 创建空闲节点。
 ///   2. set_chase_intent_at(..., start_at) 记录 working snake 起始时间。
 ///   3. tick(12ms) 只推进 fade/repaint 状态，模拟后台 tick 被系统调度延迟前只跑了一次。
 ///   4. resolve_node_visual_at(..., render_at) 使用真实渲染时间解析 working_snake。
-///
 /// 预期结果：
 ///   - 正断言：working_snake 存在，Agent running 仍显示贪吃蛇 overlay。
 ///   - 正断言：head_phase 等于 0.4，证明 sparse tick 后相位追上真实时间。

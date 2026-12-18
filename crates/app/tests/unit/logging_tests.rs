@@ -8,15 +8,12 @@ use std::{
 };
 
 /// LOG-1：日志目录必须位于用户主目录下的 `.norma/logs`。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   home dir = /tmp/norma-user
 ///   log path segments added = 2（固定目录 `.norma` + 固定子目录 `logs`）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 将用户主目录传入 log_directory
 ///   2. 在主目录后依次追加 `.norma` 和 `logs`
-///
 /// 预期结果：
 ///   - 正断言：结果等于 home/.norma/logs
 ///   - 负断言：结果不等于旧的 home/Library/Application Support/Norma OS/logs
@@ -43,21 +40,18 @@ fn test_log_directory_is_scoped_below_user_home() {
 }
 
 /// LOG-2：清理只删除超过保留期的 Norma OS 日志，保留近期、外部和非文件条目。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   retention = 14 days = 14 * 24 * 60 * 60 seconds
 ///   old log age = retention + 1 second（已经过期）
 ///   recent log age = retention - 1 second（仍在保留期内）
 ///   matching regular logs = 2（old + recent）
 ///   foreign regular logs = 1（文件名不属于 Norma OS logger）
 ///   matching non-files = 2（一个目录 + 一个指向 foreign 的符号链接）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 扫描受控日志目录中的五个条目
 ///   2. 按文件名筛出 Norma OS logger 自己创建的普通文件
 ///   3. 比较修改时间与 14 天保留期
 ///   4. 删除 old，保留 recent、foreign、同名目录与符号链接
-///
 /// 预期结果：
 ///   - 正断言：恰好删除一个过期日志且无清理失败
 ///   - 正断言：recent、foreign、同名目录和符号链接都继续存在
@@ -119,18 +113,15 @@ fn test_cleanup_removes_only_expired_owned_log_files() {
 }
 
 /// LOG-3：生产 rolling appender 必须把 tracing 事件持久化为无 ANSI 的按日日志文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   emitted events = 1（唯一 marker 为 `disk-persistence-marker`）
 ///   expected daily files = 1（空目录首次写入只创建当天文件）
 ///   ANSI escape bytes = 0（磁盘日志应为纯文本）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在临时目录创建生产配置使用的 daily rolling appender
 ///   2. 用 non-blocking writer 安装局部 subscriber 并发送一个 info 事件
 ///   3. drop WorkerGuard，等待缓冲内容刷新到磁盘
 ///   4. 读取唯一日志文件的名称和正文
-///
 /// 预期结果：
 ///   - 正断言：只创建一个归属于 Norma OS logger 的文件
 ///   - 正断言：文件正文包含唯一 marker
@@ -184,20 +175,17 @@ fn test_rolling_appender_persists_plain_text_event_to_disk() {
 }
 
 /// LOG-4：维护循环必须在启动时和后续周期持续清理新出现的过期日志。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   retention = 1 second
 ///   cleanup interval = 10 milliseconds
 ///   expired age = retention + 1 second = 2 seconds
 ///   wait budget = 200 attempts * 10 milliseconds = 2 seconds
 ///   expired files = 2（startup-old + periodic-old）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动前创建 startup-old，维护线程首轮立即删除
 ///   2. 首轮完成后创建 periodic-old
 ///   3. 等待至少一个 10ms 周期，维护线程再次扫描并删除
 ///   4. 发送 shutdown 并 join 线程
-///
 /// 预期结果：
 ///   - 正断言：startup-old 被首轮清理
 ///   - 正断言：periodic-old 被后续周期清理

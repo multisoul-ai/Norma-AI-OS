@@ -4,16 +4,13 @@ use storage::orchestration_task_route_store::{
 };
 
 /// 跨 Workspace 同 definition 数字：不得仅凭 definition 数字相同误判为自派发。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = workspace-a / definition 11
 ///   target = workspace-b / definition 11（另一 Workspace 的独立实例）
 ///   Workspace 对比 = 不同 → 自派发判定条件（同 Workspace 且同 definition）必然失败
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 预留一条 source workspace-a/11 → target workspace-b/11 的路由。
 ///   2. 校验预留结果不是自派发拒绝。
-///
 /// 预期结果：
 ///   - 正断言：预留成功（取得预留权或非 SelfDispatch 拒绝）。
 ///   - 负断言：不得返回 SelfDispatch 拒绝（身份不变量 I-1 按 Workspace 判定）。

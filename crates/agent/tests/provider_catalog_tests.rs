@@ -1,17 +1,14 @@
 use agent::{normalize_provider_models, ProviderCatalogError};
 
 /// OpenAI-compatible 与 Ollama 模型目录：统一解析、稳定排序，并区分可手动回退的目录错误
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   OpenAI data entries = 3（其中 gpt-beta 重复 1 次）→ unique = 2
 ///   Ollama models entries = 2 → unique = 2
 ///   empty data entries = 0 → ModelListUnavailable
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 解析 OpenAI `data[].id`，排序并去重
 ///   2. 解析 Ollama `models[].name`，排序
 ///   3. 解析空 `data` 列表并检查错误类别
-///
 /// 预期结果：
 ///   - 正断言：两种协议均返回稳定排序的精确模型 id
 ///   - 正断言：目录缺失允许进入手动模型验证
@@ -71,17 +68,14 @@ fn provider_model_lists_are_normalized_for_selection() {
 }
 
 /// Provider 目录错误分类：只有连接故障可视为临时问题，认证失败必须要求修复凭据。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   error kinds = 3（Connection + Authentication + ModelListUnavailable）
 ///   temporary kinds = 1（仅 Connection）
 ///   manual-model kinds = 1（仅 ModelListUnavailable）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 分别构造临时连接、认证拒绝与模型目录不可用错误。
 ///   2. 查询每种错误是否临时、是否允许手动输入模型。
 ///   3. 对认证错误同时检查两种回退均未开放。
-///
 /// 预期结果：
 ///   - 正断言：Connection 被标为临时，ModelListUnavailable 允许手动模型。
 ///   - 负断言：Authentication 既不是临时错误，也不能靠手动模型绕过。

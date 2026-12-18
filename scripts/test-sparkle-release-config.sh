@@ -5,7 +5,7 @@
 #   A release build prepares exactly Sparkle 2.9.5, verifies its immutable digest,
 #   injects the public update metadata, and embeds the framework under Contents/Frameworks.
 #
-# Data construction (including key numeric derivation):
+# Data construction:
 #   Sparkle version       = 2.9.5
 #   SHA-256 hex length    = 64 characters = 256 / 4
 #   minimum macOS version = 12.0

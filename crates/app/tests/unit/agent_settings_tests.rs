@@ -3,18 +3,15 @@ use canvas::AgentProfile;
 use storage::{AgentDefinitionUpdate, NewAgentDefinition, ProjectStore};
 
 /// AS-1: AgentDefinitionsState 应接受空 workflow，但拒绝不符合中英文规则的名称与超长 workflow。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   empty name                = ""，trim 后仍为空
 ///   empty workflow            = ""，workflow 为可选字段
 ///   long English name chars   = 17，超过英文上限 16 1 个字符
 ///   long workflow chars       = 2001，超过上限 2000 1 个字符
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建默认 AgentDefinitionsState，初始 draft 为空
 ///   2. 依次设置 draft.name / draft.workflow_description，覆盖空值与超长值场景
 ///   3. 每次调用 validate_draft()，读取错误消息
-///
 /// 预期结果：
 ///   - 正断言：空名称返回统一名称格式错误
 ///   - 正断言：合法名称配空 workflow 校验成功
@@ -70,17 +67,14 @@ fn test_agent_definitions_state_validates_name_and_optional_workflow() {
 }
 
 /// AS-2: AgentDefinitionsState 绑定 project store 后应只加载当前 workspace 的本地 agent 定义，不能串库。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   workspace A defs = 1 条，name = "WorkspaceA"
 ///   workspace B defs = 1 条，name = "WorkspaceB"
 ///   两个 workspace 在隔离全局目录中各有独立项目数据库
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建两个真实 temp workspace，并各自 migrate project store
 ///   2. 分别写入 1 条 agent definition 到 A/B 的本地数据库
 ///   3. 用同一 AgentDefinitionsState 先 bind A 再 bind B，分别读取 definitions()
-///
 /// 预期结果：
 ///   - 正断言：绑定 A 时只看到 A 的定义
 ///   - 正断言：绑定 B 时只看到 B 的定义
@@ -163,17 +157,14 @@ fn test_agent_definitions_state_loads_project_local_definitions() {
 }
 
 /// AS-3: voice_context() 只应暴露 enabled 的 agent，避免禁用 agent 进入语音路由候选集。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   enabled agent  = 1 条，enabled = true
 ///   disabled agent = 1 条，create 后再 update 成 enabled = false
 ///   voice context expected count = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实 temp workspace，并 migrate project store
 ///   2. 写入 enabled agent 与 disabled agent
 ///   3. bind_project_store() 载入 definitions，再调用 voice_context()
-///
 /// 预期结果：
 ///   - 正断言：voice_context 只返回 enabled agent
 ///   - 正断言：返回项包含正确 id / name / runtime_profile / workflow
@@ -250,18 +241,15 @@ fn test_agent_voice_context_includes_enabled_agents_only() {
     );
 }
 
-/// AS-4: settings::agents facade 应直接暴露 Task 2 承诺的草稿、字段和语音上下文类型，避免 Task 3 模块无法命名它们。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// AS-4: settings::agents facade 应直接暴露草稿、字段和语音上下文类型。
+/// 数据构造：
 ///   AgentDefinitionDraft = 1 个实例，用于证明类型可从 facade 命名并构造
 ///   AgentDefinitionField = 1 个枚举值，用于证明字段枚举可从 facade 命名
 ///   AgentVoiceContext    = 1 个实例，用于证明语音上下文类型可从 facade 命名并构造
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 从 super::agents facade 直接导入三个 promised 类型
 ///   2. 构造一个 draft、一个字段枚举值、一个 voice context
 ///   3. 断言这些值可被正常比较与读取，证明类型 re-export 生效
-///
 /// 预期结果：
 ///   - 正断言：draft、field、voice context 都能从 facade 命名并实例化
 ///   - 正断言：field 取值与 voice context 字段保持预期内容
@@ -305,8 +293,7 @@ fn test_agent_settings_facade_reexports_task2_types() {
 }
 
 /// AS-5: Agents 设置页应从空白占位升级为真实内容，至少暴露列表、表单和保存入口锚点。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source files = content.rs + agents.rs + view.rs + inspector.rs + list.rs + text_input.rs，共 6 个入口
 ///   required ids  = 6 个：
 ///     settings-agents-list
@@ -315,12 +302,10 @@ fn test_agent_settings_facade_reexports_task2_types() {
 ///     settings-agent-profile-codex
 ///     settings-agent-save
 ///     settings-agent-empty-project
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 Settings content 与 agents facade 的源码
 ///   2. 读取 view.rs、inspector.rs、list.rs 与 text_input.rs 真实视图源码
 ///   3. 逐一断言 6 个关键 id 已出现在实现中，证明 Agents 页面不再是空白占位
-///
 /// 预期结果：
 ///   - 正断言：所有 Agents 视图锚点都存在
 ///   - 负断言：缺少 view.rs、list.rs 或 text_input.rs 时测试必须失败，证明页面契约不完整
@@ -363,17 +348,14 @@ fn test_agents_settings_section_renders_real_content() {
 }
 
 /// AS-6: 没有 project store 时，Agents 设置页应显示空项目提示并禁用“创建可保存 agent”路径。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source files = agents/state.rs + agents/view.rs
 ///   no project condition = state.has_project_store() == false
 ///   required empty-state id = settings-agent-empty-project
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 AgentDefinitionsState 与 Agents view 源码
 ///   2. 检查 view 是否按 has_project_store() 分支渲染 empty-state
 ///   3. 检查 empty-state 文案存在，避免无项目时仍显示可操作表单
-///
 /// 预期结果：
 ///   - 正断言：view 会检查 has_project_store()
 ///   - 正断言：empty-state id 存在
@@ -401,17 +383,14 @@ fn test_agents_settings_no_project_state_disables_create_controls() {
 }
 
 /// AS-7: Settings content 路由应把 Agents 分组接到 agents view，而不是继续回空白 div。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source = settings/content.rs
 ///   target route = SettingsSection::Agents 分支调用 agents_settings，并传入当前 On Canvas 状态
 ///   forbidden fallback = SettingsSection::Agents => div()
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 settings/content.rs 源码
 ///   2. 断言 Agents 分组已调用 agents_settings
 ///   3. 断言旧的空白 fallback 已被移除
-///
 /// 预期结果：
 ///   - 正断言：content 路由到 agents_settings
 ///   - 负断言：SettingsSection::Agents => div() 不存在
@@ -436,17 +415,14 @@ fn test_agents_settings_content_routes_agents_section_to_agents_view() {
 }
 
 /// AS-12: Project Agent 统一 Inspector 应暴露稳定的 “Add to Canvas” action，并把点击事件接到 spawn_agent_card_from_definition。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   source files             = agents/view/inspector.rs + agents/actions.rs，共 2 个源码入口
 ///   stable action id         = "settings-agent-add-to-canvas"，用于右侧详情主操作定位
 ///   required wiring target   = spawn_agent_card_from_definition(id, window, cx)
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 agents/view/inspector.rs，检查按钮文案、稳定 id 与 handler 名称
 ///   2. 读取 agents/actions.rs，检查 create-card handler 是否存在
 ///   3. 断言 handler 内部最终调用 spawn_agent_card_from_definition(id, window, cx)
-///
 /// 预期结果：
 ///   - 正断言：Settings 统一 Inspector 暴露 "settings.add_to_canvas" 文案
 ///   - 正断言：按钮暴露稳定 id settings-agent-add-to-canvas

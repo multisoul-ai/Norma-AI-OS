@@ -1,21 +1,18 @@
 use super::*;
 
 /// B-8: Browser 引擎默认使用 Wry，CEF 只能显式启用。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   env(None)          = 未配置，必须走稳定的 Wry/WebKit；
 ///   env("cef")         = 用户显式请求 CEF，只有 feature 编译时才可用；
 ///   env("chromium")    = 用户用产品语义请求 Chromium，等价于 cef；
 ///   env("wry")         = 用户显式选择系统 WebKit；
 ///   env("unsupported") = 错误配置，回到稳定默认 Wry。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 调用 BrowserEngineKind::from_env_value(None)
 ///   2. 调用 BrowserEngineKind::from_env_value(Some("cef"))
 ///   3. 调用 BrowserEngineKind::from_env_value(Some("chromium"))
 ///   4. 调用 BrowserEngineKind::from_env_value(Some("wry"))
 ///   5. 调用 BrowserEngineKind::from_env_value(Some("unsupported"))
-///
 /// 预期结果：
 ///   - 正断言：未配置时返回 Wry，避免项目里已有 Browser 节点自动创建 CEF
 ///   - 正断言：cef/chromium 在 CEF feature 构建中返回 Cef，否则安全回退 Wry
@@ -56,19 +53,16 @@ fn test_browser_engine_kind_selects_wry_by_default_and_cef_when_requested() {
 }
 
 /// B-9: CEF 代码必须 feature-gated，默认 Browser 路径不能启用 CEF。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   browser.rs       = BrowserStore 生命周期入口，默认构建必须可用；
 ///   cef_backend.rs   = 唯一允许出现 `cef::` 低层绑定的位置；
 ///   chromium-browser = Cargo feature，必须显式启用，默认运行使用 Wry；
 ///   default features = 可以包含 licenses 等无关能力，但不能包含 chromium-browser。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 crates/app/Cargo.toml
 ///   2. 从 `[features]` 中定位唯一的 default feature 声明
 ///   3. 读取 app/browser.rs
 ///   4. 读取 app/browser/cef_backend.rs
-///
 /// 预期结果：
 ///   - 正断言：Cargo.toml 定义 chromium-browser feature
 ///   - 正断言：Cargo.toml 存在 default feature 声明
@@ -109,18 +103,15 @@ fn test_browser_cef_backend_is_feature_gated_and_not_imported_by_default_path() 
 }
 
 /// B-10: BrowserView 应通过 NativeBrowserView 分发后端，而不是直接持有 wry::WebView。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   browser.rs       = BrowserStore 和 BrowserView 生命周期入口；
 ///   wry_backend.rs   = Wry/WebKit 后端实现文件；
 ///   NativeBrowserView = 后端枚举，后续承载 Wry 与 CEF 两种 native view。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 browser.rs
 ///   2. 读取 browser/wry_backend.rs
 ///   3. 检查 BrowserView 是否使用 NativeBrowserView 字段
 ///   4. 检查 wry::WebView 是否只出现在 Wry 后端文件中
-///
 /// 预期结果：
 ///   - 正断言：browser.rs 包含 NativeBrowserView 字段
 ///   - 正断言：wry_backend.rs 包含 WryBrowserView 类型
@@ -145,18 +136,15 @@ fn test_browser_view_dispatches_through_native_backend_enum() {
 }
 
 /// B-11: CEF 后端必须创建原生 child browser，并实现基础浏览器生命周期命令。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cef_backend.rs = CEF 后端唯一实现文件；
 ///   create         = Browser 卡片首次同步时调用；
 ///   lifecycle      = load_url / go_back / go_forward / reload / set_bounds / set_visible。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 app/browser/cef_backend.rs
 ///   2. 检查 create 是否通过 WindowInfo::set_as_child 创建 AppKit child view
 ///   3. 检查创建是否调用 browser_host_create_browser_sync
 ///   4. 检查导航和 resize/visible 是否调用 CEF Browser/BrowserHost API
-///
 /// 预期结果：
 ///   - 正断言：CEF 创建路径使用 set_as_child 和 browser_host_create_browser_sync
 ///   - 正断言：load_url / go_back / go_forward / reload 都有实际调用
@@ -205,15 +193,13 @@ fn test_browser_cef_backend_creates_child_browser_and_dispatches_lifecycle() {
 }
 
 /// B-12: macOS CEF 必须接入 GPUI 前台消息泵，并暴露创建失败原因。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cef_backend.rs = CEF 初始化配置与 do_message_loop_work 封装；
 ///   browser/store/view.rs = BrowserView::sync 创建 native view 的错误边界；
 ///   windowing.rs   = 每个 GPUI 窗口创建 MultisoulApp 后启动前台循环；
 ///   macOS CEF      = multi_threaded_message_loop 只支持 Windows/Linux，macOS 需 external pump。
 ///   root_cache_path = CEF 120+ 进程单例锁根目录，默认值会和其它 CEF app 共享。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 cef_backend.rs，确认 Settings 使用 external_message_pump
 ///   2. 读取 cef_backend.rs，确认初始化路径不再设置 multi_threaded_message_loop: 1
 ///   3. 读取 cef_backend.rs，确认 dev build 明确传入 CEF Resources 目录
@@ -221,7 +207,6 @@ fn test_browser_cef_backend_creates_child_browser_and_dispatches_lifecycle() {
 ///   5. 读取 cef_backend.rs，确认有 pump_cef_message_loop_if_initialized 包装 do_message_loop_work
 ///   6. 读取 windowing.rs，确认窗口创建时启动 CEF message pump loop
 ///   7. 读取 browser/store/view.rs，确认 NativeBrowserView::create 的 Err 会被记录而不是 `.ok()` 吞掉
-///
 /// 预期结果：
 ///   - 正断言：CEF settings 启用 external_message_pump
 ///   - 正断言：App 窗口启动 CEF message pump loop
@@ -270,18 +255,15 @@ fn test_browser_cef_backend_uses_gpui_message_pump_and_logs_create_errors() {
 }
 
 /// B-13: CEF 创建路径不得把当前 Rust Client wrapper 传入 browser host create。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   cef_backend.rs       = CEF Browser 卡片唯一 native 创建路径；
 ///   `Some(&mut client)`  = 触发崩溃报告中 CefClient_0_CToCpp invalid version -1 的实参；
 ///   `None` client        = 保留 CEF child browser 创建，但暂时不注册标题回调。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 读取 app/browser/cef_backend.rs
 ///   2. 确认 create 仍调用 browser_host_create_browser_sync 创建真实 CEF browser
 ///   3. 确认第二个实参传 None，不再把 Rust wrap_client 产物传给 CEF C++ wrapper
 ///   4. 确认后端不再持有 Client 字段，也不再声明 wrap_client! 宏块
-///
 /// 预期结果：
 ///   - 正断言：CEF 后端仍创建 native browser host
 ///   - 正断言：browser_host_create_browser_sync 的 client 参数为 None

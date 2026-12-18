@@ -6,20 +6,17 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 
 /// STR-CANCEL-1：用户打断时必须同时丢弃未提交语音和已经排队的旧 PCM。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   speech segments       = 2
 ///   characters/segment    = 60
 ///   active characters     = 2 × 60 = 120 < 10,000
 ///   submitted characters  = 60（第一段已提交但未 consume）
 ///   pending characters    = 60（命名尾段尚未提交）
 ///   queued PCM             = 1（旧 generation 已交给 playback，尚未完成）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 通过真实 SpeechBacklog 接口构造一段 submitted、一段 pending，并建立一个旧 PCM pending。
 ///   2. Speaking 阶段执行确认用户打断 → generation 递增、backlog/PCM 状态清空、sink stop。
 ///   3. 通过实际 playback completion handler 投递旧 generation completion → 校验拒绝修改新状态。
-///
 /// 预期结果：
 ///   - 正断言：打断被接受，旧 generation 的 backlog 与 PCM pending 均归零且 sink 已停止。
 ///   - 正断言：命名尾段从未提交，旧 completion 之后仍保持 Listening 和新 generation。
@@ -134,17 +131,14 @@ fn test_user_interruption_discards_unsent_backlog_and_queued_pcm_together() {
 }
 
 /// STR-CANCEL-2：真实 Provider 失败必须覆盖先前的容量告警并执行标准清理。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   accepted characters  = 166 × 60 + 40 = 10,000
 ///   overflow characters  = 10 → attempted active = 10,010 > 10,000
 ///   Provider permits     = 0；关闭 sender 后首个 push 返回 Transport failure
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 填满 active speech 容量并注入 10 字 overflow，先产生容量告警。
 ///   2. 关闭 gated Provider permit channel，令正在等待的真实 TtsClient::push_text 失败。
 ///   3. worker 上报失败 → generic recovery 中止 generation、清空 backlog 并覆盖告警。
-///
 /// 预期结果：
 ///   - 正断言：最终错误是 Provider transport failure，backlog 清空且回到 Listening。
 ///   - 负断言：容量提示不得遮蔽 Provider 失败，也不得出现成功 finish。

@@ -43,8 +43,7 @@ fn run(
         grant.revision
     };
     let stream_id = crate::norma::endpoint::new_workspace_route_id().map_err(|_| "unavailable")?;
-    // ponytail: one <=500KiB complete approval projection per peer. Add per-project deltas only
-    // if measured approval payload traffic dominates; heartbeats never repeat tool input.
+    // One approval snapshot per peer (≤500 KiB). Heartbeats never repeat tool input.
     let mut previous: Option<Value> = None;
     let mut sequence = 0u64;
     let mut sent_at = Instant::now();

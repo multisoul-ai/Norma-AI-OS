@@ -180,15 +180,12 @@ mod tests {
     use super::*;
 
     /// 退出状态标签保留退出码，供终端输出旁边显示。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   code=None    → 无 OS 退出码，标签不追加 code
     ///   code=Some(1) → 子进程错误退出，标签追加 " code=1"
-    ///
     /// 执行过程：
     ///   1. process_exit_label(None)
     ///   2. process_exit_label(Some(1))
-    ///
     /// 预期结果：
     ///   - 正断言：None 显示 "[process exited]"
     ///   - 正断言：Some(1) 显示 "[process exited code=1]"
@@ -258,16 +255,13 @@ mod tests {
     }
 
     /// key_char 优先于 key：IME 上屏或非 ASCII 布局键按下时，key_char 携带真实字符。
-    ///
     /// 数据构造：
     ///   ks.key = "n"（拼音字母，物理键）
     ///   ks.key_char = Some("你")（IME 确认上屏的汉字）
     ///   modifiers: 无 ctrl/alt/platform
-    ///
     /// 执行过程：
     ///   1. keystroke_to_input(&ks)
     ///   2. key_char 为 Some("你")，单字符，无修饰 → 应取 '你' 作为 Key::Char
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Some(KeyInput { key: Key::Char('你'), ctrl: false, alt: false })
     ///   - 负断言：不应返回 Key::Char('n')（物理键）
@@ -303,16 +297,13 @@ mod tests {
     }
 
     /// Ctrl 修饰时不使用 key_char：Ctrl+C 应编码为控制码，而不是 key_char 中可能含有的字符。
-    ///
     /// 数据构造：
     ///   ks.key = "c"
     ///   ks.key_char = Some("c")（macOS 可能仍然填充 key_char）
     ///   modifiers: ctrl = true
-    ///
     /// 执行过程：
     ///   1. keystroke_to_input(&ks)
     ///   2. ctrl=true → 走 key 路径，Key::Char('c') with ctrl=true
-    ///
     /// 预期结果：
     ///   - 正断言：ctrl=true，key=Char('c')
     ///   - 负断言：返回值不为 ctrl=false（key_char 路径未被走）
@@ -351,19 +342,16 @@ mod tests {
     }
 
     /// 场景：Alt+a 在 macOS 上由 OS 合成 "å"，key_char 路径应剥离 alt 标志，避免 encode() 再次前缀 ESC。
-    ///
     /// 数据构造：
     ///   ks.key = "a"（物理按键）
     ///   ks.key_char = Some("å")（macOS Option 键合成结果）
     ///   modifiers: alt = true，ctrl = false，platform = false
     ///   编码侧：encode() 对 alt=true 的 KeyInput 会前缀 ESC(0x1b)，
     ///           若 alt 未剥离则输出 ESC+'å' 而非单字符 'å'
-    ///
     /// 执行过程：
     ///   1. keystroke_to_input(&ks) → 进入 key_char 守卫（无 ctrl/platform）
     ///   2. key_char = "å"，单字符 → 命中守卫，返回 KeyInput { key: Char('å'), ctrl: false, alt: false }
     ///   3. alt 修饰在合成字符里已体现，故置 alt: false 避免双重应用
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Some(KeyInput { key: Key::Char('å'), ctrl: false, alt: false })
     ///   - 负断言：不应返回 alt: true（否则 encode() 会多插入一个 ESC）
@@ -402,16 +390,13 @@ mod tests {
     }
 
     /// key_char 多字符时回落 key 路径（例如组字中间态，不应上屏多个字符）。
-    ///
     /// 数据构造：
     ///   ks.key = "a"
     ///   ks.key_char = Some("ab")（不合法的多字符 key_char，fallback 到 key）
     ///   modifiers: 无
-    ///
     /// 执行过程：
     ///   1. keystroke_to_input(&ks)
     ///   2. key_char.chars().count() > 1 → 回落，使用 ks.key = "a"
-    ///
     /// 预期结果：
     ///   - 正断言：返回 Key::Char('a')
     ///   - 负断言：多字符 key_char 不应取第二个字符
@@ -447,16 +432,13 @@ mod tests {
     }
 
     /// 平台快捷键不透传 PTY：Cmd+M 应由 app action 处理，而不是作为字符 m 发给终端。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   ks.key = "m"
     ///   modifiers.platform = true（macOS Command 键）
     ///   key_char = Some("m")（系统可能仍提供字符，但平台快捷键优先级更高）
-    ///
     /// 执行过程：
     ///   1. keystroke_to_input(&ks)
     ///   2. platform=true → 返回 None，让 GPUI action/快捷键处理
-    ///
     /// 预期结果：
     ///   - 正断言：返回 None
     ///   - 负断言：不应返回 Key::Char('m')，否则 Cmd+M 会输入到 PTY

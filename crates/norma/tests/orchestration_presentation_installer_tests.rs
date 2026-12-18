@@ -13,18 +13,15 @@ struct MemoryAuthorizationRegistry {
 }
 
 /// 已安装版本升级：旧版受管 presentation Skill 必须因版本不同而重写，得到 Ego 交接规则。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   installed_version = "0.1.47"（Ego 功能前的受管 Skill 版本）
 ///   required_version = env!("CARGO_PKG_VERSION") = "0.1.48"
 ///   managed Skill files = 2：orchestration + presentation，二者均标记为旧版本
 ///   需要新增的 Ego 生命周期命令 = present(1) + running(1) + handoff(1) + complete(1) = 4
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入两个带 Norma marker 的 0.1.47 受管 Skill，模拟用户已安装旧 App。
 ///   2. 用当前 App 版本检查 Provider，读取 Outdated 状态及版本差异。
 ///   3. 运行 repair，读取重写后的 presentation Skill。
-///
 /// 预期结果：
 ///   - 正断言：旧 Skill 被判定为 Outdated，repair 后 Provider 恢复 Ready。
 ///   - 正断言：重写内容带当前版本，并包含 Ego 创建、交接与禁止自动 takeover 的规则。
@@ -108,19 +105,16 @@ fn prior_version_presentation_skill_is_repaired_with_ego_rules() {
 }
 
 /// 同版本受管 Skill 内容修复：旧的 Ego 完成规则必须被识别并重写为保留 Task Space 的规则。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   required_version = "1.0.0"
 ///   managed Skill files = 2：orchestration(当前内容) + presentation(同版本旧内容)
 ///   presentation marker version = required_version = "1.0.0"
 ///   Ego 完成保留规则 = `keep: true` 1 条；危险关闭规则 = `keep: false` 0 条
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完整安装 1.0.0 的 Codex 聚合组件，确保 CLI、Hook、授权和两个 Skill 均 Ready。
 ///   2. 只把 presentation Skill 替换为仍标记 1.0.0、但缺少页面保留规则的旧内容。
 ///   3. inspect 比较受管文件的实际内容与当前模板，必须把同版本旧内容判为 Outdated。
 ///   4. install_or_repair 重写 presentation，再读取最终文件。
-///
 /// 预期结果：
 ///   - 正断言：同版本旧内容被判为 Outdated，修复后聚合状态恢复 Ready。
 ///   - 正断言：修复后的完成流程显式调用 `completeTaskSpace(..., { keep: true })`。
@@ -242,21 +236,18 @@ fn install_paths(root: &Path) -> InstallPaths {
 }
 
 /// 旧安装升级：只有委派 Skill 时聚合组件必须 NeedsRepair，修复后补齐展示 Skill。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider = Codex
 ///   首次完整安装 Skill 文件数 = 2：orchestration + presentation
 ///   模拟旧版时删除 presentation 1 个，保留 orchestration 1 个
 ///   required_version = 1.0.0
 ///   展示命令类别 = Browser(1) + Preview(1) + Ego(1) = 3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完整安装 Codex 四个聚合组件。
 ///   2. 删除独立 norma-presentation Skill，模拟升级前用户。
 ///   3. inspect 必须返回 Skill=Missing、aggregate=NeedsRepair。
 ///   4. install_or_repair 只补齐展示 Skill，并保留原委派 Skill 字节。
 ///   5. 读取修复后的说明，验证 Ego 的创建、运行、交接和显式恢复约束。
-///
 /// 预期结果：
 ///   - 正断言：旧安装被识别为 NeedsRepair，修复后恢复 Ready。
 ///   - 正断言：新展示 Skill 包含 present browser/preview/ego、单轮最多 3 项与项目外确认规则。

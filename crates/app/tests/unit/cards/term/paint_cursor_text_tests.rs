@@ -52,20 +52,17 @@ fn suggestion_snapshot(cursor_col: usize) -> GridSnapshot {
 }
 
 /// 光标位于灰色 autosuggestion 首字符时，必须在 cursor 之后反色重绘该字符。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = "gexit" = 5 cells
 ///   typed text = col 0 的前景色字符 'g'
 ///   suggestion = cols 1..5 的 BrightBlack 文本 "exit"
 ///   cursor_col = 1，恰好与 suggestion 首字符 'e' 同格
 ///   expected layers = TextRuns(1) + Cursor(1) + CursorText(1) = 3
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `build_layout` 把 BrightBlack 建议保留为普通 text run。
 ///   2. 同一布局识别 cursor cell 的可见字符 'e'，生成单 cell cursor text run。
 ///   3. cursor text 使用 cell 背景色作为前景色，实现终端 block cursor 的反色语义。
 ///   4. `paint_layer_order` 在普通文字后绘制 cursor，再在最上层重绘 cursor text。
-///
 /// 预期结果：
 ///   - 正断言：cursor text 精确为 col 1 的 'e'，并使用 Background 反色前景。
 ///   - 正断言：绘制顺序精确为 TextRuns → Cursor → CursorText，建议字符不会被盖住。
@@ -118,18 +115,15 @@ fn test_cursor_repaints_gray_autosuggestion_first_character_after_cursor() {
 }
 
 /// 光标位于空白 cell 时仍只绘制原有 cursor，不制造伪字符层。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   grid = "g " = 2 cells
 ///   visible text runs = 1（仅 'g'）
 ///   cursor_col = 1，cell 字符为空格
 ///   expected layers = TextRuns(1) + Cursor(1) = 2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. `build_layout` 生成 'g' 的普通 text run。
 ///   2. cursor cell 是空格，不生成 cursor text run。
 ///   3. `paint_layer_order` 保持现有 TextRuns → Cursor 顺序。
-///
 /// 预期结果：
 ///   - 正断言：空白位置仍保留 Cursor 层。
 ///   - 正断言：绘制顺序精确为 TextRuns → Cursor。

@@ -18,17 +18,14 @@ fn roster_entry(definition_id: i64, name: &str) -> AgentRosterEntry {
 }
 
 /// COORD-RESULT-1：可信 Stop 结果必须与当前 task_ref 一起进入终态历史。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent = Alan(definition_id=1, node_id=101)
 ///   tasks = 2：task-1 当前运行，task-2 等待
 ///   task-1 result = "修复完成"，4 个字符 < 1200 字符上限 → truncated=false
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续派发两个任务，固定 task-1/task-2 的独立 task_ref。
 ///   2. 以 succeeded + available result 完成当前 task-1。
 ///   3. 协调器释放 task-2，再按 task-1 的 task_ref 查询终态历史。
-///
 /// 预期结果：
 ///   - 正断言：task-1 保留精确结果正文、available 与 truncated=false。
 ///   - 正断言：释放的下一项仍是 task-2，结果不会串到下一任务。

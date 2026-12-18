@@ -30,19 +30,16 @@ fn pcm_with_duration_ms(duration_ms: usize) -> PcmAudioChunk {
 }
 
 /// RP-1：支持 partial 的供应商应在用户结束输入后产生恰好一个 Final 终态。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   PCM 时长 = 20 ms
 ///   PCM bytes = 16,000 samples/s × 2 bytes/sample × 20/1,000 = 640 bytes
 ///   partial = “打开”
 ///   final = “打开 Java 项目”
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动支持 partial、无时长上限的识别会话
 ///   2. 推送 640 bytes PCM → recognizer 返回一个 partial
 ///   3. 以 User 原因结束输入 → pipeline flush final
 ///   4. 读取事件直到事件流关闭
-///
 /// 预期结果：
 ///   - Partial("打开") 应存在
 ///   - InputEnded(User) 应存在且位于 Final 前
@@ -92,21 +89,18 @@ fn recognition_pipeline_emits_partial_input_end_and_one_final() {
 }
 
 /// RP-2：达到 Azure 60 秒上限时应自动结束并提交，不接受上限后的音频。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   sample rate = 16,000 samples/s
 ///   sample width = 2 bytes
 ///   hard limit = 60 s
 ///   max PCM = 16,000 × 2 × 60 = 1,920,000 bytes
 ///   first chunk = 59,000 ms = 1,888,000 bytes
 ///   second chunk = 2,000 ms = 64,000 bytes，其中只有前 32,000 bytes 可进入本片段
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 启动不支持 partial、60 秒上限的识别会话
 ///   2. 推送 59 秒 PCM → 会话保持活跃
 ///   3. 再推送 2 秒 PCM → pipeline 只接收达到 60 秒所需的 1 秒并自动结束
 ///   4. 尝试推送额外 PCM → 命令被拒绝
-///
 /// 预期结果：
 ///   - InputEnded(DurationLimit) 应存在
 ///   - 已缓冲音频应产生一个非空 Final
@@ -195,17 +189,14 @@ impl Recognizer for CancellationAwareRecognizer {
 }
 
 /// RP-3：自动提交后的阻塞供应商必须能被会话外取消句柄立即终止。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   hard limit = 1 s
 ///   PCM bytes = 16,000 samples/s × 2 bytes/sample × 1 s = 32,000 bytes
 ///   provider final = 一直等待 cancellation，随后故意返回迟到错误
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 推送恰好 1 秒 PCM → pipeline 自动发送 DurationLimit 并进入 finish
 ///   2. 从 RecognitionSession 取得独立取消句柄并取消
 ///   3. 收集 worker 事件直到关闭
-///
 /// 预期结果：
 ///   - 正断言：事件为 InputEnded(DurationLimit) + Cancelled
 ///   - 负断言：供应商取消后的迟到错误不得覆盖 Cancelled 为 Failed

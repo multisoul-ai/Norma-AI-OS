@@ -24,17 +24,14 @@ fn roster_entry(
 }
 
 /// COORD-CANCEL-1：排队任务立即取消，运行任务只进入 cancel_requested
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Agent 数量 = 1（Alan，managed）
 ///   派发任务数 = 2（第 1 个运行，第 2 个排队）
 ///   Expected remaining queued = 2 - 1 cancelled = 1 active + 0 queued
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续向 Alan 派发两个任务，得到 active task_id 与 queued task_id
 ///   2. 按 queued task_id 取消，队列立即移除该项
 ///   3. 按 active task_id 请求取消，只标记 cancel_requested
-///
 /// 预期结果：
 ///   - 正断言：排队任务返回 Cancelled，队列数量降为 0
 ///   - 正断言：运行任务返回 CancelRequested，仍保留为 active
@@ -100,17 +97,14 @@ fn coordinator_distinguishes_queued_cancellation_from_running_request() {
 }
 
 /// COORD-HISTORY-1：AgentCard 完成后应保留可查询的终态任务，并继续释放 FIFO 下一项。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   dispatched tasks = 2（task-1 运行 + task-2 排队）
 ///   terminal events = 2（task-1 succeeded + task-2 failed）
 ///   expected history = 2 terminal tasks，active/queue = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向空闲 Alan 连续派发两项任务
 ///   2. 以 succeeded 完成第一项并释放第二项
 ///   3. 以 failed 完成第二项，读取协调器任务历史
-///
 /// 预期结果：
 ///   - 正断言：两项任务分别保留 succeeded 与 failed 终态
 ///   - 负断言：终态任务不再显示为 running 或 queued
@@ -162,19 +156,16 @@ fn coordinator_retains_terminal_task_history() {
 }
 
 /// AC-1：批量委派应整体预检，并让忙碌 Agent 排队、空闲 Agent 立即并行提交。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   roster = 2 个 Agent：Alan(id=1, busy=true)、Bella(id=2, busy=false)
 ///   assignments = 2 项：Alan 修后端、Bella 写测试
 ///   每个 Agent 同时运行上限 = 1，因此 Alan queue=1，Bella running=1
 ///   invalid batch = 2 项：Alan 第二项 + Missing 文档；任一无效则新增副作用数 = 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. dispatch(valid batch) → 先解析全部目标，再分别计算 Alan queued、Bella submitted
 ///   2. 读取 Alan 等待数与 Bella 忙碌状态
 ///   3. dispatch(invalid batch) → Missing 解析失败，整批拒绝
 ///   4. 再次读取 Alan 等待数，确认无部分入队
-///
 /// 预期结果：
 ///   - 正断言：Alan 回执为 Queued，Bella 回执为 SubmittedManaged
 ///   - 正断言：Alan 只有 1 项等待，Bella 已进入忙碌
@@ -239,17 +230,14 @@ fn coordinator_atomically_dispatches_across_managed_agent_queues() {
 }
 
 /// AC-2：同一 managed Agent 的等待任务应在终态事件后严格按 FIFO 顺序逐项提交。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Alan(id=1, busy=true) 已有运行中任务 = 1 项
 ///   新增等待任务 = 2 项，文本依次为 "第二项"、"第三项"
 ///   每次 finish_current 最多释放 1 项，因此 queue 数量应从 2 → 1 → 0
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 连续 dispatch 两项到忙碌 Alan，均进入等待队列
 ///   2. 第一次 finish_current(1) 取出队首
 ///   3. 第二次 finish_current(1) 取出下一项，第三次调用把 busy 置为 false
-///
 /// 预期结果：
 ///   - 正断言：两次释放文本依次为第二项、第三项，task_id 递增
 ///   - 正断言：清空后 queue=0 且 busy=false
@@ -306,17 +294,14 @@ fn coordinator_releases_managed_queue_in_fifo_order() {
 }
 
 /// AC-3：无 Hook 跟踪且可能仍忙碌的 Agent 必须显式 force 才能继续发送。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Robin(id=3, tracking=Untracked, busy=true)
 ///   assignment = 1 项 "检查日志"
 ///   force=false 时允许提交数 = 0；force=true 时允许提交数 = 1
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 使用 force=false dispatch，预检检测到无法确认 Robin 是否空闲
 ///   2. 使用同一 assignment 与 force=true 再次 dispatch
 ///   3. 检查回执状态与 task 文本
-///
 /// 预期结果：
 ///   - 正断言：未 force 返回 UntrackedRequiresForce
 ///   - 正断言：force 后返回 SubmittedUntracked 且文本不变
@@ -358,16 +343,13 @@ fn coordinator_requires_force_for_busy_untracked_agent() {
 }
 
 /// AC-4：确认关闭忙碌 Agent 时应同时中断当前占用并取消全部等待任务。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Alan(id=1, busy=true)，新增 queued tasks=2
 ///   cancel_all 后 busy=false、queued=0，取消等待数=2
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向忙碌 Alan 委派两项，均进入 FIFO
 ///   2. 调用 cancel_all(1) 模拟用户二次确认关闭卡片
 ///   3. 读取返回的当前占用、取消数、busy 与 queue
-///
 /// 预期结果：
 ///   - 正断言：返回 was_busy=true、cancelled_queued=2
 ///   - 正断言：取消后 busy=false 且 queue=0
@@ -410,16 +392,13 @@ fn coordinator_cancel_all_clears_running_slot_and_waiting_queue() {
 }
 
 /// AC-5：持久化别名为空时，不得重新生成会与另一正式名冲突的内置别名。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   roster = Alan(id=1, speech_alias=None) + 艾伦(id=2, speech_alias=None)
 ///   assignment = 对正式名“艾伦”提交 1 项任务
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 用迁移后的两条 roster 建立 coordinator；
 ///   2. 不为 Alan 补回内置“艾伦”别名；
 ///   3. 按正式名“艾伦”派发并读取 definition_id。
-///
 /// 预期结果：
 ///   - 正断言：协调器建立成功，任务发给 definition_id=2；
 ///   - 负断言：不得因 Alan 的隐式内置别名产生 DuplicateName 或路由到 id=1。

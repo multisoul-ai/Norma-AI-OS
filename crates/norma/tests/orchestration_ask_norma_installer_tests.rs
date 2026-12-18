@@ -83,20 +83,17 @@ fn write_bundle(paths: &InstallPaths) {
 
 /// ask-norma 受管 Skill 安装契约：作为 norma-orchestration 的显式入口被安装到各 Provider，
 /// description 覆盖 /ask-norma 与口语化委派，正文复用完整委派流程。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 数 = 2（Codex 验证标准 frontmatter，Cursor 验证 alwaysApply 规则）
 ///   managed Skill 文件 = 3（orchestration + presentation + ask-norma），本测试只读 ask-norma
 ///   description 触发词 = 5（/ask-norma、问 norma、ask norma、让 norma 帮忙、给 norma 发消息）
 ///   委派流程关键串 = 5（workspace list、agent self、operation-id、self_dispatch_forbidden、
 ///   NormaServer 单例）
 ///   负向边界 = 1（Do not use for mere mentions）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在隔离目录分别安装 Codex 与 Cursor 的受管组件。
 ///   2. 读取 Codex ask-norma Skill，检查 marker、frontmatter、description 触发词与正文。
 ///   3. 读取 Cursor ask-norma rule，检查 alwaysApply 且不携带 name 字段。
-///
 /// 预期结果：
 ///   - 正断言：ask-norma 文件含 norma-ask-norma-managed marker 与当前版本 managed-version。
 ///   - 正断言：description 覆盖 /ask-norma、4 个口语委派示例与 mere mentions 负向边界。
@@ -195,19 +192,16 @@ fn ask_norma_skill_is_installed_as_managed_orchestration_entry_point() {
 
 /// ask-norma 受管 Skill 卸载契约：uninstall 必须移除带 marker 的 ask-norma 文件，
 /// 且不得误删用户拥有的同名文件。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 数 = 1（Codex）
 ///   受管 ask-norma 文件 = 1（含 norma-ask-norma-managed marker）
 ///   用户同名冲突文件 = 1（无 marker，内容 "# user-owned ask-norma"）
 ///   卸载后预期保留文件 = 1（用户冲突文件）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 完整安装 Codex 受管组件，确认 ask-norma Skill 存在。
 ///   2. 卸载 Codex，确认受管 ask-norma 文件被移除。
 ///   3. 重新安装 Codex，把 ask-norma 文件替换为无 marker 的用户文件，再次卸载。
 ///   4. 确认用户文件被保留，未被静默删除或覆盖。
-///
 /// 预期结果：
 ///   - 正断言：卸载受管 Codex 后 ask-norma 文件不再存在。
 ///   - 正断言：无 marker 的用户 ask-norma 文件在卸载后被完整保留。
@@ -253,18 +247,15 @@ fn ask_norma_skill_is_removed_on_uninstall_but_preserves_user_file() {
 
 /// ask-norma 受管 Skill 冲突保护契约：install_or_repair 不得覆盖无 marker 的用户 ask-norma 文件，
 /// 必须精确报告 Conflict 并保持 NeedsRepair。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Provider 数 = 1（Codex）
 ///   冲突文件 = 1（无 marker 的用户 ask-norma，内容 "# user-owned ask-norma conflict"）
 ///   其他受管 Skill = 2（orchestration + presentation，正常安装）
 ///   预期 Skill 组件状态 = Conflict（精确路径）
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 先写入无 marker 的用户 ask-norma 文件，再安装 Codex 受管组件。
 ///   2. inspect 检查 Skill 组件状态与冲突路径。
 ///   3. 读取 ask-norma 文件，确认用户原文被保留。
-///
 /// 预期结果：
 ///   - 正断言：Skill 组件精确报告 Conflict 且路径指向 ask-norma 文件。
 ///   - 正断言：聚合状态为 NeedsRepair，等待人工处理冲突。

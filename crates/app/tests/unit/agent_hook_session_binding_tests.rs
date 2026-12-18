@@ -73,17 +73,14 @@ fn staff_worker_ready_from_installed_legacy_hook_reaches_dispatch_queue() {
 }
 
 /// Hook drain 必须把纯 session 绑定变化单独报告给持久化调度器。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   Codex Agent = 1 张，node_id=1；
 ///   drain 次数 = 2；两次 task state 均为 Ready；
 ///   session_id 依次为 `session-a`、`session-b`，绑定变化次数 = 2。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 向测试 Hook channel 发送 session-a，第一次 drain 写入初始绑定；
 ///   2. 保持 Ready，再发送 session-b 并第二次 drain；
 ///   3. 检查 drain report 与 Runtime 最终绑定。
-///
 /// 预期结果：
 ///   - 正断言：两次 report 都标记 session_binding_changed；
 ///   - 正断言：第二次 report.changed=true，可触发正常 frame 更新；

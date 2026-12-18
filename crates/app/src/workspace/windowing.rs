@@ -289,17 +289,14 @@ mod visual_acceptance_tests {
     use super::initial_window_dimensions;
 
     /// Orchestration 真实 App 验收：仅 canonical 预览请求 1440×900 规范 viewport
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   normal window = 1280×800（现有生产默认值）。
     ///   orchestration acceptance = 1440×900（SPEC 与 headless 布局证据的固定 viewport）。
     ///   size delta = (1440 - 1280, 900 - 800) = (160, 100)px。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 无视觉预览名称 → 使用生产默认窗口。
     ///   2. Voice 视觉预览名称 → 继续使用生产默认窗口。
     ///   3. Orchestration 视觉预览名称 → 请求 canonical 1440×900 窗口。
-    ///
     /// 预期结果：
     ///   - 正断言：Orchestration 验收尺寸精确为 1440×900。
     ///   - 负断言：普通与其他预览不得放大生产窗口。
@@ -356,20 +353,17 @@ mod tests {
     use super::*;
 
     /// WN-1: registry 以 canonical workspace root 去重，重复项目不应注册第二个窗口。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   root_a = /tmp/project-a
     ///   root_b = /tmp/project-b
     ///   初始 registry count = 0
     ///   注册 root_a 后 count = 1
     ///   重复查询 root_a 应命中，查询 root_b 应未命中
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造空 WorkspaceWindowRegistry
     ///   2. 不注册任何窗口时查询 root_a/root_b
     ///   3. 使用一个占位 WindowHandle 注册 root_a
     ///   4. 查询 root_a/root_b 并注销 root_a
-    ///
     /// 预期结果：
     ///   - 正断言：注册后 root_a 存在且 registry count = 1
     ///   - 正断言：注销后 root_a 不存在且 registry count = 0
@@ -414,18 +408,15 @@ mod tests {
     }
 
     /// WN-2: workspace 窗口标题应使用项目名，启动页标题保持 Norma OS 应用名。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   launchpad title = "Norma OS"
     ///   workspace path = /tmp/acme
     ///   file_name(path) = "acme"
     ///   expected workspace title = "acme - Norma OS"
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. title_for_initial_state(Launchpad)
     ///   2. title_for_initial_state(Workspace(/tmp/acme))
     ///   3. 对比两个标题
-    ///
     /// 预期结果：
     ///   - 正断言：启动页标题为 Norma OS
     ///   - 正断言：项目窗口标题包含项目名和 Norma OS
@@ -451,15 +442,12 @@ mod tests {
     }
 
     /// WN-3: canonical_workspace_root 对缺失路径应写入错误且不返回 root。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   missing path = temp/missing，未创建目录，因此 is_dir=false
     ///   初始 error = None
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 调用 canonical_workspace_root(missing)
     ///   2. 查询返回值与 error slot
-    ///
     /// 预期结果：
     ///   - 正断言：返回 None 且 error 包含 missing
     ///   - 负断言：缺失路径不应产生 Some(root)

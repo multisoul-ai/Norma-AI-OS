@@ -83,17 +83,14 @@ fn test_workspace_open_defers_live_session_restore() {
 }
 
 /// Workspace 打开恢复 Agent 时，缺失持久化 session id 的历史发现必须在后台执行。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   production_source = workspace/flow.rs 的生产源码
 ///   blocking discovery = 1 次 Provider 历史目录扫描，可能遍历多个 JSONL 文件
 ///   foreground restore = 1 次 Runtime/GPUI 状态更新，只消费已发现的 session id
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 定位 `spawn_deferred_live_session_restore` 的生产实现
 ///   2. 检查实现通过 `background_spawn` 调用 profile-specific session discovery
 ///   3. 检查前台恢复入口消费 `discovered_session_id`，生成对应 resume 命令
-///
 /// 预期结果：
 ///   - 正断言：Provider 历史发现由 background_spawn 承载，不阻塞 GPUI 前台
 ///   - 正断言：发现结果传入 Runtime 单节点恢复入口

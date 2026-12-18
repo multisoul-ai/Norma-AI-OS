@@ -1,17 +1,14 @@
 use super::*;
 
 /// TextRange normalize：反向拖动时 anchor/head 应归一为从小到大的范围。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   anchor = row 3, col 8（鼠标先按在较后的 grid 坐标）
 ///   head   = row 1, col 2（鼠标再拖到较前的 grid 坐标）
 ///   视觉选择应覆盖 row 1 col 2 到 row 3 col 8
-///
 /// 执行过程：
 ///   1. 构造 TextRange(anchor=(3,8), head=(1,2))
 ///   2. 调用 normalized()
 ///   3. 读取 start/end
-///
 /// 预期结果：
 ///   - 正断言：start 是 (1,2)，end 是 (3,8)
 ///   - 负断言：start 不应保留反向拖动的 anchor=(3,8)
@@ -39,16 +36,13 @@ fn test_text_range_normalizes_reverse_drag() {
 }
 
 /// TextRange empty：anchor/head 相同表示没有可复制选区。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   anchor = row 2, col 4
 ///   head   = row 2, col 4
 ///   两点相同，因此选区宽度 = 4 - 4 = 0
-///
 /// 执行过程：
 ///   1. 构造 TextRange(anchor=(2,4), head=(2,4))
 ///   2. 调用 is_empty()
-///
 /// 预期结果：
 ///   - 正断言：is_empty() 为 true
 ///   - 负断言：相同坐标不应被当作可复制选区
@@ -67,17 +61,14 @@ fn test_text_range_reports_empty_when_anchor_equals_head() {
 }
 
 /// SelectionSpan 展开：跨三行选择应生成每行一个连续 span。
-///
-/// 数据构造（含关键数值推导）：
+/// 数据构造：
 ///   range = row 1 col 3 → row 3 col 2
 ///   terminal cols = 10
 ///   第一行 span = 3..10，中间行 span = 0..10，末行 span = 0..2
-///
 /// 执行过程：
 ///   1. 构造跨三行 TextRange
 ///   2. 调用 spans_for_columns(cols=10)
 ///   3. 检查每行 span
-///
 /// 预期结果：
 ///   - 正断言：三行 span 均存在且列范围正确
 ///   - 负断言：不应生成第四行或把第一行起点误设为 0

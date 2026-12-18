@@ -4,7 +4,7 @@ use crate::session::{DialoguePhase, DialogueSession};
 #[path = "../tests/unit/speaking_tests.rs"]
 mod speaking_tests;
 
-/// Plan 01 stub reply: echo the user transcript in a short Chinese acknowledgement.
+/// Echo the user transcript in a short Chinese acknowledgement.
 pub fn format_stub_reply(transcript: &str) -> String {
     format!("收到：{transcript}")
 }

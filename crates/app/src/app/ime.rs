@@ -256,18 +256,15 @@ mod tests {
     use terminal::TerminalStatus;
 
     /// IME commit 文本应作为一整段 UTF-8 原文写入聚焦 terminal。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   text = "printf '中文OK'; exit\n"
     ///   ASCII 部分 "printf '' ; exit\n" 约 17 bytes，中文 "中文" = 2 chars × 3 bytes = 6 bytes
     ///   关键点不是逐键编码，而是整段 commit text 通过 NodeInput::Text 原样写入 PTY
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. Runtime 新建 /bin/sh terminal，并 focus 该 node
     ///   2. commit_text_to_focused_node(Canvas, text) → send_node_input(NodeInput::Text)
     ///   3. 循环 drain，直到 shell 执行 exit 或 3 秒超时
     ///   4. 汇总 terminal grid 文本
-    ///
     /// 预期结果：
     ///   - 正断言：commit 返回 true，表示文本已投递给聚焦 node
     ///   - 正断言：屏幕包含 '中'、'文'、"OK"，证明 UTF-8 文本已进入 shell 并执行
@@ -312,16 +309,13 @@ mod tests {
     }
 
     /// 非 Canvas 或未聚焦节点时，IME commit 不应写入任何 terminal。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   text = "echo SHOULD_NOT_SEND\n"，长度 21 bytes
     ///   screen = Launchpad 或 focus = CanvasSelect，二者都没有可接收文本的 node
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 构造空 Runtime，不创建 live node
     ///   2. Launchpad + text → commit_text_to_focused_node
     ///   3. CanvasSelect + text → commit_text_to_focused_node
-    ///
     /// 预期结果：
     ///   - 正断言：两次都返回 false，表示没有写入目标
     ///   - 负断言：runtime live_len 仍为 0，没有为了输入创建隐式 terminal
@@ -353,8 +347,7 @@ mod tests {
     }
 
     /// 可打印字符按键应交给 IME 文本通道，控制键仍由终端按键通道处理。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   printable.key = "n"，key_char = Some("n")，无 ctrl/cmd/fn
     ///   space.key = "space"，key_char = Some(" ")，无 ctrl/cmd/fn
     ///   enter.key = "enter"，key_char = Some("\r")（macOS 可能给 Enter 附带 CR）
@@ -363,13 +356,11 @@ mod tests {
     ///   escape.key = "escape"，key_char = Some("\u{1b}")（ESC）
     ///   left.key = "left"，key_char = Some("\u{1b}[D")（CSI D）
     ///   ctrl_c.key = "c"，key_char = Some("c")，control = true
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. should_defer_keystroke_to_ime(printable) → true，让 macOS inputContext 生成 marked/commit 文本
     ///   2. should_defer_keystroke_to_ime(space) → true，普通空格仍作为文本输入交给 inputContext
     ///   3. should_defer_keystroke_to_ime(enter/tab/backspace/escape/left) → false，终端控制键仍发给 shell
     ///   4. should_defer_keystroke_to_ime(ctrl_c) → false，Ctrl+C 仍编码为 ETX
-    ///
     /// 预期结果：
     ///   - 正断言：普通 n defer，避免拼音字母先写入 PTY
     ///   - 正断言：普通 space defer，避免拼音候选确认前空格直写 PTY

@@ -59,11 +59,9 @@ fn grok_hook(
 ///   回合 2：UserPromptSubmit(promptId=p2, "hi")      t = 100_000
 ///          Stop(promptId=p2, reason=end_turn)      t = 106_158（Worked for 6.2s）
 ///   每个 Stop 都在 +800ms（CONFIRMATION_WINDOW_MS）再 drain 一次。
-///
 /// 执行过程：
 ///   1. Stop 当帧：判定器发 KeepThinking → 卡片 Thinking（运行中）。
 ///   2. +800ms：判定器发 Confirm(Stop) → publish_mapped_event → Done。
-///
 /// 预期结果：
 ///   - 两个回合确认后卡片都是 Done，且各交出一条终态任务。
 #[test]
@@ -244,7 +242,6 @@ fn replay_question_session(native_first: bool, island_answer: bool) {
 ///   p1 Stop t=33_000，p2 Stop t=106_158，各在 +800ms（CONFIRMATION_WINDOW_MS）确认。
 ///
 /// 执行过程：登记问答 → 卡片等待回答 → 终端作答 → 两个回合各自 Stop 并确认。
-///
 /// 预期结果：
 ///   - 作答后不再有待答问答。
 ///   - p1、p2 确认后卡片都是 Done，不停在运行中。
@@ -259,7 +256,6 @@ fn grok_question_answered_in_terminal_then_turns_settle() {
 ///   时间轴同终端作答用例。
 ///
 /// 执行过程：登记问答 → 岛 claim + deliver + 写 stdout → PostToolUse → 两个回合 Stop 并确认。
-///
 /// 预期结果：
 ///   - 作答后不再有待答问答。
 ///   - p1、p2 确认后卡片都是 Done。
@@ -269,7 +265,6 @@ fn grok_question_answered_on_island_then_turns_settle() {
 }
 
 /// 复现：被门禁拒收的 Stop 仍经 KeepThinking 把卡片钉在运行中。
-///
 /// 数据构造：
 ///   SessionStart(sess-grok)                    t = 0
 ///   UserPromptSubmit(p1) → Stop 确认为 Done      t = 1_000 / 5_000 / 5_800
@@ -283,7 +278,6 @@ fn grok_question_answered_on_island_then_turns_settle() {
 ///   2. publish_keep_thinking 不经 observe_mobile_hook，直接把 Ready 卡写成 Thinking。
 ///   3. +800ms Confirm → observe_mobile_hook 因 retired_sessions 拒收 → 静默 return。
 ///   4. 再无事件能把卡片拉回 → 永久运行中。
-///
 /// 预期结果：
 ///   - 迟到 Stop 前后卡片都不是 Thinking（门禁拒收的事件不能改卡片）。
 ///   - 不交出终态任务（旧会话的 Stop 不是新会话的完成）。
@@ -361,7 +355,6 @@ fn rejected_late_stop_must_not_pin_card_to_running() {
 ///   每个事件依次以 Grok、Grok、Claude 投递（Claude 那份最后到），间隔数十毫秒。
 ///
 /// 执行过程：逐事件 drain，Stop 之后再过 800ms（CONFIRMATION_WINDOW_MS）drain。
-///
 /// 预期结果：
 ///   - 正断言：卡片 Done，且恰好交出一条终态任务。
 ///   - 负断言：Stop 当帧不交终态任务（仍只开窗）。

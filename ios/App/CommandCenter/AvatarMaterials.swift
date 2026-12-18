@@ -30,7 +30,7 @@ enum AvatarMaterials {
         material.setValue(strength, forKey: "shadeStrength")
         material.setValue(border, forKey: "shadeBorder")
         material.setValue(blur, forKey: "shadeBlur")
-        // ponytail: one camera-relative portrait key. Use a world-space light uniform if the camera becomes movable.
+        // The portrait light is camera-relative.
         // No additional texture sample, draw pass, or gray Lambert shading over the painted highlights.
         material.shaderModifiers = [.surface: """
         #pragma arguments

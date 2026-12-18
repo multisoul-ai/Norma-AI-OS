@@ -60,14 +60,12 @@ fn session_start(runtime: &mut Runtime, node_id: u64, profile: AgentProfile) {
 }
 
 /// 已装 hook 的新 Agent 在 15s 内收不到任何 hook，则 stalled，且 tick 只在越界那一次返回 true。
-///
 /// 数据构造：
 ///   armed_runtime：Codex 在「已装 hook」集合内且 hook 通道已配置；spawn 时刻 ≈ now0，限值 15s
 ///   采样：now0+14s（未满）、now0+16s（已满）、now0+20s（再次）
 ///   推导：采样用 Instant::now()+偏移，Instant::now() 晚于 spawn，真实经过时长 ≥ 偏移；14s < 15s ≤ 16s。
 ///
 /// 执行过程：spawn_agent(Codex) → tick(+14s) → tick(+16s) → tick(+20s)。
-///
 /// 预期结果：
 ///   - 14s：tick=false，stalled=false
 ///   - 16s：tick=true，stalled=true
@@ -108,11 +106,9 @@ fn agent_without_hook_stalls_after_limit_and_ticks_once() {
 }
 
 /// 限值前收到 hook 则永不 stalled；stalled 后 hook 迟到则立即恢复。
-///
 /// 数据构造：
 ///   healthy：spawn 后立刻收到 SessionStart（模拟 CLI 正常启动），再 tick(+60s)
 ///   late：静默到 +16s 已 stalled，之后才收到 SessionStart
-///
 /// 预期结果：
 ///   - healthy：tick=false，stalled=false（负断言：健康 CLI 不出徽标）
 ///   - late：收到 hook 后 stalled=false（徽标撤销）
@@ -291,7 +287,6 @@ fn every_agent_profile_can_be_armed() {
 }
 
 /// 普通 Terminal 与不存在的节点都不报 stalled，且不触发重绘。
-///
 /// 数据构造：
 ///   - Terminal 一张（采样 +16s，已越过 15s 限值）
 ///   - node_id=9999（不存在）
@@ -361,14 +356,12 @@ fn tick_reports_crossing_even_when_other_nodes_are_settled() {
 }
 
 /// 进程已退出的 Agent 不是「网络慢」，不得显示启动信号徽标，也不再计时。
-///
 /// 数据构造：
 ///   工厂把 PTY 事件通道 tx 存出来；spawn Codex（已装 hook、未收到任何 hook）
 ///   随后向 tx 投递 Exited{code: Some(1)}，模拟命令缺失/认证失败后秒退
 ///   采样点 now0+16s（> 15s 限值）
 ///
 /// 执行过程：spawn → 投递退出 → drain_all（会话状态变为 Exited）→ tick(+16s) → 查询 stalled。
-///
 /// 预期结果：
 ///   - tick=false：已退出节点的看门狗被丢弃，不触发重绘
 ///   - stalled=false：否则用户会在已崩溃的卡片上看到「可能是网络问题」

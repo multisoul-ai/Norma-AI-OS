@@ -42,7 +42,7 @@ impl Runtime {
         {
             return false;
         }
-        // ponytail: Codex 0.153 starts its thread lazily; its loading screen also has an empty prompt.
+        // Codex 0.153 starts its thread lazily; its loading screen also has an empty prompt.
         // Require a loaded model header or footer; /resume replays history without the startup header.
         let Some(crate::NodeView::Term { snapshot, .. }) = self.node_view(node) else {
             return false;

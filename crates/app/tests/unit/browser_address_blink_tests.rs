@@ -3,19 +3,16 @@ use gpui::TestAppContext;
 use std::time::Duration;
 
 /// B-16：Browser 地址栏 caret 聚焦后应以 500ms 周期交替显示与隐藏。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   - blink interval = 500ms，沿用桌面文本输入的常见半秒节奏。
 ///   - t=0ms 时 caret 可见；推进 499ms 后尚未到第一个边界，仍应可见。
 ///   - 再推进 1ms：499 + 1 = 500ms，caret 应隐藏。
 ///   - 再推进 500ms：500 + 500 = 1000ms，caret 应重新显示。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 在 headless GPUI 窗口中创建真实 BrowserAddressInput 实体。
 ///   2. 使用 mock executor 分别推进到 499ms、500ms 和 1000ms。
 ///   3. 每次推进后驱动 pending task，并读取 caret 可见状态。
 ///   4. 检查生产 painter 确实用该状态控制 caret，而不是继续无条件绘制。
-///
 /// 预期结果：
 ///   - 正断言：0ms 与 499ms 时 caret 可见，避免刚聚焦就消失。
 ///   - 正断言：500ms 时 caret 隐藏，证明存在动态 blink。
@@ -77,17 +74,14 @@ fn test_browser_address_caret_blinks_every_500ms() {
 }
 
 /// B-17：用户输入后 caret 应立即恢复可见，并暂停 300ms 后再继续闪烁。
-///
-/// 数据构造（含关键数值的推导过程）：
+/// 数据构造：
 ///   - 先推进 500ms，使 caret 从可见切换到隐藏，构造最严格的交互起点。
 ///   - 平台文本输入 = `x`，会替换初始全选 URL，并把选区折叠到 byte offset 1。
 ///   - pause delay = 300ms；输入后 299ms 仍应可见，299 + 1 = 300ms 时恢复 blink 并隐藏。
-///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 创建真实输入实体并把 mock clock 推进到首个隐藏相位。
 ///   2. 通过 EntityInputHandler 的平台文本入口写入 `x`。
 ///   3. 立即读取 caret，再分别推进 299ms 与 1ms。
-///
 /// 预期结果：
 ///   - 正断言：输入前 caret 确实处于隐藏相位，避免测试从可见态假绿。
 ///   - 正断言：输入后和 299ms 时 caret 可见，用户能立刻确认输入位置。

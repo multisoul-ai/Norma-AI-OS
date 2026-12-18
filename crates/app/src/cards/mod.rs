@@ -94,20 +94,17 @@ mod tests {
     use super::*;
 
     /// Card registry 按 NodeType 返回对应卡片 renderer。
-    ///
-    /// 数据构造（含关键数值推导）：
+    /// 数据构造：
     ///   NodeType::Term  → cards/term/card.rs 的 TermCard
     ///   NodeType::Agent → cards/agent/card.rs 的 AgentCard
     ///   NodeType::Rect    → chrome.rs 的 EmptyCard
     ///   NodeType::Browser → cards/browser/card.rs 的 BrowserCard
     ///   五种类型是一一映射，registry 不做运行时动态注册
-    ///
     /// 执行过程：
     ///   1. card_for(NodeType::Term)
     ///   2. card_for(NodeType::Agent)
     ///   3. card_for(NodeType::Rect)
     ///   4. 调用 ty() 验证返回值
-    ///
     /// 预期结果：
     ///   - 正断言：Term/Agent/Rect 都返回同类型 card
     ///   - 负断言：Term card 不应误返回 Agent 类型
