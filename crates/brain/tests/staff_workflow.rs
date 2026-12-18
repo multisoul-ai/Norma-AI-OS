@@ -1,6 +1,48 @@
 use brain::staff::TaskStore;
 use norma::protocol::{StaffOp, Task, TaskDisplayStatus, TaskPhase, Worker};
 
+/// 场景：桌面新任务可查看当前空间，已有单项目任务不会随之扩大权限。
+/// 数据构造：在同一个项目中分别通过桌面和原有入口创建任务。
+/// 执行过程：重新打开磁盘快照，核对查看空间、项目归属与 Worker。
+/// 预期结果：只有第一条携带查看空间，均未派发，也不会在另一个项目创建副本。
+#[test]
+fn staff_read_scope_survives_reload_without_copying_or_dispatching() {
+    let dir = tempfile::tempdir().expect("root");
+    let store = TaskStore::new(dir.path().to_owned());
+    let all = store
+        .create_task("alpha", "All", Some("desktop".into()))
+        .expect("desktop task");
+    let single = store
+        .execute(
+            "alpha",
+            StaffOp::Create {
+                title: "Single".into(),
+            },
+        )
+        .expect("project task");
+    let reopened = TaskStore::new(dir.path().to_owned());
+    let saved = reopened.get("alpha", &all.id).expect("saved");
+    assert_eq!(
+        saved.read_desktop_id.as_deref(),
+        Some("desktop"),
+        "保存查看空间"
+    );
+    assert_eq!(saved.project_id, "alpha", "执行项目保持不变");
+    assert!(saved.workers.is_empty(), "查看不派发");
+    assert!(
+        reopened.list("beta").unwrap().is_empty(),
+        "其他项目没有副本"
+    );
+    assert_eq!(
+        reopened
+            .get("alpha", &single[0].id)
+            .unwrap()
+            .read_desktop_id,
+        None,
+        "缺字段只看本项目"
+    );
+}
+
 /// 提议采用只授予一次派发；模型创建提议不能自行获得用户批准。
 ///
 /// 数据构造：任务 a，一条 Simon 提议；proposal 编号从 1 开始，两个不同 dispatch d-1/d-2。

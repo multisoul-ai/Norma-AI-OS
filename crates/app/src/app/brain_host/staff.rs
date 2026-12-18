@@ -159,6 +159,16 @@ impl MultisoulApp {
         manual: bool,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        self.write_scoped_staff_operation(op, manual, None, cx)
+    }
+
+    pub(in crate::app) fn write_scoped_staff_operation(
+        &mut self,
+        op: StaffOp,
+        manual: bool,
+        read_desktop_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<gpui::Task<Result<String, String>>, String> {
         let store = self.staff_store()?;
         let scope = self
             .brain_scope()
@@ -168,6 +178,11 @@ impl MultisoulApp {
         let workspace = scope.workspace_id.clone();
         let wakes = store.clone();
         let work = cx.background_executor().spawn(async move {
+            if let StaffOp::Create { title } = op {
+                return store
+                    .create_task(&workspace, &title, read_desktop_id)
+                    .map(|task| vec![task]);
+            }
             if manual {
                 if let StaffOp::Phase { task_id, phase } = op {
                     return store

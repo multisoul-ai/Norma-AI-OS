@@ -50,7 +50,13 @@ fn title_from(visible: &str, images: &[String]) -> String {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .unwrap_or(named);
-    source.chars().take(60).collect()
+    let mut chars = source.chars();
+    let mut title: String = chars.by_ref().take(60).collect();
+    if !visible.is_empty() && chars.next().is_some() {
+        title.pop();
+        title.push('…');
+    }
+    title
 }
 
 pub(super) fn store_picked_image(

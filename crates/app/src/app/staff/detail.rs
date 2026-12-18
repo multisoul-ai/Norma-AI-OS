@@ -39,7 +39,16 @@ impl MultisoulApp {
                         div()
                             .text_size(px(12.))
                             .text_color(rgba(self.staff_theme().text_secondary))
-                            .child(project_name.to_owned()),
+                            .child(if task.read_desktop_id.is_some() {
+                                format!(
+                                    "{} · {} · {}",
+                                    t("staff.workspace_projects"),
+                                    t("staff.new_task_project"),
+                                    project_name
+                                )
+                            } else {
+                                project_name.to_owned()
+                            }),
                     )
                     .child(
                         div()

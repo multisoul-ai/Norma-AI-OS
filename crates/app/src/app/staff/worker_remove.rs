@@ -42,8 +42,7 @@ impl MultisoulApp {
             else {
                 return;
             };
-            self.staff.target_project = Some(area);
-            if let Some(project) = self.staff_project() {
+            if let Some(project) = self.staff_project_for_area(&area) {
                 project.update(cx, |project, cx| run(project, window, cx));
             }
             return;

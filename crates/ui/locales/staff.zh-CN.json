@@ -70,6 +70,8 @@
   "staff.collapse_prompt": "收起指令",
   "staff.send_to_project": "发送到 Norma · %{project}",
   "staff.new_task_project": "执行项目",
+  "staff.view_scope": "查看范围",
+  "staff.workspace_projects": "当前空间所有项目",
   "staff.no_projects": "此工作空间还没有项目。添加项目后即可开始任务。",
   "staff.projects_loading": "正在加载工作空间中的项目…",
   "staff.response_queued": "已收到，等待处理…",

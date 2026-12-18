@@ -1,5 +1,5 @@
 use super::*;
-use gpui::TestAppContext;
+use gpui::{AppContext, TestAppContext};
 use norma::protocol::{BrainDecision, ReportKind, ReportPriority, StaffOp, Task, Worker};
 
 fn app_with_active_task<'a>(
@@ -42,6 +42,95 @@ fn reply(task: &str) -> BrainOp {
             phase: norma::protocol::TaskPhase::Merging,
         },
     }
+}
+
+#[test]
+fn staff_roster_follows_the_active_task_and_live_workspace() {
+    let mut test = TestAppContext::single();
+    let dir = tempfile::tempdir().expect("isolated data");
+    let (owner, cx) = app_with_active_task(&mut test, dir.path());
+    let paths = storage::DatabasePaths::isolated_test(dir.path());
+    let new_project = |cx: &mut gpui::Context<MultisoulApp>| {
+        MultisoulApp::new_with_pty_factory_and_database_paths(
+            cx,
+            Box::new(|_, _, _, tx| Ok(Box::new(terminal::TestPtyBackend::echo(tx)))),
+            paths.clone(),
+        )
+    };
+    let host = cx.new(new_project);
+    let peer = cx.new(new_project);
+    owner.update(cx, |app, _| {
+        app.desktop_host = Some(host.downgrade());
+        app.workspace_route_id = Some("route-owner".into());
+        let task = app.staff.tasks.get_mut("a").expect("active task");
+        task.workspace_id = app.workspace_id.clone().expect("owner identity");
+        task.read_desktop_id = Some("home".into());
+    });
+    peer.update(cx, |app, _| {
+        app.workspace_id = Some("peer".into());
+        app.workspace_route_id = Some("route-peer".into());
+        app.runtime.set_workspace_root(dir.path().join("peer"));
+    });
+    host.update(cx, |app, _| {
+        let desktop = &mut app.desktop_workspace;
+        desktop.active_id = Some("home".into());
+        for (space, name, root, session) in [
+            ("home", "Alpha", dir.path().to_owned(), owner.clone()),
+            ("home", "Beta", dir.path().join("peer"), peer.clone()),
+            ("other", "Outside", dir.path().join("peer"), peer.clone()),
+        ] {
+            desktop.areas.push(storage::DesktopProjectArea {
+                id: name.into(),
+                desktop_workspace_id: space.into(),
+                project_key: name.into(),
+                root,
+                display_name: name.into(),
+                added_at_unix_ms: 0,
+                wallpaper: None,
+            });
+            desktop
+                .sessions
+                .insert((space.into(), name.into()), session);
+        }
+    });
+    let roster = |token, cx: &mut gpui::VisualTestContext| {
+        owner.update(cx, |app, cx| {
+            let norma::protocol::CardCommandResult::Brain { output } = app
+                .execute_brain_command(token, BrainOp::Agents, None, cx)
+                .expect("known token")
+            else {
+                panic!("expected brain response");
+            };
+            serde_json::from_str::<serde_json::Value>(&output).expect("roster JSON")
+        })
+    };
+    let visible = roster("staff-token", cx);
+    let projects = visible["projects"].as_array().expect("active staff scope");
+    assert_eq!(projects.len(), 2, "外部空间的已加载项目也不能进入列表");
+    assert_eq!(projects[0]["name"], "Alpha", "任务所属项目");
+    assert_eq!(projects[0]["execution"], true, "只在所属项目执行");
+    assert_eq!(projects[1]["name"], "Beta", "可查看同空间另一项目");
+    assert_eq!(projects[1]["execution"], false, "同空间不扩大执行权限");
+    for token in ["main-token", "staff-token-b"] {
+        assert!(
+            roster(token, cx).get("projects").is_none(),
+            "主会话和非活跃任务不继承查看授权"
+        );
+    }
+    peer.update(cx, |app, _| app.workspace_route_id = None);
+    let reduced = roster("staff-token", cx);
+    assert_eq!(
+        reduced["projects"].as_array().unwrap().len(),
+        1,
+        "失效的路由立即退出范围"
+    );
+    host.update(cx, |app, _| {
+        app.desktop_workspace.active_id = Some("other".into())
+    });
+    assert!(
+        roster("staff-token", cx).get("projects").is_none(),
+        "切换空间后旧任务不能借用新空间"
+    );
 }
 
 fn report() -> BrainOp {

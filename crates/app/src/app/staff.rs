@@ -60,6 +60,7 @@ pub(crate) struct StaffState {
     pub workspace_id: Option<String>,
     pub project_filter: Option<String>,
     pub target_project: Option<String>,
+    pub available_projects: Vec<(String, String)>,
     pub task_projects: BTreeMap<String, (String, String)>,
     pub selected: Option<String>,
     pub drafts: BTreeMap<String, String>,

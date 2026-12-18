@@ -173,7 +173,23 @@ impl MultisoulApp {
             },
             None => StaffOp::Create { title },
         };
-        let work = match self.write_staff_operation(op, false, cx) {
+        let mut read_desktop_id = None;
+        if selected.is_none() {
+            if let Some(host) = &self.desktop_host {
+                let Some(host) = host.upgrade() else { return };
+                let host = host.read(cx);
+                if host.staff.selected.is_some()
+                    || host.staff.workspace_id != host.desktop_workspace.active_id
+                    || host.staff_project().as_ref() != Some(&cx.entity())
+                {
+                    return;
+                }
+                if host.staff.target_project.is_none() {
+                    read_desktop_id = host.staff.workspace_id.clone();
+                }
+            }
+        }
+        let work = match self.write_scoped_staff_operation(op, false, read_desktop_id, cx) {
             Ok(work) => work,
             Err(error) => {
                 self.staff.error = Some(crate::app::staff::error_message(error));
@@ -193,6 +209,15 @@ impl MultisoulApp {
                     {
                         let next = app.update(cx, |app, cx| {
                             app.staff.selected = Some(task.id.clone());
+                            if let Some(host) = &app.desktop_host {
+                                let project = cx.entity();
+                                let _ = host.update(cx, |host, _| {
+                                    if host.staff_project().as_ref() == Some(&project) {
+                                        host.staff.selected = Some(task.id.clone());
+                                        host.staff.target_project = None;
+                                    }
+                                });
+                            }
                             app.write_staff_operation(
                                 StaffOp::Message {
                                     task_id: task.id,

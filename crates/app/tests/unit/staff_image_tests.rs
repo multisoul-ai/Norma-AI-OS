@@ -7,6 +7,21 @@ use gpui::{div, prelude::*, px, size, AppContext, Render, TestAppContext, Window
 use norma::protocol::{compose_image_message, Task, TaskMessage};
 use std::{fs, io::Write, path::Path};
 
+#[test]
+fn staff_outgoing_marks_shortened_titles_and_preserves_messages() {
+    let limit = "项".repeat(60);
+    let (_, title) = staff_outgoing(&limit, &[]).expect("长度恰好等于标题上限");
+    assert_eq!(title, limit, "未缩略的标题不需要省略号");
+    let long = format!("{limit}目");
+    let (body, title) = staff_outgoing(&long, &[]).expect("超长首行可发送");
+    assert_eq!(
+        title,
+        format!("{}…", "项".repeat(59)),
+        "缩略标记占标题最后一位"
+    );
+    assert_eq!(body, long, "不能改变完整消息");
+}
+
 struct ComposerHost {
     app: gpui::Entity<crate::app::MultisoulApp>,
 }
