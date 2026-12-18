@@ -16,12 +16,15 @@ pub struct CanvasNodeSnapshot {
 pub struct DocumentSnapshot {
     pub nodes: Vec<CanvasNodeSnapshot>,
     pub viewport: Viewport,
+    #[serde(default)]
+    pub layout: crate::CardLayout,
 }
 
 #[derive(Debug)]
 pub struct Document {
     nodes: Vec<CanvasNode>,
     pub viewport: Viewport,
+    pub layout: crate::CardLayout,
     next_id: NodeId,
     max_z: i32,
 }
@@ -37,6 +40,7 @@ impl Document {
         Document {
             nodes: Vec::new(),
             viewport: Viewport::default(),
+            layout: Default::default(),
             next_id: 1,
             max_z: 0,
         }
@@ -55,6 +59,7 @@ impl Document {
                 })
                 .collect(),
             viewport: self.viewport,
+            layout: self.layout.clone(),
         }
     }
 
@@ -80,6 +85,7 @@ impl Document {
         Document {
             nodes,
             viewport: snapshot.viewport,
+            layout: snapshot.layout,
             next_id,
             max_z,
         }
@@ -129,6 +135,12 @@ impl Document {
     /// 移除指定节点并返回被移除的节点；不存在的 id 返回 None。
     pub fn remove_node(&mut self, id: NodeId) -> Option<CanvasNode> {
         let index = self.nodes.iter().position(|node| node.id == id)?;
+        if let Some(successor) = self.layout.remove(id) {
+            if let Some(position) = self.nodes.iter().position(|node| node.id == successor) {
+                self.nodes.swap(index, position);
+                return Some(self.nodes.remove(position));
+            }
+        }
         Some(self.nodes.remove(index))
     }
 
@@ -140,6 +152,7 @@ impl Document {
         match (pos_a, pos_b) {
             (Some(i), Some(j)) if i != j => {
                 self.nodes.swap(i, j);
+                self.layout.swap(a, b);
                 true
             }
             _ => false,

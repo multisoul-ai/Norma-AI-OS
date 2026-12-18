@@ -317,6 +317,7 @@ impl MultisoulApp {
             self.layout_strategy,
         );
         if changed {
+            self.refresh_desktop_presentation(window);
             self.wake_animation_frame_loop();
             self.mark_canvas_dirty();
         }

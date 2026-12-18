@@ -8,6 +8,7 @@ pub mod hit_test;
 pub mod layout;
 pub mod navigation;
 pub mod node;
+mod panes;
 pub mod selection;
 
 pub use delete::next_neighbor_after_delete;
@@ -26,4 +27,5 @@ pub use node::{
     EgoCardPhase, EgoLiteSpec, NodeId, NodeKind, NodeType, PreviewSpec, PreviewType, RectNode,
     TermSpec,
 };
+pub use panes::{CardLayout, SplitDirection};
 pub use selection::Selection;

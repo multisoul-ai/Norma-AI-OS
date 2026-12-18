@@ -4,6 +4,7 @@ use canvas::{
 
 pub(super) fn rect_snapshot(node_id: u64, color: u32) -> DocumentSnapshot {
     DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: node_id,
             kind: CanvasNodeKind::Rect(RectNode { color }),

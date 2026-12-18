@@ -2,20 +2,22 @@
 
 use super::MultisoulApp;
 use crate::cards::card_for;
-use canvas::{compute_configurable_grid_layout, CanvasNode, CanvasRect, NodeId, Vec2};
+use canvas::{CanvasRect, Document, NodeId, Vec2};
 use gpui::Window;
 use std::collections::HashMap;
 
 /// Draw a responsive view of saved nodes without changing their canvas coordinates.
 /// Hidden legacy Browser, Preview and Ego nodes never reserve a grid slot.
 pub(crate) fn embedded_presentation_layout(
-    nodes: &[CanvasNode],
+    document: &Document,
     area: CanvasRect,
     zoom: f32,
     strategy: crate::canvas::layout_strategy::CanvasLayoutStrategy,
     master: Option<NodeId>,
 ) -> HashMap<NodeId, CanvasRect> {
-    let visible: Vec<_> = nodes
+    let layout = &document.layout;
+    let visible: Vec<_> = document
+        .nodes()
         .iter()
         .filter(|node| {
             crate::canvas::visibility::embedded_node_visible(node.kind.node_type(), true)
@@ -26,13 +28,14 @@ pub(crate) fn embedded_presentation_layout(
         node.bounds.origin.x < area.origin.x
             || node.bounds.origin.x + node.bounds.size.x > area.origin.x + area.size.x
     });
-    if !narrow && !overflow {
+    if !narrow && !overflow && !layout.has_splits() {
         return HashMap::new();
     }
     // Cmd+M 主从布局下，抽屉变窄只缩放展示区，不得退化成等大单列。
     if let Some(master_id) = master {
         let ids: Vec<_> = visible.iter().map(|node| node.id).collect();
         let mut config = crate::canvas::master_layout::workspace_reflow_config_for_zoom(zoom);
+        config.gap_canvas = layout.gap_canvas(zoom);
         config.safe_area = crate::canvas::layout_strategy::workspace_safe_area_for_zoom(zoom, true);
         let assignments = canvas::compute_master_detail_layout(&ids, master_id, area, config);
         if !assignments.is_empty() {
@@ -43,7 +46,7 @@ pub(crate) fn embedded_presentation_layout(
         }
     }
     if narrow {
-        let gap = 12.0 / zoom.max(0.001);
+        let gap = layout.stack_gap_canvas(zoom);
         // The desktop project scene already supplies the prototype's 14px side padding.
         let width = area.size.x.max(1.0);
         let mut top = area.origin.y;
@@ -69,7 +72,10 @@ pub(crate) fn embedded_presentation_layout(
         area.size.x * zoom,
     );
     let ids: Vec<_> = visible.iter().map(|node| node.id).collect();
-    compute_configurable_grid_layout(&ids, area, strategy.grid_config_for_zoom(zoom))
+    let mut config = strategy.grid_config_for_zoom(zoom);
+    config.gap_canvas = layout.gap_canvas(zoom);
+    layout
+        .assignments(&ids, area, config)
         .into_iter()
         .map(|assignment| (assignment.node_id, assignment.bounds))
         .collect()
@@ -223,7 +229,7 @@ impl MultisoulApp {
             size: area.size,
         };
         let next = embedded_presentation_layout(
-            self.runtime.document.nodes(),
+            &self.runtime.document,
             anchored_area,
             zoom,
             self.layout_strategy,

@@ -1,10 +1,9 @@
-//! 底部工具条的布局策略菜单：只改变后续卡片的落位策略，重排由显式按钮确认。
-
 use super::chrome::chrome_shadow;
 use super::MultisoulApp;
 use crate::effects::dispatch_receipt::{COMMAND_DOCK_BOTTOM_PX, COMMAND_DOCK_HEIGHT_PX};
-use canvas::{CanvasRect, GridCardSizing, GridFill};
+use canvas::{CanvasRect, CardLayout, GridCardSizing, GridFill, SplitDirection};
 use gpui::{div, prelude::*, px, rgba, ClickEvent, Context, Div, MouseButton, Stateful, Window};
+use ui::component::{button::Button, Disableable, Sizable};
 use ui::icons::with_alpha;
 use ui::Theme;
 
@@ -12,8 +11,7 @@ use ui::Theme;
 pub(crate) const LAYOUT_MENU_WIDTH_PX: f32 = 294.0;
 /// Dock 底部 22 + 高度 52 + 浮层间距 8 = 82px。
 pub(crate) const LAYOUT_MENU_BOTTOM_PX: f32 = COMMAND_DOCK_BOTTOM_PX + COMMAND_DOCK_HEIGHT_PX + 8.0;
-/// 布局菜单面板高度（内容推导：heading 20 + 填充块 49 + 轨道 26 + 尺寸块 49 + reflow 32 + gap×4=40 + padding×2=24）。
-pub(crate) const LAYOUT_MENU_HEIGHT_PX: f32 = 240.0;
+pub(crate) const LAYOUT_MENU_HEIGHT_PX: f32 = 336.0;
 
 /// 当菜单打开时，返回菜单在屏幕空间的矩形（用于原生浏览器视图遮挡判断）。
 /// 关闭时返回 None，避免菜单未打开时误隐藏浏览器。
@@ -124,10 +122,134 @@ impl MultisoulApp {
         cx.notify();
     }
 
+    pub(crate) fn change_card_spacing(
+        &mut self,
+        delta: i8,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let layout = &mut self.runtime.document.layout;
+        layout.set_gap_px(layout.gap_px().saturating_add_signed(delta));
+        self.master_layout.reflow_on_exit();
+        self.apply_layout_for_current_mode(window);
+        self.mark_canvas_dirty();
+        self.wake_animation_frame_loop();
+        cx.notify();
+    }
+
+    fn split_terminal(
+        &mut self,
+        direction: SplitDirection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(target) = self.split_target() {
+            if self.create_terminal(Some((target, direction)), window) {
+                self.interaction.close_layout_menu();
+                self.focus_handle.focus(window);
+                self.wake_animation_frame_loop();
+            }
+            cx.notify();
+        }
+    }
+
     pub(crate) fn render_layout_menu(&self, cx: &mut Context<Self>) -> Div {
         let theme = self.theme;
         let strategy = self.layout_strategy;
         let track_label = strategy.track_label();
+        let gap = self.runtime.document.layout.gap_px();
+        let target = self.split_target();
+        let fits = |direction| {
+            target
+                .and_then(|id| self.split_bounds(id, direction))
+                .is_some()
+        };
+        let right = fits(SplitDirection::Right);
+        let down = fits(SplitDirection::Down);
+        let spacing = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(menu_label(theme, ui::i18n::text("chrome.card_spacing")))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        Button::new("layout-gap-decrease")
+                            .debug_selector(|| "layout-gap-decrease".into())
+                            .small()
+                            .w(px(26.0))
+                            .label("−")
+                            .disabled(gap == 0)
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.change_card_spacing(-4, window, cx)
+                            })),
+                    )
+                    .child(
+                        div()
+                            .w(px(44.0))
+                            .text_center()
+                            .text_size(px(12.0))
+                            .text_color(rgba(theme.text_primary))
+                            .child(ui::i18n::format(
+                                "chrome.card_spacing_value",
+                                &[("gap", gap.to_string())],
+                            )),
+                    )
+                    .child(
+                        Button::new("layout-gap-increase")
+                            .small()
+                            .w(px(26.0))
+                            .label("+")
+                            .disabled(gap >= CardLayout::MAX_GAP)
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.change_card_spacing(4, window, cx)
+                            })),
+                    ),
+            );
+        let split = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(menu_label(
+                theme,
+                if target.is_none() {
+                    ui::i18n::text("chrome.split_select")
+                } else if right || down {
+                    ui::i18n::text("chrome.split_terminal")
+                } else {
+                    ui::i18n::text("chrome.split_too_small")
+                },
+            ))
+            .child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .child(
+                        Button::new("layout-split-right")
+                            .small()
+                            .flex_1()
+                            .h(px(30.0))
+                            .label(ui::i18n::text("chrome.split_right"))
+                            .disabled(!right)
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.split_terminal(SplitDirection::Right, window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("layout-split-down")
+                            .small()
+                            .flex_1()
+                            .h(px(30.0))
+                            .label(ui::i18n::text("chrome.split_down"))
+                            .disabled(!down)
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.split_terminal(SplitDirection::Down, window, cx)
+                            })),
+                    ),
+            );
 
         div()
             .absolute()
@@ -140,10 +262,12 @@ impl MultisoulApp {
                 div()
                     .id("layout-menu")
                     .debug_selector(|| "layout-menu".to_string())
-                    .w(px(294.0))
+                    .occlude()
+                    .w(px(LAYOUT_MENU_WIDTH_PX))
+                    .h(px(LAYOUT_MENU_HEIGHT_PX))
                     .flex()
                     .flex_col()
-                    .gap(px(10.0))
+                    .justify_between()
                     .p(px(12.0))
                     .rounded(px(14.0))
                     .border_1()
@@ -152,6 +276,8 @@ impl MultisoulApp {
                     .bg(rgba(with_alpha(theme.panel, 0xf2)))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(menu_heading(theme, ui::i18n::text("chrome.layout")))
+                    .child(spacing)
+                    .child(split)
                     .child(
                         div()
                             .flex()
@@ -201,7 +327,7 @@ impl MultisoulApp {
                                             .debug_selector(|| {
                                                 "layout-menu-track-count".to_string()
                                             })
-                                            .w(px(32.0))
+                                            .w(px(44.0))
                                             .text_center()
                                             .text_color(rgba(theme.text_primary))
                                             .text_size(px(13.0))
@@ -256,7 +382,18 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_primary))
                             .text_size(px(12.0))
                             .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(ui::i18n::text("chrome.reflow_the_current_cards"))
+                            .child(if self.runtime.document.layout.has_splits() {
+                                ui::i18n::text("chrome.return_grid")
+                            } else {
+                                ui::i18n::text("chrome.reflow_the_current_cards")
+                            })
+                            .tab_index(0)
+                            .focus(move |style| {
+                                style.border_1().border_color(rgba(theme.accent_blue))
+                            })
+                            .active(move |style| {
+                                style.bg(rgba(with_alpha(theme.accent_blue, 0xbb)))
+                            })
                             .hover(move |style| style.bg(rgba(with_alpha(theme.accent_blue, 0x98))))
                             .on_click(cx.listener(Self::on_layout_reflow)),
                     ),
@@ -314,6 +451,9 @@ fn segmented_button(
         }))
         .text_size(px(11.0))
         .child(label)
+        .tab_index(0)
+        .focus(move |style| style.border_color(rgba(theme.accent_blue)))
+        .active(move |style| style.bg(rgba(with_alpha(theme.accent_blue, 0x88))))
         .hover(move |style| style.bg(rgba(with_alpha(theme.edge_highlight, 0x22))))
         .on_click(on_click)
 }
@@ -339,6 +479,9 @@ fn stepper_button(
         .text_color(rgba(theme.text_primary))
         .text_size(px(15.0))
         .child(label)
+        .tab_index(0)
+        .focus(move |style| style.border_color(rgba(theme.accent_blue)))
+        .active(move |style| style.bg(rgba(with_alpha(theme.accent_blue, 0x88))))
         .hover(move |style| style.bg(rgba(with_alpha(theme.edge_highlight, 0x22))))
         .on_click(on_click)
 }

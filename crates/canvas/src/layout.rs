@@ -185,13 +185,13 @@ fn configurable_grid_cell_bounds_for_count(
 ) -> CanvasRect {
     let usable = usable_area(area, config.safe_area);
     let tracks = config.track_count.max(1);
-    let gap = config.gap_canvas.max(0.0);
     let aspect_ratio = config.aspect_ratio.max(0.001);
     let total_count = total_count.max(index + 1).max(1);
     let (rows, columns) = match config.fill {
         GridFill::RowFirst => (total_count.div_ceil(tracks), tracks),
         GridFill::ColumnFirst => (tracks, total_count.div_ceil(tracks)),
     };
+    let gap = fitting_gap(usable, rows, columns, config.gap_canvas);
     let max_width_by_columns =
         ((usable.size.x - gap * (columns as f32 + 1.0)) / columns as f32).max(0.0);
     let max_height_by_rows = ((usable.size.y - gap * (rows as f32 + 1.0)) / rows as f32).max(0.0);
@@ -270,6 +270,7 @@ pub fn compute_responsive_grid_layout(
     }
 
     let rows = ordered_ids.len().div_ceil(columns);
+    let gap = fitting_gap(usable, rows, columns, gap);
     let tile_width = ((usable.size.x - gap * (columns as f32 + 1.0)) / columns as f32).max(0.0);
     let tile_height = ((usable.size.y - gap * (rows as f32 + 1.0)) / rows as f32).max(0.0);
 
@@ -301,7 +302,7 @@ pub fn compute_master_detail_layout(
     }
 
     let usable = usable_area(area, config.safe_area);
-    let gap = config.gap_canvas.max(0.0);
+    let gap = fitting_gap(usable, 1, 2, config.gap_canvas);
     let content_width = (usable.size.x - gap * 3.0).max(0.0);
     let master_width = content_width * MASTER_DETAIL_MASTER_WIDTH_RATIO;
     let panel_height = (usable.size.y - gap * 2.0).max(0.0);
@@ -324,6 +325,7 @@ pub fn compute_master_detail_layout(
         usable.size.y,
     );
     let detail_config = ResponsiveGridConfig {
+        gap_canvas: gap,
         safe_area: LayoutInsets::ZERO,
         ..config
     };
@@ -338,6 +340,12 @@ pub fn compute_master_detail_layout(
         detail_config,
     ));
     assignments
+}
+
+fn fitting_gap(area: CanvasRect, rows: usize, columns: usize, gap: f32) -> f32 {
+    gap.max(0.0)
+        .min(area.size.x / (2.0 * (columns as f32 + 1.0)))
+        .min(area.size.y / (2.0 * (rows as f32 + 1.0)))
 }
 
 fn usable_area(area: CanvasRect, safe_area: LayoutInsets) -> CanvasRect {

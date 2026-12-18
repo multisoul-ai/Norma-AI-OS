@@ -3,9 +3,8 @@
 use crate::cards::card_for;
 use crate::motion::MotionStore;
 use canvas::{
-    compute_configurable_grid_layout, configurable_grid_cell_bounds, CanvasRect,
-    ConfigurableGridConfig, GridCardSizing, GridFill, LayoutAssignment, LayoutInsets, NodeId,
-    NodeType, DEFAULT_CARD_ASPECT_RATIO,
+    configurable_grid_cell_bounds, CanvasRect, ConfigurableGridConfig, GridCardSizing, GridFill,
+    LayoutAssignment, LayoutInsets, NodeId, NodeType, DEFAULT_CARD_ASPECT_RATIO,
 };
 use runtime::Runtime;
 
@@ -158,8 +157,10 @@ fn apply_workspace_reflow_for_ids(
     zoom: f32,
     strategy: CanvasLayoutStrategy,
 ) {
-    let assignments =
-        compute_configurable_grid_layout(ordered_ids, area, strategy.grid_config_for_zoom(zoom));
+    let layout = &runtime.document.layout;
+    let mut config = strategy.grid_config_for_zoom(zoom);
+    config.gap_canvas = layout.gap_canvas(zoom);
+    let assignments = layout.assignments(ordered_ids, area, config);
     apply_layout_assignments(runtime, motion, assignments, zoom);
 }
 

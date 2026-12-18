@@ -37,6 +37,7 @@ fn test_enter_workspace_defers_live_terminal_restore_for_saved_card() {
     let project_store = ProjectStore::for_database_paths(&database_paths, &workspace_path)
         .expect("project store should open");
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 6,
             kind: CanvasNodeKind::Term(TermSpec),
@@ -170,6 +171,7 @@ fn test_enter_workspace_starts_profile_specific_intro_for_restored_live_cards() 
     let project_store = ProjectStore::for_database_paths(&database_paths, &workspace_path)
         .expect("project store should open");
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![
             CanvasNodeSnapshot {
                 id: 6,
@@ -337,6 +339,7 @@ fn test_enter_workspace_restores_saved_master_layout_state() {
     let a_bounds = CanvasRect::new(10.0, 20.0, 100.0, 80.0);
     let b_bounds = CanvasRect::new(140.0, 20.0, 100.0, 80.0);
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![
             CanvasNodeSnapshot {
                 id: 1,

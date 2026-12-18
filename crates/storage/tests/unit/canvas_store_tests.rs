@@ -25,6 +25,7 @@ fn test_canvas_snapshot_round_trips_and_preserves_next_node_id() {
     let temp = tempfile::tempdir().expect("test should create temp dir");
     let store = CanvasStore::new(temp.path().join("project.sqlite"));
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 9,
             kind: NodeKind::Rect(RectNode { color: 0x35d07f }),

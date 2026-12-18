@@ -276,10 +276,11 @@ fn embedded_drawer_presentation_keeps_saved_nodes_and_skips_hidden_cards() {
     );
     let saved = document.to_snapshot();
     let visible = crate::app::embedded_canvas::embedded_presentation_layout(
-        document.nodes(),
+        &document,
         CanvasRect::new(0.0, 0.0, 472.0, 710.0),
         1.0,
         crate::canvas::layout_strategy::CanvasLayoutStrategy::default(),
+        None,
     );
 
     assert!(

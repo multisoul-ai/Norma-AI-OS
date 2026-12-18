@@ -7,9 +7,9 @@ use canvas::CanvasRect;
 ///   viewport = 1280×800（生产默认窗口，见 workspace/windowing.rs initial_window_dimensions）
 ///   LAYOUT_MENU_WIDTH_PX  = 294   （菜单面板宽度，与 layout_menu.rs render_layout_menu 的 w(294) 一致）
 ///   LAYOUT_MENU_BOTTOM_PX = 82    （Dock 底边 22 + 高度 52 + 间距 8 = 82）
-///   LAYOUT_MENU_HEIGHT_PX = 240   （面板内容推导：heading 20 + 填充块 49 + 轨道 26 + 尺寸块 49 + reflow 32 + gap×4=40 + padding×2=24）
+///   LAYOUT_MENU_HEIGHT_PX = 336   （原面板 240 + 间距行 26 + 分屏组 50 + 两处 10px 留白）
 ///   menu_left = (1280 - 294) / 2 = 493
-///   menu_top  = 800 - 82 - 240 = 478
+///   menu_top  = 800 - 82 - 336 = 382
 ///
 /// 执行过程（逐步说明系统如何处理）：
 ///   1. open=false → 菜单未渲染，返回 None（无遮挡判断，任何浏览器都不应被隐藏）。
@@ -17,7 +17,7 @@ use canvas::CanvasRect;
 ///
 /// 预期结果：
 ///   - 负断言：关闭时返回 None，防止菜单未打开时误隐藏浏览器。
-///   - 正断言：矩形 = (493, 478, 294, 240)，水平居中且底部距窗底 82。
+///   - 正断言：矩形 = (493, 382, 294, 336)，水平居中且底部距窗底 82。
 #[test]
 fn test_layout_menu_screen_rect_is_bottom_centered_when_open() {
     assert!(
@@ -30,7 +30,7 @@ fn test_layout_menu_screen_rect_is_bottom_centered_when_open() {
 
     assert_eq!(
         rect,
-        CanvasRect::new(493.0, 478.0, 294.0, 240.0),
+        CanvasRect::new(493.0, 382.0, 294.0, 336.0),
         "菜单矩形必须水平居中、宽 294、底部距窗底 82，才能与浏览器卡片做精确重叠判断"
     );
 }
@@ -38,8 +38,8 @@ fn test_layout_menu_screen_rect_is_bottom_centered_when_open() {
 /// B-16: 浏览器内容区只有与打开的布局菜单矩形相交时才被判定遮挡，其余不受影响。
 ///
 /// 数据构造（含关键数值的推导过程）：
-///   menu = layout_menu_screen_rect(true, 1280, 800) = (493, 478, 294, 240)
-///   covered_card = (500, 480, 200, 200)：y∈[480,680] 落在菜单 y∈[478,718] 内，x∈[500,700] 落在菜单 x∈[493,787] 内
+///   menu = layout_menu_screen_rect(true, 1280, 800) = (493, 382, 294, 336)
+///   covered_card = (500, 400, 200, 50)：只落在新增菜单区域 y∈[382,478] 内
 ///   top_card     = (500, 50, 200, 200)：y∈[50,250] 完全在菜单上方，不相交
 ///
 /// 执行过程（逐步说明系统如何处理）：
@@ -54,7 +54,7 @@ fn test_layout_menu_screen_rect_is_bottom_centered_when_open() {
 #[test]
 fn test_browser_occluded_by_layout_menu_only_when_overlapping() {
     let menu_open = layout_menu_screen_rect(true, 1280.0, 800.0);
-    let covered_card = CanvasRect::new(500.0, 480.0, 200.0, 200.0);
+    let covered_card = CanvasRect::new(500.0, 400.0, 200.0, 50.0);
     let top_card = CanvasRect::new(500.0, 50.0, 200.0, 200.0);
 
     assert!(
