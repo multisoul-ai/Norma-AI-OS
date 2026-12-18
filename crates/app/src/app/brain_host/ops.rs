@@ -54,6 +54,14 @@ impl MultisoulApp {
         }
         op.validate_decision_copy()
             .map_err(|error| reject(&super::decision_copy::format_error(error)))?;
+        if matches!(op, BrainOp::Agents) {
+            if let Some(task) = self
+                .token_active_task(token)
+                .and_then(|id| self.staff.tasks.get(&id))
+            {
+                return output(self.staff_agents_json(task, cx));
+            }
+        }
         use agent::context::ContextOperation;
         let restriction = match &op {
             BrainOp::Assign { .. } => Some((ContextOperation::DispatchTask, None)),
@@ -185,6 +193,45 @@ impl MultisoulApp {
             })
             .collect();
         json!({ "agents": items })
+    }
+
+    fn staff_agents_json(
+        &self,
+        task: &norma::protocol::Task,
+        cx: &Context<Self>,
+    ) -> serde_json::Value {
+        let mut roster = self.agents_json();
+        let Some(host) = self.desktop_host.as_ref().and_then(|host| host.upgrade()) else {
+            return roster;
+        };
+        let desktop = &host.read(cx).desktop_workspace;
+        if self.workspace_id.as_ref() != Some(&task.workspace_id)
+            || !desktop.staff_projects().any(|(area, project)| {
+                project.entity_id() == cx.entity_id() && self.staff_area_ready(area)
+            })
+        {
+            return roster;
+        }
+        let all = task.read_desktop_id.is_some() && task.read_desktop_id == desktop.active_id;
+        let mut projects = Vec::new();
+        for (area, project) in desktop.staff_projects() {
+            let execution = project.entity_id() == cx.entity_id();
+            let agents = if execution {
+                roster["agents"].clone()
+            } else if all {
+                let peer = project.read(cx);
+                if !peer.staff_area_ready(area) {
+                    continue;
+                }
+                peer.agents_json()["agents"].take()
+            } else {
+                continue;
+            };
+            projects
+                .push(json!({"name": area.display_name, "execution": execution, "agents": agents}));
+        }
+        roster["projects"] = projects.into();
+        roster
     }
 
     pub(super) fn assign_task(

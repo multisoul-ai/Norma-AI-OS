@@ -35,8 +35,7 @@ impl MultisoulApp {
             else {
                 return;
             };
-            self.staff.target_project = Some(area);
-            if let Some(project) = self.staff_project() {
+            if let Some(project) = self.staff_project_for_area(&area) {
                 project.update(cx, |project, cx| {
                     project.persist_staff_archive(id, archived, notice, window, cx);
                 });
@@ -147,13 +146,7 @@ impl MultisoulApp {
             }
             StaffArchiveNotice::Archived | StaffArchiveNotice::MovedBack => return,
         };
-        if let Some(area) = next
-            .as_ref()
-            .and_then(|next| self.staff.task_projects.get(next))
-            .map(|(area, _)| area.clone())
-        {
-            self.staff.target_project = Some(area);
-        }
+        self.staff.target_project = None;
         self.staff.selected = next.clone();
         let Some(project) = self.staff_project() else {
             return;

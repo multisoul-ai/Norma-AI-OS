@@ -288,6 +288,8 @@ pub struct Task {
     pub id: String,
     pub workspace_id: String,
     pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_desktop_id: Option<String>,
     pub title: String,
     pub created_at: u64,
     pub updated_at: u64,
@@ -328,6 +330,7 @@ impl Task {
             id: id.into(),
             workspace_id: workspace_id.into(),
             project_id: project_id.into(),
+            read_desktop_id: None,
             title: title.into(),
             created_at: now,
             updated_at: now,

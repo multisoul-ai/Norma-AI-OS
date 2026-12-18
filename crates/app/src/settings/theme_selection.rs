@@ -36,6 +36,12 @@ impl ThemeSettingsState {
                 }
             })
             .and_then(|saved| {
+                #[cfg(all(debug_assertions, not(feature = "production-data")))]
+                if saved == "e2e-paper-blue"
+                    && std::env::var_os("NORMA_E2E_CONTROL_SOCKET").is_some()
+                {
+                    return Some(ThemeId::PaperBlue);
+                }
                 let theme_id = ThemeId::from_saved_id(&saved);
                 if theme_id.is_none() {
                     tracing::warn!(saved, "ignored unknown saved theme id");

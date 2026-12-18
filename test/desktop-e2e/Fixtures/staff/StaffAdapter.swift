@@ -131,7 +131,12 @@ enum StaffAdapter {
                 tid = task['id']
                 users = [m['user'] for m in task['messages'] if 'user' in m]
                 last = users[-1] if users else ''
-                if 'PROPOSAL-LAYOUT' in last and not task['proposals']:
+                if last.startswith('SCOPE-'):
+                    roster = run(sid, base + ['agents'])
+                    projects = json.loads(roster['result']['Brain']['output'])['projects']
+                    record('scope.jsonl', dict(task=tid, projects=projects))
+                    reply = 'Visible projects: ' + ', '.join(project['name'] for project in projects)
+                elif 'PROPOSAL-LAYOUT' in last and not task['proposals']:
                     run(sid, base + ['task','propose',tid,'Claude','--title','归档不显示这条提示','--prompt','保持卡片完整可读。说明文字与建议卡分开排列，不修改归档提示逻辑。','--why','仅修复布局重叠，保留标题、理由、指令和交给谁。'])
                     reply = '归档成功那条提示不该再出现。我先看现在有哪些 Agent 能接着改 pr-235。截图里那条「已归档…仍在进行，可在已归档中查看」会整条去掉，撤销一起不显示。归档本身还在。交给 Ethan 在 pr-235 上改。已提议交给 Ethan，在 `/Users/openclawd/Documents/code/norma-os/pr-235` 里改：归档后不再弹出截图里那条「已归档…仍在进行，可在已归档中查看」，右边的撤销也一起去掉。\n\n归档本身还在，任务照样进已归档。你点采用就派给他。若只想删括号里那句、撤销还要留，跟我说一声再改。 LAYOUT END'
                 elif last.startswith('CHAT-STOP '):

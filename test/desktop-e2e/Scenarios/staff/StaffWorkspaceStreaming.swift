@@ -8,7 +8,7 @@ public enum StaffWorkspaceStreaming {
     public nonisolated static let name = "staff-workspace-streaming"
     public nonisolated static let englishName = "staff-workspace-streaming-en"
 
-    public static func run(_ session: Session, english: Bool = false) async throws {
+    public static func run(_ session: Session, english: Bool = false, scope: Bool = false) async throws {
         let root = try StaffFixture.install()
         let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
@@ -31,14 +31,22 @@ public enum StaffWorkspaceStreaming {
         try Catalog.seedWorkspace(database: database, name: "Staff Workspace")
         try Catalog.seedWorkspace(database: database, name: "Other Workspace")
         try Catalog.suppressFeatureGuide(database: database)
-        try VoiceConfigurationFixture.theme(database: database, id: english ? "sapphire-night" : "ink-black")
-        for name in ["Alpha", "Beta"] {
+        let englishTheme = scope ? "e2e-paper-blue" : "sapphire-night"
+        try VoiceConfigurationFixture.theme(database: database, id: english ? englishTheme : "ink-black")
+        if scope {
+            try Catalog.seedWorkspace(database: database, name: "Empty Space")
+        }
+        for name in scope ? ["Alpha", StaffProjectScope.beta, "Outside"] : ["Alpha", "Beta"] {
             let project = root.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
             try Data("\(name) project\n".utf8).write(to: project.appendingPathComponent("\(name).md"))
-            try Catalog.seedArea(database: database, workspaceName: "Staff Workspace", root: project, displayName: name)
+            try Catalog.seedArea(database: database, workspaceName: name == "Outside" ? "Other Workspace" : "Staff Workspace", root: project, displayName: name)
         }
         try session.launch(language: language)
+        if scope {
+            try await StaffProjectScope.check(session, root: root, english: english)
+            return
+        }
         try await session.step("从工作空间总览直接开始幕僚任务") {
             try await session.visualClick("点击 Staff Workspace 工作空间卡片")
             try await session.visualClick("保持所有项目总览，点击底栏最左侧的浅紫发圆形头像；不要进入项目")

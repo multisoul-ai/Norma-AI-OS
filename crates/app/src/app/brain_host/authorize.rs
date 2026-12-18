@@ -39,7 +39,7 @@ impl MultisoulApp {
 
     /// 幕僚会话的 token 属于哪个任务，并且该任务此刻正在进行一轮时返回它。
     /// 并行时每个会话只能操作自己的任务；没有进行中的轮次（空闲会话）一律当作没有。
-    fn token_active_task(&self, token: &str) -> Option<String> {
+    pub(super) fn token_active_task(&self, token: &str) -> Option<String> {
         let id = self.brain.staff_task(token)?;
         let active = self.brain.client.as_ref()?.staff_turn_active(&id);
         #[cfg(test)]

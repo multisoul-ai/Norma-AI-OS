@@ -3,22 +3,33 @@ use norma::protocol::{StaffOp, StaffPart, StaffProposal, Task, TaskMessage, Task
 use std::io;
 
 impl TaskStore {
+    pub fn create_task(
+        &self,
+        workspace: &str,
+        title: &str,
+        read_desktop_id: Option<String>,
+    ) -> io::Result<Task> {
+        let id = format!(
+            "task-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        );
+        let mut task = Task::new(&id, workspace, workspace, title);
+        task.read_desktop_id = read_desktop_id;
+        self.create(task)
+    }
+
     /// CLI 操作不包含用户批准入口；批准仅从真实用户动作进入 approve。
     pub fn execute(&self, workspace: &str, op: StaffOp) -> io::Result<Vec<Task>> {
         if matches!(op, StaffOp::List) {
             return self.list(workspace);
         }
         if let StaffOp::Create { title } = op {
-            let id = format!(
-                "task-{}-{}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_nanos()
-            );
             return self
-                .create(Task::new(&id, workspace, workspace, &title))
+                .create_task(workspace, &title, None)
                 .map(|task| vec![task]);
         }
         let id = op.task_id().ok_or_else(missing)?.to_owned();
