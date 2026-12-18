@@ -143,6 +143,7 @@ fn test_set_node_bounds_updates_target_and_leaves_other_node_unchanged() {
 #[test]
 fn test_from_snapshot_restores_document_and_allocates_next_id_after_max() {
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 4,
             kind: CanvasNodeKind::Rect(RectNode { color: 0x4080ff }),

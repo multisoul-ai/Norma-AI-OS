@@ -37,8 +37,7 @@ fn narrow_presentation_keeps_master_layout() {
     let strategy = CanvasLayoutStrategy::default();
     let size = |r: &CanvasRect| r.size.x * r.size.y;
 
-    let with_master =
-        embedded_presentation_layout(document.nodes(), area, 1.0, strategy, Some(master));
+    let with_master = embedded_presentation_layout(&document, area, 1.0, strategy, Some(master));
     let m = size(&with_master[&master]);
     assert!(
         m > size(&with_master[&a]),
@@ -58,7 +57,7 @@ fn narrow_presentation_keeps_master_layout() {
         );
     }
 
-    let tiled = embedded_presentation_layout(document.nodes(), area, 1.0, strategy, None);
+    let tiled = embedded_presentation_layout(&document, area, 1.0, strategy, None);
     assert_eq!(
         tiled[&a].size.x, tiled[&master].size.x,
         "对照：无 master 时窄画布应为等宽单列"

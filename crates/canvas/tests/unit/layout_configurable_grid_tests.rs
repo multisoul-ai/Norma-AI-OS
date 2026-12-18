@@ -1,6 +1,95 @@
 use super::*;
 use crate::geometry::Vec2;
 
+/// 场景：旧画布右分、再向下分，重开后换位、关闭分区。
+/// 数据构造：1030×630，10px 间距，每轴扣除 3 份间距后对半为 500×300。
+/// 执行过程：从无布局字段的快照恢复，追加三张卡，保存并恢复，再交换和删除。
+/// 预期结果：左侧独占整列，右侧上下平分，删除后相邻分区填满空位。
+#[test]
+fn nested_card_panes_survive_restore_swap_and_close() {
+    use crate::{CanvasNodeKind, Document, SplitDirection, TermSpec};
+    let area = CanvasRect::new(0.0, 0.0, 1030.0, 630.0);
+    let mut legacy = serde_json::to_value(Document::new().to_snapshot()).unwrap();
+    legacy.as_object_mut().unwrap().remove("layout");
+    let mut document = Document::from_snapshot(serde_json::from_value(legacy).unwrap());
+    assert_eq!(document.layout.gap_px(), 24, "旧画布保留默认间距");
+    document.layout.set_gap_px(10);
+    let [left, top, bottom] =
+        std::array::from_fn(|_| document.add_node(CanvasNodeKind::Term(TermSpec), area));
+    document.layout.split(left, top, SplitDirection::Right);
+    document.layout.split(top, bottom, SplitDirection::Down);
+    let json = serde_json::to_vec(&document.to_snapshot()).unwrap();
+    let mut document = Document::from_snapshot(serde_json::from_slice(&json).unwrap());
+    let bounds = |document: &Document, id| {
+        let ids: Vec<_> = document.nodes().iter().map(|node| node.id).collect();
+        document
+            .layout
+            .assignments(
+                &ids,
+                area,
+                ConfigurableGridConfig {
+                    fill: GridFill::RowFirst,
+                    track_count: 3,
+                    sizing: GridCardSizing::FitViewport,
+                    aspect_ratio: 1.0,
+                    fixed_card_width: 360.0,
+                    gap_canvas: document.layout.gap_canvas(1.0),
+                    safe_area: LayoutInsets::ZERO,
+                },
+            )
+            .into_iter()
+            .find(|slot| slot.node_id == id)
+            .unwrap()
+            .bounds
+    };
+    assert_eq!(
+        document.layout.gap_canvas(2.0),
+        5.0,
+        "缩放后仍有 10px 屏幕间距"
+    );
+    let full = CanvasRect::new(10.0, 10.0, 500.0, 610.0);
+    assert_eq!(bounds(&document, left), full, "第二次切分不影响左侧");
+    assert_eq!(
+        bounds(&document, top),
+        CanvasRect::new(520.0, 10.0, 500.0, 300.0),
+        "右上格"
+    );
+    assert_eq!(
+        bounds(&document, bottom),
+        CanvasRect::new(520.0, 320.0, 500.0, 300.0),
+        "右下格"
+    );
+    assert!(document.swap_node_order(left, bottom), "允许跨区换位");
+    assert_eq!(bounds(&document, bottom), full, "右下卡换到左列");
+    document.remove_node(top);
+    assert_eq!(
+        bounds(&document, left),
+        CanvasRect::new(520.0, 10.0, 500.0, 610.0),
+        "原右下格填满右列"
+    );
+    assert_eq!(bounds(&document, bottom), full, "左列保持不变");
+}
+
+/// 场景：小画布上选择较大卡距，12 列不能被间距吞没。
+/// 数据构造：宽 480，13 个 48px 间隙合计 624，超过可用宽度。
+/// 执行过程：计算首尾格。预期保留正宽且末格不越界。
+#[test]
+fn card_gap_shrinks_before_grid_cells_disappear() {
+    let area = CanvasRect::new(0.0, 0.0, 480.0, 600.0);
+    let config = ConfigurableGridConfig {
+        fill: GridFill::RowFirst,
+        track_count: 12,
+        sizing: GridCardSizing::FitViewport,
+        aspect_ratio: 1.0,
+        fixed_card_width: 360.0,
+        gap_canvas: 48.0,
+        safe_area: LayoutInsets::ZERO,
+    };
+    let last = configurable_grid_cell_bounds(11, area, config);
+    assert!(last.size.x > 0.0, "不能把卡片压到零宽");
+    assert!(last.max().x < area.max().x, "最后一格仍需保留右边距");
+}
+
 fn approx_vec(actual: Vec2, expected: Vec2) -> bool {
     (actual.x - expected.x).abs() < 1e-4 && (actual.y - expected.y).abs() < 1e-4
 }

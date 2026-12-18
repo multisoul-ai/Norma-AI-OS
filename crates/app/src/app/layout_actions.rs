@@ -3,13 +3,119 @@
 use super::MultisoulApp;
 use crate::canvas::layout_strategy::{
     apply_embedded_project_reflow_for_area, apply_new_workspace_node_layout_for_area,
-    apply_workspace_reflow_for_area, layout_gap_for_zoom, workspace_bounds_for_index,
+    apply_workspace_reflow_for_area, workspace_bounds_for_index,
 };
-use crate::canvas::master_layout::reapply_master_layout_for_area;
-use canvas::{CanvasRect, NodeId, Vec2};
+use crate::canvas::master_layout::{reapply_master_layout_for_area, term_grid_size_for_card};
+use canvas::{CanvasRect, NodeId, NodeType, SplitDirection, Vec2};
 use gpui::Window;
 
 impl MultisoulApp {
+    pub(super) fn split_target(&self) -> Option<NodeId> {
+        let visible = |node: &canvas::CanvasNode| {
+            crate::canvas::visibility::embedded_node_visible(
+                node.kind.node_type(),
+                self.desktop_host.is_some(),
+            )
+        };
+        if let Some(id) = super::keyboard::current_focused_or_single_selected_node_id(&self.runtime)
+        {
+            return self
+                .runtime
+                .document
+                .node(id)
+                .filter(|node| visible(node))
+                .map(|node| node.id);
+        }
+        let mut nodes = self
+            .runtime
+            .document
+            .nodes()
+            .iter()
+            .filter(|node| visible(node));
+        let first = nodes.next()?;
+        nodes.next().is_none().then_some(first.id)
+    }
+
+    pub(crate) fn split_bounds(&self, id: NodeId, direction: SplitDirection) -> Option<CanvasRect> {
+        let document = &self.runtime.document;
+        let zoom = document.viewport.zoom.max(0.001);
+        let gap = self.layout_gap_canvas();
+        let bounds = if let Some(size) = self.desktop_embedded_canvas_size {
+            let ids: Vec<_> = document
+                .nodes()
+                .iter()
+                .filter(|node| {
+                    crate::canvas::visibility::embedded_node_visible(node.kind.node_type(), true)
+                })
+                .map(|node| node.id)
+                .collect();
+            let area = CanvasRect {
+                origin: document.viewport.screen_to_canvas(Vec2::ZERO),
+                size: Vec2::new(size.x / zoom, size.y / zoom),
+            };
+            let mut config = self
+                .effective_layout_strategy(area, zoom)
+                .grid_config_for_zoom(zoom);
+            config.gap_canvas = gap;
+            document
+                .layout
+                .pane_assignments(&ids, area, config)
+                .into_iter()
+                .find(|slot| slot.node_id == id)?
+                .bounds
+        } else {
+            self.presented_node_bounds(id)?
+        };
+        let next = direction.divide(bounds, gap).1;
+        crate::cards::term::card::fits_terminal(next, zoom).then_some(next)
+    }
+
+    pub(crate) fn create_terminal(
+        &mut self,
+        split: Option<(NodeId, SplitDirection)>,
+        window: &mut Window,
+    ) -> bool {
+        let zoom = self.runtime.document.viewport.zoom;
+        let bounds = if let Some((id, direction)) = split {
+            let Some(bounds) = self.split_bounds(id, direction) else {
+                return false;
+            };
+            bounds
+        } else {
+            self.next_tiled_node_bounds(window)
+        };
+        let (cols, rows) = term_grid_size_for_card(NodeType::Term, bounds, zoom);
+        let node_id = match self.runtime.spawn_terminal(bounds, "/bin/zsh", cols, rows) {
+            Ok(node_id) => node_id,
+            Err(error) => {
+                tracing::error!(%error, "failed to spawn terminal");
+                self.workspace_state.error = Some(ui::i18n::LocalizedText::new(
+                    "chrome.could_not_create_the_card_check_the_runtime_environment_and_try",
+                ));
+                return false;
+            }
+        };
+        tracing::info!(?node_id, "spawned terminal node");
+        crate::telemetry::terminal_created();
+        if let Some((target, direction)) = split {
+            self.master_layout.clear();
+            self.runtime
+                .document
+                .layout
+                .split(target, node_id, direction);
+        }
+        crate::canvas::spawn_focus::activate_spawned_node(&mut self.runtime, node_id);
+        self.motion.spawn_node(node_id, bounds);
+        self.motion.start_initialization(
+            node_id,
+            crate::motion::InitializationAnimationKind::Terminal,
+        );
+        self.apply_layout_for_new_node(node_id, window);
+        self.mark_canvas_dirty();
+        self.mark_session_dirty();
+        true
+    }
+
     fn stable_embedded_layout_area(&self, current: CanvasRect) -> CanvasRect {
         let Some(size) = self.desktop_embedded_reflow_size else {
             return current;
@@ -46,7 +152,10 @@ impl MultisoulApp {
     }
 
     pub(crate) fn layout_gap_canvas(&self) -> f32 {
-        layout_gap_for_zoom(self.runtime.document.viewport.zoom)
+        self.runtime
+            .document
+            .layout
+            .gap_canvas(self.runtime.document.viewport.zoom)
     }
 
     fn apply_tiled_nodes(&mut self, window: &mut Window) {
@@ -114,6 +223,7 @@ impl MultisoulApp {
     }
 
     pub(crate) fn reflow_tiled_nodes(&mut self, window: &mut Window) {
+        self.runtime.document.layout.clear_splits();
         self.master_layout.clear();
         self.apply_tiled_nodes(window);
     }
@@ -121,11 +231,7 @@ impl MultisoulApp {
     /// After a successful card-order swap, re-apply the active layout so grid slots exchange.
     /// Desktop embedded projects must reflow saved bounds; presentation-only refresh is not enough.
     pub(crate) fn finish_card_swap(&mut self, window: &mut Window) {
-        if self.master_layout.is_active() {
-            self.apply_layout_for_current_mode(window);
-        } else {
-            self.reflow_tiled_nodes(window);
-        }
+        self.apply_layout_for_current_mode(window);
     }
 
     pub(crate) fn apply_layout_for_new_node(&mut self, node_id: NodeId, window: &mut Window) {

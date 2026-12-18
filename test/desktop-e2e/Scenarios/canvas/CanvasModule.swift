@@ -4,10 +4,13 @@ import E2EKit
 public enum CanvasModule {
     public static let manifest = DesktopModule(
         name: "canvas",
-        scenarioNames: [CanvasDrawers.name, CanvasProjectDrawers.name, CanvasContentTabs.name, CanvasDeleteReflow.name, CanvasCommandDock.name, CanvasRunEffects.name, CanvasPresentationLayout.name],
-        visualScenarioNames: [CanvasPresentationLayout.name],
+        scenarioNames: [CanvasDrawers.name, CanvasProjectDrawers.name, CanvasContentTabs.name, CanvasDeleteReflow.name, CanvasCommandDock.name, CanvasRunEffects.name, CanvasPresentationLayout.name, CanvasCardPanes.name],
+        visualScenarioNames: [CanvasPresentationLayout.name, CanvasCardPanes.name],
         run: { scenario, session in
             switch scenario {
+            case CanvasCardPanes.name:
+                try await CanvasCardPanes.run(session)
+                return true
             case CanvasDrawers.name:
                 try await CanvasDrawers.run(session)
                 return true

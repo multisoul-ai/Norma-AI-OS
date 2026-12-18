@@ -5,6 +5,70 @@ use canvas::{
 use gpui::{px, size, AppContext, TestAppContext};
 use std::time::Duration;
 
+/// 场景：首次分屏要利用空网格，但三列已满时不可切出过窄终端。
+/// 数据构造：945px 下间距取 48，单卡右分有 (945-48×3)/2=400.5px；
+/// 三卡时每列仅 (945-48×4)/3=251px，再对半不足终端最少的 20 列。
+/// 执行过程：先预估单卡右分，再补满三列尝试右分。预期前者可用，后者不创建终端。
+#[test]
+fn desktop_layout_rejects_tiny_terminal_split() {
+    use crate::workspace::desktop::test_embedded_project::{
+        open_wide_embedded_project, place_tiled_terminals,
+    };
+    let temp = tempfile::tempdir().expect("应创建隔离目录");
+    let mut test = TestAppContext::single();
+    let (project, cx) = open_wide_embedded_project(&mut test, temp.path(), "Small Pane");
+    project.update_in(cx, |app, window, _| {
+        app.runtime.document.layout.set_gap_px(48);
+        let node = place_tiled_terminals(app, window, 1)[0];
+        let preview = app.split_bounds(node, canvas::SplitDirection::Right);
+        assert_eq!(preview.map(|rect| rect.size.x), Some(400.5), "使用空列");
+        place_tiled_terminals(app, window, 2);
+        let split = Some((node, canvas::SplitDirection::Right));
+        assert!(!app.create_terminal(split, window), "不可创建过窄的终端");
+        assert_eq!(app.runtime.document.nodes().len(), 3, "卡片数量应不变");
+        assert!(!app.runtime.document.layout.has_splits(), "未创建分屏");
+    });
+}
+
+/// 场景：两张终端左右等分时切换主次布局。
+/// 数据构造：默认间距 24，进入主次后减一步 4 得到 20。
+/// 执行过程：选中首卡，切换主次、调间距再退出，比较展示和保存边界。
+/// 预期结果：主卡先放大再恢复平分，退出后两处均保留 20px 间距。
+#[test]
+fn desktop_layout_spacing_survives_master_toggle() {
+    use crate::workspace::desktop::test_embedded_project::{
+        open_wide_embedded_project, place_tiled_terminals,
+    };
+    let temp = tempfile::tempdir().expect("应创建隔离目录");
+    let mut test = TestAppContext::single();
+    let (project, cx) = open_wide_embedded_project(&mut test, temp.path(), "Pane Master");
+    project.update_in(cx, |app, window, cx| {
+        let ids = place_tiled_terminals(app, window, 2);
+        app.runtime
+            .document
+            .layout
+            .split(ids[0], ids[1], canvas::SplitDirection::Right);
+        app.apply_layout_for_current_mode(window);
+        app.runtime.selection.select_only(ids[0]);
+        let half = app.presented_node_bounds(ids[0]).unwrap().size.x;
+        let toggle = crate::app::ToggleMasterLayout;
+        app.on_toggle_master_layout(&toggle, window, cx);
+        assert!(app.master_layout.is_active(), "选中首卡应进入主次模式");
+        let master = app.presented_node_bounds(ids[0]).unwrap();
+        assert!(master.size.x > half, "主卡必须实际放大");
+        app.change_card_spacing(-4, window, cx);
+        app.on_toggle_master_layout(&toggle, window, cx);
+        assert!(!app.master_layout.is_active(), "再次切换应退出主次模式");
+        let left = app.presented_node_bounds(ids[0]).unwrap();
+        let right = app.presented_node_bounds(ids[1]).unwrap();
+        assert_eq!(left.size, right.size, "恢复左右平分");
+        assert_eq!(right.origin.x - left.max().x, 20.0, "展示保留新间距");
+        let saved = |index: usize| app.runtime.document.node(ids[index]).unwrap().bounds;
+        let gap = saved(1).origin.x - saved(0).max().x;
+        assert_eq!(gap, 20.0, "保存坐标也应更新");
+    });
+}
+
 /// 场景：嵌入项目已有两张手动摆放的卡片，新增第三张时默认格子与旧卡片相交。
 ///
 /// 数据构造：945px 宽的真实项目画布；两张终端位于左侧和中部，另有一个隐藏的旧 Rect。

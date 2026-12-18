@@ -9,6 +9,7 @@ use gpui::{px, size, AppContext, Modifiers, TestAppContext};
 /// 执行过程：
 ///   1. 打开工作空间并展开项目，绘制一帧，此时没有 `layout-menu`。
 ///   2. 取 `toolbar-layout` 的边界中心并模拟左键点击，再绘制一帧。
+///   2a. 在菜单中点击间距减号，24px 减去一步 4px 应为 20px，菜单不能被下层画布关闭。
 ///   3. 再次点击同一按钮并绘制。
 ///
 /// 预期结果：
@@ -65,5 +66,17 @@ fn desktop_project_layout_button_toggles_layout_menu() {
             expect_open,
             "{step}点击布局按钮后菜单可见性应为 {expect_open}"
         );
+        if expect_open {
+            let decrease = cx.debug_bounds("layout-gap-decrease").expect("应有减号");
+            cx.simulate_click(decrease.center(), Modifiers::none());
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear());
+            let gap = host.update_in(cx, |app, _, cx| {
+                let project = app.expanded_desktop_project().expect("应展开项目");
+                project.read(cx).runtime.document.layout.gap_px()
+            });
+            assert_eq!(gap, 20, "减号应修改项目卡距");
+            assert!(cx.debug_bounds("layout-menu").is_some(), "菜单点击不能穿透");
+        }
     }
 }

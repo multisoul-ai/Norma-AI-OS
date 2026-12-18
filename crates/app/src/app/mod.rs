@@ -7,9 +7,8 @@ use crate::canvas::interaction::InteractionState;
 use crate::canvas::layout_strategy::CanvasLayoutStrategy;
 #[cfg(test)]
 use crate::canvas::master_layout::close_node_and_reflow_for_area;
-use crate::canvas::master_layout::{term_grid_size_for_card, MasterLayoutState};
+use crate::canvas::master_layout::MasterLayoutState;
 use crate::canvas::overlays::render_canvas_overlays;
-use crate::canvas::spawn_focus;
 use crate::canvas::view::render_canvas;
 use crate::cards::run_effect::RunEffectView;
 use crate::cards::snake::WorkingSnakeView;
@@ -31,7 +30,7 @@ use crate::workspace::persistence::PersistenceScheduler;
 use crate::workspace::state::WorkspaceState;
 #[cfg(test)]
 use canvas::CanvasRect;
-use canvas::{NodeId, NodeType, Vec2};
+use canvas::{NodeId, Vec2};
 use gpui::{div, prelude::*, px, Context, FocusHandle, Focusable, Window};
 use runtime::{route, InputEvent, Route, Runtime};
 use std::collections::HashMap;
@@ -323,27 +322,7 @@ impl MultisoulApp {
             return;
         }
 
-        let bounds = self.next_tiled_node_bounds(window);
-        let (cols, rows) =
-            term_grid_size_for_card(NodeType::Term, bounds, self.runtime.document.viewport.zoom);
-        match self.runtime.spawn_terminal(bounds, "/bin/zsh", cols, rows) {
-            Ok(node_id) => {
-                tracing::info!(?node_id, "spawned terminal node");
-                crate::telemetry::terminal_created();
-                spawn_focus::activate_spawned_node(&mut self.runtime, node_id);
-                self.motion.spawn_node(node_id, bounds);
-                self.motion.start_initialization(
-                    node_id,
-                    crate::motion::InitializationAnimationKind::Terminal,
-                );
-                self.apply_layout_for_new_node(node_id, window);
-                self.mark_canvas_dirty();
-                self.mark_session_dirty();
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "failed to spawn terminal");
-            }
-        }
+        self.create_terminal(None, window);
         cx.notify();
     }
 

@@ -68,6 +68,12 @@ impl MasterLayoutState {
         self.repair_pending = None;
     }
 
+    pub(crate) fn reflow_on_exit(&mut self) {
+        if let Some(active) = &mut self.active {
+            active.original_bounds.clear();
+        }
+    }
+
     pub(crate) fn forget_removed_node(&mut self, node_id: NodeId) {
         if self.master_id() == Some(node_id) {
             self.clear();
@@ -206,6 +212,7 @@ impl MasterLayoutState {
             return false;
         }
         let mut config = workspace_reflow_config_for_zoom(zoom);
+        config.gap_canvas = runtime.document.layout.gap_canvas(zoom);
         config.safe_area = workspace_safe_area_for_zoom(zoom, self.chrome_in_parent);
         let applied = apply_master_detail_for_area(
             runtime,

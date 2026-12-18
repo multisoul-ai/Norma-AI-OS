@@ -73,14 +73,27 @@ impl Card for TermCard {
     }
 }
 
-pub(crate) fn term_resize(bounds: CanvasRect, zoom: f32) -> NodeResize {
+fn grid_capacity(bounds: CanvasRect, zoom: f32) -> (f32, f32) {
     let zoom = zoom.max(0.001);
     let screen_w = (bounds.size.x * zoom).max(0.0);
     let screen_h = (bounds.size.y * zoom).max(0.0);
     let content_w = (screen_w - TERM_PADDING_PX * 2.0).max(0.0);
     let content_h = (screen_h - TITLE_BAR_H * zoom - TERM_PADDING_PX * 2.0).max(0.0);
-    let cols = clamp_terminal_dimension(content_w / (TERM_CELL_PX * zoom), MIN_TERMINAL_COLS);
-    let rows = clamp_terminal_dimension(content_h / (TERM_LINE_PX * zoom), MIN_TERMINAL_ROWS);
+    (
+        content_w / (TERM_CELL_PX * zoom),
+        content_h / (TERM_LINE_PX * zoom),
+    )
+}
+
+pub(crate) fn fits_terminal(bounds: CanvasRect, zoom: f32) -> bool {
+    let (cols, rows) = grid_capacity(bounds, zoom);
+    cols >= f32::from(MIN_TERMINAL_COLS) && rows >= f32::from(MIN_TERMINAL_ROWS)
+}
+
+pub(crate) fn term_resize(bounds: CanvasRect, zoom: f32) -> NodeResize {
+    let (cols, rows) = grid_capacity(bounds, zoom);
+    let cols = clamp_terminal_dimension(cols, MIN_TERMINAL_COLS);
+    let rows = clamp_terminal_dimension(rows, MIN_TERMINAL_ROWS);
     NodeResize::TermGrid { cols, rows }
 }
 

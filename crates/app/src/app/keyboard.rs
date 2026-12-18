@@ -32,7 +32,7 @@ fn current_delete_node_id(runtime: &Runtime) -> Option<NodeId> {
     current_focused_or_single_selected_node_id(runtime)
 }
 
-fn current_focused_or_single_selected_node_id(runtime: &Runtime) -> Option<NodeId> {
+pub(super) fn current_focused_or_single_selected_node_id(runtime: &Runtime) -> Option<NodeId> {
     if let InputMode::NodeFocused(node_id) = runtime.focus.mode() {
         if runtime.document.node(node_id).is_some() {
             return Some(node_id);
@@ -321,11 +321,12 @@ impl MultisoulApp {
 
         // 菜单展开时 Esc 优先关闭 ✚ 菜单，不退焦、不传 PTY、不触发其余快捷键。
         if should_close_new_menu_on_escape(
-            self.interaction.new_menu_open,
+            self.interaction.new_menu_open || self.interaction.layout_menu_open,
             &ev.keystroke.key,
             &ev.keystroke.modifiers,
         ) {
             self.interaction.close_new_menu();
+            self.interaction.close_layout_menu();
             cx.stop_propagation();
             cx.notify();
             return;

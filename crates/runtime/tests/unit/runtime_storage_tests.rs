@@ -88,6 +88,7 @@ fn test_runtime_load_canvas_snapshot_restores_document_without_live_nodes() {
     let temp = tempfile::tempdir().expect("test should create temp dir");
     let store = CanvasStore::new(temp.path().join("project.sqlite"));
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 8,
             kind: CanvasNodeKind::Rect(RectNode { color: 0x35d07f }),
@@ -208,6 +209,7 @@ fn test_runtime_restore_live_sessions_rebinds_terminal_to_existing_node_id() {
     let temp = tempfile::tempdir().expect("test should create temp dir");
     let store = CanvasStore::new(temp.path().join("project.sqlite"));
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 8,
             kind: CanvasNodeKind::Term(canvas::TermSpec),
@@ -295,6 +297,7 @@ fn test_runtime_restore_live_sessions_rebinds_terminal_to_existing_node_id() {
 #[test]
 fn test_runtime_restore_live_sessions_skips_missing_checkpoint_node() {
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 8,
             kind: CanvasNodeKind::Rect(RectNode { color: 0x35d07f }),
@@ -362,6 +365,7 @@ fn test_runtime_restore_live_sessions_skips_missing_checkpoint_node() {
 #[test]
 fn test_runtime_restore_live_sessions_uses_default_for_legacy_terminal_without_checkpoint() {
     let snapshot = DocumentSnapshot {
+        layout: Default::default(),
         nodes: vec![CanvasNodeSnapshot {
             id: 4,
             kind: CanvasNodeKind::Term(canvas::TermSpec),
