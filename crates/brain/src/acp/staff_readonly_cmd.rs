@@ -81,11 +81,33 @@ fn git_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxPo
     for arg in rest {
         if matches!(
             arg.as_str(),
-            "--no-index" | "--ext-diff" | "--textconv" | "-o" | "-O"
+            "--no-index"
+                | "--ext-diff"
+                | "--textconv"
+                | "-o"
+                | "-O"
+                | "-X"
+                | "--output"
+                | "--contents"
+                | "--orderfile"
+                | "--exclude-from"
+                | "--mailmap"
         ) || arg.starts_with("--output=")
-            || arg == "--output"
+            || arg.starts_with("--contents=")
+            || arg.starts_with("--orderfile=")
+            || arg.starts_with("--exclude-from=")
+            || arg.starts_with("--mailmap=")
+            || (arg.starts_with("-O") && arg.len() > 2)
+            || (arg.starts_with("-X") && arg.len() > 2)
         {
             return false;
+        }
+        if let Some((_, val)) = arg.split_once('=') {
+            if (val.starts_with('/') || val.contains(".."))
+                && !path_allowed_in_roots(val, &repo_dir, policy)
+            {
+                return false;
+            }
         }
         if (arg.starts_with('/') || arg.contains(".."))
             && !path_allowed_in_roots(arg, &repo_dir, policy)
@@ -155,6 +177,8 @@ fn rg_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxPol
                 || arg.starts_with("--pre=")
                 || arg == "--pre-glob"
                 || arg.starts_with("--pre-glob=")
+                || arg == "-L"
+                || arg == "--follow"
             {
                 return false;
             }
@@ -170,12 +194,19 @@ fn rg_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxPol
                 }
                 continue;
             }
+            if let Some(val) = arg.strip_prefix("-f").filter(|s| !s.is_empty()) {
+                if !path_allowed_in_roots(val, workdir, policy) {
+                    return false;
+                }
+                has_explicit_pattern = true;
+                continue;
+            }
             if arg == "-e" || arg == "--regexp" {
                 has_explicit_pattern = true;
                 expect_value = Some(arg.as_str());
                 continue;
             }
-            if arg.starts_with("--regexp=") {
+            if arg.starts_with("--regexp=") || (arg.starts_with("-e") && arg.len() > 2) {
                 has_explicit_pattern = true;
                 continue;
             }
@@ -201,6 +232,53 @@ fn rg_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxPol
                 }
                 expect_value = Some(arg.as_str());
                 continue;
+            }
+            // 仅放行已知无参只读短/长开关，拒绝未知组合开关防止 `-L` 或粘连 `-e`/`-f` 逃逸。
+            let safe_flag = matches!(
+                arg.as_str(),
+                "-n" | "--line-number"
+                    | "-N"
+                    | "--no-line-number"
+                    | "-i"
+                    | "--ignore-case"
+                    | "-S"
+                    | "--smart-case"
+                    | "-s"
+                    | "--case-sensitive"
+                    | "-l"
+                    | "--files-with-matches"
+                    | "-c"
+                    | "--count"
+                    | "-F"
+                    | "--fixed-strings"
+                    | "-w"
+                    | "--word-regexp"
+                    | "-v"
+                    | "--invert-match"
+                    | "-H"
+                    | "--with-filename"
+                    | "-I"
+                    | "--no-filename"
+                    | "-U"
+                    | "--multiline"
+                    | "--files"
+                    | "--hidden"
+                    | "--no-ignore"
+                    | "--no-heading"
+                    | "--vimgrep"
+                    | "--json"
+                    | "--stats"
+            ) || arg.starts_with("--glob=")
+                || arg.starts_with("--type=")
+                || arg.starts_with("--type-not=")
+                || arg.starts_with("--max-count=")
+                || arg.starts_with("--max-depth=")
+                || (arg.starts_with('-')
+                    && !arg.starts_with("--")
+                    && arg.len() > 2
+                    && arg[1..].chars().all(|c| "niSsFwlcvHIU".contains(c)));
+            if !safe_flag {
+                return false;
             }
             continue;
         }
@@ -244,7 +322,14 @@ fn listing_readonly_allowed(
             continue;
         }
         if !after_double_dash && arg.starts_with('-') {
-            if name == "tree" && (arg == "-o" || arg == "--output" || arg.starts_with("--output="))
+            if name == "tree"
+                && (arg == "-o" || arg == "--output" || arg.starts_with("--output=") || arg == "-l")
+            {
+                return false;
+            }
+            if name == "ls"
+                && (arg == "-L"
+                    || (arg.starts_with('-') && !arg.starts_with("--") && arg[1..].contains('L')))
             {
                 return false;
             }
@@ -310,6 +395,10 @@ fn find_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxP
     let mut in_expr = false;
     for arg in args {
         if !in_expr {
+            if paths.is_empty() && matches!(arg.as_str(), "-P" | "-s" | "-x" | "-E" | "-d") {
+                // macOS BSD `find` 前置无参选项允许出现在路径前，且不结束路径采集。
+                continue;
+            }
             if arg.starts_with('-') || matches!(arg.as_str(), "!" | "(" | ")") {
                 in_expr = true;
             } else {
@@ -330,8 +419,14 @@ fn find_readonly_allowed(args: &[String], workdir: &Path, policy: &StaffSandboxP
                 | "-fls"
                 | "-L"
                 | "-H"
+                | "-f"
                 | "-follow"
         ) {
+            return false;
+        }
+        if (arg.starts_with('/') || arg.contains(".."))
+            && !path_allowed_in_roots(arg, workdir, policy)
+        {
             return false;
         }
     }

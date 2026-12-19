@@ -34,7 +34,8 @@ pub fn read_workspace_legacy_archive(
     state_dir: &Path,
     projects: &[LegacyProjectRef],
 ) -> Vec<LegacyArchiveTask> {
-    let mut out = Vec::new();
+    let mut dedup: std::collections::HashMap<(String, String), LegacyArchiveTask> =
+        std::collections::HashMap::new();
     for project in projects {
         let dir = state_dir
             .join("projects")
@@ -47,7 +48,17 @@ pub fn read_workspace_legacy_archive(
                 continue;
             };
             match parse_legacy_snapshot(&bytes, project) {
-                Ok(tasks) => out.extend(tasks),
+                Ok(tasks) => {
+                    for task in tasks {
+                        let key = (task.area_id.clone(), task.id.clone());
+                        let replace = dedup
+                            .get(&key)
+                            .is_none_or(|old| task.updated_at > old.updated_at);
+                        if replace {
+                            dedup.insert(key, task);
+                        }
+                    }
+                }
                 Err(error) => {
                     tracing::warn!(
                         path = %path.display(),
@@ -58,6 +69,7 @@ pub fn read_workspace_legacy_archive(
             }
         }
     }
+    let mut out: Vec<LegacyArchiveTask> = dedup.into_values().collect();
     out.sort_by(|a, b| {
         b.updated_at
             .cmp(&a.updated_at)

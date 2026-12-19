@@ -167,7 +167,7 @@ impl MultisoulApp {
             .id("staff-map-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_scroll()
             .px(px(8.))
             .py(px(8.))
             .flex()
@@ -302,7 +302,12 @@ impl MultisoulApp {
                     .gap(px(6.))
                     .text_size(px(11.))
                     .text_color(rgba(theme.text_secondary))
-                    .child(div().flex_1().truncate().child(rec.title))
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .child(super::decisions_panel::localized_decision_title(&rec.title)),
+                    )
                     .child(
                         div()
                             .text_size(px(10.))

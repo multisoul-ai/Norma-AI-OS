@@ -142,6 +142,21 @@ impl MultisoulApp {
         self.staff.enabled && self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::Staff
     }
 
+    /// 切换幕僚右栏与内容抽屉互斥模式；离开内容抽屉时同步隐藏原生 `WKWebView` 防止覆盖知识地图（D11）。
+    pub(crate) fn switch_staff_right_mode(
+        &mut self,
+        mode: workspace_state::StaffRightPaneMode,
+        cx: &mut Context<Self>,
+    ) {
+        if self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer
+            && mode == workspace_state::StaffRightPaneMode::Staff
+        {
+            self.hide_desktop_content_browsers();
+        }
+        self.staff.ws.right_mode = mode;
+        cx.notify();
+    }
+
     pub(crate) fn receive_staff_tasks(&mut self, tasks: Vec<Task>, cx: &mut Context<Self>) {
         for task in tasks {
             if self

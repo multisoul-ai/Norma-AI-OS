@@ -40,6 +40,10 @@ impl MultisoulApp {
         } else {
             1.0
         };
+        let scaled_w = base_layout.width * scale;
+        let scaled_h = base_layout.height * scale;
+        let origin_x = ((stage_w - scaled_w) * 0.5).max(24.0);
+        let origin_y = ((stage_h - scaled_h) * 0.5).max(24.0);
         let (pan_x, pan_y) = self.staff.ws.map_pan;
         let rem = metrics.remaining_count;
 
@@ -164,6 +168,10 @@ impl MultisoulApp {
                 }),
             )
             .on_mouse_move(cx.listener(|app, ev: &gpui::MouseMoveEvent, _, cx| {
+                if ev.pressed_button != Some(MouseButton::Left) {
+                    app.staff.ws.map_drag_anchor = None;
+                    return;
+                }
                 if let Some((ax, ay)) = app.staff.ws.map_drag_anchor {
                     app.staff.ws.map_pan =
                         (f32::from(ev.position.x) - ax, f32::from(ev.position.y) - ay);
@@ -176,11 +184,23 @@ impl MultisoulApp {
                     app.staff.ws.map_drag_anchor = None;
                 }),
             )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|app, _, _, _| {
+                    app.staff.ws.map_drag_anchor = None;
+                }),
+            )
+            .on_scroll(cx.listener(|app, ev: &gpui::ScrollEvent, _, cx| {
+                let delta = ev.delta.pixel_delta(px(20.));
+                app.staff.ws.map_pan.0 += f32::from(delta.x);
+                app.staff.ws.map_pan.1 += f32::from(delta.y);
+                cx.notify();
+            }))
             .child(
                 div()
                     .relative()
-                    .left(px(pan_x + 24.0))
-                    .top(px(pan_y + 24.0))
+                    .left(px(origin_x + pan_x))
+                    .top(px(origin_y + pan_y))
                     .child(self.render_knowledge_map_graph(&map, true, scale, selected_id, cx)),
             );
 

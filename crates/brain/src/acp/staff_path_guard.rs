@@ -9,12 +9,37 @@ pub(super) fn path_allowed_in_roots(
     base_dir: &Path,
     policy: &StaffSandboxPolicy,
 ) -> bool {
+    path_allowed_inner(path, base_dir, policy, false)
+}
+
+/// 校验写/改路径：在 `path_allowed_in_roots` 基础上禁止触碰 `.git` 内部文件（防止修改 `.git/config` 或 hooks 配合 `git` 触发命令执行）。
+pub(super) fn path_allowed_for_write(
+    path: &str,
+    base_dir: &Path,
+    policy: &StaffSandboxPolicy,
+) -> bool {
+    path_allowed_inner(path, base_dir, policy, true)
+}
+
+fn path_allowed_inner(
+    path: &str,
+    base_dir: &Path,
+    policy: &StaffSandboxPolicy,
+    for_write: bool,
+) -> bool {
     if path.is_empty() || path.contains('\0') {
         return false;
     }
     let Some(resolved) = resolve_candidate(path, base_dir) else {
         return false;
     };
+    if for_write
+        && resolved
+            .components()
+            .any(|c| matches!(c, Component::Normal(name) if name == ".git"))
+    {
+        return false;
+    }
     if let Some(brain_root) = &policy.brain_state_root {
         if let Some(real_brain) = canonical_or_lexical(brain_root) {
             if resolved.starts_with(&real_brain) {

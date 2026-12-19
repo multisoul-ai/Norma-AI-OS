@@ -53,6 +53,7 @@ pub(crate) fn clamped_fit_scale(content_w: f32, content_h: f32, view_w: f32, vie
 #[derive(Clone, Debug)]
 pub(crate) struct DagLayout {
     pub positions: HashMap<String, LocalRect>,
+    pub layer_index: HashMap<String, usize>,
     pub dist_to_destination: HashMap<String, usize>,
     pub frontier_set: std::collections::HashSet<String>,
     pub width: f32,
@@ -65,35 +66,39 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
     let node_by_id: HashMap<&str, &MapNode> =
         map.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let total_layers = metrics.layers.len().max(1);
+    let mut layer_index = HashMap::new();
     let mut dist_to_destination = HashMap::new();
     for (idx, layer) in metrics.layers.iter().enumerate() {
         let hops = total_layers.saturating_sub(1).saturating_sub(idx);
         for id in layer {
+            layer_index.insert(id.clone(), idx);
             dist_to_destination.insert(id.clone(), hops);
         }
     }
     let frontier_set: std::collections::HashSet<String> =
         metrics.frontier.iter().cloned().collect();
     let s = scale.clamp(FIT_MIN_SCALE, 1.25);
-    let pad = 16.0 * s;
     let mut positions = HashMap::new();
 
     if horizontal {
+        let pad_x = 16.0 * s;
+        // 顶部/底部留出安全走廊，供跨层边（span >= 2）绕行而不穿模中间节点。
+        let pad_y = 26.0 * s;
         let node_w = 196.0 * s;
         let node_h = 84.0 * s;
         let col_gap = 62.0 * s;
         let row_gap = 20.0 * s;
         let max_rows = metrics.layers.iter().map(Vec::len).max().unwrap_or(1);
         let total_h =
-            pad * 2.0 + max_rows as f32 * node_h + (max_rows.saturating_sub(1)) as f32 * row_gap;
-        let total_w = pad * 2.0
+            pad_y * 2.0 + max_rows as f32 * node_h + (max_rows.saturating_sub(1)) as f32 * row_gap;
+        let total_w = pad_x * 2.0
             + total_layers as f32 * node_w
             + (total_layers.saturating_sub(1)) as f32 * col_gap;
         for (layer_idx, ids) in metrics.layers.iter().enumerate() {
             let group_h =
                 ids.len() as f32 * node_h + (ids.len().saturating_sub(1)) as f32 * row_gap;
-            let start_y = ((total_h - group_h) * 0.5).max(pad);
-            let x = pad + layer_idx as f32 * (node_w + col_gap);
+            let start_y = ((total_h - group_h) * 0.5).max(pad_y);
+            let x = pad_x + layer_idx as f32 * (node_w + col_gap);
             for (idx, id) in ids.iter().enumerate() {
                 if node_by_id.contains_key(id.as_str()) {
                     positions.insert(
@@ -110,6 +115,7 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
         }
         return DagLayout {
             positions,
+            layer_index,
             dist_to_destination,
             frontier_set,
             width: total_w,
@@ -117,11 +123,14 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
         };
     }
 
-    let node_w = 164.0 * s;
-    let single_w = 292.0 * s;
-    let node_h = 74.0 * s;
-    let col_gap = 14.0 * s;
-    let row_gap = 34.0 * s;
+    // 纵图左右留出外侧走廊避开跨层边穿模，同时收紧行高确保 5 层展开后底部终点 ★ 完整可见。
+    let pad_x = 22.0 * s;
+    let pad_y = 10.0 * s;
+    let node_w = 158.0 * s;
+    let single_w = 278.0 * s;
+    let node_h = 62.0 * s;
+    let col_gap = 12.0 * s;
+    let row_gap = 20.0 * s;
     let max_cols = metrics
         .layers
         .iter()
@@ -134,8 +143,8 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
     } else {
         (max_cols as f32 * node_w + (max_cols - 1) as f32 * col_gap).max(single_w)
     };
-    let total_w = inner_w + pad * 2.0;
-    let mut y = pad;
+    let total_w = inner_w + pad_x * 2.0;
+    let mut y = pad_y;
     for ids in &metrics.layers {
         if ids.len() == 1 {
             let w = single_w.min(inner_w);
@@ -153,7 +162,7 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
             for chunk in ids.chunks(2) {
                 let row_w =
                     chunk.len() as f32 * node_w + (chunk.len().saturating_sub(1)) as f32 * col_gap;
-                let start_x = ((total_w - row_w) * 0.5).max(pad);
+                let start_x = ((total_w - row_w) * 0.5).max(pad_x);
                 for (i, id) in chunk.iter().enumerate() {
                     positions.insert(
                         id.clone(),
@@ -171,9 +180,10 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
     }
     DagLayout {
         positions,
+        layer_index,
         dist_to_destination,
         frontier_set,
         width: total_w,
-        height: (y - row_gap + pad).max(160.0),
+        height: (y - row_gap + pad_y).max(160.0),
     }
 }

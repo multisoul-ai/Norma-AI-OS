@@ -46,6 +46,7 @@ impl MultisoulApp {
                     .id("staff-sticky-decisions")
                     .debug_selector(|| "staff-sticky-decisions".into())
                     .flex_none()
+                    .rounded_t(px(15.))
                     .px(px(14.))
                     .py(px(8.))
                     .border_b_1()
@@ -85,7 +86,7 @@ impl MultisoulApp {
                             .rounded_full()
                             .label(t("staff.chat.sticky_view"))
                             .on_click(cx.listener(|app, _, window, cx| {
-                                app.staff.ws.right_mode = StaffRightPaneMode::Staff;
+                                app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                                 app.staff.ws.right_tab = StaffRightTab::Decisions;
                                 app.staff.ws.decision_filter =
                                     workspace_state::DecisionFilter::Pending;
@@ -243,30 +244,41 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let highlighted = self.staff.ws.is_message_highlighted(record.seq);
         match &record.message {
-            TaskMessage::User { text } => div()
-                .w_full()
-                .py(px(8.))
-                .flex()
-                .justify_center()
-                .child(
-                    div().w_full().max_w(px(760.)).flex().justify_end().child(
+            TaskMessage::User { text } => {
+                let visible = norma::protocol::parse_image_message(text)
+                    .map(|(body, _)| body)
+                    .unwrap_or_else(|| text.clone());
+                div()
+                    .w_full()
+                    .py(px(8.))
+                    .flex()
+                    .justify_center()
+                    .child(
                         div()
-                            .max_w(px(580.))
-                            .px(px(14.))
-                            .py(px(10.))
-                            .rounded(px(16.))
-                            .bg(rgba(theme.panel_high))
-                            .border_1()
-                            .border_color(rgba(if highlighted {
-                                theme.accent_cyan
-                            } else {
-                                self.staff_line()
-                            }))
-                            .text_size(px(14.))
-                            .child(text.clone()),
-                    ),
-                )
-                .into_any_element(),
+                            .w(px(760.))
+                            .flex_shrink_1()
+                            .min_w_0()
+                            .flex()
+                            .justify_end()
+                            .child(
+                                div()
+                                    .max_w(px(580.))
+                                    .px(px(14.))
+                                    .py(px(10.))
+                                    .rounded(px(16.))
+                                    .bg(rgba(theme.panel_high))
+                                    .border_1()
+                                    .border_color(rgba(if highlighted {
+                                        theme.accent_cyan
+                                    } else {
+                                        self.staff_line()
+                                    }))
+                                    .text_size(px(14.))
+                                    .child(visible),
+                            ),
+                    )
+                    .into_any_element()
+            }
             TaskMessage::Staff(reply) => {
                 self.render_workspace_staff_reply(reply, index, highlighted, window, cx)
             }
@@ -277,8 +289,9 @@ impl MultisoulApp {
                 .justify_center()
                 .child(
                     div()
-                        .w_full()
-                        .max_w(px(760.))
+                        .w(px(760.))
+                        .flex_shrink_1()
+                        .min_w_0()
                         .px(px(12.))
                         .py(px(8.))
                         .rounded(px(10.))
@@ -322,8 +335,9 @@ impl MultisoulApp {
         crate::app::staff::register_link_target(window, cx);
 
         let mut stack = div()
-            .w_full()
-            .max_w(px(760.))
+            .w(px(760.))
+            .flex_shrink_1()
+            .min_w_0()
             .p(px(10.))
             .rounded(px(12.))
             .border_1()
@@ -387,10 +401,18 @@ impl MultisoulApp {
                     );
                 }
                 StaffPart::MapUpdate(summary) => {
+                    let wish_id = summary.wish_id.clone();
                     let map_id = summary.map_id.clone();
                     let changed = summary.node_ids.clone();
                     let cap_id = format!("staff-map-update-capsule-{index}-{pos}");
                     let cap_sel = cap_id.clone();
+                    let cap_key = match summary.api_cmd.as_str() {
+                        "create" => "staff.chat.map_capsule_create",
+                        "expand-fog" => "staff.chat.map_capsule_expand_fog",
+                        "set-node-status" => "staff.chat.map_capsule_status",
+                        _ => "staff.chat.map_capsule_patch",
+                    };
+                    let capsule_text = tf(cap_key, &[("rev", summary.rev.to_string())]);
                     stack =
                         stack.child(
                             div()
@@ -412,13 +434,7 @@ impl MultisoulApp {
                                         .min_w_0()
                                         .text_size(px(12.))
                                         .text_color(rgba(theme.accent_cyan))
-                                        .child(tf(
-                                            "staff.chat.map_updated_capsule",
-                                            &[
-                                                ("rev", summary.rev.to_string()),
-                                                ("summary", summary.summary.clone()),
-                                            ],
-                                        )),
+                                        .child(capsule_text),
                                 )
                                 .child(
                                     Button::new(gpui::SharedString::from(format!(
@@ -431,12 +447,13 @@ impl MultisoulApp {
                                     .rounded_full()
                                     .label(t("staff.chat.view_on_map"))
                                     .on_click(cx.listener(move |app, _, window, cx| {
+                                        app.staff.ws.focused_wish_id = Some(wish_id.clone());
                                         app.staff.ws.focused_map_id = Some(map_id.clone());
                                         if let Some(first) = changed.first() {
                                             app.staff.ws.selected_node_id = Some(first.clone());
                                         }
                                         app.staff.ws.mark_nodes_highlighted(&map_id, &changed);
-                                        app.staff.ws.right_mode = StaffRightPaneMode::Staff;
+                                        app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                                         app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                                         if f32::from(window.viewport_size().width) < 1180.0 {
                                             app.staff.ws.narrow_drawer_open = true;

@@ -62,6 +62,7 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) {
         if !self.staff.enabled
+            || self.settings_panel.open
             || event.keystroke.key != "escape"
             || event.keystroke.modifiers.modified()
         {
@@ -80,6 +81,11 @@ impl MultisoulApp {
             self.staff.ws.map_expanded = false;
             self.staff.ws.map_drag_anchor = None;
             cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer {
+            self.switch_staff_right_mode(workspace_state::StaffRightPaneMode::Staff, cx);
             cx.stop_propagation();
             return;
         }

@@ -4,8 +4,8 @@ use super::appearance::map_node_palette;
 use super::knowledge_map_layout::{compute_dag_layout, relative_rect, LocalRect, FIT_MIN_SCALE};
 use super::*;
 use gpui::{
-    canvas, div, point, prelude::*, px, rgba, Bounds, Div, PathBuilder, Pixels, Point, Stateful,
-    Window,
+    canvas, div, point, prelude::*, px, rgba, Bounds, Div, MouseButton, PathBuilder, Pixels, Point,
+    Stateful, Window,
 };
 use norma::protocol::{
     KnowledgeMap, MapNode, MapNodeCategory, NodeActor, NodeStatus, NodeWorkerState,
@@ -21,6 +21,10 @@ use ui::icons::with_alpha;
 struct EdgePaint {
     from: LocalRect,
     to: LocalRect,
+    layer_span: usize,
+    canvas_w: f32,
+    canvas_h: f32,
+    scale: f32,
     color: u32,
     width: f32,
 }
@@ -70,9 +74,15 @@ impl MultisoulApp {
                 } else {
                     with_alpha(theme.text_primary, 84)
                 };
+                let from_layer = layout.layer_index.get(dep).copied().unwrap_or(0);
+                let to_layer = layout.layer_index.get(&node.id).copied().unwrap_or(0);
                 edges.push(EdgePaint {
                     from: from_rect,
                     to: to_rect,
+                    layer_span: to_layer.saturating_sub(from_layer),
+                    canvas_w: layout.width,
+                    canvas_h: layout.height,
+                    scale,
                     color,
                     width: if layout.frontier_set.contains(&node.id) {
                         1.8
@@ -126,6 +136,7 @@ impl MultisoulApp {
         }
         div()
             .relative()
+            .flex_none()
             .w(px(layout.width))
             .h(px(layout.height))
             .child(edge_layer)
@@ -162,11 +173,17 @@ impl MultisoulApp {
         } else {
             style
                 .dist
-                .map(|d| tf("staff.map.hop_count", &[("count", d.to_string())]))
+                .map(|d| {
+                    if d == 1 {
+                        t("staff.map.hop_count_one").to_owned()
+                    } else {
+                        tf("staff.map.hop_count", &[("count", d.to_string())])
+                    }
+                })
                 .unwrap_or_default()
         };
 
-        // 外层圆角容器 + 内嵌 3.5px 左侧语义条，内层同步绘制外侧圆角避开 GPUI 矩形 overflow 裁切。
+        // 外层圆角容器 + 内缩左侧 3.5px 胶囊语义条，避免 GPUI 圆角半径钳位刺穿 10px 外框。
         div()
             .id(gpui::SharedString::from(elem_id))
             .debug_selector(move || sel_id.clone())
@@ -181,8 +198,8 @@ impl MultisoulApp {
             .border_color(rgba(border_col))
             .hover(move |s| s.border_color(rgba(theme.accent_cyan)))
             .cursor_pointer()
-            .relative()
             .flex()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |app, _, _, cx| {
                 cx.stop_propagation();
                 app.staff.ws.selected_node_id = Some(node_id.clone());
@@ -194,10 +211,10 @@ impl MultisoulApp {
                         |_, _, _| {},
                         move |bounds, _, window, _| {
                             let local = LocalRect {
-                                x: 4.0,
-                                y: 2.0,
-                                w: (f32::from(bounds.size.width) - 6.0).max(0.0),
-                                h: (f32::from(bounds.size.height) - 4.0).max(0.0),
+                                x: 8.0,
+                                y: 6.0,
+                                w: (f32::from(bounds.size.width) - 16.0).max(0.0),
+                                h: (f32::from(bounds.size.height) - 12.0).max(0.0),
                             };
                             paint_fog_stripes(window, bounds.origin, local, fog_stripe_color);
                         },
@@ -209,9 +226,10 @@ impl MultisoulApp {
             .child(
                 div()
                     .w(px(3.5))
-                    .h_full()
+                    .my(px(7.))
+                    .ml(px(3.))
                     .flex_none()
-                    .rounded_l(px(9.))
+                    .rounded_full()
                     .bg(rgba(pal.bar)),
             )
             .child(
@@ -219,7 +237,7 @@ impl MultisoulApp {
                     .flex_1()
                     .min_w_0()
                     .px(px(8. * font_scale))
-                    .py(px(6. * font_scale))
+                    .py(px(4.5 * font_scale))
                     .flex()
                     .flex_col()
                     .justify_between()
@@ -290,36 +308,107 @@ fn paint_bezier_edge(
     edge: EdgePaint,
     horizontal: bool,
 ) {
-    let (start, end, c1, c2, tangent) = if horizontal {
+    let s = edge.scale.clamp(FIT_MIN_SCALE, 1.25);
+    let mut stroke = PathBuilder::stroke(px(edge.width));
+    let (end, tangent) = if edge.layer_span >= 2 && horizontal {
+        // 跨层横边沿上/下外侧安全走廊绕行，避开中间层节点包围盒。
+        let top_lane = edge.from.center_y() <= edge.canvas_h * 0.5;
+        let lane_y = if top_lane {
+            9.0 * s
+        } else {
+            edge.canvas_h - 9.0 * s
+        };
+        let sx = edge.from.right();
+        let sy = edge.from.center_y();
+        let ex = edge.to.x;
+        let ey = if top_lane {
+            edge.to.y + 18.0 * s
+        } else {
+            edge.to.bottom() - 18.0 * s
+        };
+        let turn_x1 = sx + 44.0 * s;
+        let turn_x2 = (ex - 44.0 * s).max(turn_x1);
+        let p = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+        stroke.move_to(p(sx, sy));
+        stroke.cubic_bezier_to(
+            p(turn_x1, lane_y),
+            p(sx + 24.0 * s, sy),
+            p(turn_x1 - 18.0 * s, lane_y),
+        );
+        if turn_x2 > turn_x1 {
+            stroke.line_to(p(turn_x2, lane_y));
+        }
+        stroke.cubic_bezier_to(
+            p(ex, ey),
+            p(turn_x2 + 18.0 * s, lane_y),
+            p(ex - 24.0 * s, ey),
+        );
+        (p(ex, ey), (1.0_f32, 0.0_f32))
+    } else if edge.layer_span >= 2 {
+        // 跨层纵边沿左/右外侧安全走廊绕行，避开中间层全宽卡片。
+        let left_lane = edge.from.center_x() <= edge.canvas_w * 0.5;
+        let lane_x = if left_lane {
+            9.0 * s
+        } else {
+            edge.canvas_w - 9.0 * s
+        };
+        let sx = if left_lane {
+            edge.from.x + 28.0 * s
+        } else {
+            edge.from.right() - 28.0 * s
+        };
+        let sy = edge.from.bottom();
+        let ex = if left_lane {
+            edge.to.x + 28.0 * s
+        } else {
+            edge.to.right() - 28.0 * s
+        };
+        let ey = edge.to.y;
+        let turn_y1 = sy + 16.0 * s;
+        let turn_y2 = (ey - 16.0 * s).max(turn_y1);
+        let p = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+        stroke.move_to(p(sx, sy));
+        stroke.cubic_bezier_to(
+            p(lane_x, turn_y1),
+            p(sx, sy + 10.0 * s),
+            p(lane_x, sy + 4.0 * s),
+        );
+        if turn_y2 > turn_y1 {
+            stroke.line_to(p(lane_x, turn_y2));
+        }
+        stroke.cubic_bezier_to(p(ex, ey), p(lane_x, ey - 4.0 * s), p(ex, ey - 10.0 * s));
+        (p(ex, ey), (0.0_f32, 1.0_f32))
+    } else if horizontal {
         let sx = edge.from.right();
         let sy = edge.from.center_y();
         let ex = edge.to.x;
         let ey = edge.to.center_y();
         let dx = ((ex - sx).abs() * 0.45).max(20.0);
-        (
-            point(origin.x + px(sx), origin.y + px(sy)),
-            point(origin.x + px(ex), origin.y + px(ey)),
+        let start = point(origin.x + px(sx), origin.y + px(sy));
+        let end = point(origin.x + px(ex), origin.y + px(ey));
+        stroke.move_to(start);
+        stroke.cubic_bezier_to(
+            end,
             point(origin.x + px(sx + dx), origin.y + px(sy)),
             point(origin.x + px(ex - dx), origin.y + px(ey)),
-            (1.0_f32, 0.0_f32),
-        )
+        );
+        (end, (1.0_f32, 0.0_f32))
     } else {
         let sx = edge.from.center_x();
         let sy = edge.from.bottom();
         let ex = edge.to.center_x();
         let ey = edge.to.y;
         let dy = ((ey - sy).abs() * 0.5).max(16.0);
-        (
-            point(origin.x + px(sx), origin.y + px(sy)),
-            point(origin.x + px(ex), origin.y + px(ey)),
+        let start = point(origin.x + px(sx), origin.y + px(sy));
+        let end = point(origin.x + px(ex), origin.y + px(ey));
+        stroke.move_to(start);
+        stroke.cubic_bezier_to(
+            end,
             point(origin.x + px(sx), origin.y + px(sy + dy)),
             point(origin.x + px(ex), origin.y + px(ey - dy)),
-            (0.0_f32, 1.0_f32),
-        )
+        );
+        (end, (0.0_f32, 1.0_f32))
     };
-    let mut stroke = PathBuilder::stroke(px(edge.width));
-    stroke.move_to(start);
-    stroke.cubic_bezier_to(end, c1, c2);
     if let Ok(path) = stroke.build() {
         window.paint_path(path, rgba(edge.color));
     }
@@ -344,12 +433,16 @@ fn paint_bezier_edge(
 }
 
 fn paint_fog_stripes(window: &mut Window, origin: Point<Pixels>, rect: LocalRect, color: u32) {
+    if rect.w <= 1.0 || rect.h <= 1.0 {
+        return;
+    }
     let step = 12.0_f32;
     let span = rect.w + rect.h;
     let mut d = step;
     while d < span {
+        // 标准 45° 斜线（左下→右上）：(x0, y0) 沿左边→底边移动，(x1, y1) 沿顶边→右边移动。
         let x0 = rect.x + (d - rect.h).max(0.0);
-        let y0 = rect.y + (rect.h - d).max(0.0);
+        let y0 = rect.y + d.min(rect.h);
         let x1 = rect.x + d.min(rect.w);
         let y1 = rect.y + (d - rect.w).max(0.0);
         let mut line = PathBuilder::stroke(px(1.0));

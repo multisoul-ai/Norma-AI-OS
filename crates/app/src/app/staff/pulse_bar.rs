@@ -1,10 +1,10 @@
 //! 桌面工作空间幕僚顶部项目脉冲条（全部项目、休眠态标识、活跃 Worker 数、软重置与右栏开关）。
 
 use super::*;
-use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
+use gpui::{div, prelude::*, px, rgba, svg, Div, Stateful, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
-    IconName, Sizable,
+    Sizable,
 };
 use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
@@ -164,10 +164,11 @@ impl MultisoulApp {
                         .bg(rgba(with_alpha(theme.text_primary, 14)))
                         .text_size(px(11.))
                         .text_color(rgba(theme.text_secondary))
-                        .child(tf(
-                            "staff.chat.session_turns",
-                            &[("count", turns.to_string())],
-                        )),
+                        .child(if turns == 1 {
+                            t("staff.chat.session_turns_one").to_owned()
+                        } else {
+                            tf("staff.chat.session_turns", &[("count", turns.to_string())])
+                        }),
                 )
             })
             .child(
@@ -191,18 +192,42 @@ impl MultisoulApp {
                     .small()
                     .w(px(30.))
                     .h(px(28.))
+                    .p(px(0.))
                     .rounded(px(8.))
-                    .icon(IconName::PanelRight)
+                    .child(
+                        div().flex().items_center().justify_center().child(
+                            svg()
+                                .path(if right_active {
+                                    "icons/panel-right-close.svg"
+                                } else {
+                                    "icons/panel-right-open.svg"
+                                })
+                                .w(px(16.))
+                                .h(px(16.))
+                                .text_color(rgba(if right_active {
+                                    theme.accent_cyan
+                                } else {
+                                    theme.text_primary
+                                })),
+                        ),
+                    )
                     .tooltip(t("staff.right.toggle_pane"))
                     .on_click(cx.listener(move |app, _, window, cx| {
                         let is_narrow = f32::from(window.viewport_size().width) < 1180.0;
-                        if is_narrow {
-                            app.staff.ws.narrow_drawer_open = !app.staff.ws.narrow_drawer_open;
-                        } else if app.staff.ws.right_mode
+                        if app.staff.ws.right_mode
                             == workspace_state::StaffRightPaneMode::ContentDrawer
                         {
-                            app.staff.ws.right_mode = workspace_state::StaffRightPaneMode::Staff;
-                            app.staff.ws.right_pane_open = true;
+                            app.switch_staff_right_mode(
+                                workspace_state::StaffRightPaneMode::Staff,
+                                cx,
+                            );
+                            if is_narrow {
+                                app.staff.ws.narrow_drawer_open = true;
+                            } else {
+                                app.staff.ws.right_pane_open = true;
+                            }
+                        } else if is_narrow {
+                            app.staff.ws.narrow_drawer_open = !app.staff.ws.narrow_drawer_open;
                         } else {
                             app.staff.ws.right_pane_open = !app.staff.ws.right_pane_open;
                         }

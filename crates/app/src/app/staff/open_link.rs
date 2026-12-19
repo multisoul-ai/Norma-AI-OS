@@ -63,8 +63,10 @@ impl MultisoulApp {
         match classify_target(url) {
             RichTarget::Web(url) => {
                 if self.staff.enabled {
-                    self.staff.ws.right_mode =
-                        crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer;
+                    self.switch_staff_right_mode(
+                        crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer,
+                        cx,
+                    );
                 }
                 self.open_desktop_content_tab(
                     DesktopContentKind::Browser,
@@ -146,7 +148,10 @@ impl MultisoulApp {
                     }
                     (TerminalPathRoute::PreviewTab | TerminalPathRoute::Workbench, _) => {
                         if app.staff.enabled {
-                            app.staff.ws.right_mode = crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer;
+                            app.switch_staff_right_mode(
+                                crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer,
+                                cx,
+                            );
                         }
                         app.open_desktop_content_tab(
                             DesktopContentKind::File,

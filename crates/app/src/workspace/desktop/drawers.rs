@@ -90,9 +90,8 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         if self.staff.enabled
-            && (self.staff.ws.right_mode
+            && self.staff.ws.right_mode
                 == crate::app::staff::workspace_state::StaffRightPaneMode::Staff
-                || f32::from(window.viewport_size().width) < 1180.0)
         {
             return div().id("desktop-assistant-drawers");
         }

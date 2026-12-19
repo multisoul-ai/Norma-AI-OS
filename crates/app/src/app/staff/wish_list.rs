@@ -239,7 +239,7 @@ impl MultisoulApp {
                 app.staff.ws.focused_wish_id = Some(wish_id_select.clone());
                 app.staff.ws.focused_map_id = wish_map_id.clone();
                 app.staff.ws.selected_node_id = None;
-                app.staff.ws.right_mode = StaffRightPaneMode::Staff;
+                app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                 app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                 if f32::from(window.viewport_size().width) < 1180.0 {
                     app.staff.ws.narrow_drawer_open = true;

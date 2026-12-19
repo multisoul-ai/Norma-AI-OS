@@ -81,11 +81,6 @@ impl MultisoulApp {
                             .top(px(48.))
                             .bottom(px(12.))
                             .left(px(8.))
-                            .w(px(280.))
-                            .rounded(px(16.))
-                            .bg(rgba(theme.graphite))
-                            .border_1()
-                            .border_color(rgba(self.staff_line()))
                             .occlude()
                             .child(self.render_staff_wish_list(window, cx)),
                     )

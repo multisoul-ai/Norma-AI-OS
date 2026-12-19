@@ -147,13 +147,16 @@ impl MultisoulApp {
             };
             if let Ok((ref map, _)) = res {
                 if is_exclude {
-                    let milestone = build_map_milestone(
+                    let mut milestone = build_map_milestone(
                         &bg_ws,
                         map,
-                        "排除节点",
-                        format!("用户将节点移出本次范围（rev {}）", map.revision),
+                        "milestone:exclude",
+                        format!("rev={}", map.revision),
                         None,
                     );
+                    milestone.actor = norma::protocol::DecisionActor::User;
+                    milestone.state = norma::protocol::DecisionState::Resolved;
+                    milestone.autonomous = false;
                     let _ = store.append_decision(&milestone);
                     return res.map(|pair| (pair.0, pair.1, Some(milestone)));
                 }

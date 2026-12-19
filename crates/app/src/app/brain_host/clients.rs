@@ -113,7 +113,11 @@ impl MultisoulApp {
                 {
                     self.staff.error = None;
                 }
-                self.load_staff_tasks(cx);
+                if self.desktop_host.is_none() && self.workspace_id.is_none() {
+                    self.ensure_workspace_staff_loaded(cx);
+                } else {
+                    self.load_staff_tasks(cx);
+                }
             }
             self.notify_staff(cx);
         }

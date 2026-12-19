@@ -40,7 +40,8 @@ impl MultisoulApp {
             return;
         };
         let dispatch_id = uuid::Uuid::new_v4().to_string();
-        let launched = project.update(cx, |project, cx| {
+        let req_prompt = req.prompt.clone();
+        let prepared = project.update(cx, |project, cx| {
             let entry = project.resolve_staff_entry(&req.agent)?;
             let area = project.mobile_canvas_area(None);
             let zoom = project.runtime.document.viewport.zoom;
@@ -57,20 +58,52 @@ impl MultisoulApp {
                 project.runtime.set_staff_model(card_id, model);
             }
             project.apply_layout_for_new_node_for_area(card_id, area, zoom);
-            project.arm_staff_delivery(card_id, dispatch_id.clone(), req.prompt.clone(), false);
+            let launch = project
+                .runtime
+                .prepare_native_agent_terminal(card_id, 80, 24)
+                .map_err(|error| error.to_string())?;
             project.mark_canvas_dirty();
             project.mark_session_dirty();
             cx.notify();
-            Ok::<(u64, String), String>((card_id, entry.name))
+            Ok::<_, String>((card_id, entry.name, launch))
         });
-        let (card_id, agent_name) = match launched {
-            Ok(pair) => pair,
+        let (card_id, agent_name, launch) = match prepared {
+            Ok(triple) => triple,
             Err(error) => {
                 self.staff.error = Some(crate::app::staff::error_message(error));
                 cx.notify();
                 return;
             }
         };
+        let bg_project = project.clone();
+        let bg_dispatch = dispatch_id.clone();
+        let run_id = launch.run_id().to_owned();
+        cx.spawn(async move |app, cx| {
+            let spawned = cx
+                .background_executor()
+                .spawn(async move { launch.spawn() })
+                .await;
+            let finish = bg_project.update(cx, |project, cx| {
+                let live = spawned.and_then(|p| p.into_live());
+                project
+                    .runtime
+                    .complete_native_agent_terminal(card_id, &run_id, live)
+                    .map_err(|e| e.to_string())?;
+                project.brain.own_prompts.remember(&req_prompt);
+                project.arm_staff_delivery(card_id, bg_dispatch.clone(), req_prompt, false);
+                project.tick_staff_workers(std::time::Instant::now(), cx);
+                project.mark_canvas_dirty();
+                project.mark_session_dirty();
+                project.notify_staff(cx);
+                Ok::<(), String>(())
+            });
+            if let Err(err) = finish {
+                let _ = app.update(cx, |app, cx| {
+                    app.sync_workspace_worker_outcome(&bg_dispatch, Outcome::Failed, &err, cx);
+                });
+            }
+        })
+        .detach();
         let project_name = self
             .workspace_area_catalog()
             .name_of(&req.area_id)

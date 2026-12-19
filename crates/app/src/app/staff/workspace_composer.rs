@@ -221,16 +221,15 @@ impl MultisoulApp {
                 return;
             }
         };
-        let area_id = self
-            .staff
-            .ws
-            .attached_wish_id
+        let attached_wish = self.staff.ws.attached_wish_id.take();
+        let area_id = attached_wish
             .as_deref()
             .and_then(|id| self.staff.ws.wishes.iter().find(|w| w.id == id))
             .and_then(|w| w.area_id.clone())
             .or_else(|| self.staff.ws.project_pulse_filter.clone());
-        self.staff.ws.attached_wish_id = None;
+        let intent =
+            attached_wish.map(|wish_id| norma::protocol::MessageIntent::AttachWish { wish_id });
         input.update(cx, |s, cx| s.set_value("", window, cx));
-        self.send_workspace_staff_message(text, None, area_id, cx);
+        self.send_workspace_staff_message(text, intent, area_id, cx);
     }
 }

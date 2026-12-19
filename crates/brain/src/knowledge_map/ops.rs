@@ -84,6 +84,13 @@ pub fn apply_patch(
                 let id = node.id.clone();
                 if let Some(existing) = draft.nodes.iter_mut().find(|n| n.id == id) {
                     guard_ai_structure_edit(existing)?;
+                    if existing.actor == NodeActor::Hitl && node.actor != NodeActor::Hitl {
+                        return Err(MapError::new(
+                            "staff.denied.map_hitl_resolve",
+                            format!("AI cannot change actor of HITL node `{}`", existing.id),
+                            "Keep HITL nodes owned by user decision",
+                        ));
+                    }
                     existing.title = node.title;
                     existing.question_or_goal = node.question_or_goal;
                     existing.category = node.category;
@@ -117,13 +124,7 @@ pub fn apply_patch(
                             "Check node ids via `norma brain map get`",
                         )
                     })?;
-                if matches!(target.status, NodeStatus::Done | NodeStatus::Excluded) {
-                    return Err(MapError::new(
-                        "staff.denied.map_immutable_node",
-                        format!("cannot rewire finished or excluded node `{node_id}`"),
-                        "Add a follow-up node instead of rewiring a closed node",
-                    ));
-                }
+                guard_ai_structure_edit(target)?;
                 target.blocked_by = dedup_ids(blocked_by);
                 target.updated_by = DecisionActor::Staff;
                 changed.push(node_id);
@@ -142,6 +143,13 @@ pub fn apply_patch(
                     })?;
                 let target = &draft.nodes[pos];
                 guard_ai_structure_edit(target)?;
+                if target.actor == NodeActor::Hitl {
+                    return Err(MapError::new(
+                        "staff.denied.map_hitl_resolve",
+                        format!("AI cannot delete HITL node `{node_id}`"),
+                        "Only the user can exclude or resolve a HITL node",
+                    ));
+                }
                 if target.category == MapNodeCategory::Destination {
                     return Err(MapError::new(
                         "map.missing_destination",
@@ -273,9 +281,24 @@ fn guard_ai_structure_edit(existing: &MapNode) -> Result<(), MapError> {
             "Excluded nodes can only be restored by the user",
         ));
     }
-    if existing.status == NodeStatus::Running
-        && existing.worker_state == Some(NodeWorkerState::Active)
-    {
+    if existing.status == NodeStatus::Done {
+        return Err(MapError::new(
+            "staff.denied.map_immutable_node",
+            format!("AI cannot modify completed node `{}`", existing.id),
+            "Add a follow-up node instead of modifying a completed node",
+        ));
+    }
+    if existing.status == NodeStatus::WaitingHitl || existing.pending_question_id.is_some() {
+        return Err(MapError::new(
+            "staff.denied.map_pending_question",
+            format!(
+                "AI cannot modify node `{}` while waiting for user input",
+                existing.id
+            ),
+            "Wait for the user to answer in chat first",
+        ));
+    }
+    if existing.worker_state == Some(NodeWorkerState::Active) {
         return Err(MapError::new(
             "staff.denied.map_running_worker_override",
             format!("node `{}` has an active Worker running", existing.id),

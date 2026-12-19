@@ -170,6 +170,7 @@ impl MultisoulApp {
         }
         if let (Some(area_id), Some(card_id)) = (rec.area_id.clone(), rec.card_id) {
             let id = format!("staff-dec-canvas-{}", rec.id);
+            let area_loc = area_id.clone();
             actions = actions.child(
                 Button::new(gpui::SharedString::from(id))
                     .custom(self.staff_link_style(cx))
@@ -180,9 +181,57 @@ impl MultisoulApp {
                     .on_click(cx.listener(move |app, _, window, cx| {
                         app.staff.ws.map_expanded = false;
                         app.set_staff_mode(false, window, cx);
-                        app.locate_desktop_agent(&area_id, card_id, window, cx);
+                        app.locate_desktop_agent(&area_loc, card_id, window, cx);
                     })),
             );
+            let is_running = self
+                .desktop_workspace
+                .active_id
+                .as_deref()
+                .and_then(|ws| {
+                    self.desktop_workspace
+                        .sessions
+                        .get(&(ws.to_owned(), area_id.clone()))
+                })
+                .is_some_and(|session| {
+                    matches!(
+                        session.read(cx).runtime.agent_task_state(card_id),
+                        Some(
+                            runtime::AgentTaskState::Thinking
+                                | runtime::AgentTaskState::RunningTool { .. }
+                                | runtime::AgentTaskState::WaitingApproval { .. }
+                                | runtime::AgentTaskState::WaitingQuestion
+                        )
+                    )
+                });
+            if is_running {
+                let stop_id = format!("staff-dec-stop-{}", rec.id);
+                let area_stop = area_id.clone();
+                actions = actions.child(
+                    Button::new(gpui::SharedString::from(stop_id))
+                        .custom(self.staff_danger_style(cx))
+                        .xsmall()
+                        .h(px(22.))
+                        .px(px(7.))
+                        .rounded_full()
+                        .label(t("staff.decisions.stop_agent"))
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            if let Some(ws) = app.desktop_workspace.active_id.clone() {
+                                if let Some(session) = app
+                                    .desktop_workspace
+                                    .sessions
+                                    .get(&(ws, area_stop.clone()))
+                                    .cloned()
+                                {
+                                    session.update(cx, |project, _| {
+                                        project.interrupt_agent_by_user(card_id)
+                                    });
+                                }
+                            }
+                            cx.notify();
+                        })),
+                );
+            }
         }
         if rec.autonomous {
             if let Some(policy_key) = rec.policy_key.clone() {
@@ -248,14 +297,14 @@ impl MultisoulApp {
                 div()
                     .text_size(px(12.5))
                     .font_medium()
-                    .child(rec.title.clone()),
+                    .child(localized_decision_title(&rec.title)),
             )
             .when(!rec.detail.trim().is_empty(), |card| {
                 card.child(
                     div()
                         .text_size(px(11.5))
                         .text_color(rgba(theme.text_secondary))
-                        .child(rec.detail.clone()),
+                        .child(localized_decision_detail(&rec.detail)),
                 )
             })
             .child(actions)
@@ -287,4 +336,26 @@ impl MultisoulApp {
         }
         cx.notify();
     }
+}
+
+pub(super) fn localized_decision_title(raw: &str) -> String {
+    match raw {
+        "milestone:create" => t("staff.decisions.milestone_create").to_owned(),
+        "milestone:expand_fog" => t("staff.decisions.milestone_expand_fog").to_owned(),
+        "milestone:exclude" => t("staff.decisions.milestone_exclude").to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+fn localized_decision_detail(raw: &str) -> String {
+    if let Some(rev) = raw.strip_prefix("rev=") {
+        return ui::i18n::format("staff.decisions.detail_rev", &[("rev", rev.to_owned())]);
+    }
+    if let Some(count) = raw.strip_prefix("nodes=") {
+        return ui::i18n::format(
+            "staff.decisions.detail_nodes",
+            &[("count", count.to_owned())],
+        );
+    }
+    raw.to_owned()
 }

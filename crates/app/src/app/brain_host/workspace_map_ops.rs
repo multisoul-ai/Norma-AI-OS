@@ -136,8 +136,8 @@ impl MultisoulApp {
                             let milestone = build_map_milestone(
                                 &bg_ws,
                                 &map,
-                                "首次建图",
-                                format!("已建立知识地图（含 {} 个节点）", map.nodes.len()),
+                                "milestone:create",
+                                format!("nodes={}", map.nodes.len()),
                                 anchor_seq,
                             );
                             let _ = store.append_decision(&milestone);
@@ -191,8 +191,8 @@ impl MultisoulApp {
                         let milestone = build_map_milestone(
                             &bg_ws,
                             &map,
-                            "拨开战争迷雾",
-                            format!("已展开迷雾并更新 {} 个节点", receipt.changed_node_ids.len()),
+                            "milestone:expand_fog",
+                            format!("rev={}", map.revision),
                             anchor_seq,
                         );
                         let _ = store.append_decision(&milestone);
@@ -243,6 +243,7 @@ impl MultisoulApp {
                     let summary = map_update_capsule(&map, &receipt, &api_cmd);
                     if let Some(reply) = app.staff.ws.streaming_reply.as_mut() {
                         reply.push_card(StaffPart::MapUpdate(summary));
+                        app.staff.ws.remeasure_last_item();
                     }
                     if let Some(wishes) = wishes {
                         app.staff.ws.wishes = wishes;
@@ -250,14 +251,21 @@ impl MultisoulApp {
                     if let Some(milestone) = milestone {
                         app.staff.ws.decisions.insert(0, milestone);
                     }
-                    app.staff.ws.focused_wish_id = Some(map.wish_id.clone());
-                    app.staff.ws.focused_map_id = Some(map.id.clone());
+                    let should_auto_focus = app.staff.ws.focused_map_id.is_none()
+                        || app.staff.ws.active_turn_wish_id.as_deref()
+                            == Some(map.wish_id.as_str());
                     app.staff
                         .ws
                         .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
-                    app.staff.ws.maps.insert(map.id.clone(), map);
-                    app.staff.ws.right_mode = StaffRightPaneMode::Staff;
-                    app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                    let map_wish = map.wish_id.clone();
+                    let map_id = map.id.clone();
+                    app.staff.ws.maps.insert(map_id.clone(), map);
+                    if should_auto_focus {
+                        app.staff.ws.focused_wish_id = Some(map_wish);
+                        app.staff.ws.focused_map_id = Some(map_id);
+                        app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
+                        app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                    }
                     cx.notify();
                 });
             }
@@ -271,18 +279,12 @@ pub(super) fn map_update_capsule(
     receipt: &MapReceipt,
     api_cmd: &str,
 ) -> MapUpdateSummary {
-    let summary = match api_cmd {
-        "create" => format!("已建立知识地图（剩 {} 项）", receipt.remaining_count),
-        "expand-fog" => format!("已拨开迷雾（剩 {} 项）", receipt.remaining_count),
-        "set-node-status" => format!("已更新节点状态（剩 {} 项）", receipt.remaining_count),
-        _ => format!("已更新知识地图（剩 {} 项）", receipt.remaining_count),
-    };
     MapUpdateSummary {
         wish_id: map.wish_id.clone(),
         map_id: map.id.clone(),
         api_cmd: api_cmd.to_owned(),
         rev: map.revision,
-        summary,
+        summary: receipt.remaining_count.to_string(),
         node_ids: receipt.changed_node_ids.clone(),
     }
 }

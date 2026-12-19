@@ -6,16 +6,19 @@ use norma::protocol::{
     BrainOp, CardCommand, CardCommandError, CardCommandResult, WireRequest, WireResponse,
 };
 
-pub(super) fn handles(op: Option<&BrainOp>) -> bool {
-    matches!(
-        op,
+pub(super) fn handles_request(request: &WireRequest, cx: &App) -> bool {
+    match request.command.brain_op() {
         Some(
             BrainOp::Projects
-                | BrainOp::ProjectQuery { .. }
-                | BrainOp::Wish { .. }
-                | BrainOp::Map { .. }
-        )
-    )
+            | BrainOp::ProjectQuery { .. }
+            | BrainOp::Wish { .. }
+            | BrainOp::Map { .. },
+        ) => true,
+        Some(BrainOp::Agents | BrainOp::Approvals | BrainOp::Questions) => {
+            resolve_host(request, cx).is_some()
+        }
+        _ => false,
+    }
 }
 
 pub(super) fn resolve_host(
@@ -34,7 +37,7 @@ pub(super) fn resolve_host(
             return Some(app.clone());
         }
     }
-    host.desktop_hosts.values().next().cloned()
+    None
 }
 
 pub(super) fn dispatch(
@@ -47,8 +50,9 @@ pub(super) fn dispatch(
         return;
     };
     let Some(target) = resolve_host(&request, cx) else {
-        // 0 项目且桌面窗口未注册时，对只读自检 `projects` 返回空列表。
-        if matches!(*op, BrainOp::Projects) {
+        // 仅允许已认证探针（含有效 token）在 0 项目无桌面宿主时查询 `projects`。
+        let valid_token = crate::app::MultisoulApp::is_valid_brain_token(&token, cx);
+        if matches!(*op, BrainOp::Projects) && valid_token {
             let _ = response.send(WireResponse::new(
                 id,
                 Ok(CardCommandResult::Brain {

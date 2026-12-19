@@ -42,6 +42,16 @@ pub fn expand_fog(
             "Use `map patch` for non-fog nodes",
         ));
     }
+    if matches!(
+        draft.nodes[fog_pos].status,
+        NodeStatus::Excluded | NodeStatus::Done
+    ) {
+        return Err(MapError::new(
+            "staff.denied.map_exclude",
+            format!("fog node `{fog_node_id}` is already closed or excluded"),
+            "Create a new node instead of expanding a closed fog node",
+        ));
+    }
     let fog_prereqs = draft.nodes[fog_pos].blocked_by.clone();
     let fog_area = draft.nodes[fog_pos]
         .area_id
@@ -235,15 +245,21 @@ pub fn set_node_status(
             "Use expand-fog for Fog nodes; Destination finishes automatically when prerequisites complete",
         ));
     }
-    if target.pending_question_id.is_some() {
+    if target.status == NodeStatus::Excluded {
+        return Err(MapError::new(
+            "staff.denied.map_exclude",
+            format!("AI cannot change status of excluded node `{node_id}`"),
+            "Only the user can restore an excluded node",
+        ));
+    }
+    if target.status == NodeStatus::WaitingHitl || target.pending_question_id.is_some() {
         return Err(MapError::new(
             "staff.denied.map_pending_question",
             format!("node `{node_id}` is waiting on a user answer to a Worker question"),
             "Wait for the user to answer the Worker question in chat",
         ));
     }
-    if target.status == NodeStatus::Running && target.worker_state == Some(NodeWorkerState::Active)
-    {
+    if target.worker_state == Some(NodeWorkerState::Active) {
         return Err(MapError::new(
             "staff.denied.map_running_worker_override",
             format!("node `{node_id}` has an actively running Worker"),

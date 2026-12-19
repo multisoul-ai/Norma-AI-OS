@@ -182,10 +182,11 @@ impl MultisoulApp {
             .tooltip(ui::i18n::text("drawers.collapse_content"))
             .on_click(cx.listener(|app, _, _, cx| {
                 if app.staff.enabled {
-                    app.staff.ws.right_mode =
-                        crate::app::staff::workspace_state::StaffRightPaneMode::Staff;
+                    app.switch_staff_right_mode(
+                        crate::app::staff::workspace_state::StaffRightPaneMode::Staff,
+                        cx,
+                    );
                     app.staff.ws.right_pane_open = true;
-                    cx.notify();
                     return;
                 }
                 app.toggle_desktop_drawer(

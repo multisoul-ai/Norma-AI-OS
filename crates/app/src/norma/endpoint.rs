@@ -391,7 +391,7 @@ fn dispatch_request(server_request: NormaServerRequest, cx: &mut App) {
         ));
         return;
     }
-    if workspace_staff::handles(request.command.brain_op()) {
+    if workspace_staff::handles_request(&request, cx) {
         workspace_staff::dispatch(request, response, cx);
         return;
     }

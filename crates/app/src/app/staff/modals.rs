@@ -124,7 +124,14 @@ impl MultisoulApp {
     ) -> Option<Stateful<Div>> {
         let confirm = self.staff.ws.node_dispatch_confirm.clone()?;
         let theme = self.staff_theme();
-        let areas = self.desktop_workspace.areas.clone();
+        let active_ws = self.desktop_workspace.active_id.as_deref();
+        let areas: Vec<_> = self
+            .desktop_workspace
+            .areas
+            .iter()
+            .filter(|a| Some(a.desktop_workspace_id.as_str()) == active_ws)
+            .cloned()
+            .collect();
         let has_projects = !areas.is_empty();
         let selected_area_name = areas
             .iter()
@@ -178,6 +185,8 @@ impl MultisoulApp {
                         })
                         .when(has_projects, |card| {
                             let cur_area = confirm.area_id.clone();
+                            let cur_agent = confirm.agent.clone();
+                            let agent_entity = entity.clone();
                             card.child(
                                 div()
                                     .flex()
@@ -220,6 +229,53 @@ impl MultisoulApp {
                                                                 cx.notify();
                                                             });
                                                         }),
+                                                    );
+                                                }
+                                                menu
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(rgba(theme.text_secondary))
+                                            .child(t("staff.map.dispatch_agent")),
+                                    )
+                                    .child(
+                                        Button::new("staff-dispatch-engine-picker")
+                                            .custom(self.staff_neutral_style(cx))
+                                            .small()
+                                            .h(px(30.))
+                                            .px(px(10.))
+                                            .rounded(px(8.))
+                                            .label(cur_agent.clone())
+                                            .dropdown_caret(true)
+                                            .dropdown_menu(move |mut menu, _, _| {
+                                                for eng in
+                                                    ["claude", "codex", "opencode", "antigravity"]
+                                                {
+                                                    let e = agent_entity.clone();
+                                                    menu = menu.item(
+                                                        PopupMenuItem::new(eng)
+                                                            .checked(cur_agent == eng)
+                                                            .on_click(move |_, _, cx| {
+                                                                let _ = e.update(cx, |app, cx| {
+                                                                    if let Some(c) = app
+                                                                        .staff
+                                                                        .ws
+                                                                        .node_dispatch_confirm
+                                                                        .as_mut()
+                                                                    {
+                                                                        c.agent = eng.to_owned();
+                                                                    }
+                                                                    cx.notify();
+                                                                });
+                                                            }),
                                                     );
                                                 }
                                                 menu
@@ -314,9 +370,11 @@ impl MultisoulApp {
                         .label(t("staff.right.present_toast_view"))
                         .on_click(cx.listener(|app, _, _, cx| {
                             app.staff.ws.present_toast = None;
-                            app.staff.ws.right_mode = StaffRightPaneMode::ContentDrawer;
+                            app.switch_staff_right_mode(StaffRightPaneMode::ContentDrawer, cx);
                             app.desktop_workspace.drawers.right_open = true;
                             app.desktop_workspace.drawer_motion.retarget(true);
+                            app.load_selected_desktop_content(cx);
+                            app.wake_animation_frame_loop();
                             cx.notify();
                         })),
                 )

@@ -60,13 +60,24 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
     let panel = blend_rgb(graphite, raw_panel, 0.85);
     let raw_high = composite_opaque(panel, base.panel_high);
     let panel_high = blend_rgb(raw_high, base.text_primary, 0.04);
+    let text_primary = composite_opaque(panel_high, base.text_primary);
+    let text_secondary = blend_rgb(
+        composite_opaque(panel_high, base.text_secondary),
+        text_primary,
+        0.15,
+    );
+    let text_tertiary = blend_rgb(
+        composite_opaque(panel_high, base.text_tertiary),
+        text_primary,
+        0.38,
+    );
     ui::Theme {
         graphite,
         panel,
         panel_high,
-        text_primary: base.text_primary,
-        text_secondary: base.text_secondary,
-        text_tertiary: base.text_tertiary,
+        text_primary,
+        text_secondary,
+        text_tertiary,
         accent: base.accent,
         accent_cyan: base.accent_cyan,
         accent_warm: base.accent_warm,
@@ -77,7 +88,7 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
     }
 }
 
-/// 为知识地图节点计算与当前深色主题协调的填充、边框、左侧 3px 语义条与徽标色。
+/// 为知识地图节点计算与当前深色主题协调的填充、边框、左侧 3px 语义条与徽标色（徽标文本均提亮确保 WCAG >= 4.5:1）。
 pub(crate) fn map_node_palette(
     theme: ui::Theme,
     category: MapNodeCategory,
@@ -85,78 +96,102 @@ pub(crate) fn map_node_palette(
     worker_state: Option<NodeWorkerState>,
 ) -> MapNodePalette {
     let base = theme.panel_high;
+    let tint_badge = |accent: u32| -> (u32, u32) {
+        (
+            blend_rgb(base, accent, 0.16),
+            blend_rgb(accent, theme.text_primary, 0.42),
+        )
+    };
     if category == MapNodeCategory::Destination {
         let accent = theme.accent_warm;
+        let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.14),
-            border: with_alpha(accent, 145),
+            fill: blend_rgb(base, accent, 0.11),
+            border: with_alpha(accent, 150),
             bar: accent,
-            badge_bg: with_alpha(accent, 44),
-            badge_fg: accent,
+            badge_bg,
+            badge_fg,
         };
     }
     if category == MapNodeCategory::Fog && status != NodeStatus::Done {
         let accent = theme.accent_violet;
+        let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.11),
-            border: with_alpha(accent, 130),
+            fill: blend_rgb(base, accent, 0.09),
+            border: with_alpha(accent, 135),
             bar: accent,
-            badge_bg: with_alpha(accent, 42),
-            badge_fg: accent,
+            badge_bg,
+            badge_fg,
         };
     }
     if status == NodeStatus::Running && worker_state == Some(NodeWorkerState::FinishedPendingReview)
     {
         let accent = theme.accent_violet;
+        let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.13),
-            border: with_alpha(accent, 150),
+            fill: blend_rgb(base, accent, 0.10),
+            border: with_alpha(accent, 155),
             bar: accent,
-            badge_bg: with_alpha(accent, 46),
-            badge_fg: accent,
+            badge_bg,
+            badge_fg,
         };
     }
     match status {
-        NodeStatus::Done => MapNodePalette {
-            fill: blend_rgb(base, theme.success, 0.10),
-            border: with_alpha(theme.success, 96),
-            bar: theme.success,
-            badge_bg: with_alpha(theme.success, 38),
-            badge_fg: theme.success,
-        },
-        NodeStatus::Running => MapNodePalette {
-            fill: blend_rgb(base, theme.accent_cyan, 0.12),
-            border: with_alpha(theme.accent_cyan, 140),
-            bar: theme.accent_cyan,
-            badge_bg: with_alpha(theme.accent_cyan, 44),
-            badge_fg: theme.accent_cyan,
-        },
-        NodeStatus::Ready => MapNodePalette {
-            fill: blend_rgb(base, theme.accent, 0.10),
-            border: with_alpha(theme.accent, 165),
-            bar: theme.accent,
-            badge_bg: with_alpha(theme.accent, 42),
-            badge_fg: theme.accent,
-        },
-        NodeStatus::WaitingHitl => MapNodePalette {
-            fill: blend_rgb(base, theme.accent_warm, 0.14),
-            border: with_alpha(theme.accent_warm, 155),
-            bar: theme.accent_warm,
-            badge_bg: with_alpha(theme.accent_warm, 46),
-            badge_fg: theme.accent_warm,
-        },
-        NodeStatus::Failed => MapNodePalette {
-            fill: blend_rgb(base, theme.destructive, 0.14),
-            border: with_alpha(theme.destructive, 160),
-            bar: theme.destructive,
-            badge_bg: with_alpha(theme.destructive, 46),
-            badge_fg: theme.destructive,
-        },
+        NodeStatus::Done => {
+            let (badge_bg, badge_fg) = tint_badge(theme.success);
+            MapNodePalette {
+                fill: blend_rgb(base, theme.success, 0.08),
+                border: with_alpha(theme.success, 100),
+                bar: theme.success,
+                badge_bg,
+                badge_fg,
+            }
+        }
+        NodeStatus::Running => {
+            let (badge_bg, badge_fg) = tint_badge(theme.accent_cyan);
+            MapNodePalette {
+                fill: blend_rgb(base, theme.accent_cyan, 0.09),
+                border: with_alpha(theme.accent_cyan, 145),
+                bar: theme.accent_cyan,
+                badge_bg,
+                badge_fg,
+            }
+        }
+        NodeStatus::Ready => {
+            let (badge_bg, badge_fg) = tint_badge(theme.accent);
+            MapNodePalette {
+                fill: blend_rgb(base, theme.accent, 0.08),
+                border: with_alpha(theme.accent, 170),
+                bar: theme.accent,
+                badge_bg,
+                badge_fg,
+            }
+        }
+        NodeStatus::WaitingHitl => {
+            let (badge_bg, badge_fg) = tint_badge(theme.accent_warm);
+            MapNodePalette {
+                fill: blend_rgb(base, theme.accent_warm, 0.11),
+                border: with_alpha(theme.accent_warm, 160),
+                bar: theme.accent_warm,
+                badge_bg,
+                badge_fg,
+            }
+        }
+        NodeStatus::Failed => {
+            let (badge_bg, badge_fg) = tint_badge(theme.destructive);
+            MapNodePalette {
+                fill: blend_rgb(base, theme.destructive, 0.11),
+                border: with_alpha(theme.destructive, 165),
+                bar: theme.destructive,
+                badge_bg,
+                badge_fg,
+            }
+        }
         NodeStatus::Pending | NodeStatus::Excluded => MapNodePalette {
             fill: blend_rgb(theme.panel, base, 0.55),
-            border: with_alpha(theme.text_primary, 36),
-            bar: with_alpha(theme.text_tertiary, 150),
-            badge_bg: with_alpha(theme.text_primary, 20),
+            border: with_alpha(theme.text_primary, 38),
+            bar: with_alpha(theme.text_tertiary, 165),
+            badge_bg: with_alpha(theme.text_primary, 22),
             badge_fg: theme.text_secondary,
         },
     }

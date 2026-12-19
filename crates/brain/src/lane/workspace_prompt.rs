@@ -109,43 +109,69 @@ pub fn load_fresh_images(paths: &[String]) -> Vec<crate::acp::PromptImage> {
     super::staff_images::load_valid(paths)
 }
 
-/// 合并唤醒队列：回合运行中只保留单个 `pending_wake`，只要存在未消费用户消息即强制升级为 `ReplyTrigger::User`。
+/// 思考中排队的用户输入（保留 `MessageIntent` 与 `area_id`）。
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueuedUserInput {
+    pub text: String,
+    pub intent: Option<MessageIntent>,
+    pub area_id: Option<String>,
+}
+
+/// 合并唤醒队列：回合运行中保留单个 `pending_wake` 与带意图的用户排队输入；
+/// 退回排队用户输入时绝不丢弃后台 `Event` 唤醒（H10）。
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PendingWakeQueue {
-    pending: Option<ReplyTrigger>,
-    queued_user_texts: Vec<String>,
+    pending_event: bool,
+    queued_inputs: Vec<QueuedUserInput>,
 }
 
 impl PendingWakeQueue {
     pub fn record_wake(&mut self, trigger: ReplyTrigger) {
-        self.pending = match (self.pending, trigger) {
-            (Some(ReplyTrigger::User), _) | (_, ReplyTrigger::User) => Some(ReplyTrigger::User),
-            _ => Some(ReplyTrigger::Event),
-        };
+        if trigger == ReplyTrigger::Event {
+            self.pending_event = true;
+        }
     }
 
     pub fn push_user_input(&mut self, text: String) {
-        self.queued_user_texts.push(text);
-        self.record_wake(ReplyTrigger::User);
+        self.push_user_request(text, None, None);
     }
 
-    /// 取出下一次合并唤醒；若当前尚有未消费用户消息序号，强制升级为 `ReplyTrigger::User`。
+    pub fn push_user_request(
+        &mut self,
+        text: String,
+        intent: Option<MessageIntent>,
+        area_id: Option<String>,
+    ) {
+        self.queued_inputs.push(QueuedUserInput {
+            text,
+            intent,
+            area_id,
+        });
+    }
+
+    /// 取出下一次合并唤醒；只要存在未消费用户消息或排队输入即优先 `ReplyTrigger::User`。
     pub fn take_next(&mut self, has_unconsumed_user_msg: bool) -> Option<ReplyTrigger> {
-        let pending = self.pending.take();
-        if has_unconsumed_user_msg {
+        let had_event = std::mem::take(&mut self.pending_event);
+        if has_unconsumed_user_msg || !self.queued_inputs.is_empty() {
             return Some(ReplyTrigger::User);
         }
-        pending
+        had_event.then_some(ReplyTrigger::Event)
     }
 
-    /// 用户点击「停止生成」时取出尚未发出的排队输入，归还输入框继续编辑。
+    /// 用户点击「停止生成」或本轮结束时取出排队用户输入，但保留 `pending_event` 不吞后台唤醒。
     pub fn drain_queued_inputs(&mut self) -> Vec<String> {
-        self.pending = None;
-        std::mem::take(&mut self.queued_user_texts)
+        std::mem::take(&mut self.queued_inputs)
+            .into_iter()
+            .map(|item| item.text)
+            .collect()
+    }
+
+    pub fn drain_queued_requests(&mut self) -> Vec<QueuedUserInput> {
+        std::mem::take(&mut self.queued_inputs)
     }
 
     pub fn queued_count(&self) -> usize {
-        self.queued_user_texts.len()
+        self.queued_inputs.len()
     }
 }
 

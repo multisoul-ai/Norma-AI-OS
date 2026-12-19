@@ -168,6 +168,7 @@ pub fn bind_worker(
         .expect("validated node exists");
     target.area_id = Some(area_id.clone());
     target.card_ref = Some((area_id, card_id));
+    target.pending_question_id = None;
     target.dispatch_id = Some(dispatch_id);
     target.pending_proposal_id = None;
     target.failure_reason = None;
@@ -299,6 +300,7 @@ pub fn mark_worker_failed(
         .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
     target.status = NodeStatus::Failed;
     target.worker_state = None;
+    target.pending_question_id = None;
     target.failure_reason = Some(reason);
     target.updated_by = DecisionActor::Runtime;
     map.revision += 1;

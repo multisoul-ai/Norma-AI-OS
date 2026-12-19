@@ -117,8 +117,11 @@ pub(crate) struct WorkspaceStaffState {
     pub pending_wake: PendingWakeQueue,
     pub prompt_cursor: Option<WorkspacePromptCursor>,
     pub generating: bool,
+    pub summarizing: bool,
     pub active_turn_round: u64,
+    pub active_turn_wish_id: Option<String>,
     pub turn_cancel: Option<Arc<AtomicBool>>,
+    pub summary_cancel: Option<Arc<AtomicBool>>,
     pub streaming_reply: Option<StaffReply>,
     pub present_toast: Option<PresentToast>,
     pub highlighted_message: Option<(u64, Instant)>,
@@ -169,8 +172,11 @@ impl Default for WorkspaceStaffState {
             pending_wake: PendingWakeQueue::default(),
             prompt_cursor: None,
             generating: false,
+            summarizing: false,
             active_turn_round: 0,
+            active_turn_wish_id: None,
             turn_cancel: None,
+            summary_cancel: None,
             streaming_reply: None,
             present_toast: None,
             highlighted_message: None,
@@ -183,6 +189,9 @@ impl Default for WorkspaceStaffState {
 impl WorkspaceStaffState {
     pub fn reset_for_workspace(&mut self, workspace_id: Option<String>) {
         if let Some(cancel) = self.turn_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(cancel) = self.summary_cancel.take() {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         let wish_input = self.wish_input.take();
@@ -210,10 +219,10 @@ impl WorkspaceStaffState {
                 return Some(map);
             }
         }
-        self.focused_wish()
-            .and_then(|w| w.map_id.as_deref())
-            .and_then(|id| self.maps.get(id))
-            .or_else(|| self.maps.values().next())
+        if let Some(wish) = self.focused_wish() {
+            return wish.map_id.as_deref().and_then(|id| self.maps.get(id));
+        }
+        self.maps.values().next()
     }
 
     pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
@@ -279,9 +288,30 @@ impl WorkspaceStaffState {
     }
 
     pub fn sync_list_count(&mut self) {
-        let count = self.messages.len() + usize::from(self.streaming_reply.is_some());
-        if self.list_state.item_count() != count {
-            self.list_state.reset(count);
+        let target = self.messages.len() + usize::from(self.streaming_reply.is_some());
+        let current = self.list_state.item_count();
+        if current == target {
+            return;
+        }
+        if target > current {
+            self.list_state.splice(current..current, target - current);
+            self.list_state.scroll_to_reveal_item(target - 1);
+        } else {
+            self.list_state.splice(target..current, 0);
+        }
+    }
+
+    pub fn prepend_list_items(&mut self, added: usize) {
+        if added > 0 {
+            self.list_state.splice(0..0, added);
+        }
+    }
+
+    pub fn remeasure_last_item(&mut self) {
+        let count = self.list_state.item_count();
+        if count > 0 {
+            self.list_state.splice((count - 1)..count, 1);
+            self.list_state.scroll_to_reveal_item(count - 1);
         }
     }
 }

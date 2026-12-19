@@ -12,9 +12,30 @@ use norma::protocol::{
     TaskMessage, Wish, WishCreator, WishOwner, WishStatus, Worker,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+fn workspace_lock(dir: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let table = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = table.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .entry(dir.to_path_buf())
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// 严格校验 `map_id` 为单段安全标识符，禁止 `../`、路径分隔符与点号逃逸（H5）。
+pub(crate) fn is_safe_map_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
 
 /// 幕僚图片附件独立配额（512 MiB），与移动端 `.mobile-images`（256 MiB）完全隔离。
 pub const STAFF_ATTACHMENTS_QUOTA_BYTES: u64 = 512 * 1024 * 1024;
@@ -92,9 +113,20 @@ impl WorkspaceSessionStore {
         self.workspace_dir(desktop_workspace_id).join("maps")
     }
 
-    fn map_path(&self, desktop_workspace_id: &str, map_id: &str) -> PathBuf {
-        self.maps_dir(desktop_workspace_id)
-            .join(format!("{map_id}.json"))
+    fn map_path(&self, desktop_workspace_id: &str, map_id: &str) -> io::Result<PathBuf> {
+        if !is_safe_map_id(map_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid map_id",
+            ));
+        }
+        Ok(self
+            .maps_dir(desktop_workspace_id)
+            .join(format!("{map_id}.json")))
+    }
+
+    pub(crate) fn lock_workspace(&self, desktop_workspace_id: &str) -> Arc<Mutex<()>> {
+        workspace_lock(&self.workspace_dir(desktop_workspace_id))
     }
 
     pub fn decisions_path(&self, desktop_workspace_id: &str) -> PathBuf {
@@ -139,7 +171,7 @@ impl WorkspaceSessionStore {
         crate::persistence::atomic_write(&self.session_path(&meta.desktop_workspace_id), &bytes)
     }
 
-    /// 追加一条消息到分段日志并推进 `last_message_seq`。
+    /// 追加一条消息到分段日志并推进 `last_message_seq`（同工作空间串行化，防止并发撞号）。
     pub fn append_message(
         &self,
         desktop_workspace_id: &str,
@@ -147,6 +179,8 @@ impl WorkspaceSessionStore {
         intent: Option<MessageIntent>,
         area_id: Option<String>,
     ) -> io::Result<segments::SessionMessageRecord> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut meta = self.load_or_init_session(desktop_workspace_id)?;
         meta.last_message_seq += 1;
         let record = segments::SessionMessageRecord {
@@ -165,6 +199,8 @@ impl WorkspaceSessionStore {
 
     /// D27：手动软重置仅重置 ACP 会话与对话游标窗口，保留 `memory_summary`、愿望、地图与在跑 Worker。
     pub fn soft_reset_session(&self, desktop_workspace_id: &str) -> io::Result<StaffSessionMeta> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut meta = self.load_or_init_session(desktop_workspace_id)?;
         meta.acp_session_id = None;
         meta.round = 0;

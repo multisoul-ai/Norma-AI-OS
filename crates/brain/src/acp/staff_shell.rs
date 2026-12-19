@@ -6,7 +6,7 @@
 //! - 严禁经符号链接、`..` 或直接路径越界访问 `brain_state_root`（`~/.norma/brain/**`）或工作空间外目录。
 
 pub use super::staff_path_guard::is_sandbox_tmp_json;
-use super::staff_path_guard::{inside_single_dir, path_allowed_in_roots};
+use super::staff_path_guard::{inside_single_dir, path_allowed_for_write, path_allowed_in_roots};
 #[cfg(test)]
 use super::staff_path_guard::{lexical, resolve_real_path};
 use super::staff_readonly_cmd::readonly_command_allowed;
@@ -207,7 +207,7 @@ pub fn staff_write_allowed_in_policy(
         let Some(path) = value.as_str() else {
             return false;
         };
-        if !path_allowed_in_roots(path, default_workdir, policy)
+        if !path_allowed_for_write(path, default_workdir, policy)
             && !is_sandbox_tmp_json(path, default_workdir, &policy.sandbox_dir)
         {
             return false;

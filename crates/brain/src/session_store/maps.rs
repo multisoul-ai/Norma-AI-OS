@@ -25,11 +25,12 @@ impl WorkspaceSessionStore {
         desktop_workspace_id: &str,
         map_id_or_wish_id: &str,
     ) -> io::Result<Option<KnowledgeMap>> {
-        let direct = self.map_path(desktop_workspace_id, map_id_or_wish_id);
-        if let Ok(bytes) = fs::read(&direct) {
-            let map: KnowledgeMap = serde_json::from_slice(&bytes)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-            return Ok(Some(map));
+        if let Ok(direct) = self.map_path(desktop_workspace_id, map_id_or_wish_id) {
+            if let Ok(bytes) = fs::read(&direct) {
+                let map: KnowledgeMap = serde_json::from_slice(&bytes)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                return Ok(Some(map));
+            }
         }
         let wishes = self.list_wishes(desktop_workspace_id)?;
         if let Some(map_id) = wishes
@@ -37,7 +38,13 @@ impl WorkspaceSessionStore {
             .find(|w| w.id == map_id_or_wish_id)
             .and_then(|w| w.map_id.as_deref())
         {
-            return self.load_map(desktop_workspace_id, map_id);
+            if let Ok(path) = self.map_path(desktop_workspace_id, map_id) {
+                if let Ok(bytes) = fs::read(&path) {
+                    let map: KnowledgeMap = serde_json::from_slice(&bytes)
+                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                    return Ok(Some(map));
+                }
+            }
         }
         Ok(None)
     }
@@ -65,9 +72,10 @@ impl WorkspaceSessionStore {
     }
 
     pub fn save_map(&self, desktop_workspace_id: &str, map: &KnowledgeMap) -> io::Result<()> {
+        let path = self.map_path(desktop_workspace_id, &map.id)?;
         let bytes = serde_json::to_vec_pretty(map)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        crate::persistence::atomic_write(&self.map_path(desktop_workspace_id, &map.id), &bytes)
+        crate::persistence::atomic_write(&path, &bytes)
     }
 
     pub fn create_knowledge_map(

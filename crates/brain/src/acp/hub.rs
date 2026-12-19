@@ -3,7 +3,7 @@ use super::client::{AcpError, SessionOptions};
 use super::handshake::handshake;
 use super::route::Switchboard;
 use super::wire::{spawn_child, Incoming, Rpc, Spawned};
-use crate::backend::{shared_staff_meta, BackendKind};
+use crate::backend::{shared_staff_meta_with_roots, BackendKind};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -322,7 +322,13 @@ fn with_token(options: &SessionOptions) -> SessionOptions {
     else {
         return options;
     };
-    if let Some(meta) = shared_staff_meta(options.kind, options.model.as_deref(), &token) {
+    let roots = options
+        .staff_sandbox
+        .as_ref()
+        .map(|s| s.project_roots.as_slice());
+    if let Some(meta) =
+        shared_staff_meta_with_roots(options.kind, options.model.as_deref(), &token, roots)
+    {
         options.meta = Some(meta);
     }
     options
@@ -348,6 +354,8 @@ fn agents_ready_within(
     let Ok(mut child) = std::process::Command::new(bin)
         .args(["brain", "projects"])
         .env(TOKEN_VAR, token)
+        .env("NORMA_WORKSPACE_ID", "probe")
+        .env("NORMA_WORKSPACE_ROUTE_ID", "probe")
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

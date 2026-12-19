@@ -16,6 +16,13 @@ use std::sync::Arc;
 const INITIAL_MESSAGE_PAGE: usize = 60;
 
 impl MultisoulApp {
+    pub(crate) fn is_valid_brain_token(token: &str, cx: &mut gpui::App) -> bool {
+        owner::shared(cx)
+            .tokens()
+            .and_then(|t| t.role(token))
+            .is_some()
+    }
+
     pub(crate) fn workspace_session_store(&self) -> Option<Arc<WorkspaceSessionStore>> {
         config::state_dir().map(|dir| Arc::new(WorkspaceSessionStore::new(dir)))
     }
@@ -183,9 +190,10 @@ impl MultisoulApp {
                 if let Ok(mut older) = result {
                     app.staff.ws.has_more_messages =
                         older.first().is_some_and(|first| first.seq > 1);
+                    let added = older.len();
                     older.append(&mut app.staff.ws.messages);
                     app.staff.ws.messages = older;
-                    app.staff.ws.sync_list_count();
+                    app.staff.ws.prepend_list_items(added);
                     cx.notify();
                 }
             });
@@ -344,6 +352,18 @@ impl MultisoulApp {
             }
             BrainOp::ProjectQuery { kind, area_id } => {
                 let out = self.project_query_json(&ws_id, kind, &area_id, cx);
+                Ok(gpui::Task::ready(Ok(out.to_string())))
+            }
+            BrainOp::Agents => {
+                let out = self.project_query_json(&ws_id, ProjectQueryKind::Agents, "", cx);
+                Ok(gpui::Task::ready(Ok(out.to_string())))
+            }
+            BrainOp::Approvals => {
+                let out = self.project_query_json(&ws_id, ProjectQueryKind::Approvals, "", cx);
+                Ok(gpui::Task::ready(Ok(out.to_string())))
+            }
+            BrainOp::Questions => {
+                let out = self.project_query_json(&ws_id, ProjectQueryKind::Questions, "", cx);
                 Ok(gpui::Task::ready(Ok(out.to_string())))
             }
             BrainOp::Wish { op } => self.execute_workspace_wish_op(ws_id, op, cx),

@@ -121,7 +121,7 @@ impl MultisoulApp {
             .child(
                 div()
                     .absolute()
-                    .top(px(8.))
+                    .top(px(48.))
                     .bottom(px(12.))
                     .right(px(8.))
                     .occlude()
