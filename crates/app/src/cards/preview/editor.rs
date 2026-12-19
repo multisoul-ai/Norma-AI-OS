@@ -5,7 +5,7 @@ use gpui::{div, prelude::*, px, rgba, AnyElement, MouseButton};
 use ui::{
     component::{
         button::{Button, ButtonVariants},
-        input::Input,
+        input::Textarea,
         Disableable, Sizable,
     },
     Theme,
@@ -128,7 +128,7 @@ pub(super) fn render_editor(
                 .px(px(8.0 * zoom))
                 .pb(px(8.0 * zoom))
                 .child(
-                    Input::new(&editor.input)
+                    Textarea::new(&editor.input)
                         .h_full()
                         .font_family("Menlo")
                         .text_size(px(13.0 * zoom))

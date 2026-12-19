@@ -264,7 +264,7 @@ impl MultisoulApp {
                 cx.notify();
             });
             if let Some((integrations, records)) = shared_snapshot {
-                let _ = cx.update(|cx| super::health::publish(integrations, records, cx));
+                cx.update(|cx| super::health::publish(integrations, records, cx));
             }
         })
         .detach();

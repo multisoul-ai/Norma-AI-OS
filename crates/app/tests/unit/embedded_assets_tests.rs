@@ -261,3 +261,66 @@ fn test_embedded_assets_load_toolbar_svg_icons() {
         "non-existent toolbar svg path must not resolve to any bytes"
     );
 }
+
+/// 场景：升级 gpui-kit 1.0 后，所有非既有缺失的 `IconName` 变体都必须能从 `EmbeddedAssets` 加载有效 SVG。
+///
+/// 数据构造：枚举 `crates/app/src` 中使用的 22 个已有 SVG 的 `IconName` 变体
+///   （排除 7 个 `dev` 基线既已缺失的变体：ChevronLeft、CircleCheck、EyeOff、Minus、Redo2、Replace、User），
+///   以及一个不存在的哨兵路径 `"icons/does-not-exist.svg"`。
+///
+/// 执行过程：逐一调用 `IconName::path()` 并经 `EmbeddedAssets::load` 读取字节。
+///
+/// 预期结果：
+///   - 正断言：22 个变体全部返回 `Some` 且非空、以 `<svg`（或 `<`）开头。
+///   - 负断言：哨兵路径返回 `None`。
+#[test]
+fn all_expected_gpui_kit_icons_are_embedded() {
+    use ui::component::{IconName, IconNamed};
+
+    let assets = EmbeddedAssets;
+    let required = [
+        IconName::ArrowLeft,
+        IconName::ArrowUp,
+        IconName::Bell,
+        IconName::Check,
+        IconName::ChevronDown,
+        IconName::ChevronRight,
+        IconName::ChevronUp,
+        IconName::CircleX,
+        IconName::Close,
+        IconName::Copy,
+        IconName::Delete,
+        IconName::ExternalLink,
+        IconName::Eye,
+        IconName::Folder,
+        IconName::Loader,
+        IconName::Maximize,
+        IconName::Menu,
+        IconName::Minimize,
+        IconName::Plus,
+        IconName::Search,
+        IconName::Settings2,
+        IconName::TriangleAlert,
+    ];
+    for icon in required {
+        let path = icon.path();
+        let bytes = assets
+            .load(&path)
+            .expect("icon lookup should not error")
+            .unwrap_or_else(|| panic!("expected icon at {path} to be embedded"));
+        let trimmed = std::str::from_utf8(&bytes)
+            .expect("icon svg should be utf-8")
+            .trim_start();
+        assert!(
+            trimmed.starts_with("<svg"),
+            "icon at {path} must be an <svg> document"
+        );
+    }
+    assert!(
+        assets
+            .load("icons/does-not-exist.svg")
+            .expect("missing icon lookup should not error")
+            .is_none(),
+        "unknown icon path must return None"
+    );
+}

@@ -105,7 +105,7 @@ impl VoiceTextInput {
 
     fn on_mouse_down(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus_handle.is_focused(window) {
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         }
         cx.stop_propagation();
         cx.notify();
@@ -121,11 +121,11 @@ impl VoiceTextInput {
         let handled = match key {
             "enter" | "escape" if self.marked_range.is_some() => return,
             "tab" if tab_navigation && modifiers.shift => {
-                window.focus_prev();
+                window.focus_prev(cx);
                 true
             }
             "tab" if tab_navigation => {
-                window.focus_next();
+                window.focus_next(cx);
                 true
             }
             "enter" => self.submit(window, cx),
@@ -221,7 +221,7 @@ impl VoiceTextInput {
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.masked && self.content.is_empty() {
             self.finish_focus_session(cx);
-            self.root_focus.focus(window);
+            self.root_focus.focus(window, cx);
             return true;
         }
         let value = self.content.to_string();
@@ -240,7 +240,7 @@ impl VoiceTextInput {
             } else {
                 self.sync_value(saved, cx);
             }
-            self.root_focus.focus(window);
+            self.root_focus.focus(window, cx);
         }
         cx.notify();
         true
@@ -248,7 +248,7 @@ impl VoiceTextInput {
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.finish_focus_session(cx);
-        self.root_focus.focus(window);
+        self.root_focus.focus(window, cx);
         true
     }
 

@@ -132,7 +132,8 @@ impl MultisoulApp {
             session.update(cx, |session, cx| {
                 session.attach_desktop_area_window(window, cx);
             });
-            window.focus(&session.read(cx).focus_handle);
+            let session_focus = session.read(cx).focus_handle.clone();
+            window.focus(&session_focus, cx);
             self.persist_desktop_view(workspace_id, Some(area_id.clone()), cx);
             self.desktop_workspace.expanded_area_id = Some(area_id);
             self.screen = crate::app::AppScreen::DesktopWorkspace;
@@ -299,7 +300,7 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         self.desktop_workspace.pending_navigation = None;
         if let Some(area_id) = self.desktop_workspace.expanded_area_id.as_ref() {
             self.desktop_workspace.selected_area_id = Some(area_id.clone());
@@ -336,7 +337,7 @@ impl MultisoulApp {
         if let Some(workspace_id) = self.desktop_workspace.active_id.clone() {
             self.persist_desktop_view(workspace_id, None, cx);
         }
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         cx.notify();
     }
 

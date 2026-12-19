@@ -53,14 +53,11 @@ impl IslandView {
                                 rgba(0).into()
                             })
                             .foreground(rgb(if on { style::FG } else { style::MUTED }).into())
-                            .border(if on {
-                                rgba(0).into()
-                            } else {
-                                rgb(0x2a2a2e).into()
-                            })
                             .hover(rgb(0x1d1d1d).into())
                             .active(rgb(0x303030).into()),
                     )
+                    .border_1()
+                    .border_color(if on { rgba(0) } else { rgb(0x2a2a2e) })
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.controller.update(cx, |state, cx| {
                             state.run_filter = filter;

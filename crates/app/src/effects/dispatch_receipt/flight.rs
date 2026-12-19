@@ -68,7 +68,7 @@ fn sampled_trail_path(
     start: f32,
     end: f32,
     stroke_width: Pixels,
-) -> Option<Path<Pixels>> {
+) -> Option<Path> {
     let mut builder = PathBuilder::stroke(stroke_width);
     for index in 0..=TRAIL_SAMPLES {
         let ratio = index as f32 / TRAIL_SAMPLES as f32;

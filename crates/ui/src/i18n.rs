@@ -25,10 +25,10 @@ pub fn set_app_locale(locale: Locale, cx: &mut gpui::App) {
 }
 
 /// Register a translated placeholder on a long-lived input, preserving its text and selection.
-pub fn input_placeholder(
+pub fn input_placeholder<M: crate::base::input::InputModeKind + 'static>(
     key: &'static str,
     window: &gpui::Window,
-    cx: &mut gpui::Context<crate::component::input::InputState>,
+    cx: &mut gpui::Context<crate::base::input::InputBaseState<M>>,
 ) -> &'static str {
     cx.observe_global_in::<LocaleState>(window, move |input, window, cx| {
         input.set_placeholder(text(key), window, cx);
@@ -226,6 +226,7 @@ impl Locale {
     }
 
     pub fn apply(self) {
+        rust_i18n::set_locale(self.as_str());
         crate::component::set_locale(self.as_str());
     }
 }

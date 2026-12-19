@@ -1,7 +1,7 @@
 use canvas::NodeId;
 use gpui::{Action, App, Entity, Focusable, Subscription, Window};
 use std::{io::Write, path::Path};
-use ui::component::input::InputState;
+use ui::component::input::TextareaState;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PreviewEditCommandKind {
@@ -18,7 +18,7 @@ pub(crate) struct PreviewEditCommand {
 }
 
 pub(crate) struct PreviewEditor {
-    pub(crate) input: Entity<InputState>,
+    pub(crate) input: Entity<TextareaState>,
     pub(crate) original: String,
     pub(crate) dirty: bool,
     pub(crate) saving: bool,

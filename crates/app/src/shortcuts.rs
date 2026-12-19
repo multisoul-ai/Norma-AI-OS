@@ -246,7 +246,7 @@ impl ShortcutSettingsState {
             .find(|entry| entry.command == ShortcutCommandId::VoiceInteraction)?
             .current_keystroke
             .as_deref()
-            .and_then(|raw| Keystroke::parse(raw).ok())
+            .and_then(|raw| Keystroke::parse_with_os(raw, gpui::OperatingSystem::Mac).ok())
     }
 
     pub(crate) fn voice_interaction_label(&self) -> String {
@@ -386,7 +386,7 @@ pub(crate) fn validate_shortcut_change(
 ) -> Result<(), ShortcutValidationError> {
     let normalized = normalize_user_keystroke(candidate)
         .ok_or_else(|| ShortcutValidationError::InvalidKeystroke(candidate.to_string()))?;
-    let parsed = Keystroke::parse(&normalized)
+    let parsed = Keystroke::parse_with_os(&normalized, gpui::OperatingSystem::Mac)
         .map_err(|_| ShortcutValidationError::InvalidKeystroke(candidate.to_string()))?;
     let target = effective
         .iter()
@@ -416,19 +416,19 @@ pub(crate) fn validate_shortcut_change(
 
 pub(crate) fn keystroke_label(source: Option<&str>) -> String {
     match source {
-        Some(source) => Keystroke::parse(source)
-            .map(|keystroke| keystroke.to_string())
+        Some(source) => Keystroke::parse_with_os(source, gpui::OperatingSystem::Mac)
+            .map(|keystroke| keystroke.display(gpui::OperatingSystem::Mac).to_string())
             .unwrap_or_else(|_| source.to_string()),
         None => ui::i18n::text("shortcuts.not_set").to_string(),
     }
 }
 
 fn normalize_user_keystroke(source: &str) -> Option<String> {
-    let keystroke = Keystroke::parse(source).ok()?;
+    let keystroke = Keystroke::parse_with_os(source, gpui::OperatingSystem::Mac).ok()?;
     if is_modifier_key(&keystroke.key) {
         return None;
     }
-    Some(keystroke.unparse())
+    Some(keystroke.unparse(gpui::OperatingSystem::Mac))
 }
 
 fn is_modifier_key(key: &str) -> bool {

@@ -41,7 +41,7 @@ impl AssistantConversation {
             return;
         }
         let scroll = self.scroll.offset();
-        let remaining = f32::from(self.scroll.max_offset().height) + f32::from(scroll.y);
+        let remaining = f32::from(self.scroll.max_offset().y) + f32::from(scroll.y);
         let follow = speaker == Speaker::User || remaining <= 48.0;
         self.messages.push(Message {
             speaker,

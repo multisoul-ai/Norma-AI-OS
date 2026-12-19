@@ -223,13 +223,13 @@ fn staff_compact_top_bar_keeps_task_list_button_visible() {
         StaffTopBarHost { app }
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("staff-show-tasks").is_none(),
         "宽窗已有任务侧栏，无需重复入口"
     );
     cx.simulate_resize(size(px(600.), px(800.)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let tasks = cx
         .debug_bounds("staff-show-tasks")
         .expect("窄窗必须显示任务列表入口");
@@ -278,7 +278,7 @@ fn staff_short_user_message_keeps_natural_width() {
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let bubble = cx
         .debug_bounds("staff-user-bubble-0")
         .expect("actual user bubble");
@@ -395,7 +395,7 @@ fn staff_messages_do_not_overlap_when_content_overflows() {
     });
     cx.simulate_resize(size(px(900.), px(400.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let outer_selectors = [
         "staff-message-0",
         "staff-message-1",

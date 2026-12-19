@@ -185,3 +185,54 @@ fn settle(view: &Entity<MemoryView>, cx: &mut gpui::VisualTestContext) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
+
+/// 场景：升级 `TextareaState` 后，Norma 记忆正文 `body` 输入框保留多行 Markdown 文本。
+///
+/// 数据构造：隔离 SQLite 与 `MemoryView`；输入 `"# 标题\n- 条目"`（2 行、1 个 `\n`）。
+///
+/// 执行过程：初始化 `MemoryView` 并等待加载 → 对 `body` 调用 `set_value` → 读取并断言内容。
+///
+/// 预期结果：
+///   - 正断言：`body.value() == "# 标题\n- 条目"`。
+///   - 负断言：换行不得丢失成 `"# 标题- 条目"`。
+#[test]
+fn memory_body_textarea_accepts_multiline_text() {
+    use gpui::AppContext;
+    let dir = tempfile::tempdir().expect("创建隔离目录");
+    let paths = storage::DatabasePaths::isolated_test(dir.path());
+    let store = storage::AppStore::initialize(&paths).expect("初始化存储");
+    let mut test = TestAppContext::single();
+    let mut source = None;
+    let (_, cx) = test.add_window_view(|window, cx| {
+        let entity = cx.new(|cx| MultisoulApp::new_with_database_context(cx, paths, store));
+        source = Some(entity.clone());
+        ui::component::Root::new(entity, window, cx)
+    });
+    let view = source
+        .expect("应创建宿主")
+        .update_in(cx, |app, window, cx| {
+            app.ensure_norma_memory(window, cx);
+            app.norma_memory.clone().expect("应初始化 MemoryView")
+        });
+    settle(&view, cx);
+    let multiline = "# 标题\n- 条目";
+    view.update_in(cx, |view, window, cx| {
+        view.new_entry(window, cx);
+        view.body
+            .update(cx, |input, cx| input.replace_all(multiline, window, cx));
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let (value, dirty) = view.read_with(cx, |view, cx| {
+        (
+            view.body.read(cx).value().to_string(),
+            view.current_is_dirty(cx),
+        )
+    });
+    assert_eq!(
+        value, multiline,
+        "记忆正文 TextareaState 必须保留多行 Markdown"
+    );
+    assert_ne!(value, "# 标题- 条目", "记忆正文不得丢失换行符");
+    assert!(dirty, "通过 replace_all 写入多行正文后必须标记为 dirty");
+}

@@ -78,7 +78,6 @@ impl IslandView {
                                 .custom(
                                     ButtonCustomVariant::new(cx)
                                         .color(rgba(0).into())
-                                        .border(rgba(0).into())
                                         .hover(rgb(0x1d1d1d).into())
                                         .active(rgb(0x303030).into()),
                                 )
@@ -172,7 +171,7 @@ impl IslandView {
             .items_center()
             .justify_between()
             .on_click(cx.listener(|view, _, window, cx| {
-                view.focus_header(window);
+                view.focus_header(window, cx);
                 if view.controller.read(cx).displays.mode_on(view.display) != IslandMode::Expanded {
                     view.event(IslandEvent::Expand, cx);
                 }
@@ -234,7 +233,6 @@ impl IslandView {
                         ButtonCustomVariant::new(cx)
                             .color(rgb(if selected { 0x292929 } else { 0x101010 }).into())
                             .foreground(rgb(if selected { style::FG } else { style::MUTED }).into())
-                            .border(rgba(0).into())
                             .hover(rgb(0x242424).into())
                             .active(rgb(0x333333).into()),
                     )

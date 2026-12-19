@@ -5,12 +5,10 @@ use crate::preview::rich_link::{classify_target, RichTarget};
 use crate::preview::terminal_open::{open_path_in_system_app, plan_terminal_path};
 use crate::preview::terminal_path::resolve_terminal_path;
 use crate::preview::terminal_route::TerminalPathRoute;
-use gpui::{App, AppContext, Context, Global, WeakEntity, Window, WindowId};
+use gpui::{App, ClickEvent, Context, Global, SharedString, WeakEntity, Window, WindowId};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::rc::Rc;
 use storage::DesktopContentKind;
-use ui::component::text::LinkClickHandler;
 
 /// 窗口 → 渲染幕僚的 `MultisoulApp`。窗口根视图不是 `MultisoulApp`，不能靠根视图向下转型。
 #[derive(Default)]
@@ -25,21 +23,24 @@ pub(crate) fn register_link_target(window: &Window, cx: &mut Context<MultisoulAp
     cx.default_global::<LinkTargets>().0.insert(id, weak);
 }
 
-/// 接管 `TextView` 的链接点击；窗口没有登记目标时回退系统打开。
-pub(crate) fn install_link_handler(cx: &mut App) {
-    cx.set_global(LinkClickHandler(Rc::new(|url, window, cx| {
-        let target = cx
-            .try_global::<LinkTargets>()
-            .and_then(|targets| targets.0.get(&window.window_handle().window_id()))
-            .and_then(WeakEntity::upgrade);
-        match target {
-            Some(app) => {
-                let url = url.to_owned();
-                app.update(cx, |app, cx| app.open_staff_link(&url, window, cx));
-            }
-            None => cx.open_url(url),
+/// 接管 `TextView::on_link_click`；窗口没有登记目标时回退系统打开。
+pub(crate) fn handle_link_click(
+    url: &SharedString,
+    _event: &ClickEvent,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let target = cx
+        .try_global::<LinkTargets>()
+        .and_then(|targets| targets.0.get(&window.window_handle().window_id()))
+        .and_then(WeakEntity::upgrade);
+    match target {
+        Some(app) => {
+            let url = url.to_string();
+            app.update(cx, |app, cx| app.open_staff_link(&url, window, cx));
         }
-    })));
+        None => cx.open_url(url),
+    }
 }
 
 impl MultisoulApp {
@@ -103,14 +104,13 @@ impl MultisoulApp {
         }
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let preferred = area.clone();
+        let plan_task = cx.background_executor().spawn(async move {
+            let hit = resolve_terminal_path(&bases, home.as_deref(), &[raw])?;
+            Ok::<_, String>(plan_terminal_path(hit, &areas, preferred.as_deref(), false))
+        });
         cx.spawn_in(window, async move |this, cx| {
             // 路径存在性只在点击后台校验，渲染路径不碰磁盘。
-            let plan = cx
-                .background_spawn(async move {
-                    let hit = resolve_terminal_path(&bases, home.as_deref(), &[raw])?;
-                    Ok::<_, String>(plan_terminal_path(hit, &areas, preferred.as_deref(), false))
-                })
-                .await;
+            let plan = plan_task.await;
             this.update(cx, |app, cx| {
                 let Ok(plan) = plan else {
                     // 幕僚界面不渲染 desktop_workspace.error，用幕僚自己的底部提示反馈。

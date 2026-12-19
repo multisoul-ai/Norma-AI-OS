@@ -76,8 +76,7 @@ pub(crate) fn open_initial_window(cx: &mut App) {
                 tracing::error!(%error, "failed to open initial Norma window");
             }
             cx.activate(true);
-        })
-        .ok();
+        });
     })
     .detach();
 }
@@ -101,25 +100,20 @@ fn install(prepared: PreparedLanguageSettings, cx: &mut App) {
     if let Some(events) = events {
         cx.spawn(async move |cx| {
             while let Ok(result) = events.recv().await {
-                if cx
-                    .update(|cx| {
-                        cx.update_global::<AppLanguage, _>(|language, _| {
-                            if language.preference == result.preference
-                                && language.latest_write == Some(result.sequence)
-                            {
-                                language.save_error = result.result.err().map(|reason| {
-                                    LocalizedText::new("general.save_failed")
-                                        .with_arg("path", result.path.display())
-                                        .with_arg("reason", reason)
-                                });
-                            }
-                        });
-                        cx.refresh_windows();
-                    })
-                    .is_err()
-                {
-                    break;
-                }
+                cx.update(|cx| {
+                    cx.update_global::<AppLanguage, _>(|language, _| {
+                        if language.preference == result.preference
+                            && language.latest_write == Some(result.sequence)
+                        {
+                            language.save_error = result.result.err().map(|reason| {
+                                LocalizedText::new("general.save_failed")
+                                    .with_arg("path", result.path.display())
+                                    .with_arg("reason", reason)
+                            });
+                        }
+                    });
+                    cx.refresh_windows();
+                });
             }
         })
         .detach();
@@ -149,14 +143,14 @@ async fn wait_for_latest_save(cx: &mut gpui::AsyncApp) -> anyhow::Result<()> {
                     .clone()
                     .map(|writer| (writer, state.latest_write))
             })
-        })?;
+        });
         let Some((writer, sequence)) = pending else {
             return Ok(());
         };
         if let Err(error) = writer.flush().await {
             tracing::warn!(%error, "language save failed before quit");
         }
-        if cx.update(|cx| cx.global::<AppLanguage>().latest_write == sequence)? {
+        if cx.update(|cx| cx.global::<AppLanguage>().latest_write == sequence) {
             return Ok(());
         }
     }
@@ -173,7 +167,7 @@ pub(crate) fn quit_after_saving(cx: &mut App) {
         if wait_for_all_settings(cx).await.is_err() {
             return;
         }
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if crate::workspace::sessions::can_quit(cx) {
                 cx.quit();
             } else if cx.has_global::<AppLanguage>() {
@@ -193,11 +187,11 @@ async fn wait_for_all_settings(cx: &mut gpui::AsyncApp) -> anyhow::Result<()> {
         )
     };
     loop {
-        let before = cx.update(revisions)?;
+        let before = cx.update(revisions);
         wait_for_latest_save(cx).await?;
         crate::island::preferences::flush(cx).await?;
         // Either setting may change while the other writer is blocked.
-        if cx.update(revisions)? == before {
+        if cx.update(revisions) == before {
             return Ok(());
         }
     }

@@ -237,7 +237,7 @@ impl MultisoulApp {
             .id("staff-messages")
             .track_scroll(&self.staff.scroll)
             // 滚动位置不触发重绘；通知一次，「回到最新」才能随位置出现或消失。
-            .on_scroll_wheel(cx.listener(|app, event: &gpui::ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|app, event: &gpui::ScrollEvent, _, cx| {
                 // 监听在 GPUI 改偏移之前，用这一笔之后的位置判断。
                 app.staff_note_scroll_wheel(event.delta.pixel_delta(px(20.)).y);
                 app.notify_staff(cx)

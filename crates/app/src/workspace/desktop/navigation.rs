@@ -59,7 +59,7 @@ impl MultisoulApp {
                         || matches!(self.screen, AppScreen::Launchpad)
                     {
                         self.open_desktop_workspace(id, window, cx);
-                        window.focus(&self.focus_handle);
+                        window.focus(&self.focus_handle, cx);
                     }
                 }
             }
@@ -124,7 +124,7 @@ impl MultisoulApp {
             ShortcutCommandId::ShowWorkspaceDirectory => {
                 self.close_desktop_switcher(cx);
                 self.show_desktop_launchpad(window, cx);
-                window.focus(&self.focus_handle);
+                window.focus(&self.focus_handle, cx);
             }
             _ => {}
         }

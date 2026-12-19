@@ -84,7 +84,6 @@ pub(super) fn component_action(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(theme.accent_blue, 0x10)).into())
         .foreground(rgba(theme.accent_blue).into())
-        .border(rgba(with_alpha(theme.accent_blue, 0x40)).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0x28)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x38)).into());
     div()
@@ -96,6 +95,8 @@ pub(super) fn component_action(
                 .child(control_label(label))
                 .compact()
                 .custom(variant)
+                .border_1()
+                .border_color(rgba(with_alpha(theme.accent_blue, 0x40)))
                 .on_activate(handler),
         )
 }

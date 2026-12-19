@@ -68,9 +68,9 @@ impl DesktopPresentationReceipt {
                 let window = window.ok_or_else(|| failure("展示窗口已关闭"))?;
                 self.source
                     .app
-                    .update(cx, |app, _| {
+                    .update(cx, |app, cx| {
                         app.release_all_browser_input();
-                        app.focus_handle.focus(window);
+                        app.focus_handle.focus(window, cx);
                     })
                     .map_err(|_| failure("来源项目已释放"))
             })

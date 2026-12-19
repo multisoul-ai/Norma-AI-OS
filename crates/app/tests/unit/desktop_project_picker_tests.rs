@@ -7,13 +7,11 @@ struct PickerTestView;
 impl gpui::Render for PickerTestView {
     fn render(
         &mut self,
-        window: &mut gpui::Window,
-        cx: &mut gpui::Context<Self>,
+        _window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
         use gpui::prelude::*;
-        gpui::div()
-            .size_full()
-            .children(ui::component::Root::render_dialog_layer(window, cx))
+        gpui::div().size_full()
     }
 }
 
@@ -127,7 +125,7 @@ fn desktop_project_picker_routes_keyboard_and_bounds_long_lists() {
         app.screen = AppScreen::DesktopWorkspace;
         app.open_desktop_add_project(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let footer = cx
         .debug_bounds("desktop-add-project-cancel")
         .expect("底栏存在");
@@ -161,7 +159,7 @@ fn desktop_project_picker_routes_keyboard_and_bounds_long_lists() {
     cx.run_until_parked();
     std::thread::sleep(std::time::Duration::from_millis(120));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-add-recent-49").is_some(),
         "搜索后第50条应可见"
@@ -189,12 +187,12 @@ fn desktop_project_picker_routes_keyboard_and_bounds_long_lists() {
     host.update_in(cx, |app, window, cx| {
         app.open_desktop_add_project(window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_input("project-49");
     cx.run_until_parked();
     std::thread::sleep(std::time::Duration::from_millis(120));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let added_row = cx
         .debug_bounds("desktop-add-recent-0")
         .expect("已添加行存在");
@@ -216,7 +214,7 @@ fn desktop_project_picker_routes_keyboard_and_bounds_long_lists() {
     host.update_in(cx, |app, window, cx| {
         app.open_desktop_add_project(window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(
@@ -243,13 +241,13 @@ fn desktop_project_picker_routes_keyboard_and_bounds_long_lists() {
     host.update_in(cx, |app, window, cx| {
         app.open_desktop_add_project(window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_input("project-48");
     cx.run_until_parked();
     // 与上述搜索相同：组件防闪100ms + 调度余量20ms = 120ms。
     std::thread::sleep(std::time::Duration::from_millis(120));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let available = cx
         .debug_bounds(format!("desktop-add-recent-{mouse_index}").leak())
         .expect("可添加行存在");

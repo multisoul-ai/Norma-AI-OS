@@ -48,7 +48,7 @@ fn desktop_project_layout_button_toggles_layout_menu() {
         app.finish_desktop_zoom(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("layout-menu").is_none(),
         "点击前布局菜单不应显示"
@@ -60,7 +60,7 @@ fn desktop_project_layout_button_toggles_layout_menu() {
             .expect("项目 Dock 应显示布局按钮");
         cx.simulate_click(button.center(), Modifiers::none());
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(
             cx.debug_bounds("layout-menu").is_some(),
             expect_open,
@@ -70,7 +70,7 @@ fn desktop_project_layout_button_toggles_layout_menu() {
             let decrease = cx.debug_bounds("layout-gap-decrease").expect("应有减号");
             cx.simulate_click(decrease.center(), Modifiers::none());
             cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let gap = host.update_in(cx, |app, _, cx| {
                 let project = app.expanded_desktop_project().expect("应展开项目");
                 project.read(cx).runtime.document.layout.gap_px()

@@ -55,7 +55,7 @@ impl MultisoulApp {
             _ => {}
         })
         .detach();
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.desktop_workspace.rename_target = Some(target);
         self.desktop_workspace.rename_input = Some(input);
         self.desktop_workspace.error = None;

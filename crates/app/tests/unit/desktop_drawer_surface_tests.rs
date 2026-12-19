@@ -428,7 +428,7 @@ fn embedded_drawer_resize_changes_only_presentation_not_saved_canvas() {
             "恢复宽画布时 PTY 也应恢复列数"
         );
     });
-    project.update_in(cx, |app, window, _| {
+    project.update_in(cx, |app, window, cx| {
         app.sync_desktop_embedded_canvas_size(Vec2::new(472.0, 710.0), window);
         let first = app.runtime.document.nodes()[0].id;
         let second = app.runtime.document.nodes()[1].id;
@@ -454,7 +454,7 @@ fn embedded_drawer_resize_changes_only_presentation_not_saved_canvas() {
             "应在关闭非主卡片前建立 master 布局"
         );
         assert!(
-            app.remove_node_and_reflow(first, window),
+            app.remove_node_and_reflow(first, window, cx),
             "应关闭首张项目卡片"
         );
     });

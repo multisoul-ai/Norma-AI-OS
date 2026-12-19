@@ -189,8 +189,11 @@ impl MultisoulApp {
                             .compact()
                             .w(px(20.0 * chrome))
                             .h(px(20.0 * chrome))
+                            .p_0()
                             .text_size(px(14.0 * chrome))
                             .custom(glass_button_variant(theme, cx))
+                            .border_1()
+                            .border_color(gpui::rgba(theme.dock_line))
                             .on_click(cx.listener(move |app, _, _, cx| {
                                 cx.stop_propagation();
                                 app.desktop_workspace.actions_area_id =
@@ -230,6 +233,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("common.rename"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .disabled(self.desktop_workspace.busy)
                                 .on_click(cx.listener(move |app, _, window, cx| {
                                     cx.stop_propagation();
@@ -245,6 +250,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("common.open"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, window, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_area_id = None;
@@ -259,6 +266,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("workspace.new_codex"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, window, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_area_id = None;
@@ -279,6 +288,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("workspace.new_claude"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, window, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_area_id = None;
@@ -299,6 +310,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("common.remove"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, _, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_area_id = None;
@@ -333,6 +346,8 @@ impl MultisoulApp {
                             .label(ui::i18n::text("common.retry"))
                             .compact()
                             .custom(glass_button_variant(theme, cx))
+                            .border_1()
+                            .border_color(gpui::rgba(theme.dock_line))
                             .on_click(cx.listener(move |app, _, window, cx| {
                                 cx.stop_propagation();
                                 app.retry_desktop_project_area(retry_id.clone(), window, cx);

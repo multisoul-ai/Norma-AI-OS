@@ -59,7 +59,7 @@ impl BrowserAddressInput {
     }
 
     pub(crate) fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         self.restart_caret_blink(CARET_BLINK_INTERVAL, cx);
     }
 
@@ -102,7 +102,7 @@ impl BrowserAddressInput {
         cx: &mut Context<Self>,
     ) {
         if !self.focus_handle.is_focused(window) {
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
             self.select_all(cx);
         } else if let (Some(bounds), Some(layout)) = (self.last_bounds, self.last_layout.as_ref()) {
             let layout_offset = layout.closest_index_for_x(event.position.x - bounds.left());

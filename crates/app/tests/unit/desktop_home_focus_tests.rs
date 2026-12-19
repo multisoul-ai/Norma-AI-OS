@@ -4,7 +4,7 @@ use gpui::{Focusable, VisualTestContext};
 fn settle_focus(cx: &mut VisualTestContext) {
     // 第一次绘制派发Focus/Blur，第二次绘制呈现订阅者处理后的最终状态。
     for _ in 0..2 {
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
     }
 }
@@ -17,7 +17,7 @@ fn settle_focus(cx: &mut VisualTestContext) {
 fn desktop_home_command_input_keeps_text_and_focus() {
     with_home(|host, cx| {
         cx.simulate_keystrokes("cmd-k");
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.update_in(cx, |app, window, cx| {
             assert!(app.command_input_focused(window, cx), "⌘K先聚焦命令输入");
             assert!(
@@ -27,7 +27,7 @@ fn desktop_home_command_input_keeps_text_and_focus() {
         });
         cx.simulate_keystrokes("h e l p");
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.update_in(cx, |app, window, cx| {
             assert!(
                 app.command_input_focused(window, cx),
@@ -201,9 +201,9 @@ fn desktop_home_close_from_button_stays_closed_after_focus_events() {
             });
             cx.simulate_keystrokes("escape");
             settle_focus(cx);
-            host.update_in(cx, |app, window, _| app.focus_handle.focus(window));
+            host.update_in(cx, |app, window, cx| app.focus_handle.focus(window, cx));
             settle_focus(cx);
-            host.update_in(cx, |_, window, cx| input.focus_handle(cx).focus(window));
+            host.update_in(cx, |_, window, cx| input.focus_handle(cx).focus(window, cx));
             settle_focus(cx);
             host.read_with(cx, |app, _| {
                 assert!(

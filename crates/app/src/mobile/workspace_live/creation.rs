@@ -154,13 +154,11 @@ async fn create(
         .ok_or("project_missing")?
         .area
         .clone();
-    let load = cx
-        .update(|cx| crate::workspace::desktop::mobile::ensure(database, area.clone(), cx))
-        .map_err(|_| "desktop_host_unavailable")?;
+    let load =
+        cx.update(|cx| crate::workspace::desktop::mobile::ensure(database, area.clone(), cx));
     let session = load.await?;
     let store = session
         .read_with(cx, |app, _| app.agent_definitions.creation_store())
-        .map_err(|_| "project_unavailable")?
         .ok_or("definition_store_unavailable")?;
     let profile = match request.profile.as_str() {
         "Codex" => canvas::AgentProfile::Codex,
@@ -201,25 +199,22 @@ async fn create(
         cleanup(&session, None, &definition, &store, cx).await;
         return Err("outcome_unknown".into());
     }
-    let prepared = cx
-        .update(|cx| {
-            if crate::workspace::desktop::mobile::session(database, &area, cx).as_ref()
-                != Some(&session)
-            {
+    let prepared = cx.update(|cx| {
+        if crate::workspace::desktop::mobile::session(database, &area, cx).as_ref()
+            != Some(&session)
+        {
+            return Err("configuration_changed".to_owned());
+        }
+        session.update(cx, |app, cx| {
+            if app.runtime.workspace_root() != Some(area.root.as_path()) {
                 return Err("configuration_changed".to_owned());
             }
-            session.update(cx, |app, cx| {
-                if app.runtime.workspace_root() != Some(area.root.as_path()) {
-                    return Err("configuration_changed".to_owned());
-                }
-                app.agent_definitions
-                    .install_created_definition(definition.clone());
-                app.prepare_quick_mobile_card(&definition, cx)
-                    .map_err(|_| "create_failed".to_owned())
-            })
+            app.agent_definitions
+                .install_created_definition(definition.clone());
+            app.prepare_quick_mobile_card(&definition, cx)
+                .map_err(|_| "create_failed".to_owned())
         })
-        .map_err(|_| "project_unavailable".to_owned())
-        .and_then(|r| r);
+    });
     let (node, launch) = match prepared {
         Ok(value) => value,
         Err(error) => {
@@ -272,16 +267,14 @@ async fn create(
         cx.notify();
         result
     });
-    if !matches!(completed, Ok(Ok(()))) {
+    if !matches!(completed, Ok(())) {
         cleanup(&session, Some(node), &definition, &store, cx).await;
         return Err("agent_start_failed".into());
     }
     // Normal desktop writer owns snapshots. 20 seconds covers its 360ms debounce and disk retries.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     loop {
-        let saved = session
-            .read_with(cx, |app, _| app.persistence.save_state())
-            .map_err(|_| "outcome_unknown")?;
+        let saved = session.read_with(cx, |app, _| app.persistence.save_state());
         match saved {
             PersistenceSaveState::Clean => break,
             PersistenceSaveState::Failed => return Err("outcome_unknown".into()),
@@ -301,7 +294,6 @@ async fn create(
                 .into_iter()
                 .find(|c| c.node_id == node)
         })
-        .map_err(|_| "outcome_unknown")?
         .ok_or("target_missing")?;
     if matches!(card.state.as_str(), "failed" | "ended") {
         cleanup(&session, Some(node), &definition, &store, cx).await;
@@ -327,7 +319,7 @@ async fn cleanup(
 ) {
     let id = definition.id;
     if let Some(node) = node {
-        let _=session.update(cx,|app,cx| {
+        session.update(cx,|app,cx| {
             if matches!(app.runtime.document.node(node).map(|n|&n.kind),Some(canvas::CanvasNodeKind::Agent(s)) if s.definition_id==Some(id)) {
                 app.runtime.remove_node(node);app.mark_canvas_dirty();app.mark_session_dirty();cx.notify();
             }
@@ -340,7 +332,7 @@ async fn cleanup(
         .await
         .is_ok()
     {
-        let _ = session.update(cx, |app, cx| {
+        session.update(cx, |app, cx| {
             app.agent_definitions.forget_created_definition(id);
             cx.notify();
         });

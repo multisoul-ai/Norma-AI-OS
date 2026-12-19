@@ -1,7 +1,6 @@
 use crate::app::MultisoulApp;
 use gpui::{
-    point, px, size, AppContext, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
-    TouchPhase,
+    point, px, size, AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
 };
 
 /// 场景：Norma 语音设置的长页面能通过滚轮访问末尾的声音配置。
@@ -35,7 +34,7 @@ fn norma_voice_settings_scrolls_to_spoken_replies() {
     let host = host.expect("应创建真实设置宿主");
     host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("应有内容视口");
@@ -47,18 +46,19 @@ fn norma_voice_settings_scrolls_to_spoken_replies() {
         "长页面末尾应初始位于视口之外"
     );
     let scroll = host.update(cx, |app, _| app.settings_viewport.content_scroll.clone());
-    let distance = scroll.max_offset().height;
+    let distance = scroll.max_offset().y;
     assert!(
         distance > px(0.0),
         "语音长页面必须有真实滚动范围，不能被固定高度容器截断"
     );
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -distance)),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let after = cx
         .debug_bounds("voice-command-group-speak")
         .expect("滚动后应保留声音配置");

@@ -265,8 +265,8 @@ pub(crate) fn kick_path_checks(cache: &TerminalPathCacheHandle, cx: &mut App) {
                 .spawn(async move { check_batch(batch, home.as_deref()) })
                 .await;
             let changed = cache.borrow_mut().apply(results, Instant::now());
-            if changed && cx.refresh().is_err() {
-                break;
+            if changed {
+                cx.refresh();
             }
         }
         cache.borrow_mut().scheduled = false;

@@ -98,7 +98,7 @@ pub use mobile::{
 #[cfg(feature = "e2e-test-support")]
 pub use license_gate::{build_activation_root_e2e, build_configured_unlicensed_root_e2e};
 
-use gpui::{App, Application, KeyBinding};
+use gpui::{App, KeyBinding};
 
 fn register_global_actions(cx: &mut App) {
     cx.on_action(|_: &QuitNormaOs, cx| {
@@ -136,7 +136,7 @@ pub fn run_norma_os() {
     let _logging_guard = logging::initialize();
     app::browser::initialize_safari_browser_identity();
 
-    let application = Application::new().with_assets(EmbeddedAssets);
+    let application = ui::application().with_assets(EmbeddedAssets);
     application.on_reopen(|cx| {
         if !settings::general::is_ready(cx) {
             return;
@@ -185,7 +185,7 @@ pub fn run_norma_os() {
         ]);
         cx.set_menus(menu_bar::menu_bar());
 
-        cx.on_window_closed(|cx| {
+        cx.on_window_closed(|cx, _window_id| {
             let background = workspace::sessions::windows_closed(cx);
             workspace::desktop::sessions::windows_closed(background, cx);
             if !island::has_workspace_windows(cx) && !background {

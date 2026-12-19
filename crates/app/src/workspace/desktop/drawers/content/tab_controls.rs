@@ -5,7 +5,7 @@ use super::chrome_format::{
 use crate::app::MultisoulApp;
 use gpui::Focusable;
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, rgba, svg, Context, Corner, DismissEvent,
+    anchored, deferred, div, point, prelude::*, px, rgba, svg, Anchor, Context, DismissEvent,
     Entity, FocusHandle, Pixels, Point, ScrollHandle, Subscription, Window,
 };
 use runtime::desktop_drawers::ContentTabCloseScope;
@@ -83,6 +83,10 @@ impl MultisoulApp {
             .flex_none()
             .rounded(px(9.0))
             .custom(self.reader_control_variant(reader_chrome_colors(self.desktop_theme()), cx))
+            .border_1()
+            .border_color(rgba(
+                reader_chrome_colors(self.desktop_theme()).control_border,
+            ))
             .tooltip(ui::i18n::text(label))
     }
 
@@ -109,6 +113,10 @@ impl MultisoulApp {
             .rounded(px(9.0))
             .child(div().text_size(px(17.0)).child("⋯"))
             .custom(self.reader_control_variant(reader_chrome_colors(self.desktop_theme()), cx))
+            .border_1()
+            .border_color(rgba(
+                reader_chrome_colors(self.desktop_theme()).control_border,
+            ))
             .tooltip(ui::i18n::text("drawers.tab_actions"));
         let extra = if compact_tab_controls(width) {
             COMPACT_TOOLS_HEIGHT
@@ -148,7 +156,8 @@ impl MultisoulApp {
                     .tab_stop(false)
                     .when(width >= 330.0, |button| {
                         button
-                            .w(px(96.0))
+                            .w_auto()
+                            .min_w(px(96.0))
                             .px(px(8.0))
                             .label(ui::i18n::text("drawers.tab_actions"))
                     })
@@ -225,7 +234,7 @@ impl MultisoulApp {
             app.content_tab_controls.menu = None;
             cx.notify();
         });
-        view.focus_handle(cx).focus(window);
+        view.focus_handle(cx).focus(window, cx);
         self.content_tab_controls.menu = Some(TabMenu {
             target,
             anchor,
@@ -245,7 +254,7 @@ impl MultisoulApp {
         Some(
             deferred(
                 anchored()
-                    .anchor(Corner::TopRight)
+                    .anchor(Anchor::TopRight)
                     .position(menu.anchor)
                     .snap_to_window()
                     .child(
@@ -275,6 +284,8 @@ impl MultisoulApp {
             .flex_none()
             .rounded(px(9.0))
             .custom(self.reader_control_variant(reader_chrome_colors(theme), cx))
+            .border_1()
+            .border_color(rgba(reader_chrome_colors(theme).control_border))
             .tooltip(ui::i18n::text("drawers.refresh_tab"))
             .when(loading && !self.motion.reduce_motion, |button| {
                 button.child(
@@ -337,6 +348,8 @@ impl MultisoulApp {
                             .h(px(26.0))
                             .px(px(6.0))
                             .custom(self.reader_control_variant(reader_chrome_colors(theme), cx))
+                            .border_1()
+                            .border_color(rgba(reader_chrome_colors(theme).control_border))
                             .on_click(cx.listener(move |app, _, window, cx| {
                                 app.refresh_desktop_content_tab(&id, window, cx)
                             })),

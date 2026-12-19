@@ -145,6 +145,7 @@ pub fn render_task_badge(badge: CardChromeTaskBadge, zoom: f32, theme: Theme) ->
 pub fn node_shadow(visual: ResolvedNodeVisual) -> Vec<BoxShadow> {
     let mut shadows = Vec::with_capacity(2);
     shadows.push(BoxShadow {
+        inset: false,
         color: rgba(visual.shadow_color).into(),
         offset: point(px(0.0), px(visual.shadow_y)),
         blur_radius: px(visual.shadow_blur),
@@ -153,6 +154,7 @@ pub fn node_shadow(visual: ResolvedNodeVisual) -> Vec<BoxShadow> {
 
     if visual.priority == VisualPriority::Focused && !visual.breathing_border_active {
         shadows.push(BoxShadow {
+            inset: false,
             color: rgba(with_alpha(visual.stroke_color, 0x38)).into(),
             offset: point(px(0.0), px(0.0)),
             blur_radius: px(18.0),

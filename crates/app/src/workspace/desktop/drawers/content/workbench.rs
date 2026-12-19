@@ -1,7 +1,7 @@
 //! Project content state; directory IO and Git commands live in workspace::content.
 use gpui::{Entity, Task};
 use std::collections::{BTreeSet, HashMap};
-use ui::component::input::InputState;
+use ui::component::input::{EditorState, InputState};
 use workspace::content::{Comparison, FileOptions, GitSnapshot, Project, TextFile};
 
 mod controller;
@@ -42,7 +42,7 @@ pub(crate) struct FileRow {
 }
 
 pub(crate) struct Draft {
-    pub input: Entity<InputState>,
+    pub input: Entity<EditorState>,
     pub original: TextFile,
     pub project: Project,
     pub path: String,
@@ -102,7 +102,7 @@ pub(crate) struct WorkbenchState {
     /// 待滚动并高亮的 0 起始行号；`pending_scroll` 在文件加载完成时消费一次。
     pub jump_line: Option<usize>,
     /// 只读文件视图（可选中复制）及其对应的文件版本；版本变化时重建。
-    pub read_input: Option<(String, Entity<InputState>)>,
+    pub read_input: Option<(String, Entity<EditorState>)>,
     /// 文件就绪后待由只读视图消费一次的 0 起始跳转行。
     pub read_jump: Option<usize>,
     pub pending_scroll: Option<usize>,

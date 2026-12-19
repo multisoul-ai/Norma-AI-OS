@@ -199,6 +199,7 @@ impl MultisoulApp {
 
 fn command_dock_shadow() -> Vec<BoxShadow> {
     vec![BoxShadow {
+        inset: false,
         color: rgba(0x04091247).into(),
         offset: point(px(0.0), px(20.0)),
         blur_radius: px(55.0),
@@ -318,6 +319,7 @@ fn command_button_shadow(active: bool) -> Vec<BoxShadow> {
         return Vec::new();
     }
     vec![BoxShadow {
+        inset: false,
         color: rgba(0x04091233).into(),
         offset: point(px(0.0), px(7.0)),
         blur_radius: px(18.0),

@@ -12,7 +12,6 @@ fn glass_button_variant(theme: ui::Theme, cx: &gpui::App) -> ButtonCustomVariant
     ButtonCustomVariant::new(cx)
         .color(gpui::rgba(theme.panel).into())
         .foreground(gpui::rgba(theme.text_primary).into())
-        .border(gpui::rgba(theme.dock_line).into())
         .hover(gpui::rgba(theme.panel_high).into())
         .active(gpui::rgba(theme.node_fill).into())
 }

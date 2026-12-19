@@ -193,8 +193,11 @@ impl MultisoulApp {
                                 .flex_shrink_0()
                                 .w(px(28.0 * scene_scale))
                                 .h(px(28.0 * scene_scale))
+                                .p_0()
                                 .text_size(px(14.0 * scene_scale))
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, _, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_workspace_id =
@@ -246,6 +249,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("common.rename"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, window, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_workspace_id = None;
@@ -258,6 +263,8 @@ impl MultisoulApp {
                                 .label(ui::i18n::text("common.delete"))
                                 .compact()
                                 .custom(glass_button_variant(theme, cx))
+                                .border_1()
+                                .border_color(gpui::rgba(theme.dock_line))
                                 .on_click(cx.listener(move |app, _, _, cx| {
                                     cx.stop_propagation();
                                     app.desktop_workspace.actions_workspace_id = None;

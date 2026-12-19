@@ -5,7 +5,7 @@ use super::chrome_format::{
 use crate::app::MultisoulApp;
 use gpui::Focusable;
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, rgba, svg, Context, Corner, Entity,
+    anchored, deferred, div, point, prelude::*, px, rgba, svg, Anchor, Context, Entity,
     FocusHandle, KeyDownEvent, ScrollHandle, Subscription, Window,
 };
 use runtime::desktop_drawers::content_tab_matches;
@@ -110,13 +110,13 @@ impl MultisoulApp {
             _input_events: input_events,
         });
         self.hide_desktop_content_browsers();
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
     fn dismiss_content_tab_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(search) = self.content_tab_controls.search.take() {
-            search.return_focus.focus(window);
+            search.return_focus.focus(window, cx);
             cx.notify();
         }
     }
@@ -272,7 +272,7 @@ impl MultisoulApp {
         Some(
             deferred(
                 anchored()
-                    .anchor(Corner::TopRight)
+                    .anchor(Anchor::TopRight)
                     .position(anchor)
                     .snap_to_window()
                     .child(panel),
@@ -326,17 +326,15 @@ impl MultisoulApp {
                     .into(),
                 )
                 .foreground(rgba(theme.text_primary).into())
-                .border(
-                    rgba(if cursor {
-                        theme.focused_stroke
-                    } else {
-                        with_alpha(theme.panel_high, 0)
-                    })
-                    .into(),
-                )
                 .hover(rgba(colors.tab_hover).into())
                 .active(rgba(colors.tab_pressed).into()),
         )
+        .border_1()
+        .border_color(rgba(if cursor {
+            theme.focused_stroke
+        } else {
+            0x00000000
+        }))
         .tooltip(tooltip)
         .child(
             div()

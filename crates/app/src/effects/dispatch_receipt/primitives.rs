@@ -75,7 +75,7 @@ pub(super) fn oriented_ellipse_path(
     major: f32,
     minor: f32,
     stroke_width: f32,
-) -> Option<Path<Pixels>> {
+) -> Option<Path> {
     let normal = (-tangent.1, tangent.0);
     let mut builder = PathBuilder::stroke(px(stroke_width));
     for index in 0..=24 {

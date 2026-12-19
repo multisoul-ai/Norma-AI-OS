@@ -29,7 +29,7 @@ fn language_refresh_preserves_inputs_and_reaches_all_windows() {
             first_input.update(cx, |input, cx| {
                 input.sync_value("my-model".into(), cx);
                 input.selected_range = 3..8;
-                input.focus_handle.focus(window);
+                input.focus_handle.focus(window, cx);
             })
         })
         .expect("第一窗口应能设置输入");

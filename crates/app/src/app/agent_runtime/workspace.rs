@@ -103,7 +103,7 @@ pub(crate) fn submit_workspace_turn(
                                     let mut result=AdapterResult::succeeded("项目记忆读取完成");result.memory=Some(output);Ok(result)
                                 }).await
                             } else {Err(AdapterError::Rejected("项目区域不在当前工作空间".into()))}
-                        } else {cx.update(|cx|execute_ready(&pump_database,&scope,request.command,&pump_cancelled,&request.context.cancellation,cx)).unwrap_or_else(|e|Err(AdapterError::Unknown(e.to_string())))};
+                        } else {cx.update(|cx|execute_ready(&pump_database,&scope,request.command,&pump_cancelled,&request.context.cancellation,cx))};
                         if let Ok(receipt)=&result { if receipt.memory.is_none() {
                             let store=storage::WorkspaceChatStore::new(pump_database.clone());
                             let payload=json!({"sender":"Norma","text":receipt.message,"tasks":receipt.tasks,"state":"submitted"}).to_string();

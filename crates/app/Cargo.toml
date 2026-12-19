@@ -109,10 +109,10 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "=3.7.0"
 libc = "0.2"
-core-video = { version = "=0.4.3", features = ["metal"] }
-core-foundation = "0.10"
 objc2 = "0.6"
 objc2-foundation = "0.3"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "alloc", "CFBase", "CFDictionary", "CFString"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 objc2-core-image = { version = "0.3.2", default-features = false, features = ["CIContext", "CIFilter", "CIImage", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = [
     "WKHTTPCookieStore",

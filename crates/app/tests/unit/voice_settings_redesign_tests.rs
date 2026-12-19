@@ -34,7 +34,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
     let host = host.expect("应创建宿主");
     host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("voice-status-overview").is_some(),
         "未配置也应显示实际状态概览"
@@ -67,7 +67,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
         .expect("分组列表的引擎配置入口");
     cx.simulate_click(details.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let recognition = cx
         .debug_bounds("voice-setup-requirement-asr")
         .expect("应保留识别卡片");
@@ -119,7 +119,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
             .content_scroll
             .set_offset(gpui::point(px(0.0), -shift))
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let azure_source = cx
         .debug_bounds("voice-setup-asr-source-azure")
         .expect("滚动后来源入口");
@@ -128,7 +128,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
         "来源按钮必须真正位于可点击视口内"
     );
     cx.simulate_click(azure_source.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let region = cx
         .debug_bounds("settings-voice-field-azure-region")
         .expect("应展示Azure区域输入框");
@@ -149,20 +149,20 @@ fn voice_redesign_task_layout_and_mode_persistence() {
         app.voice_settings.select_asr_model(Some(id));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update(cx, |app, _| {
         app.settings_viewport
             .content_scroll
             .set_offset(gpui::Point::default())
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let next = cx
         .debug_bounds("voice-status-next")
         .expect("应给出连接AI的下一步入口");
     cx.simulate_click(next.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("应有视口");
@@ -179,7 +179,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
             .set_offset(gpui::Point::default());
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let doubao = cx
         .debug_bounds("settings-voice-desktop-mode-doubao")
         .expect("应保留豆包模式入口");
@@ -210,7 +210,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
     );
     cx.simulate_click(doubao.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         host.read_with(cx, |app, _| app.voice_settings.values().desktop_mode()),
         DesktopVoiceMode::Doubao,
@@ -250,7 +250,7 @@ fn voice_redesign_task_layout_and_mode_persistence() {
         "返回原链路也必须保存"
     );
     cx.simulate_resize(size(px(640.0), px(700.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("应有内容视口");
@@ -320,7 +320,7 @@ fn voice_redesign_ready_voice_change_cancel_and_preferences() {
             .select_tts_model_and_voice(Some(tts.clone()), Some(voice.clone()));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         host.read_with(cx, |app, _| app.voice_settings.readiness()),
         VoiceEntryState::Ready,
@@ -343,16 +343,16 @@ fn voice_redesign_ready_voice_change_cancel_and_preferences() {
     let scroll = host.read_with(cx, |app, _| app.settings_viewport.content_scroll.clone());
     scroll.set_offset(gpui::point(
         px(0.0),
-        (viewport.top() + px(8.0) - reply.top()).max(-scroll.max_offset().height),
+        (viewport.top() + px(8.0) - reply.top()).max(-scroll.max_offset().y),
     ));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let change = cx
         .debug_bounds("settings-tts-change-voice")
         .expect("应保留声音更改入口");
     cx.simulate_click(change.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("应有视口");
@@ -364,14 +364,14 @@ fn voice_redesign_ready_voice_change_cancel_and_preferences() {
         "声音入口应把配置滚入视口，不能要求用户从顶部查找"
     );
     let scroll = host.read_with(cx, |app, _| app.settings_viewport.content_scroll.clone());
-    scroll.set_offset(gpui::point(px(0.0), -scroll.max_offset().height));
-    cx.update(|window, cx| window.draw(cx).clear());
+    scroll.set_offset(gpui::point(px(0.0), -scroll.max_offset().y));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let cancel = cx
         .debug_bounds("settings-tts-picker-cancel")
         .expect("应保留取消按钮");
     cx.simulate_click(cancel.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("settings-tts-picker").is_none(),
         "取消后必须关闭草稿选择器"
@@ -432,7 +432,7 @@ fn expand_advanced_settings(host: &gpui::Entity<MultisoulApp>, cx: &mut gpui::Vi
         .expect("高级设置开关应存在");
     cx.simulate_click(toggle.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     scroll_settings_to_bottom(cx);
     assert!(
         host.read_with(cx, |app, _| app.voice_settings.advanced_expanded()),
@@ -444,14 +444,15 @@ fn scroll_settings_to_bottom(cx: &mut gpui::VisualTestContext) {
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("内容视口");
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
 /// 手风琴同一时刻只展开一组：测试需要哪组内容就打开哪组。
@@ -465,5 +466,5 @@ fn open_group(
         cx.notify();
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 }

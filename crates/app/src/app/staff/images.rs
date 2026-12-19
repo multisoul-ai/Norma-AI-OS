@@ -94,7 +94,9 @@ pub(super) fn prepare_staff_clipboard_image(image: &gpui::Image) -> Result<Vec<u
         gpui::ImageFormat::Gif => image::ImageFormat::Gif,
         gpui::ImageFormat::Bmp => image::ImageFormat::Bmp,
         gpui::ImageFormat::Tiff => image::ImageFormat::Tiff,
-        gpui::ImageFormat::Svg => return Err("invalid_image"),
+        gpui::ImageFormat::Svg | gpui::ImageFormat::Ico | gpui::ImageFormat::Pnm => {
+            return Err("invalid_image");
+        }
     };
     let decoded =
         image::load_from_memory_with_format(image.bytes(), format).map_err(|_| "invalid_image")?;

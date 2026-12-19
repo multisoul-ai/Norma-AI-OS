@@ -270,7 +270,7 @@ impl MultisoulApp {
                                         .border_color(rgba(theme.dock_line))
                                         .bg(rgba(self.desktop_input_fill()))
                                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                                            focus.focus(window);
+                                            focus.focus(window, cx);
                                             cx.stop_propagation();
                                         })
                                         .child(
@@ -289,6 +289,8 @@ impl MultisoulApp {
                                         .debug_selector(|| "desktop-workspace-create".to_string())
                                         .label(ui::i18n::text("workspace.new_workspace"))
                                         .custom(glass_button_variant(theme, cx))
+                        .border_1()
+                        .border_color(gpui::rgba(theme.dock_line))
                                         .disabled(self.desktop_workspace.busy)
                                         .on_click(cx.listener(|app, _, window, cx| {
                                             app.create_desktop_workspace(window, cx)

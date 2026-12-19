@@ -82,7 +82,7 @@ fn desktop_workspace_dispatch_receipt_is_painted_over_shared_dock() {
         .expect("应创建 Alan");
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let dispatch = |text: &str, cx: &mut gpui::VisualTestContext| {
         project.update_in(cx, |app, window, cx| {
             let visible = app.visible_canvas_rect(window);
@@ -120,7 +120,7 @@ fn desktop_workspace_dispatch_receipt_is_painted_over_shared_dock() {
             cx.notify();
         });
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
     };
     dispatch("验证 Workspace 流星", cx);
     let overlay = cx
@@ -149,7 +149,7 @@ fn desktop_workspace_dispatch_receipt_is_painted_over_shared_dock() {
         cx.notify();
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("dispatch-receipt-effect-overlay").is_none(),
         "特效结束后宿主必须移除旧覆盖层"

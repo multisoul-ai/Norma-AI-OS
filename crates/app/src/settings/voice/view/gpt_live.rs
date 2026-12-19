@@ -403,17 +403,6 @@ fn live_action(
             .into(),
         )
         .foreground(rgba(theme.text_primary).into())
-        .border(
-            rgba(with_alpha(
-                if selected {
-                    theme.accent_blue
-                } else {
-                    theme.text_primary
-                },
-                if selected { 0x88 } else { 0x28 },
-            ))
-            .into(),
-        )
         .hover(rgba(with_alpha(theme.accent_blue, 0x36)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x48)).into());
     let label = label.into();
@@ -433,6 +422,15 @@ fn live_action(
                 )
                 .compact()
                 .custom(variant)
+                .border_1()
+                .border_color(rgba(with_alpha(
+                    if selected {
+                        theme.accent_blue
+                    } else {
+                        theme.text_primary
+                    },
+                    if selected { 0x88 } else { 0x28 },
+                )))
                 .disabled(disabled)
                 .on_click(cx.listener(move |app, _, window, cx| {
                     if !disabled {

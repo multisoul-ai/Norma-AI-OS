@@ -48,7 +48,7 @@ pub(crate) fn register_window(app: WeakEntity<MultisoulApp>, cx: &mut App) {
             .spawn(async move { load_catalog_and_cache() });
         cx.spawn(async move |cx| {
             let result = work.await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let library = cx.global_mut::<SharedMedia>();
                 match result {
                     Ok((catalog, store, paths)) => {
@@ -149,9 +149,7 @@ pub(crate) fn request(rel: &str, retry: bool, cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(event) = receiver.recv().await {
             let finished = matches!(event, DownloadEvent::Finished(_));
-            if cx.update(|cx| receive(&rel, id, event, cx)).is_err() {
-                break;
-            }
+            cx.update(|cx| receive(&rel, id, event, cx));
             if finished {
                 break;
             }

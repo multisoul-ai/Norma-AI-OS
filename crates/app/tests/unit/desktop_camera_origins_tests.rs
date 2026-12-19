@@ -66,7 +66,7 @@ fn desktop_camera_origins_use_real_layout_without_prior_bounds() {
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let workspace_bounds = cx
         .debug_bounds("desktop-workspace-content-1")
         .expect("应绘制 Beta");
@@ -91,7 +91,7 @@ fn desktop_camera_origins_use_real_layout_without_prior_bounds() {
         app.finish_desktop_zoom(window, cx);
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let project_bounds = cx
         .debug_bounds("desktop-project-area-1")
         .expect("应绘制项目 B");
@@ -191,7 +191,7 @@ fn desktop_home_project_preview_hands_off_without_resizing_jump() {
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let before = cx
         .debug_bounds("desktop-workspace-preview-0-0")
         .expect("首页必须绘制静态项目预览");
@@ -199,7 +199,7 @@ fn desktop_home_project_preview_hands_off_without_resizing_jump() {
         app.open_desktop_workspace(workspace.id.clone(), window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let after = cx
         .debug_bounds("desktop-project-area-0")
         .expect("转场首帧必须绘制项目");
@@ -246,7 +246,7 @@ fn desktop_camera_origins_reveal_filtered_keyboard_target() {
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let beta = cx
         .debug_bounds("desktop-workspace-card-1")
         .expect("应绘制 Beta");
@@ -254,7 +254,7 @@ fn desktop_camera_origins_reveal_filtered_keyboard_target() {
         app.desktop_workspace.search_query = "Alpha".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-workspace-card-1").is_none(),
         "过滤后 Beta 必须确实不可见"
@@ -316,13 +316,13 @@ fn desktop_camera_origins_preserve_directory_scroll() {
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update(cx, |app, cx| {
         app.desktop_directory_scroll
             .set_offset(gpui::point(px(0.0), px(-500.0)));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let before = cx
         .debug_bounds("desktop-workspace-card-4")
         .expect("应看到第二行目标");
@@ -356,7 +356,7 @@ fn desktop_camera_origins_preserve_directory_scroll() {
         app.finish_desktop_zoom(window, cx);
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         cx.debug_bounds("desktop-workspace-card-4"),
         Some(before),

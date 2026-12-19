@@ -23,7 +23,7 @@ Workspace crates:
 - `media_store` - GPUI/network-free media catalog, streaming integrity checks, atomic cache installs, and transfer state.
 - `tts` - GPUI/Storage/Sherpa-free TTS capability: built-in provider registry, reply-level streaming, local model policy, and remote provider protocols.
 - `analytics` - GPUI/Storage-free product analytics: typed events with allow-listed properties, offline queue, PostHog batch sink (no-op without `NORMA_POSTHOG_KEY`). Never upload commands, prompts, paths, file names, or transcripts.
-- `ui` - GPUI-facing shared UI: theme, icons, and `gpui-component` re-export (`ui::component`).
+- `ui` - GPUI-facing shared UI: theme, icons, and `gpui-kit` re-exports (`ui::component`, `ui::base`, `ui::application()`).
 - `app` - GPUI/Metal shell: window boot, menus, key bindings, canvas interaction, and terminal rendering.
 
 Core Cargo dependency direction is:
@@ -37,7 +37,7 @@ dialogue -> voice_input
 tts -> {model_store, audio}
 runtime -> {canvas, terminal, storage}
 storage -> {agent, canvas, workspace, rusqlite}
-ui -> {gpui, gpui-component}
+ui -> {gpui, gpui-kit}
 ```
 
 `brain` must not depend on `gpui`, `runtime`, `storage`, `ui`, or `agent`; `agent` must not depend on `brain`. `asr`, `voice_input`, `model_store`, `tts`, `canvas`, `terminal`, and `runtime` must remain free of GPUI dependencies and should stay independently testable. `asr` may host engine/network-specific providers but must remain free of Storage and Keychain. `tts` remains free of Sherpa; local engine configuration belongs in `voice_sherpa`, and remote TTS networking is allowed only below `tts::providers`. `model_store` and `tts` must not depend on app/runtime/storage/ui.
@@ -53,14 +53,14 @@ ui -> {gpui, gpui-component}
 - **Keep live video wallpaper low-copy**: live video frames must not go through per-frame CPU RGBA/`RenderImage`/`img()` rendering; decode 420f IOSurface-backed buffers off the GPUI shared executor and paint with `surface()`. Enforced by [`scripts/check-video-wallpaper-performance.py`](scripts/check-video-wallpaper-performance.py).
 - **Never block the GPUI foreground path**: voice finalization, LLM planning/refine, recognizer joins, network/file IO, long sleeps, and CPU-heavy work must run on `background_executor` or a background thread; foreground code should only update state and perform runtime/UI side effects.
 - **Quit on last window close**: GPUI on macOS does not quit the process automatically when the last window closes. `main.rs` must register `cx.on_window_closed(|cx| { if cx.windows().is_empty() { cx.quit(); } }).detach()` inside the `Application::run` closure, before `open_window`. Omitting this leaves the process running invisibly in the background after the user closes the window.
-- **Pinned libraries require verification**: `gpui =0.2.2`, `gpui-component =0.5.1`, and `alacritty_terminal =0.26` are pinned. Upgrade only after checking API compatibility.
+- **Pinned libraries require verification**: `gpui =0.3.0`, `gpui-kit =1.0.0` (`gpui-component 1.0.0`), and `alacritty_terminal =0.26` are pinned. Upgrade only after checking API compatibility.
 - **Prefer gpui-component for GUI**: in `crates/app` / `crates/ui`, use `ui::component` (Longbridge) before hand-rolling controls with bare `div()`; see [`docs/references/gpui-component.md`](docs/references/gpui-component.md). Call `ui::init_components(cx)` at app entry (already done in `run_norma_os` / `MultisoulApp::build`).
 - **用户可见文案必须国际化**：UI（含抽屉、状态、空态、占位符、tooltip）及后端产生的用户提示/错误都须支持中英文，禁止硬编码；域层保留结构化状态与错误参数，在展示边界翻译，不得为翻译反向依赖 UI。使用 `ui::i18n::text/format` 渲染即时文案，`LocalizedText` 保留缓存提示的键与参数，`input_placeholder` 使已有输入框随语言更新；用户内容与原始诊断不翻译。同步维护 `crates/ui/locales/` 双语键和占位符，运行 `python3 scripts/check-i18n.py`、`python3 scripts/test-i18n.py` 及双语定向验收。
 - **Interactive controls require visible states**: menus, buttons, clickable rows, and similar controls must implement every applicable hover, pressed, keyboard-focus, selected/toggled, and disabled state. Hover must remain visibly distinct across all themes; follow [`docs/quality/ui-interaction-feedback.md`](docs/quality/ui-interaction-feedback.md).
 - **菜单与选择器优先 Google Material 设计哲学**：清晰层级、紧凑触发器、可搜索浮层、柔和语义色；区分已选值与键盘浏览，保留 macOS 键盘习惯。浅色/深色均须真实 App 验收；见 [`docs/design-docs/material-menus.md`](docs/design-docs/material-menus.md)。
 - **其余页面与交互遵循 Apple 设计哲学**：以 Apple Human Interface Guidelines 和 macOS 原生体验为设计基线，优先清晰层级、内容优先、直接操作、即时反馈、一致性与可访问性；新增或改版 UI 时须在方案和验收标准中说明这些原则如何落地，具体要求见 §8。
 - **Consult GPUI skills first**: when writing GPUI code, load local `gpui-*` skills, then adapt to the pinned GPUI version; still prefer the component library when it covers the need.
-- **Rounded child surfaces need explicit ownership**: GPUI 0.2.2's `overflow_hidden()` uses a rectangular content mask. An opaque full-size `div`, `img`, or `surface` inside a rounded container must draw its exposed outer radii itself, or be partitioned away from the corner squares; protect the behavior with an automated test.
+- **Rounded child surfaces need explicit ownership**: GPUI 0.3.0's `overflow_hidden()` uses a rectangular content mask. An opaque full-size `div`, `img`, or `surface` inside a rounded container must draw its exposed outer radii itself, or be partitioned away from the corner squares; protect the behavior with an automated test.
 - **New configurable app shortcuts must appear in Settings**: register them in `shortcuts.rs` and support recording/restoring them in Settings → Keyboard Shortcuts.
 - **旧 e2e 套件已移除**：用户流程使用受影响 crate 的单元/集成测试与真实 App 验收；原型浏览器测试归各自原型目录维护。
 - **按实际行为验收**：使用受影响 crate 的单元/集成测试；`TestAppContext`/`simulate_click` 不等于启动真实 `.app`，要求真实程序的流程须操作真实 App 并检查最终结果。
@@ -238,11 +238,11 @@ Choose the smallest sufficient implementation and verification flow from [`docs/
 | 用户只描述效果、不知道术语 | `.agents/skills/animation-vocabulary` | 在设计记录中使用准确的动效术语，避免含糊需求直接进入实现。 |
 | 视觉方向尚未确定且需要比较方案 | `.agents/skills/apple-design` | 先在隔离原型中比较方向，待选择后才进入生产页面。 |
 
-每个上述页面任务的方案或验收记录都必须写出“参考的 skill、采纳或拒绝的关键设计决策、对应的 GPUI 实现/验证方式”。这些 skill 的 CSS、Pointer Events 或 Web 动画 API 示例只用于传达设计与交互原则；实现前仍须按本文件的 GPUI skill 路由验证 `gpui =0.2.2`、`gpui-component =0.5.1` 与邻近代码，不能直接照搬 Web API。
+每个上述页面任务的方案或验收记录都必须写出“参考的 skill、采纳或拒绝的关键设计决策、对应的 GPUI 实现/验证方式”。这些 skill 的 CSS、Pointer Events 或 Web 动画 API 示例只用于传达设计与交互原则；实现前仍须按本文件的 GPUI skill 路由验证 `gpui =0.3.0`、`gpui-kit =1.0.0` 与邻近代码，不能直接照搬 Web API。
 - GPUI code belongs in `app` and `ui`.
 - Prefer `ui::component` (gpui-component) for buttons, inputs, dialogs, and similar controls; do not reinvent them unless the library lacks the capability or the surface is domain-specific (canvas/terminal).
 - Before changing GPUI API usage, elements, styling, actions, async tasks, entities, tests, troubleshooting, or code quality patterns, consult the installed skills from `cnwzhu/gpui-skills`: `gpui-fundamentals`, `gpui-init`, `gpui-elements`, `gpui-styling`, `gpui-actions`, `gpui-async`, `gpui-entities`, `gpui-testing`, `gpui-troubleshooting`, `gpui-patterns`, and `gpui-code-quality`.
-- Treat the skills as the reference for GPUI idioms, but verify against pinned `gpui =0.2.2` / `gpui-component =0.5.1` and nearby code before committing.
+- Treat the skills as the reference for GPUI idioms, but verify against pinned `gpui =0.3.0` / `gpui-kit =1.0.0` and nearby code before committing.
 - Keep domain behavior in pure structs/functions so tests can run without opening a window.
 - Canvas coordinates and screen coordinates are separate. Convert through `Viewport`.
 - Node movement takes canvas-space deltas; app-layer pointer movement must divide by zoom.

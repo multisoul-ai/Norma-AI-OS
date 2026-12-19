@@ -169,6 +169,7 @@ fn test_voice_text_input_auto_saves_only_after_ime_unmark() {
 
     for key in ["enter", "escape"] {
         let event = KeyDownEvent {
+            prefer_character_input: false,
             keystroke: Keystroke {
                 modifiers: Modifiers::default(),
                 key: key.to_string(),
@@ -255,7 +256,7 @@ fn test_voice_text_input_untouched_api_key_enter_preserves_saved_secret() {
     });
     cx.update(|window, cx| {
         input.update(cx, |input, cx| {
-            input.focus_handle.focus(window);
+            input.focus_handle.focus(window, cx);
             input.submit(window, cx);
         });
     });
@@ -276,7 +277,7 @@ fn test_voice_text_input_untouched_api_key_enter_preserves_saved_secret() {
     });
     cx.update(|window, cx| {
         input.update(cx, |input, cx| {
-            input.focus_handle.focus(window);
+            input.focus_handle.focus(window, cx);
             input.replace_and_mark_text_in_range(None, "n", Some(1..1), window, cx);
             input.replace_and_mark_text_in_range(None, "", Some(0..0), window, cx);
             input.submit(window, cx);
@@ -322,7 +323,7 @@ fn test_voice_text_input_escape_clears_api_key_entity_after_autosave() {
     });
     cx.update(|window, cx| {
         input.update(cx, |input, cx| {
-            input.focus_handle.focus(window);
+            input.focus_handle.focus(window, cx);
             input.replace_text_in_range(None, "escape-test-key", window, cx);
         });
     });
@@ -441,7 +442,7 @@ fn test_voice_text_input_empty_required_submit_keeps_focus_and_valid_baseline() 
 
     cx.update(|window, cx| {
         input.update(cx, |input, cx| {
-            input.focus_handle.focus(window);
+            input.focus_handle.focus(window, cx);
             input.selected_range = 0..input.content.len();
             input.replace_text_in_range(None, "", window, cx);
             input.submit(window, cx);

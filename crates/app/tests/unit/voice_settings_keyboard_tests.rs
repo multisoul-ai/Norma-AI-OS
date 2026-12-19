@@ -37,8 +37,8 @@ fn voice_redesign_actions_support_keyboard_and_mouse() {
         let view = cx.new(|_| ActionFixture(activations.clone()));
         ui::component::Root::new(view, window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, _| window.focus_next());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.focus_next(cx));
     cx.simulate_keystrokes("tab escape");
     assert_eq!(activations.get(), 0, "Escape 不能执行设置操作");
     cx.simulate_keystrokes("enter");
@@ -96,17 +96,17 @@ fn voice_redesign_switch_supports_keyboard_and_mouse() {
         let view = cx.new(|_| SwitchFixture(value.clone(), calls.clone()));
         ui::component::Root::new(view, window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, _| window.focus_next());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.focus_next(cx));
     cx.simulate_keystrokes("tab escape");
     assert_eq!(calls.get(), 0, "Escape 不能切换播报开关");
     cx.simulate_keystrokes("space");
     assert!(value.get(), "空格应开启实际受控值");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("enter");
     assert!(!value.get(), "重绘后 Enter 应关闭，不得使用上次的过期值");
     assert_eq!(calls.get(), 2, "两种键盘激活必须各执行一次");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let toggle = cx
         .debug_bounds("voice-keyboard-switch")
         .expect("应保留开关");

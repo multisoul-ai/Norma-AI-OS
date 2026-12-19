@@ -108,7 +108,7 @@ impl MultisoulApp {
                 .id("desktop-project-switcher")
                 .debug_selector(|| "desktop-project-switcher".to_string())
                 .flex()
-                .flex_shrink()
+                .flex_shrink_1()
                 .min_w(px(0.0))
                 .items_center()
                 .gap(px(6.0))
@@ -210,18 +210,16 @@ fn project_switch_button(id: &str, selected: bool, theme: ui::Theme, cx: &gpui::
                     })
                     .into(),
                 )
-                .border(
-                    rgba(if selected {
-                        with_alpha(theme.accent_cyan, 0x90)
-                    } else {
-                        0x00000000
-                    })
-                    .into(),
-                )
                 .foreground(rgba(theme.text_primary).into())
                 .hover(rgba(with_alpha(theme.accent_cyan, 0x3c)).into())
                 .active(rgba(with_alpha(theme.accent_cyan, 0x62)).into()),
         )
+        .border_1()
+        .border_color(rgba(if selected {
+            with_alpha(theme.accent_cyan, 0x90)
+        } else {
+            0x00000000
+        }))
 }
 
 #[cfg(test)]

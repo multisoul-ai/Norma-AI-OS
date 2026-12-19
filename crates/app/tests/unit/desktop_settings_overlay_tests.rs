@@ -38,11 +38,11 @@ fn desktop_settings_overlay_fits_window_and_reflows_themes() {
         app.finish_desktop_zoom(window, cx);
         app.desktop_workspace.sessions[&(workspace.id.clone(), area.id.clone())].clone()
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let settings = cx.debug_bounds("toolbar-settings").expect("应有设置按钮");
     cx.simulate_click(settings.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let overlay = cx.debug_bounds("settings-overlay").expect("应打开设置");
     assert_eq!(
         overlay.origin,
@@ -66,7 +66,7 @@ fn desktop_settings_overlay_fits_window_and_reflows_themes() {
         .debug_bounds("settings-section-themes")
         .expect("主题应保留独立菜单");
     cx.simulate_click(themes.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("settings-theme-group-light").is_none(),
         "取消浅色后不能留下空的浅色分组标题"
@@ -83,7 +83,7 @@ fn desktop_settings_overlay_fits_window_and_reflows_themes() {
         .expect("应展示第三个主题");
     assert_eq!(wide.top(), wide_last.top(), "宽窗口的三个主题应同排");
     cx.simulate_resize(size(px(700.0), px(700.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let medium = cx
         .debug_bounds("settings-theme-ink-black")
         .expect("中窗口应展示主题");
@@ -100,7 +100,7 @@ fn desktop_settings_overlay_fits_window_and_reflows_themes() {
         "中窗口第三张卡应移到下一行"
     );
     cx.simulate_resize(size(px(420.0), px(520.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let first = cx
         .debug_bounds("settings-theme-ink-black")
         .expect("窄窗口应展示主题");
@@ -120,10 +120,10 @@ fn desktop_settings_overlay_fits_window_and_reflows_themes() {
     });
     project.update_in(cx, |app, window, cx| {
         app.toggle_settings_panel(cx);
-        app.focus_handle.focus(window);
+        app.focus_handle.focus(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("escape");
     project.update(cx, |app, _| {
         assert!(!app.settings_panel.open, "窗口级设置应支持Esc关闭")

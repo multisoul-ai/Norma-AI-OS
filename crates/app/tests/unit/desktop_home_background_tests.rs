@@ -39,7 +39,7 @@ fn desktop_home_global_wallpaper_and_brand_hierarchy() {
             app.desktop_workspace.workspaces = catalog.list().expect("应加载目录");
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let wallpaper = cx
             .debug_bounds("desktop-home-wallpaper")
             .expect("应显示壁纸");

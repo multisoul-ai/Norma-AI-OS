@@ -8,6 +8,7 @@ use ui::Theme;
 
 pub(super) fn settings_shadow(theme: Theme) -> Vec<BoxShadow> {
     vec![BoxShadow {
+        inset: false,
         color: rgba(with_alpha(theme.shadow_color, 0xb0)).into(),
         offset: point(px(0.0), px(32.0)),
         blur_radius: px(72.0),

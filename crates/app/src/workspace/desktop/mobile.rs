@@ -27,32 +27,23 @@ pub(crate) fn ensure(
 ) -> Task<Result<Entity<MultisoulApp>, String>> {
     let database = database.to_path_buf();
     cx.spawn(async move |cx| {
-        let existing = cx
-            .update(|cx| session(&database, &area, cx))
-            .map_err(|e| e.to_string())?;
+        let existing = cx.update(|cx| session(&database, &area, cx));
         if let Some(existing) = existing {
             return Ok(existing);
         }
-        let hosts = cx
-            .update(|cx| super::sessions::hosts(&database, cx))
-            .map_err(|e| e.to_string())?;
+        let hosts = cx.update(|cx| super::sessions::hosts(&database, cx));
         if hosts.len() != 1 {
             return Err("desktop_host_unavailable".into());
         }
         let host = hosts[0].clone();
         let key = (area.desktop_workspace_id.clone(), area.id.clone());
         let deadline = Instant::now() + Duration::from_secs(20);
-        let claimed = host
-            .update(cx, |app, _| {
-                app.desktop_workspace.loading_area_ids.insert(key.clone())
-            })
-            .map_err(|e| e.to_string())?;
+        let claimed = host.update(cx, |app, _| {
+            app.desktop_workspace.loading_area_ids.insert(key.clone())
+        });
         if !claimed {
             loop {
-                if let Some(existing) = cx
-                    .update(|cx| session(&database, &area, cx))
-                    .map_err(|e| e.to_string())?
-                {
+                if let Some(existing) = cx.update(|cx| session(&database, &area, cx)) {
                     return Ok(existing);
                 }
                 if Instant::now() >= deadline {
@@ -63,9 +54,7 @@ pub(crate) fn ensure(
                     .await;
             }
         }
-        let paths = host
-            .read_with(cx, |app, _| app.database_paths.clone())
-            .map_err(|e| e.to_string())?;
+        let paths = host.read_with(cx, |app, _| app.database_paths.clone());
         let load_area = area.clone();
         let prepared = cx
             .background_executor()
@@ -101,6 +90,5 @@ pub(crate) fn ensure(
             cx.notify();
             Ok(session)
         })
-        .map_err(|e| e.to_string())?
     })
 }

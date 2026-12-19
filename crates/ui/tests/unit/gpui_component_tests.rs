@@ -1,7 +1,7 @@
-//! gpui-component 集成冒烟：确认 init 与 Button 构造在钉死的 gpui 0.2.2 下可用。
+//! gpui-component 集成冒烟：确认 init 与 Button 构造在钉死的 gpui 0.3.0 / gpui-kit 1.0.0 下可用。
 
+use crate::component::button::Button;
 use gpui::{rgba, TestAppContext};
-use gpui_component::button::Button;
 
 use crate::{init_components, sync_component_theme, Theme, ThemeId};
 
@@ -85,7 +85,61 @@ fn sync_component_theme_aligns_input_text_with_norma_theme() {
             rgba(0xffffffff).into(),
             "浅色克隆弹窗的正文色不得继续沿用深色系统主题的纯白色"
         );
+        assert_eq!(
+            component_theme.tokens.foreground,
+            gpui::Hsla::from(rgba(norma_theme.text_primary)).into(),
+            "sync_component_theme 必须通过 Theme::update 同步 tokens，供 Dialog/Button/Input 读取"
+        );
+        assert_eq!(
+            cx.global::<crate::base::Theme>().appearance,
+            crate::base::ThemeAppearance::Light,
+            "sync_component_theme 必须同步 gpui-base 全局主题明暗"
+        );
     });
+}
+
+/// 场景：gpui-kit 1.0 使用 rust-i18n 4.x，Norma ui 使用 3.x；切换语言须同时更新两套全局 locale。
+///
+/// 数据构造：初始切到 `Locale::En`，再切到 `Locale::ZhCn`，最后恢复 `Locale::En`。
+/// 执行过程：依次调用 `Locale::apply()` 并读取 `Locale::current()` 与 `crate::component::locale()`。
+///
+/// 预期结果：
+///   - 正断言：切到 `ZhCn` 后 `Locale::current() == ZhCn` 且 `component::locale() == "zh-CN"`。
+///   - 负断言：产品 locale 不得停留在 `"en"`。
+#[test]
+fn locale_apply_updates_both_ui_and_component_i18n() {
+    use crate::i18n::Locale;
+    use std::sync::Mutex;
+    static LOCALE_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCALE_LOCK.lock().expect("获取 locale 测试锁");
+    Locale::En.apply();
+    Locale::ZhCn.apply();
+    assert_eq!(
+        Locale::current(),
+        Locale::ZhCn,
+        "Norma ui 自身的 rust-i18n 3.x locale 必须同步切到 zh-CN"
+    );
+    assert_eq!(
+        &*crate::component::locale(),
+        "zh-CN",
+        "gpui-component 1.0 的 rust-i18n 4.x locale 必须同步切到 zh-CN"
+    );
+    assert_ne!(
+        Locale::current(),
+        Locale::En,
+        "应用 zh-CN 后产品 locale 不得停留在英文"
+    );
+    Locale::En.apply();
+    assert_eq!(
+        Locale::current(),
+        Locale::En,
+        "恢复 en 后 ui locale 应回到 En"
+    );
+    assert_eq!(
+        &*crate::component::locale(),
+        "en",
+        "恢复 en 后 component locale 应回到 en"
+    );
 }
 
 /// 场景：深色主题的浅亮强调按钮不能继续叠白色文字。
@@ -109,10 +163,19 @@ fn dark_accent_button_foregrounds_remain_readable() {
     cx.update(|cx| {
         for id in ThemeId::ALL {
             sync_component_theme(id, cx);
-            let colors = &crate::component::Theme::global(cx).colors;
-            let foreground = luminance(colors.primary_foreground);
-            for background_color in [colors.primary, colors.primary_hover, colors.primary_active] {
-                let background = luminance(background_color);
+            let component_theme = crate::component::Theme::global(cx);
+            let foreground = luminance(component_theme.colors.button_primary_foreground);
+            for token in [
+                component_theme.tokens.button_primary,
+                component_theme.tokens.button_primary_hover,
+                component_theme.tokens.button_primary_active,
+            ] {
+                assert_eq!(
+                    token.background,
+                    gpui::Background::from(token.color),
+                    "{id:?} button_primary token.background 必须同步为纯色"
+                );
+                let background = luminance(token.color);
                 let ratio =
                     (background.max(foreground) + 0.05) / (background.min(foreground) + 0.05);
                 assert!(
@@ -121,7 +184,8 @@ fn dark_accent_button_foregrounds_remain_readable() {
                 );
             }
             assert_ne!(
-                colors.primary, colors.primary_foreground,
+                component_theme.tokens.button_primary.color,
+                component_theme.colors.button_primary_foreground,
                 "{id:?} 文字不能融入强调底色"
             );
         }
@@ -148,19 +212,22 @@ fn primary_button_feedback_is_visible_across_current_themes() {
     cx.update(|cx| {
         for id in ThemeId::ALL {
             sync_component_theme(id, cx);
-            let colors = &crate::component::Theme::global(cx).colors;
+            let tokens = &crate::component::Theme::global(cx).tokens;
+            let rest = tokens.button_primary.color;
+            let hover = tokens.button_primary_hover.color;
+            let active = tokens.button_primary_active.color;
             // 9 levels out of 255 rejects the observed 2-level silver hover.
             let minimum = 9.0 / 255.0;
             assert!(
-                distance(colors.primary, colors.primary_hover) >= minimum,
+                distance(rest, hover) >= minimum,
                 "{id:?} hover 必须明显区别于静止状态"
             );
             assert!(
-                distance(colors.primary_hover, colors.primary_active) >= minimum,
+                distance(hover, active) >= minimum,
                 "{id:?} pressed 不能与 hover 近似相同"
             );
-            assert_eq!(colors.primary_hover.a, 1.0, "{id:?} hover 不得透出壁纸");
-            assert_eq!(colors.primary_active.a, 1.0, "{id:?} pressed 不得透出壁纸");
+            assert_eq!(hover.a, 1.0, "{id:?} hover 不得透出壁纸");
+            assert_eq!(active.a, 1.0, "{id:?} pressed 不得透出壁纸");
         }
     });
 }

@@ -89,7 +89,6 @@ fn mode_tab(
             .into(),
         )
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba(0x00000000).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0x25)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x38)).into());
     div()

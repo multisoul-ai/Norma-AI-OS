@@ -42,7 +42,7 @@ fn staff_dispatched_proposal_is_compact() {
     });
     cx.simulate_resize(size(px(900.), px(700.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let card = cx
         .debug_bounds("staff-proposal-card-1")
         .expect("proposal card");
@@ -84,7 +84,7 @@ fn staff_norma_prose_height_covers_wrapped_lines() {
     for width in [520., 700., 900., 1100.] {
         cx.simulate_resize(size(px(width), px(700.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let body = cx
             .debug_bounds("staff-message-body-0")
             .expect("body bounds");
@@ -187,7 +187,7 @@ fn staff_norma_paragraphs_reserve_height_before_proposal() {
     for width in [320., 520., 900., 320.] {
         cx.simulate_resize(size(px(width), px(240.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let prose = cx.debug_bounds("staff-message-body-0").expect("Norma正文");
         let card = cx
             .debug_bounds("staff-proposal-card-1")
