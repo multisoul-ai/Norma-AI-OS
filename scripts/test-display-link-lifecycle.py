@@ -14,23 +14,15 @@ This guard fails loudly instead of silently skipping:
 3. Confirms no custom `CVDisplayLink` implementation was re-introduced under
    `vendor/gpui*` without its own lifecycle probe.
 """
-import importlib.util
 import re
 from pathlib import Path
+
+from rust_tokens import rust_tokens
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCKFILE = ROOT / "Cargo.lock"
 APPLE_DISPLAY_LINK = ROOT / "vendor/gpui_platform_apple-0.3.0/src/display_link.rs"
 MIN_VERSION = (0, 3, 0)
-
-
-def load_rust_tokenizer():
-    spec = importlib.util.spec_from_file_location(
-        "check_resource_lifecycle", ROOT / "scripts/check-resource-lifecycle.py"
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.tokens
 
 
 def drop_impl_contains_invalidate(code) -> bool:
@@ -83,7 +75,7 @@ def main() -> int:
         raise AssertionError(f"missing expected file: {APPLE_DISPLAY_LINK.relative_to(ROOT)}")
 
     source = APPLE_DISPLAY_LINK.read_text(encoding="utf-8")
-    code = load_rust_tokenizer()(source)
+    code = [token for _, token in rust_tokens(source) if not token.startswith("//")]
     if not drop_impl_contains_invalidate(code):
         raise AssertionError("impl Drop for DisplayLink must call self.invalidate() inside its body")
     joined = " ".join(code)
