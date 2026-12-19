@@ -24,6 +24,7 @@ mod runtime_support;
 pub(crate) mod session_restore;
 pub mod session_snapshot;
 pub mod snapshot;
+pub mod split_flow;
 pub mod startup_watch;
 mod zcode_launch;
 
@@ -45,3 +46,7 @@ pub use preview::PreviewSpawnError;
 pub use route::{route, InputEvent, Route};
 pub use runtime::{Runtime, TerminalInputLease, DEFAULT_TERMINAL_SHELL};
 pub use session_restore::merge_session_checkpoints;
+pub use split_flow::{
+    PendingSplitMode, PendingSplitSession, SplitAvailability, SplitCardKind, SplitFlowOutcome,
+    SplitFlowState, SplitRejection, SplitRequest,
+};

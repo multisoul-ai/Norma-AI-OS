@@ -83,6 +83,7 @@ pub fn render_canvas(
     // 底部弹出菜单打开时计算屏幕矩形；关闭时为 None（不做遮挡过滤）。
     let layout_menu_rect = layout_menu_screen_rect(app.interaction.layout_menu_open, win_w, win_h);
     let command_menu_rect = app.command_panel_rect(win_w, win_h);
+    let split_picker_rect = app.split_picker_screen_rect(win_w, win_h);
     let mut visible_nodes = 0usize;
     let mut snake_nodes = 0usize;
     let node_ids: Vec<NodeId> = app.runtime.document.nodes().iter().map(|n| n.id).collect();
@@ -356,6 +357,7 @@ pub fn render_canvas(
             );
             browser_content_occluded_by_overlay(content_rect, layout_menu_rect)
                 || browser_content_occluded_by_overlay(content_rect, command_menu_rect)
+                || browser_content_occluded_by_overlay(content_rect, split_picker_rect)
         };
         let card_body = card.body(
             &node,
@@ -432,6 +434,7 @@ pub fn render_canvas(
             ));
         }
     }
+    node_elems.extend(app.render_split_overlay(vp, win_w, win_h, window, cx));
 
     if CANVAS_OPEN_RENDER_PENDING.swap(false, Ordering::AcqRel) {
         tracing::info!(

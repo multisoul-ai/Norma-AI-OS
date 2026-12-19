@@ -119,6 +119,7 @@ mod layout_actions;
 pub(crate) mod layout_menu;
 mod lifecycle;
 mod render;
+pub(crate) mod split_picker;
 mod state;
 #[cfg(target_os = "macos")]
 pub(crate) mod video_decoder;

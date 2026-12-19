@@ -341,6 +341,9 @@ impl MultisoulApp {
             cx.notify();
             return;
         }
+        if self.handle_split_flow_key_down(ev, window, cx) {
+            return;
+        }
 
         if let Some(command) = self.shortcuts.command_for_keystroke(&ev.keystroke) {
             if command == ShortcutCommandId::VoiceInteraction {
