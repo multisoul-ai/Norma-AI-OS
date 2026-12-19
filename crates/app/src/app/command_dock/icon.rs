@@ -15,7 +15,7 @@ pub(super) fn dock_item_icon(item: &CommandSuggestion) -> ToolbarIcon {
     }
 }
 
-fn agent_icon(profile: AgentProfile) -> ToolbarIcon {
+pub(crate) fn agent_icon(profile: AgentProfile) -> ToolbarIcon {
     match profile {
         AgentProfile::Codex => ToolbarIcon::Codex,
         AgentProfile::Claude => ToolbarIcon::Claude,

@@ -46,6 +46,8 @@ pub(crate) enum ShortcutCommandId {
     NewHermesAgent,
     NewAntigravityAgent,
     DeleteCard,
+    SplitRight,
+    SplitDown,
     ReflowLayout,
     ToggleMasterLayout,
     ExitFocus,

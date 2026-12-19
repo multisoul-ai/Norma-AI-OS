@@ -34,6 +34,8 @@ pub(super) fn shortcut_command_name(command: ShortcutCommandId) -> &'static str 
         ShortcutCommandId::NewHermesAgent => "new_hermes_agent",
         ShortcutCommandId::NewAntigravityAgent => "new_antigravity_agent",
         ShortcutCommandId::DeleteCard => "delete_card",
+        ShortcutCommandId::SplitRight => "split_right",
+        ShortcutCommandId::SplitDown => "split_down",
         ShortcutCommandId::ReflowLayout => "reflow_layout",
         ShortcutCommandId::ToggleMasterLayout => "toggle_master_layout",
         ShortcutCommandId::ExitFocus => "exit_focus",

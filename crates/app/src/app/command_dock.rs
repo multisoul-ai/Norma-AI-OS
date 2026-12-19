@@ -6,6 +6,7 @@ mod icon;
 mod keys;
 mod motion;
 mod view;
+pub(crate) use icon::agent_icon;
 pub(crate) use view::{command_dock_surface, DOCK_RADIUS};
 
 use super::{AppScreen, MultisoulApp, NewBrowser, NewTerminal};
@@ -96,6 +97,7 @@ impl MultisoulApp {
                     state.selected = 0;
                     state.scroll.scroll_to_item(0);
                     app.interaction.layout_menu_open = false;
+                    app.interaction.close_split_flow();
                     state.set_visible(true);
                     state.error = None;
                     if !state.pending_reply {
@@ -113,6 +115,7 @@ impl MultisoulApp {
                     app.runtime.focus.exit_to_canvas();
                     app.interaction.space_held = false;
                     app.interaction.layout_menu_open = false;
+                    app.interaction.close_split_flow();
                     app.interaction.close_new_menu();
                     if let Some(state) = &mut app.command_dock {
                         state.set_visible(true);

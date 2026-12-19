@@ -142,6 +142,9 @@ pub(super) fn on_mouse_down(
         app.interaction.close_layout_menu();
         cx.notify();
     }
+    if app.interaction.close_split_flow() {
+        cx.notify();
+    }
     if app.agent_queue_ui.open_node_id().is_some() {
         app.agent_queue_ui.close();
         cx.notify();

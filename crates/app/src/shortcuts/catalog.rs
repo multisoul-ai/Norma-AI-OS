@@ -226,6 +226,20 @@ const DEFAULT_SHORTCUT_ENTRIES: &[ShortcutEntry] = &[
         Some("cmd-d"),
     ),
     entry(
+        ShortcutCommandId::SplitRight,
+        "settings.layout",
+        "shortcuts.split_right",
+        "shortcuts.split_the_active_card_to_the_right_and_choose_a_card",
+        Some("cmd-r"),
+    ),
+    entry(
+        ShortcutCommandId::SplitDown,
+        "settings.layout",
+        "shortcuts.split_down",
+        "shortcuts.split_the_active_card_downward_and_choose_a_card",
+        Some("cmd-shift-r"),
+    ),
+    entry(
         ShortcutCommandId::ReflowLayout,
         "settings.layout",
         "shortcuts.reflow_layout",
