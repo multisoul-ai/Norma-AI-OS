@@ -36,7 +36,7 @@ impl Budget {
         let nanos =
             (pcm.bytes.len() as u64 / 2 * 1_000_000_000).div_ceil(u64::from(pcm.sample_rate_hz));
         self.0
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |held| {
                 held.checked_add(nanos)
                     .filter(|total| *total <= LIMIT_NANOS)
             })

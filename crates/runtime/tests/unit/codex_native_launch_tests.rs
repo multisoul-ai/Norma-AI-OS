@@ -412,10 +412,8 @@ fn skip_update_prompt(
                 *last_down = Some(Instant::now());
             }
         }
-        1 if screen.contains("› 2.") => {
-            if live.input(key(terminal::Key::Enter)).is_ok() {
-                *stage = 2;
-            }
+        1 if screen.contains("› 2.") && live.input(key(terminal::Key::Enter)).is_ok() => {
+            *stage = 2;
         }
         _ => {}
     }

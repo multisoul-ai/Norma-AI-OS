@@ -53,11 +53,7 @@ pub(crate) fn evaluate_voice_readiness(inputs: VoiceReadinessInputs) -> VoiceEnt
     if let Some((completed, total)) = inputs.model_install_progress {
         let completed = u128::from(completed);
         let total = u128::from(total);
-        let percent = if total == 0 {
-            0
-        } else {
-            ((completed.min(total) * 100) / total) as u8
-        };
+        let percent = (completed.min(total) * 100).checked_div(total).unwrap_or(0) as u8;
         return VoiceEntryState::SettingUp { percent };
     }
 

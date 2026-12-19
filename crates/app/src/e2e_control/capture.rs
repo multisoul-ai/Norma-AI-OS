@@ -74,7 +74,7 @@ pub(super) unsafe fn rgba_pixels(image: *mut c_void) -> Result<(u32, u32, Vec<u8
         CGContextDrawImage(context, rect, image);
         CGContextRelease(context);
     }
-    for pixel in buffer.chunks_exact_mut(4) {
+    for pixel in buffer.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
         if alpha > 0 && alpha < 255 {
             for channel in &mut pixel[..3] {
