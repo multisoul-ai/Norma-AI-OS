@@ -334,10 +334,12 @@ impl AcpSession {
                             &id,
                             &method,
                             &params,
-                            staff_gate.as_ref(),
-                            &self.cwd,
-                            deny_all,
-                            self.kind,
+                            permission::PermissionCtx {
+                                staff: staff_gate.as_ref(),
+                                cwd: &self.cwd,
+                                deny_all,
+                                backend: self.kind,
+                            },
                             &mut |item| {
                                 progress(&item);
                                 sink(item);

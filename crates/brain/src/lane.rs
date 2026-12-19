@@ -2,9 +2,11 @@
 
 pub mod prompt;
 mod session;
-mod staff;
+pub mod staff;
 mod staff_images;
 pub(crate) mod staff_pool;
 mod staff_prompt;
 mod staff_stream;
+pub mod summarizer;
 pub mod worker;
+pub mod workspace_prompt;

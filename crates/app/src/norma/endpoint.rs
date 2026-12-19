@@ -21,6 +21,7 @@ mod routing;
 mod staff;
 mod task_control;
 mod task_dispatch;
+mod workspace_staff;
 
 #[cfg(test)]
 pub(crate) use routing::allows_sole_target_fallback;
@@ -78,6 +79,7 @@ struct RoutedTargets {
 pub(crate) struct NormaEndpointHost {
     listener: NormaSocketListener,
     routes: WorkspaceRouteIndex<WorkspaceTarget>,
+    desktop_hosts: std::collections::BTreeMap<String, WeakEntity<MultisoulApp>>,
     task_store: Option<storage::OrchestrationTaskRouteStore>,
 }
 
@@ -88,9 +90,23 @@ impl NormaEndpointHost {
         Ok(Self {
             listener: NormaSocketListener::bind(socket_path)?,
             routes: WorkspaceRouteIndex::default(),
+            desktop_hosts: std::collections::BTreeMap::new(),
             task_store: None,
         })
     }
+}
+
+pub(crate) fn register_desktop_host(
+    desktop_workspace_id: &str,
+    app: WeakEntity<MultisoulApp>,
+    cx: &mut App,
+) {
+    if !cx.has_global::<NormaEndpointHost>() {
+        return;
+    }
+    cx.global_mut::<NormaEndpointHost>()
+        .desktop_hosts
+        .insert(desktop_workspace_id.to_owned(), app);
 }
 
 pub(crate) fn attach_task_store(store: storage::OrchestrationTaskRouteStore, cx: &mut App) {
@@ -373,6 +389,10 @@ fn dispatch_request(server_request: NormaServerRequest, cx: &mut App) {
             "App 全局编排健康检查尚未完成",
             true,
         ));
+        return;
+    }
+    if workspace_staff::handles(request.command.brain_op()) {
+        workspace_staff::dispatch(request, response, cx);
         return;
     }
     if let Some(denied) = brain_authorization_error(&request, cx) {

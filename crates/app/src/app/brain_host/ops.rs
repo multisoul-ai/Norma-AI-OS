@@ -26,6 +26,23 @@ fn output(value: serde_json::Value) -> OpResult {
 }
 
 impl MultisoulApp {
+    /// 前台 Command Dock / 语音转交请求（D17）：存在活跃桌面工作空间时收敛到工作空间常驻幕僚单会话。
+    pub(crate) fn handoff_to_workspace_staff(
+        &mut self,
+        request: String,
+        cx: &mut Context<Self>,
+    ) -> Result<agent::AdapterResult, agent::AdapterError> {
+        if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
+            return host.update(cx, |host, cx| host.handoff_to_workspace_staff(request, cx));
+        }
+        if self.desktop_workspace.active_id.is_some() {
+            self.ensure_workspace_staff_loaded(cx);
+            self.send_workspace_staff_message(request, None, None, cx);
+            return Ok(agent::AdapterResult::accepted("已转交工作空间幕僚单会话"));
+        }
+        self.handoff_to_brain(request)
+    }
+
     /// 前台对话转来的请求：交给后台大脑。大脑没有运行时如实告知，不假装接收。
     pub(crate) fn handoff_to_brain(
         &mut self,
@@ -321,6 +338,7 @@ impl MultisoulApp {
         let summary = removed.as_ref().map(|t| approvals::summarize(&t.subject));
         self.log_decision(id, decision, reason, summary.as_deref(), cx);
         if let Some(tracked) = removed {
+            let detail = approvals::summarize(&tracked.subject);
             self.brain.record_action(AutoAction {
                 at: std::time::SystemTime::now(),
                 kind: if decision == BrainDecision::Allow {
@@ -328,12 +346,52 @@ impl MultisoulApp {
                 } else {
                     AutoKind::Denied
                 },
-                agent: tracked.agent,
+                agent: tracked.agent.clone(),
                 node_id: tracked.target.node_id,
-                summary: approvals::summarize(&tracked.subject),
+                summary: detail.clone(),
                 reason: reason.to_string(),
                 ask_key: ask_key(&tracked.subject),
             });
+            // D27：将审批自动放行/拒绝镜像写入工作空间永久决策账本。
+            if let Some(ws_id) = self.desktop_workspace.active_id.clone().or_else(|| {
+                self.workspace_id
+                    .as_deref()
+                    .and_then(|s| s.strip_prefix("desktop:"))
+                    .and_then(|rest| rest.split(':').next())
+                    .map(str::to_owned)
+            }) {
+                self.mirror_workspace_decision(
+                    norma::protocol::DecisionRecord {
+                        id: format!("dec-{}", uuid::Uuid::new_v4().simple()),
+                        at_ms: brain::session_store::now_ms(),
+                        desktop_workspace_id: ws_id,
+                        kind: norma::protocol::DecisionKind::ApprovalMirrored,
+                        actor: norma::protocol::DecisionActor::Approval,
+                        state: norma::protocol::DecisionState::Resolved,
+                        area_id: None,
+                        project_name: String::new(),
+                        title: format!(
+                            "{} {} {}",
+                            tracked.agent,
+                            if decision == BrainDecision::Allow {
+                                "放行"
+                            } else {
+                                "拒绝"
+                            },
+                            tracked.subject.tool_name
+                        ),
+                        detail,
+                        card_id: Some(tracked.target.node_id),
+                        dispatch_id: None,
+                        map_ref: None,
+                        target_ref: Some(format!("approval:{id}")),
+                        anchor_message_seq: None,
+                        autonomous: true,
+                        policy_key: Some(ask_key(&tracked.subject)),
+                    },
+                    cx,
+                );
+            }
         }
         output(json!({"decision": format!("{decision:?}")}))
     }

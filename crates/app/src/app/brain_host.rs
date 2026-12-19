@@ -33,6 +33,11 @@ mod settings;
 mod staff;
 mod startup;
 mod trace_state;
+mod workspace_dispatch;
+mod workspace_map_ops;
+pub(crate) mod workspace_staff;
+mod workspace_turn;
+pub(crate) mod workspace_user_ops;
 
 mod user_actions;
 pub(crate) use config::{BrainSettings, SlowReminder, SummaryEvery};
@@ -247,7 +252,8 @@ impl MultisoulApp {
         if self.brain.settings.is_none() {
             self.refresh_brain_settings(cx);
         }
-        // 工作空间窗口没有大脑，但要汇总各项目的状态给概览。
+        // 工作空间窗口没有大脑，但要汇总各项目的状态给概览，并懒加载工作空间常驻幕僚单会话。
+        self.ensure_workspace_staff_loaded(cx);
         if self.brain.overview_at.elapsed() >= APPROVAL_POLL {
             self.brain.overview_at = Instant::now();
             self.refresh_brain_overview(cx);
@@ -268,7 +274,7 @@ impl MultisoulApp {
             self.try_start_brain(cx);
         }
         for event in events {
-            self.forward_runtime_event(event, excerpts);
+            self.forward_runtime_event(event, excerpts, cx);
         }
         if !self.brain.is_running() {
             return;
@@ -295,21 +301,34 @@ impl MultisoulApp {
         let writer = activity_sink::shared(self.database_paths.app_db_path().to_path_buf());
         let launch = writer.launch_id();
         let mut batch = std::mem::take(&mut self.brain.activity_retry);
+        let active_ws = self.desktop_workspace.active_id.as_deref().unwrap_or("");
+        let own = self.brain.activity_outbox.take();
         activity_sink::merge(
             &mut batch,
-            activity_sink::build_batch(launch, "", self.brain.activity_outbox.take()),
+            activity_sink::build_batch_in_workspace(launch, active_ws, "", "", own),
         );
-        for ((_, area_id), session) in &self.desktop_workspace.sessions {
+        for ((ws_id, area_id), session) in &self.desktop_workspace.sessions {
             let pending = session.read(cx).brain.activity_outbox.take();
+            let name = self
+                .desktop_workspace
+                .areas
+                .iter()
+                .find(|a| a.desktop_workspace_id == *ws_id && a.id == *area_id)
+                .map_or("", |a| a.display_name.as_str());
             activity_sink::merge(
                 &mut batch,
-                activity_sink::build_batch(launch, area_id, pending),
+                activity_sink::build_batch_in_workspace(launch, ws_id, area_id, name, pending),
             );
         }
         self.brain.activity_retry = writer.submit(batch).unwrap_or_default();
     }
 
-    fn forward_runtime_event(&mut self, event: &RuntimeEvent, excerpts: &[(u64, Option<String>)]) {
+    fn forward_runtime_event(
+        &mut self,
+        event: &RuntimeEvent,
+        excerpts: &[(u64, Option<String>)],
+        cx: &mut Context<Self>,
+    ) {
         let RuntimeEvent::AgentTaskStateChanged { node_id, to, .. } = event else {
             return;
         };
@@ -357,9 +376,13 @@ impl MultisoulApp {
         let excerpt = excerpt
             .or_else(|| self.runtime.agent_latest_prompt(*node_id))
             .unwrap_or_default();
+        let dispatch_id = self.runtime.staff_dispatch_id(*node_id).map(str::to_owned);
+        if let Some(dispatch) = dispatch_id.as_deref() {
+            self.sync_workspace_worker_outcome(dispatch, outcome, &excerpt, cx);
+        }
         self.push_brain(BrainEventKind::AgentFinished {
             node_id: *node_id,
-            dispatch_id: self.runtime.staff_dispatch_id(*node_id).map(str::to_owned),
+            dispatch_id,
             agent,
             outcome,
             excerpt,

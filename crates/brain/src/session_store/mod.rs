@@ -3,7 +3,7 @@
 
 pub mod decisions;
 pub mod legacy_archive;
-mod maps;
+pub mod maps;
 pub mod segments;
 
 use crate::knowledge_map::{MapError, WorkspaceAreaCatalog};

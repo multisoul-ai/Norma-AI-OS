@@ -94,6 +94,28 @@ impl MultisoulApp {
         if changes.is_empty() {
             return;
         }
+        // D23：同步 Worker 提问开/关到工作空间知识地图节点 `WaitingHitl`。
+        for change in &changes {
+            match change {
+                MirrorChange::Open(_, q) => {
+                    if let Some(target) = q.worker.as_ref() {
+                        if let Some(dispatch) = self
+                            .runtime
+                            .staff_dispatch_id(target.node_id)
+                            .map(str::to_owned)
+                        {
+                            self.sync_workspace_worker_question(Some(&dispatch), &q.id, None, cx);
+                        }
+                    }
+                }
+                MirrorChange::Settle(_, target, state, _) => {
+                    let summary = (*state == StaffQuestionState::Answered)
+                        .then(|| "用户已回答 Worker 提问".to_owned());
+                    let qid = format!("{}:{}", target.node_id, target.run_id);
+                    self.sync_workspace_worker_question(None, &qid, summary, cx);
+                }
+            }
+        }
         self.staff.mirroring_questions = true;
         let store = brain::staff::TaskStore::shared(root);
         let workspace = scope.workspace_id.clone();

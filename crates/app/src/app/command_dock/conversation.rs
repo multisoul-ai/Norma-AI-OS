@@ -18,8 +18,8 @@ impl MultisoulApp {
             self.submit_dock_ask(ask, window, cx);
             return;
         }
-        // 普通对话直接交给幕僚；幕僚没有运行时退回 Norma 前台对话。
-        if self.handoff_to_brain(input.clone()).is_ok() {
+        // 普通对话直接交给工作空间幕僚单会话（D17）；幕僚不可用时退回 Norma 前台对话。
+        if self.handoff_to_workspace_staff(input.clone(), cx).is_ok() {
             self.finish_brain_handoff(window, cx);
             return;
         }

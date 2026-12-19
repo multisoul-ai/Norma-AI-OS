@@ -153,6 +153,29 @@ impl SharedBrain {
         self.0.borrow().host.is_some()
     }
 
+    pub(super) fn tokens(&self) -> Option<brain::staff::gate::Tokens> {
+        self.0
+            .borrow()
+            .host
+            .as_ref()
+            .map(|host| host.tokens.clone())
+    }
+
+    pub(super) fn mint_workspace_staff_token(
+        &self,
+        desktop_workspace_id: &str,
+        session_id: &str,
+    ) -> Option<String> {
+        self.tokens()
+            .map(|tokens| tokens.mint_for_workspace(desktop_workspace_id, session_id))
+    }
+
+    pub(super) fn revoke_staff_token(&self, token: &str) {
+        if let Some(tokens) = self.tokens() {
+            tokens.revoke_staff(token);
+        }
+    }
+
     pub(super) fn begin_start(&self, now: Instant) -> Option<u64> {
         let mut owner = self.0.borrow_mut();
         owner.poll();

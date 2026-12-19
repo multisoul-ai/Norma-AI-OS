@@ -346,7 +346,7 @@ fn agents_ready_within(
         return false;
     }
     let Ok(mut child) = std::process::Command::new(bin)
-        .args(["brain", "agents"])
+        .args(["brain", "projects"])
         .env(TOKEN_VAR, token)
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())

@@ -155,7 +155,7 @@ impl MultisoulApp {
         self.bind_desktop_wallpaper(cx);
     }
 
-    pub(super) fn ensure_desktop_area_session(
+    pub(crate) fn ensure_desktop_area_session(
         &mut self,
         area_id: String,
         window: &mut Window,
@@ -253,6 +253,7 @@ impl MultisoulApp {
                             });
                         }
                         app.desktop_workspace.sessions.insert(key, session);
+                        app.flush_pending_workspace_dispatches(&area_id, window, cx);
                         app.sync_all_dispatch_effects(cx);
                         app.mark_workspace_activity_dirty(cx);
                         if expand_now {

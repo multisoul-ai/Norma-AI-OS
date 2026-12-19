@@ -21,8 +21,8 @@ const FLASH: Duration = Duration::from_secs(1);
 const REFRESH_OPEN: Duration = Duration::from_secs(1);
 const REFRESH_CLOSED: Duration = Duration::from_secs(3);
 
-/// （启动标识，时刻，Agent）：动作没有自增号可用，这三项足以区分。
-pub(crate) type ActionKey = (i64, i64, String);
+/// （数据库自增行 id，启动标识，时刻，Agent）：避免同一毫秒写入两条动作产生碰撞。
+pub(crate) type ActionKey = (i64, i64, i64, String);
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum RowKey {
@@ -34,6 +34,7 @@ pub(crate) fn row_key(row: &FeedRow) -> RowKey {
     match row {
         FeedRow::Turn(turn) => RowKey::Turn(turn.key.clone()),
         FeedRow::Action(action) => RowKey::Action((
+            action.row.id,
             action.row.launch_id,
             action.row.at_ms,
             action.row.agent.clone(),

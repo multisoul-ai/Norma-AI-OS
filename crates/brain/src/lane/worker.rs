@@ -237,7 +237,8 @@ pub fn run(env: LaneEnv, jobs: SharedJobs, idle: Option<Idle>) {
                             connecting.elapsed().as_millis() as u64,
                         ),
                     );
-                    if !matches!(error, AcpError::Cancelled) {
+                    // Lane::Task 失败只影响该幕僚轮次，不抛 BackendDown 干扰审批通道。
+                    if !matches!(error, AcpError::Cancelled) && job.task_id.is_none() {
                         down(&env, &job.scope, &error);
                     }
                     let status = if matches!(error, AcpError::Cancelled) {
@@ -423,7 +424,8 @@ pub fn run(env: LaneEnv, jobs: SharedJobs, idle: Option<Idle>) {
                     &job.trigger,
                     TraceItem::new(TraceKind::Error, "本轮失败", error.to_string()),
                 );
-                if !matches!(error, AcpError::Cancelled) {
+                // Lane::Task 失败只影响该幕僚轮次，不抛 BackendDown 干扰审批通道。
+                if !matches!(error, AcpError::Cancelled) && job.task_id.is_none() {
                     down(&env, &job.scope, &error);
                 }
                 if matches!(error, AcpError::Cancelled) {

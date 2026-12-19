@@ -102,7 +102,7 @@ impl StaffPool {
     pub(crate) fn close(&mut self, key: &SlotKey) -> Option<Job> {
         let freed = self.evict(key);
         self.waiting
-            .retain(|job| !(&job.scope == &key.0 && job.task_id.as_deref() == Some(&key.1)));
+            .retain(|job| !(job.scope == key.0 && job.task_id.as_deref() == Some(&key.1)));
         if !freed {
             return None;
         }

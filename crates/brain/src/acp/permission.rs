@@ -12,17 +12,27 @@ use crate::backend::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
 
+pub(super) struct PermissionCtx<'a> {
+    pub staff: Option<&'a StaffSandboxPolicy>,
+    pub cwd: &'a Path,
+    pub deny_all: bool,
+    pub backend: BackendKind,
+}
+
 pub(super) fn answer(
     conn: &mut dyn Rpc,
     id: &Value,
     method: &str,
     params: &Value,
-    staff: Option<&StaffSandboxPolicy>,
-    cwd: &Path,
-    deny_all: bool,
-    backend: BackendKind,
+    ctx: PermissionCtx<'_>,
     sink: &mut dyn FnMut(TraceItem),
 ) -> Result<(), AcpError> {
+    let PermissionCtx {
+        staff,
+        cwd,
+        deny_all,
+        backend,
+    } = ctx;
     if method != "session/request_permission" {
         return conn
             .respond_error(id, -32601, "unsupported")

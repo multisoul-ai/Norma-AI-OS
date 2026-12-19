@@ -96,6 +96,15 @@ impl Tokens {
         &self.main
     }
 
+    pub fn mint_for_workspace(&self, desktop_workspace_id: &str, session_id: &str) -> String {
+        self.staff
+            .mint_for_workspace(desktop_workspace_id, session_id)
+    }
+
+    pub fn revoke_staff(&self, token: &str) {
+        self.staff.revoke(token);
+    }
+
     /// 幕僚 token 对应的任务/会话 id；主大脑、陌生和空 token 都没有。
     pub fn staff_task(&self, token: &str) -> Option<String> {
         if token.is_empty() {

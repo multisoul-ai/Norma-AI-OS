@@ -28,6 +28,7 @@ mod task_time;
 mod view;
 mod worker_remove;
 mod workspace;
+pub(crate) mod workspace_state;
 
 /// 与原型相同：窄桌面压缩列表，保留对话宽度。
 pub(crate) fn sidebar_width(window: &gpui::Window) -> f32 {
@@ -91,6 +92,8 @@ pub(crate) struct StaffState {
     pub recorded: std::cell::RefCell<
         std::collections::VecDeque<(brain::BrainEvent, brain::staff::TaskEventResult)>,
     >,
+    /// 工作空间级常驻幕僚单会话（愿望、知识地图、分页对话与永久决策账本）状态。
+    pub ws: workspace_state::WorkspaceStaffState,
 }
 
 #[derive(Clone)]

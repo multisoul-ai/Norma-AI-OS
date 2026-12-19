@@ -9,6 +9,16 @@ use norma::protocol::{ChartMapPayload, ExpandFogPayload, KnowledgeMap, MapPatchO
 use std::fs;
 use std::io;
 
+pub struct ExpandFogRequest<'a> {
+    pub desktop_workspace_id: &'a str,
+    pub map_id: &'a str,
+    pub expected_revision: u64,
+    pub fog_node_id: &'a str,
+    pub payload: ExpandFogPayload,
+    pub catalog: &'a WorkspaceAreaCatalog,
+    pub anchor_seq: Option<u64>,
+}
+
 impl WorkspaceSessionStore {
     pub fn load_map(
         &self,
@@ -125,25 +135,19 @@ impl WorkspaceSessionStore {
 
     pub fn expand_knowledge_map_fog(
         &self,
-        desktop_workspace_id: &str,
-        map_id: &str,
-        expected_revision: u64,
-        fog_node_id: &str,
-        payload: ExpandFogPayload,
-        catalog: &WorkspaceAreaCatalog,
-        anchor_seq: Option<u64>,
+        req: ExpandFogRequest<'_>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
+        let mut map = self.require_map(req.desktop_workspace_id, req.map_id)?;
         let receipt = expand_fog(
             &mut map,
-            expected_revision,
-            fog_node_id,
-            payload,
-            catalog,
+            req.expected_revision,
+            req.fog_node_id,
+            req.payload,
+            req.catalog,
             now_ms(),
-            anchor_seq,
+            req.anchor_seq,
         )?;
-        self.save_map(desktop_workspace_id, &map)
+        self.save_map(req.desktop_workspace_id, &map)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         Ok((map, receipt))
     }
