@@ -139,6 +139,7 @@ Workspace 分层：
 | 快捷键与输入路由 | [`docs/references/keyboard-shortcuts.md`](docs/references/keyboard-shortcuts.md) |
 | 测试注释与断言规范 | [`docs/quality/test-requirements.md`](docs/quality/test-requirements.md) |
 | 真实 App 桌面 E2E | [`docs/quality/desktop-e2e.md`](docs/quality/desktop-e2e.md)；按模块放在 `test/desktop-e2e/Scenarios/<模块>/`；入口 `scripts/desktop-e2e.sh`；模块边界 [`.agents/skills/norma-desktop-e2e/references/modules.md`](.agents/skills/norma-desktop-e2e/references/modules.md) |
+| 行为与 E2E 思维导图 / 回归定位 | [`docs/behavior-map/README.md`](docs/behavior-map/README.md)、[`mindmap.html`](docs/behavior-map/mindmap.html)；工具 `scripts/behavior_map.py`；技能 [`.agents/skills/norma-regression-locate/SKILL.md`](.agents/skills/norma-regression-locate/SKILL.md) |
 | 文档现行入口与历史状态 | [`docs/README.md`](docs/README.md) |
 | 打包与 release | [`docs/references/packaging.md`](docs/references/packaging.md) |
 | 卡片 RuntimeEvent 扩展 | [`docs/references/card-runtime-events.md`](docs/references/card-runtime-events.md) |

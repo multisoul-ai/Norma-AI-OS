@@ -11,5 +11,6 @@
 7. 在该模块的 `<模块>Module.swift` 登记：`manifest` 的 `scenarioNames` 加上场景名，`run` 加上对应分支。文件名必须带模块前缀，同一 Swift 目标里不能再出现第二个 `Module.swift`。不要把单条场景写进 `Catalog.swift`。
 8. 全新模块还要在 `Scenarios/Catalog.swift` 的 `modules` 加上该模块的 `manifest`，并在 [`modules.md`](modules.md) 从预留表挪到现有模块表。
 9. 在 [`modules.md`](modules.md) 补上场景名和验收范围。
+10. 在 `docs/behavior-map/modules/<模块>.json` 将新场景挂接到对应产品行为与行为文档下，运行 `python3 scripts/behavior_map.py render && python3 scripts/behavior_map.py check --check-rendered` 同步思维导图并确认无孤儿用例。
 
 跑 `bash scripts/desktop-e2e.sh <场景名>`，或 `bash scripts/desktop-e2e.sh <模块名>` 跑完该模块全部场景。退出码 0，且清单里的图都按 [`visual-checks.md`](visual-checks.md) 看过，这个场景才算可用。

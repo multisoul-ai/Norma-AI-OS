@@ -1,0 +1,161 @@
+{
+  "module": "workspace",
+  "title": "工作空间首页与切换",
+  "summary": "工作空间生命周期、首页卡片与目录键盘导航、标题栏品牌、功能引导、切换快捷键及跨项目 Agent 名称去重",
+  "code_paths": [
+    "crates/workspace/",
+    "crates/app/src/workspace/",
+    "crates/app/src/app/feature_guide/",
+    "crates/storage/src/desktop_workspace_store/",
+    "crates/storage/src/agent_definition_store/"
+  ],
+  "domains": [
+    {
+      "id": "workspace-home-lifecycle",
+      "title": "工作空间生命周期与首页",
+      "behaviors": [
+        {
+          "id": "B-WS-LIFE-01",
+          "title": "创建、搜索过滤、重命名与删除工作空间且保留项目目录",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["工作空间", "workspace", "创建", "搜索", "重命名", "删除", "项目目录"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-09-29-SPEC-desktop-multi-project-workspaces.md",
+              "section": "工作空间生命周期",
+              "status": "current"
+            },
+            {
+              "path": "docs/quality/desktop-e2e.md",
+              "section": "场景按模块放",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-lifecycle"]
+        },
+        {
+          "id": "B-WS-HOME-01",
+          "title": "首页多主题壁纸卡片布局、搜索筛选、悬停焦点与卡片菜单",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["首页", "home", "壁纸", "卡片菜单", "焦点", "悬停"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-28-workspace-home.md",
+              "section": "工作空间首页",
+              "status": "current"
+            },
+            {
+              "path": "docs/design-docs/2026-10-05-home-chrome-material.md",
+              "section": "首页材质与层次",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-home-design"]
+        },
+        {
+          "id": "B-WS-HOME-02",
+          "title": "首页卡片示意预览与目录四方向键盘导航打开空间",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["示意预览", "键盘导航", "四方向", "目录", "Cmd+Down"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-28-workspace-home.md",
+              "section": "目录键盘浏览",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-home-preview"]
+        },
+        {
+          "id": "B-WS-TITLEBAR-01",
+          "title": "标题栏品牌区展示及 Cmd+Shift+E 切换左栏联动",
+          "phase": "phase1",
+          "priority": "P2",
+          "keywords": ["标题栏", "品牌", "titlebar", "左栏", "Cmd+Shift+E"],
+          "docs": [],
+          "scenarios": ["workspace-titlebar-brand"]
+        }
+      ]
+    },
+    {
+      "id": "workspace-navigation-onboarding",
+      "title": "功能引导与工作空间切换",
+      "behaviors": [
+        {
+          "id": "B-WS-GUIDE-01",
+          "title": "首次进入工作空间自动弹出功能引导并支持切换主题步骤",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["功能引导", "onboarding", "feature guide", "首次进入"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-08-01-SPEC-feature-guide-and-help-center.md",
+              "section": "功能引导",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-feature-guide"]
+        },
+        {
+          "id": "B-WS-SWITCH-01",
+          "title": "工作空间切换快捷键（Shift+Cmd+Up / Shift+Cmd+K）与提示同步",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["切换器", "快捷键", "Shift+Cmd+Up", "Shift+Cmd+K", "全部工作空间"],
+          "docs": [
+            {
+              "path": "docs/references/keyboard-shortcuts.md",
+              "section": "工作空间切换",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-switch-shortcuts"]
+        }
+      ]
+    },
+    {
+      "id": "workspace-agents-handoff",
+      "title": "空间内 Agent 交接与命名隔离",
+      "behaviors": [
+        {
+          "id": "B-WS-HANDOFF-01",
+          "title": "Agent 交接派发（agent task assign）触发画布粒子飞线特效",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["交接", "handoff", "派发特效", "粒子", "ask-norma"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-08-01-SPEC-dispatch-receipt-particle-effect.md",
+              "section": "派发粒子特效",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-24-dispatch-effect-styles.md",
+              "section": "派发特效样式",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-handoff-effects"]
+        },
+        {
+          "id": "B-WS-UNIQNAME-01",
+          "title": "同一工作空间多项目新建 Agent 名称去重与旧重名启动修复",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["重名", "唯一名称", "去重", "Agent 名称", "多项目"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "Agent 呼叫名",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["workspace-agent-unique-names"]
+        }
+      ]
+    }
+  ]
+}

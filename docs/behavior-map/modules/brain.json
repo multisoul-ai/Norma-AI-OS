@@ -1,0 +1,130 @@
+{
+  "module": "brain",
+  "title": "后台大脑（ACP 汇报、自主动作与降噪）",
+  "summary": "后台大脑事件分流、汇报与语音播报、静默降噪与回来摘要、自主动作、活动面板、Cmd+K 聊天路由及额度/权限故障韧性",
+  "code_paths": [
+    "crates/brain/",
+    "crates/app/src/app/brain_host/",
+    "crates/app/src/settings/brain/"
+  ],
+  "domains": [
+    {
+      "id": "brain-reporting-policy",
+      "title": "汇报、降噪、回来摘要与自主策略",
+      "behaviors": [
+        {
+          "id": "B-BRAIN-REPORT-01",
+          "title": "后台大脑接收 Agent 完成事件经 ACP 汇报正文并支持语音播报开关",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["大脑汇报", "brain report", "ACP", "语音汇报", "幕僚设置"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-23-norma-brain-acp.md",
+              "section": "ACP 汇报链路",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-23-norma-brain-acp.md",
+              "section": "汇报与配置",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-report", "brain-report-voice", "brain-settings"]
+        },
+        {
+          "id": "B-BRAIN-AUTONOMY-01",
+          "title": "后台大脑自主给后续 Agent 派发任务，在活动面板展示理由并支持“以后先问我”",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["自主动作", "autonomy", "以后先问我", "来自第 N 轮", "自动派活"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-31-brain-correction-learning.md",
+              "section": "自主动作纠正",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-31-brain-compact-decisions.md",
+              "section": "自主决策",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-autonomy"]
+        },
+        {
+          "id": "B-BRAIN-QUIET-RETURN-01",
+          "title": "普通成功先进静默池降噪；用户离开窗口后返回触发回来摘要",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["汇报降噪", "静默池", "quiet", "回来摘要", "return", "away"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-23-norma-brain-acp.md",
+              "section": "静默降噪与回来摘要",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-quiet", "brain-return"]
+        }
+      ]
+    },
+    {
+      "id": "brain-activity-dock",
+      "title": "活动面板与 Cmd+K 聊天路由",
+      "behaviors": [
+        {
+          "id": "B-BRAIN-ACTIVITY-01",
+          "title": "幕僚活动面板（Cmd+Shift+B）支持 7 天保留清理、筛选、轮次跳转与未读清零",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["幕僚活动面板", "Cmd+Shift+B", "7天清理", "未读清零", "筛选"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-25-brain-activity-merge.md",
+              "section": "幕僚活动面板",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-activity"]
+        },
+        {
+          "id": "B-BRAIN-DOCK-01",
+          "title": "Cmd+K 聊天路由将普通消息交幕僚、ask 指令建卡/续发并拒绝未知名称（中英双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["Cmd+K", "dock chat", "ask", "聊天路由", "未知名称报错"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-25-shared-voice-brain-context.md",
+              "section": "Dock 聊天路由",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-dock-chat", "brain-dock-chat-en"]
+        }
+      ]
+    },
+    {
+      "id": "brain-resilience",
+      "title": "权限拒绝与额度耗尽容错",
+      "behaviors": [
+        {
+          "id": "B-BRAIN-RESILIENCE-01",
+          "title": "Codex 权限拒绝与 Claude 额度耗尽错误在活动面板可读落盘且重启幕僚不重复轮次",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["Codex 权限", "Claude 额度", "quota", "错误回放", "重启幕僚"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-25-brain-output-verification.md",
+              "section": "异常输出核验",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["brain-codex-permission", "brain-claude-quota"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,262 @@
+{
+  "module": "settings",
+  "title": "全局设置中心（外观/语音/快捷键/编排/特效）",
+  "summary": "任务导向设置导航、主题壁纸与多窗同步、语音与 A1/Jev/GPT-Live 配置、快捷键录制、Agent 与编排安装及动效配置",
+  "code_paths": [
+    "crates/app/src/settings/",
+    "crates/app/src/shortcuts/",
+    "crates/app/src/shortcuts.rs",
+    "crates/app/src/app/appearance.rs",
+    "crates/app/src/app/effects_actions.rs",
+    "crates/app/src/app/run_effects_actions.rs",
+    "crates/app/src/app/voice_glow_actions.rs",
+    "crates/app/src/app/wallpaper_actions/"
+  ],
+  "domains": [
+    {
+      "id": "settings-shell-appearance",
+      "title": "导航框架、基础偏好与全局外观",
+      "behaviors": [
+        {
+          "id": "B-SET-THEME-01",
+          "title": "六套深色主题实时切换并跨首页、左右抽屉与项目外框同步",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["主题", "theme", "深色主题", "墨黑", "蓝宝石", "同步"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-27-dark-theme-collection.md",
+              "section": "深色主题目录",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["settings-theme-consistency"]
+        },
+        {
+          "id": "B-SET-NAV-01",
+          "title": "任务导向设置导航、基础偏好（语言/节能）即时生效与窄窗响应式键盘可达",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["设置导航", "语言", "节能", "响应式", "窄窗", "键盘"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-04-norma-settings-navigation.md",
+              "section": "任务导向设置导航",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-18-settings-general-appearance-merge.md",
+              "section": "基础设置与外观",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-navigation",
+            "settings-basic-preferences",
+            "settings-responsive-keyboard"
+          ]
+        },
+        {
+          "id": "B-SET-WALLPAPER-01",
+          "title": "内置太空壁纸库预览选择、重启恢复及多窗口全局外观实时同步与旧数据迁移",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["壁纸", "wallpaper", "太空壁纸", "全局外观", "多窗口同步", "迁移"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-05-workspace-wallpapers.md",
+              "section": "壁纸设置",
+              "status": "current"
+            },
+            {
+              "path": "docs/verification/2026-10-31-global-appearance.md",
+              "section": "全局外观兼容",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["settings-space-wallpapers", "settings-global-appearance"]
+        }
+      ]
+    },
+    {
+      "id": "settings-voice-asr-live",
+      "title": "语音模式、GPT-Live 与本地 A1/Jev 配置",
+      "behaviors": [
+        {
+          "id": "B-SET-LIVE-01",
+          "title": "GPT-Live 独立配置页、音色持久化、交互模式隔离与双语标题国际化",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["GPT-Live", "语音设置", "音色", "i18n", "国际化", "面板尺寸"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-18-gpt-live-desktop-integration.md",
+              "section": "GPT-Live 设置配置",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-08-voice-settings-redesign.md",
+              "section": "语音设置面板",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-live-configuration",
+            "settings-live-i18n",
+            "settings-voice-mode-panel-size"
+          ]
+        },
+        {
+          "id": "B-SET-A1-01",
+          "title": "本地 A1 ASR 配置入口、按需下载安装、取消重试与已安装重装反馈",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["A1", "本地语音", "ASR", "按需下载", "模型安装", "重装"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-27-a1-local-asr-integration.md",
+              "section": "A1 本地集成",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-04-a1-runtime-on-demand.md",
+              "section": "A1 按需运行时",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-a1-configuration",
+            "settings-a1-runtime-download",
+            "settings-voice-a1-install",
+            "settings-voice-a1-installed-actions"
+          ]
+        },
+        {
+          "id": "B-SET-VOICECMD-01",
+          "title": "语音指令分组布局、Jev 理解模型配置与英文错误恢复反馈",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["语音指令", "Jev", "分组", "错误反馈", "重试"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-31-voice-command-jev-architecture.md",
+              "section": "Jev 语音指令配置",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-31-voice-command-redesign-plan.md",
+              "section": "语音分组布局",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-voice-command-grouped",
+            "settings-voice-command-sections",
+            "settings-voice-jev-configuration",
+            "settings-voice-capability-errors-en"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-shortcuts",
+      "title": "快捷键录制与默认映射",
+      "behaviors": [
+        {
+          "id": "B-SET-SHORTCUT-01",
+          "title": "快捷键录制保存、冲突拦截不覆盖、恢复默认及工作空间默认键位兼容",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["快捷键", "shortcut", "录制", "冲突检测", "恢复默认"],
+          "docs": [
+            {
+              "path": "docs/references/keyboard-shortcuts.md",
+              "section": "快捷键配置与录制",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["settings-shortcut-customize", "settings-shortcut-defaults"]
+        }
+      ]
+    },
+    {
+      "id": "settings-agents-orchestration",
+      "title": "智能体库与编排安装",
+      "behaviors": [
+        {
+          "id": "B-SET-AGENTS-01",
+          "title": "智能体设置页卡片网格与右侧模态编辑抽屉展开收起",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["智能体设置", "agents library", "卡片网格", "编辑抽屉"],
+          "docs": [
+            {
+              "path": "docs/design-docs/agent-settings-redesign.md",
+              "section": "智能体设置页布局",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["settings-agents-library"]
+        },
+        {
+          "id": "B-SET-ORCH-01",
+          "title": "编排设置页路径约定开关持久化及 Grok 编排安装卸载保留用户文件",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["编排", "orchestration", "Grok", "路径约定", "安装", "卸载"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-07-25-SPEC-agent-orchestration-installation-and-task-delegation.md",
+              "section": "编排能力安装与卸载",
+              "status": "current"
+            },
+            {
+              "path": "CONTEXT.md",
+              "section": "Agent 编排能力安装",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-orchestration-path-convention",
+            "settings-grok-orchestration"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings-effects",
+      "title": "派发、运行与语音光晕特效配置",
+      "behaviors": [
+        {
+          "id": "B-SET-EFFECTS-01",
+          "title": "派发特效、卡片运行特效与语音光晕风格选型、按来源覆盖、预览、撤销与持久化",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["特效", "dispatch effects", "run effects", "voice glow", "语音光晕", "撤销"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-24-dispatch-effect-styles.md",
+              "section": "派发特效配置",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-25-agent-card-run-styles.md",
+              "section": "运行特效配置",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-10-voice-glow-styles.md",
+              "section": "语音光晕样式",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "settings-dispatch-effects",
+            "settings-run-effects",
+            "settings-voice-glow"
+          ]
+        }
+      ]
+    }
+  ]
+}
