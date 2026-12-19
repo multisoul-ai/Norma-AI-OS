@@ -42,13 +42,30 @@ public enum StaffKnowledgeMapFixture {
 
     static let adapterScript = #"""
     #!/usr/bin/env python3
-    import json, os, re, shlex, subprocess, sys
+    import json, os, re, shlex, subprocess, sys, time
 
     root = os.environ['NORMA_BRAIN_DIR']
     ws_id = os.environ.get('NORMA_WORKSPACE_ID', '')
 
     def send(val):
         print(json.dumps(val), flush=True)
+
+    def emit_plan(sid, entries):
+        send({'jsonrpc':'2.0','method':'session/update','params':{
+            'sessionId':sid,'update':{'sessionUpdate':'plan','entries':entries}}})
+
+    def emit_tool(sid, tid, title, raw_input, status='completed', delay=0.18):
+        send({'jsonrpc':'2.0','method':'session/update','params':{
+            'sessionId':sid,'update':{'sessionUpdate':'tool_call','toolCallId':tid,'title':title,'rawInput':raw_input}}})
+        time.sleep(delay)
+        send({'jsonrpc':'2.0','method':'session/update','params':{
+            'sessionId':sid,'update':{'sessionUpdate':'tool_call_update','toolCallId':tid,'status':status}}})
+
+    def stream_reply(sid, chunks, delay=0.14):
+        for chunk in chunks:
+            send({'jsonrpc':'2.0','method':'session/update','params':{
+                'sessionId':sid,'update':{'sessionUpdate':'agent_message_chunk','content':{'type':'text','text':chunk}}}})
+            time.sleep(delay)
 
     def read():
         line = sys.stdin.readline()
@@ -123,10 +140,18 @@ public enum StaffKnowledgeMapFixture {
             st = extract_state(text)
             if st:
                 cached_state = st
-            reply = '收到，已在当前工作空间单会话中同步更新。'
-
-            intent_sec = text.split('## 本轮操作意图', 1)[1] if '## 本轮操作意图' in text else text
+            intent_sec = text.split('## 本轮操作意图', 1)[1] if '## 本轮操作意图' in text else ''
             is_en = 'Please chart a Knowledge Map' in text or 'Please expand the fog node' in text
+            chunks = [
+                '收到，已完成当前工作空间扫描，关键风险与推进建议如下：\n\n',
+                '1. **norma-ios（阻塞中）**：离线并发冲突策略尚待拍板，建议优先采用 **LWW + 冲突保留副本**，避免静默覆盖。\n',
+                '2. **Norma-AI-OS（执行中）**：`worker-mac-sync` 正在落地增量同步，预计完成后直接解锁灰度发布。\n',
+                '3. **agent-demo（前沿就绪）**：弱网回放模拟器已就绪，可立即并行派发验证。'
+            ] if not is_en else [
+                'Workspace scan complete. Current blockers and next steps:\n\n',
+                '1. **norma-ios (Waiting HITL)**: Confirm offline conflict strategy first.\n',
+                '2. **Norma-AI-OS (Running)**: `worker-mac-sync` is implementing incremental sync.'
+            ]
             expand_m = re.search(r'map expand-fog (\S+) --rev (\d+) --fog ([a-zA-Z0-9_-]+)', intent_sec)
             chart_m = re.search(r'map create --wish ([a-zA-Z0-9_-]+)', intent_sec)
 
@@ -135,6 +160,11 @@ public enum StaffKnowledgeMapFixture {
 
             if expand_m:
                 map_id, rev_s, fog_id = expand_m.group(1), expand_m.group(2), expand_m.group(3)
+                emit_plan(sid, [
+                    {'status':'in_progress','content':'Inspect fog node constraints' if is_en else '核对迷雾节点上下文与上下游依赖'},
+                    {'status':'pending','content':'Expand into concrete steps' if is_en else '拆解可执行子步骤并原子更新知识地图'}
+                ])
+                emit_tool(sid, 'tc-fog-1', 'Read', {'file_path':'docs/adr/0026-sync-boundaries.md'}, delay=0.22)
                 payload = {
                     'nodes': [
                         {'id':'n_fog_a','title':'Verify edge cases' if is_en else '验证边界方案','question_or_goal':'Validate invariants & state transitions' if is_en else '补齐边界校验与状态流转','category':'execution','actor':'ai','area_id':area_id,'blocked_by':[]},
@@ -147,11 +177,25 @@ public enum StaffKnowledgeMapFixture {
                 with open(tmp, 'w') as f:
                     json.dump(payload, f, ensure_ascii=False)
                 run_cmd(sid, [cached_bin, 'brain', 'map', 'expand-fog', map_id, '--rev', rev_s, '--fog', fog_id, '--json-file', tmp])
-                reply = 'Expanded the fog node into two concrete steps.' if is_en else '已拨开迷雾节点，拆解出「验证边界方案」与「确认验收清单」两个具体步骤。'
+                emit_plan(sid, [
+                    {'status':'completed','content':'Inspect fog node constraints' if is_en else '核对迷雾节点上下文与上下游依赖'},
+                    {'status':'completed','content':'Expand into concrete steps' if is_en else '拆解可执行子步骤并原子更新知识地图'}
+                ])
+                chunks = (
+                    ['Expanded the fog node into two concrete steps:\n\n', '- **Verify edge cases** (AI execution)\n', '- **Review checklist** (HITL sign-off)']
+                    if is_en else
+                    ['已拨开战争迷雾，并将未知环节原子展开为两步：\n\n', '- **验证边界方案**（AI 执行）：补齐状态流转与回滚单测\n', '- **确认验收清单**（待我拍板）：人工核对关键路径与视觉细节']
+                )
             elif chart_m:
                 wish_id = chart_m.group(1)
+                emit_plan(sid, [
+                    {'status':'in_progress','content':'Audit workspace projects & dependencies' if is_en else '梳理工作空间项目边界与模块依赖'},
+                    {'status':'pending','content':'Chart Wayfinder Knowledge Map DAG' if is_en else '拆解调研、拍板、迷雾与终点收敛路径'}
+                ])
+                emit_tool(sid, 'tc-chart-1', 'Read', {'file_path':'crates/app/src/app/staff/view.rs'}, delay=0.22)
+                emit_tool(sid, 'tc-chart-2', 'Grep', {'path':'crates/brain/src/knowledge_map'}, delay=0.20)
                 payload = {
-                    'destination_summary': 'Ship Knowledge Map V2' if is_en else '完成跨项目重构并验收上线',
+                    'destination_summary': 'Ship Knowledge Map V2' if is_en else '完成知识地图 V2 验收上线',
                     'notes': 'Charted by workspace Staff' if is_en else '由工作空间常驻幕僚自动拆解',
                     'area_id': area_id,
                     'nodes': [
@@ -166,9 +210,27 @@ public enum StaffKnowledgeMapFixture {
                 with open(tmp, 'w') as f:
                     json.dump(payload, f, ensure_ascii=False)
                 run_cmd(sid, [cached_bin, 'brain', 'map', 'create', '--wish', wish_id, '--json-file', tmp])
-                reply = 'Knowledge Map created with research, decision, fog, and destination nodes.' if is_en else '已为你的愿望建立知识地图，包含调研、待拍板、战争迷雾与收敛终点，右侧已实时更新。'
+                emit_plan(sid, [
+                    {'status':'completed','content':'Audit workspace projects & dependencies' if is_en else '梳理工作空间项目边界与模块依赖'},
+                    {'status':'completed','content':'Chart Wayfinder Knowledge Map DAG' if is_en else '拆解调研、拍板、迷雾与终点收敛路径'}
+                ])
+                chunks = (
+                    ['Knowledge Map created with research, decision, fog, and destination nodes.\n\n', 'Click any node on the right panel to inspect dependencies or expand the fog.']
+                    if is_en else
+                    ['已为你的愿望建立知识地图（**rev 1**），包含：\n\n', '- **前沿就绪**：调研现有实现\n', '- **待拍板 & 战争迷雾**：拍板接口方案、待定：迁移细节\n', '- **最终目标**：验收上线（★ 终点锚卡）\n\n', '右侧知识地图已实时更新，点击上方胶囊或任意节点即可定位详情。']
+                )
+            else:
+                emit_plan(sid, [
+                    {'status':'in_progress','content':'Scan active workspace goals' if is_en else '聚合多项目实时进展与阻塞点'},
+                    {'status':'pending','content':'Synthesize prioritized recommendations' if is_en else '整理优先级建议'}
+                ])
+                emit_tool(sid, 'tc-chat-1', 'Read', {'file_path':'workspaces/maps/map-sync.json'}, delay=0.22)
+                emit_plan(sid, [
+                    {'status':'completed','content':'Scan active workspace goals' if is_en else '聚合多项目实时进展与阻塞点'},
+                    {'status':'completed','content':'Synthesize prioritized recommendations' if is_en else '整理优先级建议'}
+                ])
 
-            send({'jsonrpc':'2.0','method':'session/update','params':{'sessionId':sid,'update':{'sessionUpdate':'agent_message_chunk','content':{'type':'text','text':reply}}}})
+            stream_reply(sid, chunks, delay=0.14)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
         elif mid is not None:
             send({'jsonrpc':'2.0','id':mid,'result':{}})

@@ -33,8 +33,8 @@ impl MultisoulApp {
             0.0
         };
         let right_w = if show_wide_right {
-            let reserved = if show_left { 276.0 + 48.0 } else { 36.0 };
-            (viewport_w - reserved - 360.0).clamp(340.0, 428.0)
+            let reserved = if show_left { 270.0 + 48.0 } else { 36.0 };
+            (viewport_w - reserved - 360.0).clamp(356.0, 436.0)
         } else {
             0.0
         };
@@ -54,7 +54,6 @@ impl MultisoulApp {
             .text_size(px(14.))
             .flex()
             .flex_col()
-            .child(self.render_staff_pulse_bar(window, cx))
             .child(
                 div()
                     .id("staff-task-body")
@@ -62,7 +61,9 @@ impl MultisoulApp {
                     .min_h_0()
                     .flex()
                     .mr(px(content_drawer_space))
-                    .p(px(12.))
+                    .px(px(12.))
+                    .pt(px(8.))
+                    .pb(px(12.))
                     .gap(px(12.))
                     .when(show_left, |body| {
                         body.child(self.render_staff_wish_list(window, cx))

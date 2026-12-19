@@ -324,11 +324,22 @@ fn project_record(rec: &SessionMessageRecord, input: &WorkspacePromptInput<'_>) 
 }
 
 fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> Option<String> {
+    // 仅采纳最新一条已完成幕僚回复之后的未消费用户意图，防止全量重建 prompt 时把旧轮 ExpandFog/ChartMap 泄漏到后续自由对话。
+    let last_staff_seq = input
+        .recent_records
+        .iter()
+        .rev()
+        .find_map(|r| match &r.message {
+            TaskMessage::Staff(reply) if !reply.is_running() => Some(r.seq),
+            _ => None,
+        })
+        .unwrap_or(0);
+    let effective_after = after_seq.max(last_staff_seq);
     let rec = input
         .recent_records
         .iter()
         .rev()
-        .find(|r| r.seq > after_seq && r.intent.is_some())?;
+        .find(|r| r.seq > effective_after && r.intent.is_some())?;
     match rec.intent.as_ref()? {
         MessageIntent::ChartMap { wish_id } => {
             let wish = input.wishes.iter().find(|w| w.id == *wish_id);

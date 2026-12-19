@@ -218,3 +218,62 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
         "停止生成归还排队输入"
     );
 }
+
+/// 场景：首轮用户触发 `ExpandFog` 意图并收到幕僚完成回复后，下一轮发送不带意图的自由对话并走全量 prompt 重建（`previous = None`）。
+/// 预期：全量 prompt 包含本轮自由对话，绝不重复注入上一轮已消费的 `## 本轮操作意图（ExpandFog）`。
+#[test]
+fn full_prompt_does_not_leak_previous_turn_intent() {
+    let meta = sample_meta();
+    let mut done_reply = StaffReply::new(1, ReplyTrigger::User);
+    done_reply.push_text("已拨开迷雾。");
+    done_reply.status = norma::protocol::ReplyStatus::Done;
+    let records = vec![
+        SessionMessageRecord {
+            seq: 1,
+            at_ms: 10,
+            message: TaskMessage::User {
+                text: "请拨开迷雾".into(),
+            },
+            intent: Some(MessageIntent::ExpandFog {
+                wish_id: "w1".into(),
+                map_id: "m1".into(),
+                fog_node_id: "n_fog".into(),
+            }),
+            area_id: Some("a1".into()),
+        },
+        SessionMessageRecord {
+            seq: 2,
+            at_ms: 20,
+            message: TaskMessage::Staff(done_reply),
+            intent: None,
+            area_id: None,
+        },
+        SessionMessageRecord {
+            seq: 3,
+            at_ms: 30,
+            message: TaskMessage::User {
+                text: "汇总三个项目的阻塞风险".into(),
+            },
+            intent: None,
+            area_id: None,
+        },
+    ];
+    let input = WorkspacePromptInput {
+        meta: &meta,
+        projects: &[],
+        wishes: &[],
+        maps: &[],
+        focused_map_id: None,
+        recent_records: &records,
+        norma_bin: Path::new("/bin/norma"),
+    };
+    let (prompt, _) = build_workspace_prompt(&input, None);
+    assert!(
+        prompt.contains("汇总三个项目的阻塞风险"),
+        "全量 prompt 必须包含最新自由对话"
+    );
+    assert!(
+        !prompt.contains("## 本轮操作意图"),
+        "上一轮已完成回复前的旧意图不得泄漏到后续自由对话"
+    );
+}

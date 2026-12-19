@@ -1,24 +1,15 @@
-//! 右栏「全局雷达」标签页：工作空间 KPI、跨项目活跃 Worker 墙（区分幕僚托管与画布自建卡）。
+//! 右栏「全局雷达」标签页：58px 环形总进度 Hero、已建地图目标进度条与 Bloub 宠物活跃 Worker 墙。
 
+use super::appearance::project_dot_color;
+use super::workspace_state::StaffRightTab;
 use super::*;
+use brain::knowledge_map::compute_metrics;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
 use norma::protocol::WishStatus;
-use runtime::AgentTaskState;
-use ui::component::{
-    button::{Button, ButtonVariants},
-    Sizable, StyledExt,
-};
-use ui::i18n::text as t;
+use runtime::island::bloub::Mood;
+use ui::component::StyledExt;
+use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
-
-struct ActiveWorkerCard {
-    area_id: String,
-    project_name: String,
-    card_id: u64,
-    name: String,
-    staff_owned: bool,
-    waiting_question: bool,
-}
 
 impl MultisoulApp {
     pub(super) fn render_radar_tab(
@@ -28,6 +19,7 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let workers = self.collect_workspace_active_workers(cx);
+        let running_workers = workers.iter().filter(|w| !w.waiting_question).count();
         let open_wishes = self
             .staff
             .ws
@@ -37,15 +29,78 @@ impl MultisoulApp {
             .count();
         let pending_dec = self.staff.ws.pending_decision_count();
         let total_dec = self.staff.ws.decisions.len();
+        let (mut total_steps, mut done_steps, mut running_steps, mut needs_steps, mut review_steps) =
+            (0usize, 0usize, 0usize, 0usize, 0usize);
+        for map in self.staff.ws.maps.values() {
+            let m = compute_metrics(map);
+            total_steps += m.active_total();
+            done_steps += m.done_count;
+            running_steps += m.running_count;
+            needs_steps += m.waiting_hitl_count;
+            review_steps += m.review_count;
+        }
+        let pct = (done_steps * 100)
+            .checked_div(total_steps)
+            .unwrap_or(0)
+            .min(100);
+
+        let hero = div()
+            .flex_none()
+            .p(px(14.))
+            .rounded(px(16.))
+            .bg(rgba(theme.panel))
+            .border_1()
+            .border_color(rgba(self.staff_line()))
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .child(self.render_progress_ring(pct, theme.accent, self.staff_field()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .text_size(px(13.5))
+                            .font_semibold()
+                            .text_color(rgba(theme.text_primary))
+                            .child(tf(
+                                "staff.radar.hero_progress",
+                                &[
+                                    ("done", done_steps.to_string()),
+                                    ("total", total_steps.to_string()),
+                                ],
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(rgba(theme.text_secondary))
+                            .child(tf(
+                                "staff.radar.hero_breakdown",
+                                &[
+                                    ("needs", needs_steps.max(pending_dec).to_string()),
+                                    ("running", running_steps.max(running_workers).to_string()),
+                                    ("review", review_steps.to_string()),
+                                ],
+                            )),
+                    ),
+            );
 
         let kpis = div()
             .flex_none()
-            .p(px(10.))
             .grid()
             .grid_cols(2)
             .gap(px(8.))
-            .child(self.radar_kpi_card(t("staff.radar.kpi_wishes"), open_wishes, theme.accent_cyan))
-            .child(self.radar_kpi_card(t("staff.radar.kpi_workers"), workers.len(), theme.success))
+            .child(self.radar_kpi_card(t("staff.radar.kpi_wishes"), open_wishes, theme.accent))
+            .child(self.radar_kpi_card(
+                t("staff.radar.kpi_workers"),
+                running_workers,
+                theme.accent_cyan,
+            ))
             .child(self.radar_kpi_card(
                 t("staff.radar.kpi_pending"),
                 pending_dec,
@@ -62,24 +117,155 @@ impl MultisoulApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .px(px(10.))
-            .pb(px(12.))
+            .p(px(12.))
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .child(
+            .gap(px(12.))
+            .child(hero)
+            .child(kpis);
+
+        let mapped_wishes: Vec<_> = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .filter_map(|w| {
+                let map = w
+                    .map_id
+                    .as_deref()
+                    .and_then(|id| self.staff.ws.maps.get(id))?;
+                Some((w.clone(), map.clone()))
+            })
+            .collect();
+        if !mapped_wishes.is_empty() {
+            let mut goals = div().flex_none().flex().flex_col().gap(px(6.)).child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(11.5))
                     .font_semibold()
                     .text_color(rgba(theme.text_secondary))
-                    .child(t("staff.radar.workers_heading")),
+                    .child(tf(
+                        "staff.radar.mapped_goals",
+                        &[("count", mapped_wishes.len().to_string())],
+                    )),
             );
+            for (idx, (wish, map)) in mapped_wishes.into_iter().enumerate() {
+                let m = compute_metrics(&map);
+                let active_total = m.active_total();
+                let ratio = if active_total > 0 {
+                    (m.done_count as f32 / active_total as f32).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let known_rem = m.known_remaining();
+                let rem_badge = if m.reached {
+                    t("staff.map.reached_dest").to_owned()
+                } else if m.fog_count > 0 {
+                    format!(
+                        "{} +{}",
+                        tf(
+                            "staff.wishes.remaining",
+                            &[("count", known_rem.to_string())]
+                        ),
+                        m.fog_count
+                    )
+                } else {
+                    tf(
+                        "staff.wishes.remaining",
+                        &[("count", known_rem.to_string())],
+                    )
+                };
+                let (w_id, m_id) = (wish.id.clone(), map.id.clone());
+                let dot = project_dot_color(theme, idx);
+                goals = goals.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("radar-goal-{}", map.id)))
+                        .p(px(10.))
+                        .rounded(px(12.))
+                        .bg(rgba(theme.panel))
+                        .border_1()
+                        .border_color(rgba(self.staff_line()))
+                        .hover(move |s| s.border_color(rgba(theme.accent)))
+                        .cursor_pointer()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            app.staff.ws.focused_wish_id = Some(w_id.clone());
+                            app.staff.ws.focused_map_id = Some(m_id.clone());
+                            app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .child(div().size(px(7.)).rounded_full().bg(rgba(dot)))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .truncate()
+                                                .text_size(px(12.5))
+                                                .font_medium()
+                                                .child(wish.title),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.5))
+                                        .rounded_full()
+                                        .bg(rgba(self.staff_selected_bg()))
+                                        .text_size(px(10.))
+                                        .font_semibold()
+                                        .text_color(rgba(theme.accent))
+                                        .child(rem_badge),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(5.))
+                                .rounded_full()
+                                .bg(rgba(self.staff_field()))
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(ratio))
+                                        .rounded_full()
+                                        .bg(rgba(theme.accent)),
+                                ),
+                        ),
+                );
+            }
+            body = body.child(goals);
+        }
+
+        body = body.child(
+            div()
+                .flex_none()
+                .text_size(px(11.5))
+                .font_semibold()
+                .text_color(rgba(theme.text_secondary))
+                .child(t("staff.radar.workers_heading")),
+        );
 
         if workers.is_empty() {
             body = body.child(
                 div()
+                    .flex_none()
                     .p(px(16.))
-                    .rounded(px(10.))
+                    .rounded(px(12.))
+                    .bg(rgba(theme.panel))
                     .border_1()
                     .border_color(rgba(self.staff_line()))
                     .text_size(px(12.))
@@ -87,79 +273,122 @@ impl MultisoulApp {
                     .child(t("staff.radar.empty")),
             );
         } else {
-            let mut grid = div().grid().grid_cols(2).gap(px(8.));
-            for wk in workers {
+            let mut grid = div().flex_none().grid().grid_cols(2).gap(px(8.));
+            for (idx, wk) in workers.into_iter().enumerate() {
                 let area = wk.area_id.clone();
                 let card_id = wk.card_id;
-                let btn_id = format!("staff-radar-loc-{area}-{card_id}");
-                let (badge_key, badge_col) = if wk.staff_owned {
-                    ("staff.radar.staff_owned", theme.accent_cyan)
+                let map_ref = wk.map_ref.clone();
+                let (status_key, status_col, mood) = if wk.waiting_question {
+                    (
+                        "staff.map.status_waiting_hitl",
+                        theme.accent_warm,
+                        Mood::Waiting,
+                    )
+                } else if wk.pending_review {
+                    (
+                        "staff.map.status_pending_review",
+                        theme.accent_violet,
+                        Mood::Responded,
+                    )
                 } else {
-                    ("staff.radar.self_created", theme.accent_violet)
+                    ("staff.map.status_running", theme.accent_cyan, Mood::Working)
                 };
                 grid = grid.child(
                     div()
-                        .p(px(9.))
-                        .rounded(px(10.))
-                        .bg(rgba(theme.panel_high))
+                        .id(gpui::SharedString::from(format!("staff-radar-wk-{idx}")))
+                        .p(px(10.))
+                        .rounded(px(12.))
+                        .bg(rgba(theme.panel))
                         .border_1()
                         .border_color(rgba(if wk.waiting_question {
                             with_alpha(theme.accent_warm, 140)
                         } else {
                             self.staff_line()
                         }))
+                        .hover(move |s| s.border_color(rgba(theme.accent)))
+                        .cursor_pointer()
                         .flex()
                         .flex_col()
-                        .gap(px(5.))
+                        .gap(px(6.))
+                        .on_click(cx.listener(move |app, _, window, cx| {
+                            if let Some(cid) = card_id {
+                                app.set_staff_mode(false, window, cx);
+                                app.locate_desktop_agent(&area, cid, window, cx);
+                            } else if let Some((mid, nid)) = map_ref.clone() {
+                                app.staff.ws.focused_map_id = Some(mid);
+                                app.staff.ws.selected_node_id = Some(nid);
+                                app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                                cx.notify();
+                            }
+                        }))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .justify_between()
-                                .gap(px(4.))
+                                .gap(px(5.))
                                 .child(
                                     div()
                                         .flex_1()
-                                        .truncate()
-                                        .text_size(px(12.))
-                                        .font_medium()
-                                        .child(wk.name),
+                                        .min_w_0()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .child(crate::island::pet(
+                                            &wk.name,
+                                            "claude",
+                                            20.0,
+                                            mood,
+                                            !self.motion.reduce_motion,
+                                        ))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .truncate()
+                                                .text_size(px(12.))
+                                                .font_semibold()
+                                                .child(wk.name),
+                                        ),
                                 )
                                 .child(
                                     div()
-                                        .px(px(5.))
+                                        .px(px(5.5))
                                         .py(px(1.))
-                                        .rounded(px(4.))
-                                        .bg(rgba(with_alpha(badge_col, 32)))
+                                        .rounded_full()
+                                        .bg(rgba(with_alpha(status_col, 32)))
                                         .text_size(px(9.5))
-                                        .text_color(rgba(badge_col))
-                                        .child(t(badge_key)),
+                                        .font_semibold()
+                                        .text_color(rgba(status_col))
+                                        .child(t(status_key)),
                                 ),
                         )
+                        .when(!wk.step_hint.is_empty(), |c| {
+                            c.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(rgba(theme.text_secondary))
+                                    .child(wk.step_hint),
+                            )
+                        })
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .justify_between()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(10.5))
-                                        .text_color(rgba(theme.text_tertiary))
-                                        .child(wk.project_name),
-                                )
-                                .child(
-                                    Button::new(gpui::SharedString::from(btn_id))
-                                        .custom(self.staff_link_style(cx))
-                                        .xsmall()
-                                        .h(px(20.))
-                                        .px(px(5.))
-                                        .label(t("staff.radar.locate"))
-                                        .on_click(cx.listener(move |app, _, window, cx| {
-                                            app.set_staff_mode(false, window, cx);
-                                            app.locate_desktop_agent(&area, card_id, window, cx);
-                                        })),
-                                ),
+                                .text_size(px(10.))
+                                .text_color(rgba(theme.text_tertiary))
+                                .child(div().truncate().child(wk.project_name))
+                                .when(!wk.staff_owned, |r| {
+                                    r.child(
+                                        div()
+                                            .px(px(5.))
+                                            .rounded(px(4.))
+                                            .bg(rgba(with_alpha(theme.accent_violet, 30)))
+                                            .text_color(rgba(theme.accent_violet))
+                                            .child(t("staff.radar.self_created")),
+                                    )
+                                }),
                         ),
                 );
             }
@@ -173,81 +402,6 @@ impl MultisoulApp {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(kpis)
             .child(body)
-    }
-
-    fn radar_kpi_card(&self, label: &'static str, value: usize, color: u32) -> Div {
-        let theme = self.staff_theme();
-        div()
-            .p(px(10.))
-            .rounded(px(10.))
-            .bg(rgba(theme.panel_high))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
-            .flex()
-            .flex_col()
-            .gap(px(3.))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(rgba(theme.text_secondary))
-                    .child(label),
-            )
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_semibold()
-                    .text_color(rgba(color))
-                    .child(value.to_string()),
-            )
-    }
-
-    fn collect_workspace_active_workers(&self, cx: &gpui::App) -> Vec<ActiveWorkerCard> {
-        let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for area in self
-            .desktop_workspace
-            .areas
-            .iter()
-            .filter(|a| a.desktop_workspace_id == ws_id)
-        {
-            let Some(entity) = self
-                .desktop_workspace
-                .sessions
-                .get(&(ws_id.to_owned(), area.id.clone()))
-            else {
-                continue;
-            };
-            let project = entity.read(cx);
-            for node in project.runtime.document.nodes() {
-                let Some(state) = project.runtime.agent_task_state(node.id) else {
-                    continue;
-                };
-                if !matches!(
-                    state,
-                    AgentTaskState::Thinking
-                        | AgentTaskState::RunningTool { .. }
-                        | AgentTaskState::WaitingApproval { .. }
-                        | AgentTaskState::WaitingQuestion
-                ) {
-                    continue;
-                }
-                let staff_owned = project.runtime.staff_dispatch_id(node.id).is_some();
-                out.push(ActiveWorkerCard {
-                    area_id: area.id.clone(),
-                    project_name: area.display_name.clone(),
-                    card_id: node.id,
-                    name: node.kind.display_title(),
-                    staff_owned,
-                    waiting_question: matches!(state, AgentTaskState::WaitingQuestion),
-                });
-            }
-        }
-        // D22：幕僚托管 Worker 排在前面，画布自建卡紧随其后并标注「自建」。
-        out.sort_by_key(|w| (!w.staff_owned, w.area_id.clone(), w.card_id));
-        out
     }
 }

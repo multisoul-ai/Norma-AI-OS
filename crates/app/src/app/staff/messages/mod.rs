@@ -9,6 +9,11 @@ pub(super) mod rows;
 mod text;
 pub(super) mod tokens;
 
+pub(in crate::app::staff) use reply::render_workspace_process;
+pub(in crate::app::staff) use text::{
+    staff_avatar_badge, staff_byline_with_time, user::render_workspace_user_bubble,
+};
+
 struct BlockCtx<'a> {
     app: &'a MultisoulApp,
     task: &'a Task,

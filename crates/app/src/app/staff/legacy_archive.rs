@@ -79,6 +79,7 @@ impl MultisoulApp {
             let row_btn = format!("staff-legacy-task-{id}");
             list = list.child(
                 div()
+                    .flex_none()
                     .rounded(px(8.))
                     .bg(rgba(with_alpha(
                         theme.text_primary,

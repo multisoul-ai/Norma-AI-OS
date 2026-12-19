@@ -12,6 +12,38 @@ pub(crate) struct MapNodePalette {
     pub bar: u32,
     pub badge_bg: u32,
     pub badge_fg: u32,
+    pub dashed: bool,
+}
+
+/// 工作空间项目脉冲圆点调色板（跨 6 套深色主题保持高辨识度）。
+pub(crate) fn project_dot_color(theme: ui::Theme, index: usize) -> u32 {
+    let palette = [
+        theme.accent_cyan,
+        theme.accent_violet,
+        theme.success,
+        theme.accent_warm,
+        theme.accent,
+    ];
+    palette[index % palette.len()]
+}
+
+/// 知识地图节点类别独立色（与状态色解耦：调研青、拍板琥珀、原型紫、执行绿、迷雾紫、终点蓝）。
+pub(crate) fn category_badge_colors(theme: ui::Theme, category: MapNodeCategory) -> (u32, u32) {
+    let accent = match category {
+        MapNodeCategory::Research => theme.accent_cyan,
+        MapNodeCategory::Grilling => theme.accent_warm,
+        MapNodeCategory::Prototype => theme.accent_violet,
+        MapNodeCategory::Execution => theme.success,
+        MapNodeCategory::Fog => theme.accent_violet,
+        MapNodeCategory::Destination => theme.accent,
+    };
+    let bg = blend_rgb(theme.panel_high, accent, 0.18);
+    let fg = if theme.is_light() {
+        accent
+    } else {
+        blend_rgb(accent, theme.text_primary, 0.36)
+    };
+    (bg, fg)
 }
 
 /// 将半透明前景表面合成到不透明底色上，确保幕僚不透明容器完整保留各套深色主题色相。
@@ -57,20 +89,22 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
     }
     let graphite = (base.graphite & 0xffffff00) | 0xff;
     let raw_panel = composite_opaque(graphite, base.panel);
-    let panel = blend_rgb(graphite, raw_panel, 0.85);
+    let panel = blend_rgb(graphite, raw_panel, 0.90);
     let raw_high = composite_opaque(panel, base.panel_high);
-    let panel_high = blend_rgb(raw_high, base.text_primary, 0.04);
+    let panel_high = blend_rgb(raw_high, base.text_primary, 0.06);
     let text_primary = composite_opaque(panel_high, base.text_primary);
     let text_secondary = blend_rgb(
         composite_opaque(panel_high, base.text_secondary),
         text_primary,
-        0.15,
+        0.18,
     );
     let text_tertiary = blend_rgb(
         composite_opaque(panel_high, base.text_tertiary),
         text_primary,
-        0.38,
+        0.40,
     );
+    // 区分选中/前沿蓝（accent）与运行中青色（accent_cyan），贴合 Wayfinder 色阶层次。
+    let accent = blend_rgb(base.accent, 0xa8c7faff, 0.45);
     ui::Theme {
         graphite,
         panel,
@@ -78,7 +112,7 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
         text_primary,
         text_secondary,
         text_tertiary,
-        accent: base.accent,
+        accent,
         accent_cyan: base.accent_cyan,
         accent_warm: base.accent_warm,
         accent_violet: base.accent_violet,
@@ -88,40 +122,50 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
     }
 }
 
-/// 为知识地图节点计算与当前深色主题协调的填充、边框、左侧 3px 语义条与徽标色（徽标文本均提亮确保 WCAG >= 4.5:1）。
+/// 为知识地图节点计算与当前深色主题协调的整卡表面色、语义边框、虚线标记与状态色。
 pub(crate) fn map_node_palette(
     theme: ui::Theme,
     category: MapNodeCategory,
     status: NodeStatus,
     worker_state: Option<NodeWorkerState>,
 ) -> MapNodePalette {
-    let base = theme.panel_high;
+    let base = theme.panel;
     let tint_badge = |accent: u32| -> (u32, u32) {
         (
-            blend_rgb(base, accent, 0.16),
-            blend_rgb(accent, theme.text_primary, 0.42),
+            blend_rgb(base, accent, 0.18),
+            if theme.is_light() {
+                accent
+            } else {
+                blend_rgb(accent, theme.text_primary, 0.42)
+            },
         )
     };
     if category == MapNodeCategory::Destination {
-        let accent = theme.accent_warm;
+        let accent = if status == NodeStatus::Done {
+            theme.success
+        } else {
+            theme.accent
+        };
         let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.11),
-            border: with_alpha(accent, 150),
+            fill: blend_rgb(base, accent, 0.16),
+            border: with_alpha(accent, 155),
             bar: accent,
             badge_bg,
             badge_fg,
+            dashed: false,
         };
     }
     if category == MapNodeCategory::Fog && status != NodeStatus::Done {
         let accent = theme.accent_violet;
         let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.09),
-            border: with_alpha(accent, 135),
+            fill: blend_rgb(base, accent, 0.10),
+            border: with_alpha(accent, 145),
             bar: accent,
             badge_bg,
             badge_fg,
+            dashed: true,
         };
     }
     if status == NodeStatus::Running && worker_state == Some(NodeWorkerState::FinishedPendingReview)
@@ -129,70 +173,77 @@ pub(crate) fn map_node_palette(
         let accent = theme.accent_violet;
         let (badge_bg, badge_fg) = tint_badge(accent);
         return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.10),
-            border: with_alpha(accent, 155),
+            fill: blend_rgb(base, accent, 0.12),
+            border: with_alpha(accent, 165),
             bar: accent,
             badge_bg,
             badge_fg,
+            dashed: false,
         };
     }
     match status {
         NodeStatus::Done => {
             let (badge_bg, badge_fg) = tint_badge(theme.success);
             MapNodePalette {
-                fill: blend_rgb(base, theme.success, 0.08),
-                border: with_alpha(theme.success, 100),
+                fill: blend_rgb(base, theme.success, 0.10),
+                border: with_alpha(theme.success, 105),
                 bar: theme.success,
                 badge_bg,
                 badge_fg,
+                dashed: false,
             }
         }
         NodeStatus::Running => {
             let (badge_bg, badge_fg) = tint_badge(theme.accent_cyan);
             MapNodePalette {
-                fill: blend_rgb(base, theme.accent_cyan, 0.09),
-                border: with_alpha(theme.accent_cyan, 145),
+                fill: blend_rgb(base, theme.accent_cyan, 0.11),
+                border: with_alpha(theme.accent_cyan, 150),
                 bar: theme.accent_cyan,
                 badge_bg,
                 badge_fg,
+                dashed: false,
             }
         }
         NodeStatus::Ready => {
             let (badge_bg, badge_fg) = tint_badge(theme.accent);
             MapNodePalette {
-                fill: blend_rgb(base, theme.accent, 0.08),
-                border: with_alpha(theme.accent, 170),
+                fill: blend_rgb(base, theme.accent, 0.13),
+                border: with_alpha(theme.accent, 200),
                 bar: theme.accent,
                 badge_bg,
                 badge_fg,
+                dashed: false,
             }
         }
         NodeStatus::WaitingHitl => {
             let (badge_bg, badge_fg) = tint_badge(theme.accent_warm);
             MapNodePalette {
-                fill: blend_rgb(base, theme.accent_warm, 0.11),
-                border: with_alpha(theme.accent_warm, 160),
+                fill: blend_rgb(base, theme.accent_warm, 0.13),
+                border: with_alpha(theme.accent_warm, 190),
                 bar: theme.accent_warm,
                 badge_bg,
                 badge_fg,
+                dashed: false,
             }
         }
         NodeStatus::Failed => {
             let (badge_bg, badge_fg) = tint_badge(theme.destructive);
             MapNodePalette {
-                fill: blend_rgb(base, theme.destructive, 0.11),
-                border: with_alpha(theme.destructive, 165),
+                fill: blend_rgb(base, theme.destructive, 0.13),
+                border: with_alpha(theme.destructive, 180),
                 bar: theme.destructive,
                 badge_bg,
                 badge_fg,
+                dashed: false,
             }
         }
         NodeStatus::Pending | NodeStatus::Excluded => MapNodePalette {
-            fill: blend_rgb(theme.panel, base, 0.55),
-            border: with_alpha(theme.text_primary, 38),
+            fill: blend_rgb(theme.graphite, base, 0.72),
+            border: with_alpha(theme.text_primary, 46),
             bar: with_alpha(theme.text_tertiary, 165),
             badge_bg: with_alpha(theme.text_primary, 22),
             badge_fg: theme.text_secondary,
+            dashed: true,
         },
     }
 }
@@ -203,21 +254,61 @@ impl MultisoulApp {
         derive_staff_theme(self.theme)
     }
 
+    pub(crate) fn staff_panel_subtle(&self) -> u32 {
+        let t = self.staff_theme();
+        if self.theme.is_light() {
+            0xf6f8fbff
+        } else {
+            blend_rgb(t.graphite, t.panel, 0.52)
+        }
+    }
+
+    pub(crate) fn staff_field(&self) -> u32 {
+        let t = self.staff_theme();
+        if self.theme.is_light() {
+            0xeef2f8ff
+        } else {
+            blend_rgb(t.panel, t.panel_high, 0.65)
+        }
+    }
+
+    pub(crate) fn staff_raised(&self) -> u32 {
+        let t = self.staff_theme();
+        if self.theme.is_light() {
+            0xffffffff
+        } else {
+            blend_rgb(t.panel_high, t.text_primary, 0.10)
+        }
+    }
+
+    pub(crate) fn staff_line_strong(&self) -> u32 {
+        let t = self.staff_theme();
+        with_alpha(t.text_primary, if self.theme.is_light() { 42 } else { 40 })
+    }
+
+    pub(crate) fn staff_selected_bg(&self) -> u32 {
+        with_alpha(self.staff_theme().accent, 42)
+    }
+
+    pub(crate) fn staff_selected_line(&self) -> u32 {
+        with_alpha(self.staff_theme().accent, 96)
+    }
+
     pub(crate) fn staff_button_style(&self, selected: bool, cx: &gpui::App) -> ButtonCustomVariant {
         let theme = self.staff_theme();
-        let tint = with_alpha(theme.accent_cyan, if selected { 44 } else { 0 });
+        let tint = with_alpha(theme.accent, if selected { 44 } else { 0 });
         ButtonCustomVariant::new(cx)
             .color(rgba(tint).into())
             .foreground(
                 rgba(if selected {
-                    theme.accent_cyan
+                    theme.accent
                 } else {
                     theme.text_primary
                 })
                 .into(),
             )
             .hover(rgba(with_alpha(theme.text_primary, 24)).into())
-            .active(rgba(with_alpha(theme.accent_cyan, 60)).into())
+            .active(rgba(with_alpha(theme.accent, 60)).into())
     }
 
     /// 中性填充：次要但可点的操作，不与主按钮抢色。
@@ -234,26 +325,26 @@ impl MultisoulApp {
     pub(crate) fn staff_link_style(&self, cx: &gpui::App) -> ButtonCustomVariant {
         let theme = self.staff_theme();
         ButtonCustomVariant::new(cx)
-            .color(rgba(with_alpha(theme.accent_cyan, 0)).into())
-            .foreground(rgba(theme.accent_cyan).into())
-            .hover(rgba(with_alpha(theme.accent_cyan, 24)).into())
-            .active(rgba(with_alpha(theme.accent_cyan, 40)).into())
+            .color(rgba(with_alpha(theme.accent, 0)).into())
+            .foreground(rgba(theme.accent).into())
+            .hover(rgba(with_alpha(theme.accent, 24)).into())
+            .active(rgba(with_alpha(theme.accent, 40)).into())
     }
 
     pub(crate) fn staff_primary_style(&self, cx: &gpui::App) -> ButtonCustomVariant {
         let theme = self.staff_theme();
         ButtonCustomVariant::new(cx)
-            .color(rgba(theme.accent_cyan).into())
+            .color(rgba(theme.accent).into())
             .foreground(
                 rgba(if self.theme.is_light() {
                     0xffffffff
                 } else {
-                    theme.graphite
+                    0x0b2447ff
                 })
                 .into(),
             )
-            .hover(rgba(with_alpha(theme.accent_cyan, 230)).into())
-            .active(rgba(with_alpha(theme.accent_cyan, 200)).into())
+            .hover(rgba(with_alpha(theme.accent, 232)).into())
+            .active(rgba(with_alpha(theme.accent, 200)).into())
     }
 
     /// 危险操作按钮（例如停止 Worker）。

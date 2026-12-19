@@ -22,6 +22,18 @@ pub struct MapMetrics {
     pub reached: bool,
 }
 
+impl MapMetrics {
+    /// 已知待推进项数（扣除尚未展开的战争迷雾，与 `+ N 迷雾` 胶囊并列显示避免重复计数）。
+    pub fn known_remaining(&self) -> usize {
+        self.remaining_count.saturating_sub(self.fog_count)
+    }
+
+    /// 排除 `Excluded` 后的有效总节点数（用于雷达与目标总进度分母）。
+    pub fn active_total(&self) -> usize {
+        self.total_non_dest.saturating_sub(self.excluded_count)
+    }
+}
+
 /// 校验知识地图结构不变量：唯一非空节点 ID、唯一终点、依赖存在、无环。
 pub fn validate_dag(nodes: &[MapNode], destination_id: &str) -> Result<(), MapError> {
     let mut by_id = BTreeMap::new();
@@ -298,4 +310,25 @@ fn compute_critical_hops(map: &KnowledgeMap, by_id: &BTreeMap<&str, &MapNode>) -
         .map(|node| longest(node.id.as_str(), by_id, &children, &mut memo))
         .max()
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 场景：验证 `MapMetrics::known_remaining` 扣除未展开迷雾、`active_total` 扣除已排除节点，避免 UI 与 `+ N 迷雾` 或雷达总进度分母重复计数。
+    /// 预期：总非终点 7、完成 2、迷雾 1、已排除 1 -> `remaining_count=4`、`known_remaining()=3`、`active_total()=6`。
+    #[test]
+    fn metrics_known_remaining_and_active_total_avoid_double_counting() {
+        let m = MapMetrics {
+            total_non_dest: 7,
+            done_count: 2,
+            remaining_count: 4,
+            fog_count: 1,
+            excluded_count: 1,
+            ..MapMetrics::default()
+        };
+        assert_eq!(m.known_remaining(), 3, "known_remaining 必须扣除未展开迷雾");
+        assert_eq!(m.active_total(), 6, "active_total 必须扣除已排除节点");
+    }
 }

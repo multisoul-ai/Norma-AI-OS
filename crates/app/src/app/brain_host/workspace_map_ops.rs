@@ -257,6 +257,13 @@ impl MultisoulApp {
                     app.staff
                         .ws
                         .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
+                    cx.spawn(async move |app, cx| {
+                        cx.background_executor()
+                            .timer(crate::app::staff::workspace_state::MAP_HIGHLIGHT_DURATION)
+                            .await;
+                        let _ = app.update(cx, |_, cx| cx.notify());
+                    })
+                    .detach();
                     let map_wish = map.wish_id.clone();
                     let map_id = map.id.clone();
                     app.staff.ws.maps.insert(map_id.clone(), map);

@@ -1,10 +1,11 @@
-//! 知识地图全屏放大横向拓扑覆盖层（默认 1:1 拖拽平移、Fit-to-View `>=0.65` 下限与侧滑决策抽屉）。
+//! 知识地图全屏放大横向拓扑覆盖层（点阵背景随平移同步、阶段列头、直达路径开关、适应窗口与侧滑决策抽屉）。
 
 use super::knowledge_map_canvas::{actor_label, category_label, node_status_label};
 use super::knowledge_map_layout::{clamped_fit_scale, compute_dag_layout};
+use super::knowledge_map_paint::paint_dot_grid;
 use super::*;
 use brain::knowledge_map::compute_metrics;
-use gpui::{div, prelude::*, px, rgba, Div, MouseButton, Stateful, Window};
+use gpui::{canvas, div, prelude::*, px, rgba, Div, MouseButton, Stateful, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
     IconName, Sizable, StyledExt,
@@ -28,7 +29,7 @@ impl MultisoulApp {
         let selected_id = selected_node.as_ref().map(|n| n.id.as_str());
         let vp = window.viewport_size();
         let drawer_w = if self.staff.ws.expanded_decisions_open {
-            340.0
+            348.0
         } else {
             0.0
         };
@@ -45,11 +46,15 @@ impl MultisoulApp {
         let origin_x = ((stage_w - scaled_w) * 0.5).max(24.0);
         let origin_y = ((stage_h - scaled_h) * 0.5).max(24.0);
         let (pan_x, pan_y) = self.staff.ws.map_pan;
-        let rem = metrics.remaining_count;
+        let rem = metrics.known_remaining();
+        let fog = metrics.fog_count;
+        let crit_only = self.staff.ws.critical_path_only;
+        let dec_count = self.staff.ws.decisions.len();
+        let dot_color = with_alpha(theme.text_primary, 22);
 
         let top_bar = div()
             .flex_none()
-            .h(px(48.))
+            .h(px(50.))
             .px(px(16.))
             .border_b_1()
             .border_color(rgba(self.staff_line()))
@@ -62,7 +67,8 @@ impl MultisoulApp {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
+                    .gap(px(9.))
+                    .child(div().size(px(8.)).rounded_full().bg(rgba(theme.accent)))
                     .child(div().text_size(px(15.)).font_semibold().child(
                         if !map.destination_summary.trim().is_empty() {
                             map.destination_summary.clone()
@@ -72,16 +78,64 @@ impl MultisoulApp {
                     ))
                     .child(
                         div()
+                            .px(px(6.))
+                            .py(px(1.5))
+                            .rounded(px(5.))
+                            .bg(rgba(self.staff_field()))
+                            .text_size(px(10.5))
+                            .text_color(rgba(theme.text_secondary))
+                            .child(tf(
+                                "staff.map.rev_badge",
+                                &[("rev", map.revision.to_string())],
+                            )),
+                    )
+                    .child(
+                        div()
                             .px(px(8.))
                             .py(px(2.))
                             .rounded_full()
-                            .bg(rgba(with_alpha(theme.accent_cyan, 30)))
+                            .bg(rgba(self.staff_selected_bg()))
                             .text_size(px(11.))
-                            .text_color(rgba(theme.accent_cyan))
-                            .child(if rem == 0 {
+                            .font_medium()
+                            .text_color(rgba(theme.accent))
+                            .child(if metrics.reached {
                                 t("staff.map.reached_dest").to_owned()
                             } else {
                                 tf("staff.map.remaining_to_dest", &[("count", rem.to_string())])
+                            }),
+                    )
+                    .when(fog > 0, |row| {
+                        row.child(
+                            div()
+                                .px(px(7.))
+                                .py(px(1.5))
+                                .rounded_full()
+                                .bg(rgba(with_alpha(theme.accent_violet, 30)))
+                                .border_1()
+                                .border_dashed()
+                                .border_color(rgba(with_alpha(theme.accent_violet, 130)))
+                                .text_size(px(10.5))
+                                .font_semibold()
+                                .text_color(rgba(theme.accent_violet))
+                                .child(tf("staff.map.fog_count", &[("count", fog.to_string())])),
+                        )
+                    })
+                    .child(
+                        div()
+                            .px(px(7.))
+                            .py(px(2.))
+                            .rounded_full()
+                            .bg(rgba(self.staff_field()))
+                            .text_size(px(10.5))
+                            .font_medium()
+                            .text_color(rgba(theme.text_secondary))
+                            .child(if metrics.critical_hops == 1 {
+                                t("staff.map.critical_hops_one").to_owned()
+                            } else {
+                                tf(
+                                    "staff.map.critical_hops",
+                                    &[("count", metrics.critical_hops.to_string())],
+                                )
                             }),
                     )
                     .child(
@@ -96,6 +150,25 @@ impl MultisoulApp {
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    .child(
+                        Button::new("staff-map-expanded-critical")
+                            .custom(self.staff_button_style(crit_only, cx))
+                            .small()
+                            .h(px(28.))
+                            .px(px(10.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(rgba(if crit_only {
+                                self.staff_selected_line()
+                            } else {
+                                self.staff_line()
+                            }))
+                            .label(t("staff.map.critical_toggle"))
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.staff.ws.critical_path_only = !app.staff.ws.critical_path_only;
+                                cx.notify();
+                            })),
+                    )
                     .child(
                         Button::new("staff-map-fit-toggle")
                             .debug_selector(|| "staff-map-fit-toggle".into())
@@ -125,10 +198,11 @@ impl MultisoulApp {
                             .h(px(28.))
                             .px(px(10.))
                             .rounded_full()
-                            .label(t("staff.map.decisions_drawer"))
+                            .label(format!("{} ({dec_count})", t("staff.map.decisions_drawer")))
                             .on_click(cx.listener(|app, _, _, cx| {
                                 app.staff.ws.expanded_decisions_open =
                                     !app.staff.ws.expanded_decisions_open;
+                                app.staff.ws.map_pan = (0.0, 0.0);
                                 cx.notify();
                             })),
                     )
@@ -152,12 +226,23 @@ impl MultisoulApp {
 
         let stage = div()
             .id("staff-map-expanded-stage")
+            .relative()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
-            .bg(rgba(theme.graphite))
+            .bg(rgba(self.staff_panel_subtle()))
             .cursor_grab()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        paint_dot_grid(window, bounds, pan_x + 10.0, pan_y + 10.0, dot_color);
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|app, ev: &gpui::MouseDownEvent, _, _| {
@@ -204,10 +289,10 @@ impl MultisoulApp {
                     .child(self.render_knowledge_map_graph(&map, true, scale, selected_id, cx)),
             );
 
-        let bottom = selected_node.map(|node| {
+        let bottom = if let Some(node) = selected_node {
             div()
                 .flex_none()
-                .min_h(px(88.))
+                .min_h(px(86.))
                 .px(px(16.))
                 .py(px(12.))
                 .border_t_1()
@@ -248,15 +333,96 @@ impl MultisoulApp {
                         .min_w_0()
                         .text_size(px(12.))
                         .text_color(rgba(theme.text_secondary))
+                        .child(node.question_or_goal.clone()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(self.render_map_node_actions(&map, &node, cx))
                         .child(
-                            node.resolution_summary
-                                .clone()
-                                .filter(|s| !s.is_empty())
-                                .unwrap_or_else(|| node.question_or_goal.clone()),
+                            Button::new("staff-expanded-deselect")
+                                .custom(self.staff_button_style(false, cx))
+                                .xsmall()
+                                .w(px(26.))
+                                .h(px(26.))
+                                .p(px(0.))
+                                .rounded(px(6.))
+                                .icon(IconName::Close)
+                                .on_click(cx.listener(|app, _, _, cx| {
+                                    app.staff.ws.selected_node_id = None;
+                                    cx.notify();
+                                })),
                         ),
                 )
-                .child(self.render_map_node_actions(&map, &node, cx))
-        });
+        } else {
+            div()
+                .flex_none()
+                .h(px(58.))
+                .px(px(16.))
+                .border_t_1()
+                .border_color(rgba(self.staff_line()))
+                .bg(rgba(theme.panel))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(rgba(self.staff_selected_bg()))
+                                .text_size(px(11.))
+                                .font_semibold()
+                                .text_color(rgba(theme.accent))
+                                .child(t("staff.map.stage_dest")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(rgba(theme.text_secondary))
+                                .child(map.destination_summary.clone()),
+                        ),
+                )
+                .child(
+                    Button::new("staff-expanded-open-dec")
+                        .custom(self.staff_link_style(cx))
+                        .xsmall()
+                        .label(format!(
+                            "{} ({dec_count}) ›",
+                            t("staff.map.decisions_drawer")
+                        ))
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            app.staff.ws.expanded_decisions_open =
+                                !app.staff.ws.expanded_decisions_open;
+                            cx.notify();
+                        })),
+                )
+        };
+
+        let mut body = div().flex_1().min_h_0().flex().child(stage);
+        if self.staff.ws.expanded_decisions_open {
+            body = body.child(
+                div()
+                    .w(px(348.))
+                    .flex_none()
+                    .h_full()
+                    .border_l_1()
+                    .border_color(rgba(self.staff_line()))
+                    .bg(rgba(self.staff_panel_subtle()))
+                    .flex()
+                    .flex_col()
+                    .child(self.render_decisions_tab(window, cx)),
+            );
+        }
 
         Some(
             div()
@@ -264,29 +430,13 @@ impl MultisoulApp {
                 .debug_selector(|| "staff-map-expanded-overlay".into())
                 .absolute()
                 .inset_0()
-                .bg(rgba(theme.graphite))
+                .bg(rgba(self.staff_panel_subtle()))
                 .occlude()
                 .flex()
                 .flex_col()
                 .child(top_bar)
-                .child(div().flex_1().min_h_0().flex().child(stage).when(
-                    self.staff.ws.expanded_decisions_open,
-                    |body| {
-                        body.child(
-                            div()
-                                .w(px(340.))
-                                .flex_none()
-                                .h_full()
-                                .border_l_1()
-                                .border_color(rgba(self.staff_line()))
-                                .bg(rgba(theme.panel))
-                                .flex()
-                                .flex_col()
-                                .child(self.render_decisions_tab(window, cx)),
-                        )
-                    },
-                ))
-                .children(bottom),
+                .child(body)
+                .child(bottom),
         )
     }
 }

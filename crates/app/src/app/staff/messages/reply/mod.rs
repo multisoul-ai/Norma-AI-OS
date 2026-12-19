@@ -9,6 +9,8 @@ mod actions;
 mod process;
 mod step_title;
 
+pub(in crate::app::staff) use process::render_for_workspace as render_workspace_process;
+
 pub(in crate::app::staff::messages) struct Reply<'a>(pub &'a StaffReply);
 
 impl MessageBlock for Reply<'_> {

@@ -1,18 +1,16 @@
-//! 知识地图选中节点详情区与分状态快捷操作（派发、拨开迷雾、去聊天回答、兜底确认、排除/复原）。
+//! 知识地图可关闭节点详情抽屉：类别/角色徽章、目标框、可点击前置/解锁依赖芯片、产物链接与分状态操作。
 
+use super::appearance::{blend_rgb, category_badge_colors};
 use super::knowledge_map_canvas::{actor_label, category_label, node_status_label};
-use super::workspace_state::NodeDispatchConfirm;
 use super::*;
-use crate::app::brain_host::workspace_user_ops::UserMapNodeAction;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful};
-use norma::protocol::{
-    KnowledgeMap, MapNode, MapNodeCategory, MessageIntent, NodeActor, NodeStatus, NodeWorkerState,
-};
+use norma::protocol::{KnowledgeMap, MapNode, MapNodeCategory, NodeStatus, NodeWorkerState};
 use ui::component::{
     button::{Button, ButtonVariants},
-    Sizable, StyledExt,
+    IconName, Sizable, StyledExt,
 };
-use ui::i18n::{format as tf, text as t};
+use ui::i18n::text as t;
+use ui::icons::with_alpha;
 
 impl MultisoulApp {
     pub(super) fn render_map_node_detail(
@@ -22,60 +20,128 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
+        let (cat_bg, cat_fg) = category_badge_colors(theme, node.category);
         let pending_review = node.status == NodeStatus::Running
             && node.worker_state == Some(NodeWorkerState::FinishedPendingReview);
+
+        let blockers: Vec<&MapNode> = node
+            .blocked_by
+            .iter()
+            .filter_map(|id| map.nodes.iter().find(|n| &n.id == id))
+            .collect();
+        let unlocks: Vec<&MapNode> = map
+            .nodes
+            .iter()
+            .filter(|other| other.blocked_by.iter().any(|d| d == &node.id))
+            .collect();
 
         let mut panel = div()
             .id("staff-map-detail")
             .debug_selector(|| "staff-map-detail".into())
             .flex_none()
             .border_t_1()
-            .border_color(rgba(self.staff_line()))
-            .bg(rgba(theme.panel_high))
-            .px(px(12.))
-            .py(px(10.))
+            .border_color(rgba(self.staff_line_strong()))
+            .bg(rgba(theme.panel))
+            .px(px(14.))
+            .py(px(11.))
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .justify_between()
-                    .gap(px(6.))
+                    .gap(px(8.))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .text_size(px(13.))
-                            .font_semibold()
-                            .child(node.title.clone()),
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .flex_wrap()
+                                    .gap(px(5.))
+                                    .child(
+                                        div()
+                                            .px(px(6.))
+                                            .py(px(1.5))
+                                            .rounded(px(5.))
+                                            .bg(rgba(cat_bg))
+                                            .text_size(px(10.))
+                                            .font_medium()
+                                            .text_color(rgba(cat_fg))
+                                            .child(category_label(node.category)),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(6.))
+                                            .py(px(1.5))
+                                            .rounded(px(5.))
+                                            .bg(rgba(self.staff_field()))
+                                            .text_size(px(10.))
+                                            .text_color(rgba(theme.text_secondary))
+                                            .child(format!(
+                                                "{} · {}",
+                                                actor_label(node.actor),
+                                                node_status_label(node)
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.5))
+                                    .font_semibold()
+                                    .text_color(rgba(theme.text_primary))
+                                    .child(node.title.clone()),
+                            ),
                     )
                     .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(rgba(theme.text_secondary))
-                            .child(format!(
-                                "{} · {} · {}",
-                                category_label(node.category),
-                                actor_label(node.actor),
-                                node_status_label(node)
-                            )),
+                        Button::new("staff-map-detail-close")
+                            .custom(self.staff_button_style(false, cx))
+                            .xsmall()
+                            .w(px(24.))
+                            .h(px(24.))
+                            .p(px(0.))
+                            .rounded(px(6.))
+                            .icon(IconName::Close)
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.staff.ws.selected_node_id = None;
+                                cx.notify();
+                            })),
                     ),
             );
 
         if !node.question_or_goal.trim().is_empty() {
             panel = panel.child(
                 div()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(9.))
+                    .bg(rgba(self.staff_panel_subtle()))
+                    .border_1()
+                    .border_color(rgba(self.staff_line()))
                     .text_size(px(11.5))
                     .text_color(rgba(theme.text_secondary))
                     .child(node.question_or_goal.clone()),
             );
         }
+        if !blockers.is_empty() || !unlocks.is_empty() {
+            panel = panel.child(self.render_dependency_chips(&blockers, &unlocks, cx));
+        }
         if pending_review {
             panel = panel.child(
                 div()
+                    .px(px(9.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(rgba(with_alpha(theme.accent_violet, 26)))
+                    .border_1()
+                    .border_color(rgba(with_alpha(theme.accent_violet, 95)))
                     .text_size(px(11.))
                     .text_color(rgba(theme.accent_violet))
                     .child(t("staff.map.pending_review_hint")),
@@ -84,6 +150,12 @@ impl MultisoulApp {
         if node.status == NodeStatus::WaitingHitl || node.pending_question_id.is_some() {
             panel = panel.child(
                 div()
+                    .px(px(9.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(rgba(with_alpha(theme.accent_warm, 26)))
+                    .border_1()
+                    .border_color(rgba(with_alpha(theme.accent_warm, 100)))
                     .text_size(px(11.))
                     .text_color(rgba(theme.accent_warm))
                     .child(t("staff.map.waiting_hitl_hint")),
@@ -100,13 +172,24 @@ impl MultisoulApp {
         if let Some(res) = node.resolution_summary.as_deref() {
             panel = panel.child(
                 div()
-                    .text_size(px(11.))
+                    .px(px(10.))
+                    .py(px(7.))
+                    .rounded(px(8.))
+                    .bg(rgba(blend_rgb(theme.panel, theme.success, 0.12)))
+                    .border_l_2()
+                    .border_color(rgba(theme.success))
+                    .text_size(px(11.5))
                     .text_color(rgba(theme.success))
                     .child(format!("{}: {res}", t("staff.map.resolution"))),
             );
         }
         if !node.artifact_refs.is_empty() {
-            let mut links = div().flex().items_center().flex_wrap().gap(px(4.));
+            let mut links = div().flex().items_center().flex_wrap().gap(px(4.)).child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgba(theme.text_tertiary))
+                    .child(t("staff.map.artifacts_label")),
+            );
             for (idx, path) in node.artifact_refs.iter().take(3).enumerate() {
                 let target = path.clone();
                 let label = std::path::Path::new(path)
@@ -118,10 +201,10 @@ impl MultisoulApp {
                         "staff-node-artifact-{}-{idx}",
                         node.id
                     )))
-                    .custom(self.staff_link_style(cx))
+                    .custom(self.staff_neutral_style(cx))
                     .xsmall()
-                    .h(px(22.))
-                    .px(px(6.))
+                    .h(px(21.))
+                    .px(px(7.))
                     .rounded(px(5.))
                     .label(label)
                     .on_click(cx.listener(move |app, _, window, cx| {
@@ -134,237 +217,96 @@ impl MultisoulApp {
         panel.child(self.render_map_node_actions(map, node, cx))
     }
 
-    pub(super) fn render_map_node_actions(
+    pub(super) fn render_dependency_chips(
         &self,
-        map: &KnowledgeMap,
-        node: &MapNode,
+        blockers: &[&MapNode],
+        unlocks: &[&MapNode],
         cx: &mut Context<Self>,
     ) -> Div {
-        let mut row = div().flex().items_center().flex_wrap().gap(px(6.));
-        let map_id = map.id.clone();
-        let node_id = node.id.clone();
-        let has_question =
-            node.status == NodeStatus::WaitingHitl || node.pending_question_id.is_some();
-
-        // D23 硬性禁止：挂接未回答 Worker 问题的节点一律仅提供「去聊天回答」。
-        if has_question {
-            let anchor = node.anchor_message_seq;
-            return row.child(
-                Button::new("staff-node-go-answer")
-                    .custom(self.staff_primary_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .label(t("staff.map.action_go_chat_answer"))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff.ws.map_expanded = false;
-                        app.staff.ws.narrow_drawer_open = false;
-                        if let Some(seq) = anchor {
-                            app.jump_to_workspace_message_seq(seq, cx);
-                        }
-                        cx.notify();
-                    })),
+        let theme = self.staff_theme();
+        let mut wrap = div().flex().flex_col().gap(px(5.));
+        if !blockers.is_empty() {
+            let mut row = div().flex().items_center().flex_wrap().gap(px(4.)).child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgba(theme.text_tertiary))
+                    .child(t("staff.map.deps_blocked_by")),
             );
+            for dep in blockers {
+                let nid = dep.id.clone();
+                let done = dep.status == NodeStatus::Done;
+                row = row.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("dep-in-{}", dep.id)))
+                        .px(px(7.))
+                        .py(px(2.))
+                        .rounded(px(6.))
+                        .bg(rgba(if done {
+                            with_alpha(theme.success, 28)
+                        } else {
+                            self.staff_field()
+                        }))
+                        .cursor_pointer()
+                        .text_size(px(10.5))
+                        .text_color(rgba(if done {
+                            theme.success
+                        } else {
+                            theme.text_secondary
+                        }))
+                        .child(if done {
+                            format!("✓ {}", dep.title)
+                        } else {
+                            dep.title.clone()
+                        })
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            app.staff.ws.selected_node_id = Some(nid.clone());
+                            cx.notify();
+                        })),
+                );
+            }
+            wrap = wrap.child(row);
         }
-
-        if node.category == MapNodeCategory::Fog && node.status != NodeStatus::Done {
-            let (w_id, m_id, n_id) = (map.wish_id.clone(), map_id.clone(), node_id.clone());
-            let title = node.title.clone();
-            let area = node.area_id.clone();
-            row = row.child(
-                Button::new("staff-node-expand-fog")
-                    .debug_selector(|| "staff-node-expand-fog".into())
-                    .custom(self.staff_primary_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .label(t("staff.map.action_expand_fog"))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        let prompt = tf("staff.map.expand_fog_prompt", &[("title", title.clone())]);
-                        app.send_workspace_staff_message(
-                            prompt,
-                            Some(MessageIntent::ExpandFog {
-                                wish_id: w_id.clone(),
-                                map_id: m_id.clone(),
-                                fog_node_id: n_id.clone(),
-                            }),
-                            area.clone(),
-                            cx,
-                        );
-                    })),
+        if !unlocks.is_empty() {
+            let mut row = div().flex().items_center().flex_wrap().gap(px(4.)).child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgba(theme.text_tertiary))
+                    .child(t("staff.map.deps_unlocks")),
             );
-        } else if matches!(node.status, NodeStatus::Ready | NodeStatus::Failed)
-            && node.actor == NodeActor::Ai
-            && node.category != MapNodeCategory::Destination
-        {
-            row = row.child(self.render_ai_dispatch_button(map, node, cx));
-        } else if node.status == NodeStatus::Running
-            && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
-        {
-            let (m_id, n_id) = (map_id.clone(), node_id.clone());
-            row = row.child(
-                Button::new("staff-node-confirm-done")
-                    .custom(self.staff_primary_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .label(t("staff.map.action_confirm_done_fallback"))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.user_mutate_map_node(
-                            m_id.clone(),
-                            n_id.clone(),
-                            UserMapNodeAction::Complete(None),
-                            cx,
-                        );
-                    })),
-            );
-        } else if matches!(node.actor, NodeActor::Me | NodeActor::Hitl)
-            && !matches!(node.status, NodeStatus::Done | NodeStatus::Excluded)
-        {
-            let (m_id, n_id) = (map_id.clone(), node_id.clone());
-            let label = if node.actor == NodeActor::Hitl {
-                t("staff.map.action_mark_decided")
-            } else {
-                t("staff.map.action_mark_done")
-            };
-            row = row.child(
-                Button::new("staff-node-complete")
-                    .custom(self.staff_primary_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .label(label)
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.user_mutate_map_node(
-                            m_id.clone(),
-                            n_id.clone(),
-                            UserMapNodeAction::Complete(None),
-                            cx,
-                        );
-                    })),
-            );
+            for next in unlocks {
+                let nid = next.id.clone();
+                let is_dest = next.category == MapNodeCategory::Destination;
+                row = row.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("dep-out-{}", next.id)))
+                        .px(px(7.))
+                        .py(px(2.))
+                        .rounded(px(6.))
+                        .bg(rgba(if is_dest {
+                            self.staff_selected_bg()
+                        } else {
+                            self.staff_field()
+                        }))
+                        .cursor_pointer()
+                        .text_size(px(10.5))
+                        .text_color(rgba(if is_dest {
+                            theme.accent
+                        } else {
+                            theme.text_secondary
+                        }))
+                        .child(if is_dest {
+                            format!("★ {}", next.title)
+                        } else {
+                            next.title.clone()
+                        })
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            app.staff.ws.selected_node_id = Some(nid.clone());
+                            cx.notify();
+                        })),
+                );
+            }
+            wrap = wrap.child(row);
         }
-
-        if let Some((area_id, card_id)) = node.card_ref.clone() {
-            row = row.child(
-                Button::new("staff-node-locate")
-                    .custom(self.staff_neutral_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(9.))
-                    .rounded_full()
-                    .label(t("staff.map.action_locate_canvas"))
-                    .on_click(cx.listener(move |app, _, window, cx| {
-                        app.staff.ws.map_expanded = false;
-                        app.set_staff_mode(false, window, cx);
-                        app.locate_desktop_agent(&area_id, card_id, window, cx);
-                    })),
-            );
-        }
-
-        if node.status == NodeStatus::Excluded {
-            let (m_id, n_id) = (map_id, node_id);
-            row = row.child(
-                Button::new("staff-node-restore")
-                    .custom(self.staff_neutral_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(9.))
-                    .rounded_full()
-                    .label(t("staff.map.action_restore"))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.user_mutate_map_node(
-                            m_id.clone(),
-                            n_id.clone(),
-                            UserMapNodeAction::Restore,
-                            cx,
-                        );
-                    })),
-            );
-        } else if node.category != MapNodeCategory::Destination && node.status != NodeStatus::Done {
-            let (m_id, n_id) = (map_id, node_id);
-            row = row.child(
-                Button::new("staff-node-exclude")
-                    .custom(self.staff_neutral_style(cx))
-                    .xsmall()
-                    .h(px(26.))
-                    .px(px(9.))
-                    .rounded_full()
-                    .label(t("staff.map.action_exclude"))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.user_mutate_map_node(
-                            m_id.clone(),
-                            n_id.clone(),
-                            UserMapNodeAction::Exclude(None),
-                            cx,
-                        );
-                    })),
-            );
-        }
-        row
-    }
-
-    fn render_ai_dispatch_button(
-        &self,
-        map: &KnowledgeMap,
-        node: &MapNode,
-        cx: &mut Context<Self>,
-    ) -> Button {
-        if node.pending_proposal_id.is_some() {
-            let anchor = node.anchor_message_seq;
-            return Button::new("staff-node-go-proposal")
-                .custom(self.staff_primary_style(cx))
-                .xsmall()
-                .h(px(26.))
-                .px(px(10.))
-                .rounded_full()
-                .label(t("staff.map.action_go_chat_proposal"))
-                .on_click(cx.listener(move |app, _, _, cx| {
-                    app.staff.ws.map_expanded = false;
-                    if let Some(seq) = anchor {
-                        app.jump_to_workspace_message_seq(seq, cx);
-                    }
-                    cx.notify();
-                }));
-        }
-        let is_failed = node.status == NodeStatus::Failed;
-        let default_area = node
-            .area_id
-            .clone()
-            .or_else(|| self.desktop_workspace.areas.first().map(|a| a.id.clone()))
-            .unwrap_or_default();
-        let confirm = NodeDispatchConfirm {
-            map_id: map.id.clone(),
-            node_id: node.id.clone(),
-            node_title: node.title.clone(),
-            area_id: default_area,
-            agent: "claude".to_owned(),
-            model: None,
-            prompt: if node.question_or_goal.trim().is_empty() {
-                node.title.clone()
-            } else {
-                format!("{}\n\n{}", node.title, node.question_or_goal)
-            },
-        };
-        Button::new("staff-node-dispatch")
-            .debug_selector(|| "staff-node-dispatch".into())
-            .custom(self.staff_primary_style(cx))
-            .xsmall()
-            .h(px(26.))
-            .px(px(10.))
-            .rounded_full()
-            .label(if is_failed {
-                t("staff.map.action_redispatch")
-            } else {
-                t("staff.map.action_dispatch")
-            })
-            .on_click(cx.listener(move |app, _, _, cx| {
-                app.staff.ws.node_dispatch_confirm = Some(confirm.clone());
-                cx.notify();
-            }))
+        wrap
     }
 }

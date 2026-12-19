@@ -50,7 +50,7 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击 E2E Project 项目进入画布")
             try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "three-pane", text: "页面顶部有项目脉冲条（含 E2E Project），下方为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间为单一长会话对话区，右侧为知识地图/决策记录/全局雷达三标签面板。无文字重叠或裁切。"),
+                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为无外框壳底的 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为知识地图/决策记录/全局雷达三标签圆角面板。无文字重叠或裁切。"),
                 VisualCriterion(id: "theme-surface", text: english ? "整体采用深蓝宝石暗色主题（Sapphire Night），三栏底色层次清晰，按钮与图标清晰可辨，输入框左下角附件按钮为中性色调。" : "整体采用墨黑暗色主题（Ink Black），三栏底色层次清晰，按钮与图标清晰可辨，输入框左下角附件按钮为中性色调。")
             ]), "01-three-pane-empty.png")
             return "工作空间单会话三栏骨架与主题正常"
@@ -78,8 +78,8 @@ public enum StaffKnowledgeMap {
             }
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "dag-rendered", text: "右侧知识地图中清晰展示自上而下收敛指向底部终点（★）的多节点流程图，包含调研/决策/迷雾/执行/终点等不透明圆角卡片、左侧语义色条和带箭头的贝塞尔连线，无节点重叠或裁切。"),
-                VisualCriterion(id: "map-capsule", text: "中间单会话聊天流中可见用户拆解消息、幕僚文字回复，以及可点击的「知识地图已更新」/「Knowledge Map updated」摘要胶囊。")
+                VisualCriterion(id: "dag-rendered", text: "右侧知识地图中清晰展示自上而下收敛指向底部终点（★）的多节点流程图，包含调研/决策/迷雾/执行/终点等不透明圆角卡片、语义边框与状态圆点/分类徽章、带箭头的贝塞尔连线，无节点重叠或裁切，且头部统计行全部胶囊完整显示不被右边缘裁切。"),
+                VisualCriterion(id: "map-capsule", text: "中间单会话聊天流中可见用户拆解消息、带 Norma 头像的幕僚文字回复，以及可点击的知识地图更新摘要胶囊（map create · rev 1）。")
             ]), "02-map-created.png")
             return "提示词驱动建图与中栏胶囊闭环通过"
         }
@@ -110,9 +110,9 @@ public enum StaffKnowledgeMap {
         }
 
         try await session.step("打开全屏放大横图、切换决策与雷达标签，并验证窄窗浮层抽屉") {
-            try await session.visualClick("点击右侧知识地图顶部的 \(expandMapBtn) 按钮")
+            try await session.visualClick("点击右侧面板顶部分段标签栏最右侧的 \(expandMapBtn) 按钮")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右的横向拓扑流渲染知识地图，顶部有适应窗口、决策抽屉与关闭按钮，底部展示选中节点详情与操作按钮。")
+                VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右的横向拓扑流渲染知识地图并默认适应窗口完整显示至最右侧 ★ 终点锚卡（无断词或裁切），顶部有适应窗口/1:1复原、决策抽屉与关闭按钮，底部展示终点摘要或选中节点详情条。")
             ]), "04-expanded-horizontal.png")
             try await session.shortcut(key: 53, modifiers: []) // Escape
             try await session.visualClick("点击右侧面板顶部的 \(decisionsTab) 标签")
@@ -124,7 +124,7 @@ public enum StaffKnowledgeMap {
                 VisualCriterion(id: "radar-tab", text: "右侧切换为 \(radarTab) 视图，展示 4 格 KPI 卡片（推进中愿望、在跑 Worker、待我拍板、决策记录）及活跃 Worker 墙区域。")
             ]), "06-radar-tab.png")
             try await session.resize(width: 980, height: 760)
-            try await session.visualClick("点击顶部项目脉冲条最右侧的面板图标按钮，以窄窗浮层抽屉打开幕僚右栏")
+            try await session.visualClick("点击中栏顶部项目脉冲条最右侧的面板切换图标按钮，以窄窗浮层抽屉打开幕僚右栏")
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "narrow-overlay", text: "980px 窄窗下幕僚右栏以浮层抽屉形式覆盖在右侧（带半透明暗色遮罩与关闭按钮），中间聊天区未被挤压变形。")
             ]), "07-narrow-overlay.png")

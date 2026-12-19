@@ -13,7 +13,7 @@ use std::sync::{atomic::AtomicBool, Arc};
 use std::time::{Duration, Instant};
 use ui::component::input::InputState;
 
-pub(crate) const MAP_HIGHLIGHT_DURATION: Duration = Duration::from_secs(3);
+pub(crate) const MAP_HIGHLIGHT_DURATION: Duration = Duration::from_millis(2500);
 pub(crate) const MSG_HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -44,6 +44,7 @@ pub(crate) enum WishFilter {
 pub(crate) enum DecisionFilter {
     #[default]
     All,
+    ThisGoal,
     Pending,
     Autonomous,
     Manual,
@@ -104,6 +105,12 @@ pub(crate) struct WorkspaceStaffState {
     pub map_drag_anchor: Option<(f32, f32)>,
     pub expanded_decisions_open: bool,
     pub decisions_gist_open: bool,
+    pub critical_path_only: bool,
+    pub excluded_nodes_open: bool,
+    pub wish_completed_open: bool,
+    pub memory_card_open: bool,
+    pub composer_target_area_id: Option<String>,
+    pub expanded_decision_why: std::collections::BTreeSet<String>,
     pub policy_ask_overrides: std::collections::BTreeSet<String>,
     pub wish_filter: WishFilter,
     pub decision_filter: DecisionFilter,
@@ -154,11 +161,17 @@ impl Default for WorkspaceStaffState {
             right_pane_open: true,
             narrow_drawer_open: false,
             map_expanded: false,
-            map_fit_to_view: false,
+            map_fit_to_view: true,
             map_pan: (0.0, 0.0),
             map_drag_anchor: None,
             expanded_decisions_open: false,
             decisions_gist_open: false,
+            critical_path_only: false,
+            excluded_nodes_open: false,
+            wish_completed_open: false,
+            memory_card_open: false,
+            composer_target_area_id: None,
+            expanded_decision_why: std::collections::BTreeSet::new(),
             policy_ask_overrides: std::collections::BTreeSet::new(),
             wish_filter: WishFilter::All,
             decision_filter: DecisionFilter::All,
@@ -226,21 +239,8 @@ impl WorkspaceStaffState {
     }
 
     pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
-        if let Some(id) = self.selected_node_id.as_deref() {
-            if let Some(node) = map.nodes.iter().find(|n| n.id == id) {
-                return Some(node);
-            }
-        }
-        map.nodes
-            .iter()
-            .find(|n| {
-                matches!(
-                    n.status,
-                    NodeStatus::WaitingHitl | NodeStatus::Running | NodeStatus::Failed
-                )
-            })
-            .or_else(|| map.nodes.iter().find(|n| n.status == NodeStatus::Ready))
-            .or_else(|| map.nodes.first())
+        let id = self.selected_node_id.as_deref()?;
+        map.nodes.iter().find(|n| n.id == id)
     }
 
     pub fn active_workers_for_wish(&self, wish_id: &str) -> Vec<(String, String, u64)> {

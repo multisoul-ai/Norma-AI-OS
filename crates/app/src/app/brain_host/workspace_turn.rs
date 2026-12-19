@@ -1,9 +1,9 @@
 //! 工作空间常驻幕僚单会话回合调度、流式回复与独立无权限后台摘要器。
 
+use super::workspace_stream::{apply_stream_delta, trace_to_stream_delta, WorkspaceStreamDelta};
 use super::*;
 use brain::acp::client::{AcpSession, SessionOptions};
 use brain::acp::staff_shell::StaffSandboxPolicy;
-use brain::acp::trace::TraceKind;
 use brain::lane::summarizer::{
     run_incremental_summary, should_summarize, summarizer_session_options, DEFAULT_SUMMARY_STRIDE,
 };
@@ -180,6 +180,8 @@ impl MultisoulApp {
 
         let started = Instant::now();
         let (bg_ws, bg_token, bg_cancel) = (ws_id.clone(), staff_token.clone(), cancel);
+        let (stream_tx, stream_rx) = async_channel::unbounded::<WorkspaceStreamDelta>();
+        let drain_rx = stream_rx.clone();
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
             let backend = config::pick_backend(&settings)
@@ -242,6 +244,8 @@ impl MultisoulApp {
             };
             let mut session =
                 AcpSession::start_staff_cancellable(&options, &bg_cancel).map_err(map_err)?;
+            let mut step_starts: std::collections::HashMap<String, Instant> =
+                std::collections::HashMap::new();
             let text = session
                 .prompt_observed(
                     &prompt_text,
@@ -250,12 +254,47 @@ impl MultisoulApp {
                     None,
                     &mut |_| {},
                     &mut |item| {
-                        let _ = item.kind == TraceKind::Reply;
+                        if let Some(delta) = trace_to_stream_delta(item, &mut step_starts) {
+                            let _ = stream_tx.try_send(delta);
+                        }
                     },
                 )
                 .map_err(map_err)?;
+            drop(stream_tx);
             Ok::<_, (bool, String)>((text, next_cursor, backend, sandbox_dir, base_env))
         });
+
+        let stream_ws = ws_id.clone();
+        cx.spawn(async move |app, cx| {
+            while let Ok(first) = stream_rx.recv().await {
+                let mut batch = vec![first];
+                while let Ok(more) = stream_rx.try_recv() {
+                    batch.push(more);
+                }
+                let ok = app
+                    .update(cx, |app, cx| {
+                        if app.desktop_workspace.active_id.as_deref() != Some(stream_ws.as_str())
+                            || app.staff.ws.active_turn_round != round
+                        {
+                            return false;
+                        }
+                        if let Some(reply) = app.staff.ws.streaming_reply.as_mut() {
+                            for delta in batch {
+                                apply_stream_delta(reply, delta);
+                            }
+                            app.staff.ws.remeasure_last_item();
+                            cx.notify();
+                            return true;
+                        }
+                        false
+                    })
+                    .unwrap_or(false);
+                if !ok {
+                    break;
+                }
+            }
+        })
+        .detach();
 
         cx.spawn(async move |app, cx| {
             let result = work.await;
@@ -275,11 +314,14 @@ impl MultisoulApp {
                     .streaming_reply
                     .take()
                     .unwrap_or_else(|| StaffReply::new(round, trigger));
+                while let Ok(delta) = drain_rx.try_recv() {
+                    apply_stream_delta(&mut reply, delta);
+                }
                 let elapsed = started.elapsed().as_millis() as u64;
                 let mut summarizer_ctx = None;
                 match result {
                     Ok((text, next_cursor, backend, sandbox_dir, base_env)) => {
-                        if !text.trim().is_empty() {
+                        if reply.text().trim().is_empty() && !text.trim().is_empty() {
                             reply.push_text(&text);
                         }
                         reply.finish(ReplyStatus::Done, elapsed);
