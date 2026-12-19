@@ -213,6 +213,31 @@ python3 scripts/check-staff-list-type.py --self-test
 python3 scripts/check-staff-list-type.py
 ```
 
+## Rust comment checks
+
+Run `python3 scripts/check-comments.py` to check added lines against HEAD, including
+untracked source files. Use `--staged` to check the index or `--all` for a working
+tree audit. Run `python3 scripts/test-check-comments.py` for regression tests.
+
+The script checks Rust line comments under `crates/`, skipping fixture, vendor and
+generated directories. It suggests trimming test-writing instructions, empty
+“见断言” expectations, `ponytail:` prefixes and adjacent duplicate sentences.
+Findings are advisory. The script never edits files or fails a commit.
+Keep the reasoning, safety proof, numeric derivation or actual expectation.
+Review necessity and verbosity in context across all languages.
+
+### Tool selection
+
+- [Clippy](https://rust-lang.github.io/rust-clippy/stable/index.html#too_long_first_doc_paragraph)
+  checks the opening paragraph of Rust documentation. The Chinese test templates
+  and author prefix passed the local Clippy probe.
+- [comment-checker](https://github.com/systemfsoftware/comment-checker#what-it-flags)
+  targets Claude Code edits and recognizes narration. Its hook does not check
+  our Git index or target our test headings.
+- [Owner-based comment budgets](https://github.com/IvanWng97/fuck-ai-comments#rules)
+  support Rust and Swift. Default length limits can flag required test explanations.
+  At `0283d942`, 1,699 Rust doc blocks directly above `#[test]` span at least nine lines.
+
 ## Local Pre-Commit Hook
 
 Install the tracked native Git hook:
