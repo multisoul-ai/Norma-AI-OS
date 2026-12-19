@@ -342,15 +342,11 @@ fn profile_title(profile: &norma::protocol::AgentProfile) -> String {
 
 /// 降级原因码转成面向用户的文案；未知码按风险处理。
 fn downgrade_text(code: &str) -> String {
-    match code {
-        "autonomy_ask" => t("staff.downgrade.autonomy_ask").to_string(),
-        "limit_reached" => ui::i18n::format(
-            "staff.downgrade.limit_reached",
-            &[(
-                "limit",
-                brain::staff::policy::AUTO_DISPATCH_LIMIT.to_string(),
-            )],
-        ),
-        _ => t("staff.downgrade.risk").to_string(),
+    if code == "autonomy_ask" {
+        return t("staff.downgrade.autonomy_ask").to_string();
     }
+    if code.starts_with("policy_override") {
+        return t("staff.downgrade.autonomy_ask").to_string();
+    }
+    t("staff.downgrade.risk").to_string()
 }

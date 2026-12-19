@@ -11,7 +11,9 @@ pub mod hub;
 mod permission;
 pub mod questions;
 mod route;
-mod staff_shell;
+mod staff_path_guard;
+mod staff_readonly_cmd;
+pub mod staff_shell;
 pub mod trace;
 pub mod wire;
 

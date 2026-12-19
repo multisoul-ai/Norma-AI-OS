@@ -9,6 +9,9 @@ fn propose(agent: &str, title: &str, prompt: &str) -> StaffOp {
         prompt: prompt.into(),
         why: "Required".into(),
         model: None,
+        area_id: None,
+        map_ref: None,
+        replaces: None,
     }
 }
 

@@ -10,8 +10,12 @@ fn assign_op(agent: &str, prompt: &str) -> StaffOp {
         prompt: prompt.into(),
         why: "Follow up".into(),
         owner_of: None,
+        owner_of_proposal: None,
         model: None,
         worker: None,
+        area_id: None,
+        map_ref: None,
+        replaces: None,
     }
 }
 
@@ -32,6 +36,9 @@ fn store_with_finished_worker(agent: &str) -> (tempfile::TempDir, TaskStore) {
                 prompt: "Build".into(),
                 why: "Required".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -241,17 +248,10 @@ fn automatic_dispatches_stop_after_five_until_the_user_speaks() {
         .expect("sixth assign");
     assert_eq!(
         outcome,
-        AssignOutcome::Proposed {
-            proposal_id: 7,
-            reason: ProposeReason::LimitReached
-        },
-        "第 5 次之后转提议"
+        AssignOutcome::Dispatch { proposal_id: 7 },
+        "D21 移除 5 次上限后，非高风险事件派发不再在第 6 次降级"
     );
-    assert_eq!(task.auto_dispatches, 5, "被拦住的那次不继续加计数");
-    let task = store
-        .approve("ws", "a", 7, None, None)
-        .expect("user adopts");
-    assert_eq!(task.auto_dispatches, 5, "采用提议不清零");
+    assert_eq!(task.auto_dispatches, 6, "第 6 次事件派发正常计数");
     store
         .execute(
             "ws",
@@ -272,7 +272,7 @@ fn automatic_dispatches_stop_after_five_until_the_user_speaks() {
     assert_eq!(
         outcome,
         AssignOutcome::Dispatch { proposal_id: 8 },
-        "清零后又能直接派发"
+        "清零后继续正常派发"
     );
 }
 
@@ -340,8 +340,12 @@ fn follow_up_by_engine_id_dispatches_and_keeps_the_model() {
             prompt,
             why,
             owner_of,
+            owner_of_proposal: None,
             worker,
             model: Some("gpt-5".into()),
+            area_id: None,
+            map_ref: None,
+            replaces: None,
         },
         other => other,
     };
@@ -383,6 +387,9 @@ fn bind_accepts_engine_named_proposal_for_named_agent_worker() {
                 prompt: "Build".into(),
                 why: "Required".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");

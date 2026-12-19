@@ -59,6 +59,8 @@ pub enum StaffPart {
     Proposal(u64),
     /// `Task.questions` 的引用。
     Question(String),
+    /// 本轮幕僚调用知识地图写接口后插入的可点击摘要胶囊。
+    MapUpdate(super::MapUpdateSummary),
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

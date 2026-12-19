@@ -125,11 +125,12 @@ pub fn run(env: LaneEnv, jobs: SharedJobs, idle: Option<Idle>) {
             },
         };
         if let Some(task_id) = &job.task_id {
-            resident = Some((job.scope.clone(), task_id.clone()));
+            let slot_key = (job.scope.clone(), task_id.clone());
+            resident = Some(slot_key.clone());
             if let Some(pool) = &env.pool {
                 pool.lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .mark_busy(task_id);
+                    .mark_busy(&slot_key);
             }
         }
         let route_cancelled = job.cancelled.clone();
@@ -187,9 +188,10 @@ pub fn run(env: LaneEnv, jobs: SharedJobs, idle: Option<Idle>) {
                 .and_then(|task| env.staff_tokens.as_ref().map(|tokens| tokens.mint(task)));
             session_token.replace(minted.clone());
             if let (Some(pool), Some(token), Some(task_id)) = (&env.pool, &minted, &job.task_id) {
+                let slot_key = (job.scope.clone(), task_id.clone());
                 pool.lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .note(task_id, token);
+                    .note(&slot_key, token);
             }
             let started = if job.task_id.is_some() {
                 let options = env.session_options(minted.as_deref(), true);

@@ -22,6 +22,8 @@ impl LaneEnv {
             env,
             meta: backend::session_meta(self.backend.kind, self.model.as_deref(), staff),
             staff_shell: staff.then(|| self.norma_bin.clone()),
+            staff_sandbox: None,
+            deny_all_permissions: false,
             mode: backend::session_mode(self.backend.kind).map(str::to_string),
             model: self.model.clone(),
             effort: self.effort.clone(),

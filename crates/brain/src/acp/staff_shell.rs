@@ -1,6 +1,42 @@
 //! 幕僚会话的工具门禁。主会话和审批会话不走这里。
+//!
+//! D20/D32 权限边界：
+//! - Shell：放行 `norma_bin brain ...` 及当前工作空间项目根内的单条非串联只读检索命令；
+//! - 文件读/搜/写/改：放行当前工作空间 `project_roots` 内路径，以及 `sandbox_dir/.tmp-*.json` 瞬时载荷写入；
+//! - 严禁经符号链接、`..` 或直接路径越界访问 `brain_state_root`（`~/.norma/brain/**`）或工作空间外目录。
+
+pub use super::staff_path_guard::is_sandbox_tmp_json;
+use super::staff_path_guard::{inside_single_dir, path_allowed_in_roots};
+#[cfg(test)]
+use super::staff_path_guard::{lexical, resolve_real_path};
+use super::staff_readonly_cmd::readonly_command_allowed;
 use serde_json::Value;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+
+/// 工作空间常驻幕僚沙盒策略：决定允许调用的 `norma` 路径、沙盒目录与当前工作空间全部项目根。
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaffSandboxPolicy {
+    pub norma_bin: PathBuf,
+    pub sandbox_dir: PathBuf,
+    pub project_roots: Vec<PathBuf>,
+    /// `~/.norma/brain` 根目录：除 `sandbox_dir/.tmp-*.json` 外，一律禁止读写。
+    pub brain_state_root: Option<PathBuf>,
+    /// 是否开放 D20 工作空间项目内读写与 `sandbox/.tmp-*.json` 写入；旧单任务默认关闭。
+    pub allow_write: bool,
+}
+
+impl StaffSandboxPolicy {
+    /// 兼容旧单项目调用方：把单个项目根目录同时作为 `cwd` 与唯一允许只读目录。
+    pub fn single_project(norma_bin: PathBuf, project_root: PathBuf) -> Self {
+        Self {
+            norma_bin,
+            sandbox_dir: project_root.clone(),
+            project_roots: vec![project_root],
+            brain_state_root: None,
+            allow_write: false,
+        }
+    }
+}
 
 /// 拆开 `rawInput` 后，所有存在的命令字段都必须是合法的 `norma_bin brain ...`，
 /// 防止携带多个命令字段（如同时传 `command` 与 `CommandLine`）走私越权命令。
@@ -17,13 +53,110 @@ pub fn staff_command_allowed(raw_input: &Value, norma_bin: &Path) -> bool {
             .all(|command| command_allowed(command, norma_bin))
 }
 
+/// 工作空间策略版命令门禁：允许 `norma_bin brain ...` 与 D32 项目内非串联只读检索命令。
+pub fn staff_command_allowed_in_policy(
+    raw_input: &Value,
+    policy: &StaffSandboxPolicy,
+    default_workdir: &Path,
+) -> bool {
+    if !raw_input["additionalPermissions"].is_null() || !raw_input["url"].is_null() {
+        return false;
+    }
+    let Some(workdir) = resolve_command_workdir(raw_input, default_workdir, policy) else {
+        return false;
+    };
+    let Some(commands) = all_commands(raw_input) else {
+        return false;
+    };
+    !commands.is_empty()
+        && commands.iter().all(|command| {
+            command_allowed(command, &policy.norma_bin)
+                || readonly_shell_allowed(command, &workdir, policy)
+        })
+}
+
+fn readonly_shell_allowed(command: &str, workdir: &Path, policy: &StaffSandboxPolicy) -> bool {
+    if command.contains('\0') {
+        return false;
+    }
+    let Some(body) = peel_shell(command) else {
+        return false;
+    };
+    let Some(argv) = split_argv(&body) else {
+        return false;
+    };
+    readonly_command_allowed(&argv, workdir, policy)
+}
+
+fn resolve_command_workdir(
+    raw_input: &Value,
+    default_workdir: &Path,
+    policy: &StaffSandboxPolicy,
+) -> Option<PathBuf> {
+    let mut workdir = default_workdir.to_path_buf();
+    if let Some(object) = raw_input.as_object() {
+        for key in ["Cwd", "cwd", "workdir", "workingDirectory"] {
+            let Some(value) = object.get(key) else {
+                continue;
+            };
+            if value.is_null() {
+                continue;
+            }
+            let dir = value.as_str()?;
+            if !path_allowed_in_roots(dir, default_workdir, policy)
+                && !inside_single_dir(dir, default_workdir, &policy.sandbox_dir)
+            {
+                return None;
+            }
+            let p = Path::new(dir);
+            workdir = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                default_workdir.join(p)
+            };
+        }
+    }
+    Some(workdir)
+}
+
 /// 检查 `rawInput` 中所有存在的读路径字段，全部必须落在项目目录内。
+#[cfg(test)]
 pub(super) fn staff_read_allowed(raw_input: &Value, cwd: &Path) -> bool {
+    let policy = StaffSandboxPolicy::single_project(PathBuf::new(), cwd.to_path_buf());
+    staff_read_allowed_in_policy(raw_input, &policy, cwd)
+}
+
+fn has_command_smuggling(object: &serde_json::Map<String, Value>) -> bool {
+    ["command", "normaShellCommand", "CommandLine"]
+        .iter()
+        .any(|key| object.get(*key).is_some_and(|v| !v.is_null()))
+}
+
+/// 跨 4 后端检查全部读/搜路径字段，全部须落在当前工作空间 `project_roots` 内且不在 `brain_state_root` 中。
+pub fn staff_read_allowed_in_policy(
+    raw_input: &Value,
+    policy: &StaffSandboxPolicy,
+    default_workdir: &Path,
+) -> bool {
     let Some(object) = raw_input.as_object() else {
         return false;
     };
+    if has_command_smuggling(object) {
+        return false;
+    }
     let mut found = false;
-    for key in ["file_path", "path", "Path", "filePath", "notebook_path"] {
+    for key in [
+        "file_path",
+        "path",
+        "Path",
+        "filePath",
+        "notebook_path",
+        "SearchPath",
+        "DirectoryPath",
+        "SearchDirectory",
+        "AbsolutePath",
+        "TargetFile",
+    ] {
         let Some(value) = object.get(key) else {
             continue;
         };
@@ -33,7 +166,50 @@ pub(super) fn staff_read_allowed(raw_input: &Value, cwd: &Path) -> bool {
         let Some(path) = value.as_str() else {
             return false;
         };
-        if !read_inside_project(path, cwd) {
+        if !path_allowed_in_roots(path, default_workdir, policy) {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
+/// 跨 4 后端检查全部写/改路径字段：允许写入 `project_roots` 或 `sandbox_dir/.tmp-*.json` 瞬时载荷。
+pub fn staff_write_allowed_in_policy(
+    raw_input: &Value,
+    policy: &StaffSandboxPolicy,
+    default_workdir: &Path,
+) -> bool {
+    if !policy.allow_write {
+        return false;
+    }
+    let Some(object) = raw_input.as_object() else {
+        return false;
+    };
+    if has_command_smuggling(object) {
+        return false;
+    }
+    let mut found = false;
+    for key in [
+        "file_path",
+        "path",
+        "Path",
+        "filePath",
+        "TargetFile",
+        "AbsolutePath",
+    ] {
+        let Some(value) = object.get(key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let Some(path) = value.as_str() else {
+            return false;
+        };
+        if !path_allowed_in_roots(path, default_workdir, policy)
+            && !is_sandbox_tmp_json(path, default_workdir, &policy.sandbox_dir)
+        {
             return false;
         }
         found = true;
@@ -82,6 +258,7 @@ pub(super) fn command_allowed(command: &str, norma_bin: &Path) -> bool {
 
 /// 项目外的 Read 拒绝。`cwd` 必须为绝对路径；若 `cwd` 实际存在，按 POSIX 语义逐段展开
 /// 符号链接再处理 `..`，防止 `link/../outside` 在词法折叠时绕过目录边界，也阻止越界符号链接 fail-open。
+#[cfg(test)]
 pub(super) fn read_inside_project(path: &str, cwd: &Path) -> bool {
     if path.is_empty() || path.contains('\0') || !cwd.is_absolute() {
         return false;
@@ -98,55 +275,6 @@ pub(super) fn read_inside_project(path: &str, cwd: &Path) -> bool {
         return real_full.starts_with(&real_cwd);
     }
     lexical(&joined).starts_with(lexical(cwd))
-}
-
-/// 逐段解析真实路径：先展开已存在的符号链接，再在真实路径上应用 `..`。
-/// 遇到悬空符号链接或无权限目录一律返回 `None`（fail-closed）。
-fn resolve_real_path(path: &Path) -> Option<PathBuf> {
-    if let Ok(real) = path.canonicalize() {
-        return Some(real);
-    }
-    let mut resolved = PathBuf::new();
-    let mut missing = false;
-    for part in path.components() {
-        match part {
-            Component::Prefix(prefix) => resolved.push(prefix.as_os_str()),
-            Component::RootDir => resolved.push(part.as_os_str()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !missing {
-                    let meta = std::fs::symlink_metadata(&resolved).ok()?;
-                    if meta.file_type().is_symlink() {
-                        return None;
-                    }
-                }
-                resolved.pop();
-                if missing && std::fs::symlink_metadata(&resolved).is_ok() {
-                    resolved = resolved.canonicalize().ok()?;
-                    missing = false;
-                }
-            }
-            Component::Normal(name) => {
-                resolved.push(name);
-                if missing {
-                    continue;
-                }
-                match resolved.canonicalize() {
-                    Ok(real) => resolved = real,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                        if std::fs::symlink_metadata(&resolved)
-                            .is_ok_and(|meta| meta.file_type().is_symlink())
-                        {
-                            return None;
-                        }
-                        missing = true;
-                    }
-                    Err(_) => return None,
-                }
-            }
-        }
-    }
-    Some(resolved)
 }
 
 fn peel_shell(command: &str) -> Option<String> {
@@ -239,20 +367,6 @@ fn split_argv(input: &str) -> Option<Vec<String>> {
         args.push(current);
     }
     Some(args)
-}
-
-fn lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

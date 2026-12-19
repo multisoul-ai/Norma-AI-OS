@@ -34,6 +34,9 @@ fn needs_attention_redelivers_the_same_card() {
                 prompt: "build it".into(),
                 why: "Needed".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -105,6 +108,9 @@ fn needs_attention_redelivers_the_same_card() {
                 prompt: "build it".into(),
                 why: "Retry".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("same proposal");
@@ -123,6 +129,9 @@ fn needs_attention_redelivers_the_same_card() {
                 prompt: "write docs".into(),
                 why: "Separate".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("other proposal");
@@ -270,6 +279,9 @@ fn late_acceptance_recovers_a_needs_attention_worker() {
                 prompt: "build it".into(),
                 why: "Needed".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -339,6 +351,9 @@ fn withdraw_before_running_does_not_wake() {
                     prompt: "ship".into(),
                     why: "now".into(),
                     model: None,
+                    area_id: None,
+                    map_ref: None,
+                    replaces: None,
                 },
             )
             .expect("propose");

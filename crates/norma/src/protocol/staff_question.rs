@@ -21,6 +21,10 @@ pub struct StaffQuestion {
     pub answers: Vec<QuestionAnswer>,
     pub worker: Option<QuestionRef>,
     pub expires_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_name_snapshot: Option<String>,
 }
 
 impl StaffQuestion {
@@ -32,6 +36,8 @@ impl StaffQuestion {
             state: StaffQuestionState::Pending,
             expires_at: super::timestamp() + crate::agent_hook::QUESTION_TIMEOUT.as_secs(),
             answers: Vec::new(),
+            area_id: None,
+            project_name_snapshot: None,
         }
     }
 

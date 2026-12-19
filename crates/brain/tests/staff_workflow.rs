@@ -23,6 +23,9 @@ fn proposal_requires_user_adoption_and_dispatch_is_once() {
                 prompt: "Build and test".into(),
                 why: "Required".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -112,6 +115,9 @@ fn approval_persists_user_agent_and_model_choice() {
                 prompt: "Build and test".into(),
                 why: "Required".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -135,6 +141,9 @@ fn propose(store: &TaskStore, agent: &str, prompt: &str) {
                 prompt: prompt.into(),
                 why: "W".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");

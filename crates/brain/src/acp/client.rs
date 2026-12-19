@@ -3,6 +3,7 @@
 use super::handshake::handshake;
 use super::hub::Port;
 use super::permission;
+use super::staff_shell::StaffSandboxPolicy;
 use super::trace::{classify_update, Merger, TraceItem};
 use super::wire::{Connection, Incoming, Rpc};
 use serde_json::{json, Value};
@@ -45,6 +46,10 @@ pub struct SessionOptions {
     pub handshake_timeout: Duration,
     /// 幕僚会话才设置。有值时权限回调只放行这个绝对路径下的 `norma brain`。
     pub staff_shell: Option<PathBuf>,
+    /// 工作空间级常驻幕僚沙盒策略（多项目根目录 + `sandbox/.tmp-*.json` + D32 只读检索白名单）。
+    pub staff_sandbox: Option<StaffSandboxPolicy>,
+    /// 后台摘要等无工具会话设置为 `true`：拒绝一切权限请求。
+    pub deny_all_permissions: bool,
 }
 
 enum SessionLink {
@@ -89,7 +94,8 @@ pub struct AcpSession {
     created: Value,
     questions: Option<super::questions::QuestionHost>,
     cwd: PathBuf,
-    staff_shell: Option<PathBuf>,
+    staff_sandbox: Option<StaffSandboxPolicy>,
+    deny_all_permissions: bool,
     kind: crate::backend::BackendKind,
     /// 共用连接上被取消或超时的上一轮 prompt：它的响应和尾部通知还没排干。
     stale_prompt: Option<u64>,
@@ -132,13 +138,20 @@ impl AcpSession {
         )
         .map_err(AcpError::Spawn)?;
         let (session_id, created) = handshake(&mut conn, options, cancel, staff, true, &mut || {})?;
+        let staff_sandbox = options.staff_sandbox.clone().or_else(|| {
+            options
+                .staff_shell
+                .clone()
+                .map(|bin| StaffSandboxPolicy::single_project(bin, options.cwd.clone()))
+        });
         Ok(Self {
             conn: SessionLink::Owned(conn),
             session_id,
             created,
             questions: None,
             cwd: options.cwd.clone(),
-            staff_shell: options.staff_shell.clone(),
+            staff_sandbox,
+            deny_all_permissions: options.deny_all_permissions,
             kind: options.kind,
             stale_prompt: None,
         })
@@ -149,7 +162,8 @@ impl AcpSession {
         session_id: String,
         created: Value,
         cwd: PathBuf,
-        staff_shell: Option<PathBuf>,
+        staff_sandbox: Option<StaffSandboxPolicy>,
+        deny_all_permissions: bool,
         kind: crate::backend::BackendKind,
     ) -> Self {
         Self {
@@ -158,7 +172,8 @@ impl AcpSession {
             created,
             questions: None,
             cwd,
-            staff_shell,
+            staff_sandbox,
+            deny_all_permissions,
             kind,
             stale_prompt: None,
         }
@@ -206,7 +221,8 @@ impl AcpSession {
         self.drain_stale()?;
         let started = Instant::now();
         let mut sent: Option<u64> = None;
-        let staff_gate = self.staff_shell.clone().map(|bin| (bin, self.cwd.clone()));
+        let staff_gate = self.staff_sandbox.clone();
+        let deny_all = self.deny_all_permissions;
         let mut merger = Merger::default();
         let mut stop_reason = None;
         let mut system_error = false;
@@ -318,9 +334,9 @@ impl AcpSession {
                             &id,
                             &method,
                             &params,
-                            staff_gate
-                                .as_ref()
-                                .map(|(bin, cwd)| (bin.as_path(), cwd.as_path())),
+                            staff_gate.as_ref(),
+                            &self.cwd,
+                            deny_all,
                             self.kind,
                             &mut |item| {
                                 progress(&item);
@@ -403,6 +419,8 @@ pub fn discover_models(
         meta: crate::backend::session_meta(backend.kind, None, false),
         mode: None,
         staff_shell: None,
+        staff_sandbox: None,
+        deny_all_permissions: false,
         model: None,
         effort: None,
         handshake_timeout: Duration::from_secs(60),

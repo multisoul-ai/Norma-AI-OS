@@ -1,0 +1,307 @@
+//! 知识地图的用户独占操作与宿主运行时事件自动联动。
+
+use super::ops::{rewrite_dependents, upsert_decision_gist};
+use super::{recompute_readiness, MapError, MapReceipt};
+use norma::protocol::{
+    DecisionActor, KnowledgeMap, MapNodeCategory, NodeActor, NodeStatus, NodeWorkerState,
+};
+
+/// 校验节点是否允许派发 Worker：仅 `Ai` 节点、非迷雾/终点、且处于 `Ready` 或 `Failed`。
+pub fn validate_dispatchable(map: &KnowledgeMap, node_id: &str) -> Result<(), MapError> {
+    let node = map.nodes.iter().find(|n| n.id == node_id).ok_or_else(|| {
+        MapError::new(
+            "map.node_not_found",
+            format!("node `{node_id}` not found"),
+            "Check node ids via `norma brain map get`",
+        )
+    })?;
+    if node.actor != NodeActor::Ai
+        || matches!(
+            node.category,
+            MapNodeCategory::Fog | MapNodeCategory::Destination
+        )
+        || !matches!(node.status, NodeStatus::Ready | NodeStatus::Failed)
+    {
+        return Err(MapError::new(
+            "map.node_not_dispatchable",
+            format!(
+                "node `{node_id}` (actor={:?}, category={:?}, status={:?}) cannot be dispatched",
+                node.actor, node.category, node.status
+            ),
+            "Only Ready or Failed AI non-fog nodes can be dispatched to a Worker",
+        ));
+    }
+    Ok(())
+}
+
+/// 用户手动确认完成节点（支持 `Me`、无待答提问 `Hitl` 与「待验收」手工兜底）。
+/// D23 硬守卫：凡 `pending_question_id.is_some()`（含 `Ai`/`Hitl`）严禁一键跳过。
+pub fn user_complete_node(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    summary: Option<String>,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| {
+            MapError::new(
+                "map.node_not_found",
+                format!("node `{node_id}` not found"),
+                "Node does not exist",
+            )
+        })?;
+    if target.pending_question_id.is_some() {
+        return Err(MapError::new(
+            "map.pending_question_blocks_complete",
+            format!("node `{node_id}` has a pending Worker question"),
+            "Answer the Worker question in chat instead of skipping the node",
+        ));
+    }
+    if target.category == MapNodeCategory::Fog {
+        return Err(MapError::new(
+            "map.not_a_fog_node",
+            format!("fog node `{node_id}` must be expanded before completing"),
+            "Use expand-fog to clarify this fog node",
+        ));
+    }
+    target.status = NodeStatus::Done;
+    target.worker_state = None;
+    target.failure_reason = None;
+    target.updated_by = DecisionActor::User;
+    let gist = summary
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("用户已确认完成「{}」", target.title));
+    target.resolution_summary = Some(gist.clone());
+    let title = target.title.clone();
+    let refs = target.artifact_refs.clone();
+    let seq = target.anchor_message_seq;
+    upsert_decision_gist(map, node_id, title, gist, refs, now_ms, seq);
+    recompute_readiness(map);
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+/// 用户将节点置为 `Excluded`（范围外）：自动把下游 `blocked_by` 接回该节点的前置依赖，绝不写入 `decisions_so_far`。
+pub fn user_exclude_node(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    reason: Option<String>,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let pos = map
+        .nodes
+        .iter()
+        .position(|n| n.id == node_id)
+        .ok_or_else(|| {
+            MapError::new(
+                "map.node_not_found",
+                format!("node `{node_id}` not found"),
+                "Node does not exist",
+            )
+        })?;
+    if map.nodes[pos].category == MapNodeCategory::Destination {
+        return Err(MapError::new(
+            "map.missing_destination",
+            "cannot exclude the destination node",
+            "Archive the wish instead",
+        ));
+    }
+    let prereqs = map.nodes[pos].blocked_by.clone();
+    map.nodes[pos].status = NodeStatus::Excluded;
+    map.nodes[pos].worker_state = None;
+    map.nodes[pos].exclusion_reason = reason;
+    map.nodes[pos].updated_by = DecisionActor::User;
+    map.decisions_so_far.retain(|gist| gist.node_id != node_id);
+    rewrite_dependents(&mut map.nodes, node_id, &prereqs);
+    recompute_readiness(map);
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn user_restore_node(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| {
+            MapError::new(
+                "map.node_not_found",
+                format!("node `{node_id}` not found"),
+                "Node does not exist",
+            )
+        })?;
+    if target.status != NodeStatus::Excluded {
+        return Ok(MapReceipt::from_map(map, Vec::new()));
+    }
+    target.status = NodeStatus::Pending;
+    target.exclusion_reason = None;
+    target.updated_by = DecisionActor::User;
+    recompute_readiness(map);
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn bind_worker(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    area_id: String,
+    card_id: u64,
+    dispatch_id: String,
+    anchor_seq: Option<u64>,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    validate_dispatchable(map, node_id)?;
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .expect("validated node exists");
+    target.area_id = Some(area_id.clone());
+    target.card_ref = Some((area_id, card_id));
+    target.dispatch_id = Some(dispatch_id);
+    target.pending_proposal_id = None;
+    target.failure_reason = None;
+    target.status = NodeStatus::Running;
+    target.worker_state = Some(NodeWorkerState::Active);
+    target.updated_by = DecisionActor::Runtime;
+    if anchor_seq.is_some() {
+        target.anchor_message_seq = anchor_seq;
+    }
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn attach_proposal(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    proposal_id: u64,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
+    target.pending_proposal_id = Some(proposal_id);
+    target.updated_by = DecisionActor::Runtime;
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn clear_proposal(map: &mut KnowledgeMap, proposal_id: u64, now_ms: i64) -> Option<MapReceipt> {
+    let mut changed = Vec::new();
+    for node in &mut map.nodes {
+        if node.pending_proposal_id == Some(proposal_id) {
+            node.pending_proposal_id = None;
+            node.updated_by = DecisionActor::Runtime;
+            changed.push(node.id.clone());
+        }
+    }
+    if changed.is_empty() {
+        return None;
+    }
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Some(MapReceipt::from_map(map, changed))
+}
+
+pub fn set_worker_question(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    question_id: String,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
+    target.pending_question_id = Some(question_id);
+    target.status = NodeStatus::WaitingHitl;
+    target.updated_by = DecisionActor::Runtime;
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn clear_worker_question(
+    map: &mut KnowledgeMap,
+    question_id: &str,
+    answer_summary: Option<String>,
+    now_ms: i64,
+) -> Option<MapReceipt> {
+    let pos = map
+        .nodes
+        .iter()
+        .position(|n| n.pending_question_id.as_deref() == Some(question_id))?;
+    let node_id = map.nodes[pos].id.clone();
+    map.nodes[pos].pending_question_id = None;
+    map.nodes[pos].updated_by = DecisionActor::Runtime;
+    if map.nodes[pos].actor == NodeActor::Ai && map.nodes[pos].dispatch_id.is_some() {
+        map.nodes[pos].status = NodeStatus::Running;
+        map.nodes[pos].worker_state = Some(NodeWorkerState::Active);
+    } else {
+        map.nodes[pos].status = NodeStatus::Done;
+        let gist = answer_summary.unwrap_or_else(|| "已在对话中完成拍板".to_owned());
+        map.nodes[pos].resolution_summary = Some(gist.clone());
+        let title = map.nodes[pos].title.clone();
+        let refs = map.nodes[pos].artifact_refs.clone();
+        let seq = map.nodes[pos].anchor_message_seq;
+        upsert_decision_gist(map, &node_id, title, gist, refs, now_ms, seq);
+    }
+    recompute_readiness(map);
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Some(MapReceipt::from_map(map, vec![node_id]))
+}
+
+/// D29：Worker 正常退出先标「待验收」，保持 `Running` 锁定下游，唤醒幕僚审阅后调接口标绿。
+pub fn mark_worker_finished_pending_review(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
+    target.status = NodeStatus::Running;
+    target.worker_state = Some(NodeWorkerState::FinishedPendingReview);
+    target.updated_by = DecisionActor::Runtime;
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+pub fn mark_worker_failed(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    reason: String,
+    now_ms: i64,
+) -> Result<MapReceipt, MapError> {
+    let target = map
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
+    target.status = NodeStatus::Failed;
+    target.worker_state = None;
+    target.failure_reason = Some(reason);
+    target.updated_by = DecisionActor::Runtime;
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}

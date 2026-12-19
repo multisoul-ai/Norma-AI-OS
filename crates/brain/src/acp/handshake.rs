@@ -47,15 +47,31 @@ pub(crate) fn handshake(
         // Default 协作模式也要能通过原生问题卡请用户补充信息。
         params["_meta"]["norma"]["config"]["features"]["default_mode_request_user_input"] =
             json!(true);
+        if let Some(sandbox) = &options.staff_sandbox {
+            let mut roots = vec![sandbox.sandbox_dir.to_string_lossy().into_owned()];
+            for root in &sandbox.project_roots {
+                let s = root.to_string_lossy().into_owned();
+                if !roots.contains(&s) {
+                    roots.push(s);
+                }
+            }
+            params["_meta"]["norma"]["config"]["sandbox_workspace_write"]["writable_roots"] =
+                json!(roots);
+        }
     }
     let created = call(conn, "session/new", params, deadline, cancel)?;
     let session_id = created["sessionId"]
         .as_str()
         .ok_or_else(|| AcpError::Remote("session/new 没有返回 sessionId".into()))?
         .to_string();
-    // Codex 的协作模式和沙箱是独立设置。幕僚需要执行 Norma 派发命令，文件写入交给 Worker。
+    // 有多项目沙盒策略时启用 workspace-write（真实边界由 permission.rs 按 project_roots 逐次审核）；
+    // 旧单任务模式无 staff_sandbox 时保持 read-only。
     let mode = if codex_staff {
-        Some("read-only")
+        if options.staff_sandbox.is_some() {
+            Some("workspace-write")
+        } else {
+            Some("read-only")
+        }
     } else {
         options.mode.as_deref()
     };

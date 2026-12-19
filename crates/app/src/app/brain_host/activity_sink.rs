@@ -83,8 +83,11 @@ pub(crate) fn build_batch(
                 });
             }
             Pending::Action { action, via } => batch.actions.push(BrainActionRow {
+                id: 0,
                 launch_id,
+                desktop_workspace_id: String::new(),
                 area_id: area_id.to_owned(),
+                project_name_snapshot: String::new(),
                 at_ms: unix_ms(action.at),
                 kind: action.kind.as_str().to_owned(),
                 agent: action.agent,

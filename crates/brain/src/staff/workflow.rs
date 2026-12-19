@@ -42,6 +42,8 @@ impl TaskStore {
                     prompt,
                     why,
                     model,
+                    area_id,
+                    map_ref,
                     ..
                 } => {
                     require_text(&agent)?;
@@ -94,6 +96,9 @@ impl TaskStore {
                         downgrade: None,
                         superseded: false,
                         target_worker: None,
+                        area_id,
+                        project_name_snapshot: None,
+                        map_ref,
                     });
                     super::proposals::supersede_same_title(task, id);
                     task.attach_card(StaffPart::Proposal(id));

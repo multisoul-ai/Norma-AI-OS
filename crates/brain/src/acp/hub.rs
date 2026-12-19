@@ -228,18 +228,29 @@ impl SharedHub {
             })?;
         drop(probe);
         let port = self.port_for(&session_id).map_err(|_| AcpError::Closed)?;
+        let sandbox = options.staff_sandbox.clone().or_else(|| {
+            options.staff_shell.clone().map(|bin| {
+                super::staff_shell::StaffSandboxPolicy::single_project(bin, options.cwd.clone())
+            })
+        });
         Ok(super::client::AcpSession::from_shared(
             port,
             session_id,
             created,
             options.cwd.clone(),
-            options.staff_shell.clone(),
+            sandbox,
+            options.deny_all_permissions,
             options.kind,
         ))
     }
 
     fn agents_ok(&self, options: &SessionOptions, cancel: &AtomicBool) -> bool {
-        let Some(bin) = options.staff_shell.as_deref() else {
+        let bin = options
+            .staff_sandbox
+            .as_ref()
+            .map(|policy| policy.norma_bin.as_path())
+            .or(options.staff_shell.as_deref());
+        let Some(bin) = bin else {
             return false;
         };
         let token = options

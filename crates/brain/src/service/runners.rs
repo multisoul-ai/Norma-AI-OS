@@ -113,7 +113,7 @@ impl TaskRunners {
                     return Some(job);
                 }
                 table.remove(&key);
-                let next = pool.as_mut().and_then(|pool| pool.close(&key.1));
+                let next = pool.as_mut().and_then(|pool| pool.close(&key));
                 drop(pool);
                 drop(table);
                 if let Some(next) = next {
@@ -132,12 +132,12 @@ impl TaskRunners {
                 let mut table = lock(&registry);
                 let mut pool = lock(&pool);
                 if let Ok(job) = lock(&queue).try_recv() {
-                    pool.mark_busy(&key.1);
+                    pool.mark_busy(&key);
                     return Tick::Job(job);
                 }
                 if closed || !pool.holds(&key.0, &key.1) {
                     table.remove(&key);
-                    let next = pool.close(&key.1);
+                    let next = pool.close(&key);
                     drop(pool);
                     drop(table);
                     if let Some(next) = next {
@@ -145,7 +145,7 @@ impl TaskRunners {
                     }
                     return Tick::Exit;
                 }
-                let Some((evicted, next)) = pool.on_idle(&key.1) else {
+                let Some((evicted, next)) = pool.on_idle(&key) else {
                     return Tick::Stay;
                 };
                 table.remove(&evicted);

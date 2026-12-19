@@ -43,8 +43,12 @@ impl TaskStore {
             prompt,
             why,
             owner_of,
+            owner_of_proposal: _,
             worker,
             model,
+            area_id,
+            map_ref,
+            replaces: _,
         } = op
         else {
             return Err(io::Error::new(
@@ -75,8 +79,10 @@ impl TaskStore {
                 user_turn,
                 named: user_turn && (named || owner_of.is_some()),
                 auto_dispatch: auto,
-                auto_dispatches: task.auto_dispatches,
                 text: &text,
+                area_id: area_id.as_deref(),
+                agent: &agent,
+                policy_overrides: &[],
             });
             let dispatch = decision == AssignDecision::Dispatch;
             proposal_id = task.proposals.iter().map(|p| p.id).max().unwrap_or(0) + 1;
@@ -98,6 +104,9 @@ impl TaskStore {
                 },
                 superseded: false,
                 target_worker: worker,
+                area_id,
+                project_name_snapshot: None,
+                map_ref,
             });
             super::proposals::supersede_same_title(task, proposal_id);
             task.attach_card(StaffPart::Proposal(proposal_id));

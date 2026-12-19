@@ -1,5 +1,8 @@
-//! 主会话和审批会话的权限请求直接放行。幕僚会话只放行 `norma brain` 和项目内 Read。
-use super::staff_shell::{staff_command_allowed, staff_read_allowed};
+//! 主会话和审批会话的权限请求直接放行。幕僚会话按 `StaffSandboxPolicy` 校验；摘要会话全拒绝。
+use super::staff_shell::{
+    staff_command_allowed_in_policy, staff_read_allowed_in_policy, staff_write_allowed_in_policy,
+    StaffSandboxPolicy,
+};
 use super::{
     client::AcpError,
     trace::{ToolTrace, TraceItem, TraceKind},
@@ -14,7 +17,9 @@ pub(super) fn answer(
     id: &Value,
     method: &str,
     params: &Value,
-    staff: Option<(&Path, &Path)>,
+    staff: Option<&StaffSandboxPolicy>,
+    cwd: &Path,
+    deny_all: bool,
     backend: BackendKind,
     sink: &mut dyn FnMut(TraceItem),
 ) -> Result<(), AcpError> {
@@ -31,6 +36,10 @@ pub(super) fn answer(
         .or_else(|| raw["file_path"].as_str())
         .or_else(|| raw["path"].as_str())
         .or_else(|| raw["Path"].as_str())
+        .or_else(|| raw["TargetFile"].as_str())
+        .or_else(|| raw["AbsolutePath"].as_str())
+        .or_else(|| raw["SearchPath"].as_str())
+        .or_else(|| raw["DirectoryPath"].as_str())
         .unwrap_or_default();
     let tool = call["name"]
         .as_str()
@@ -38,7 +47,11 @@ pub(super) fn answer(
         .unwrap_or("tool");
     let single_use_staff =
         staff.is_some() && matches!(backend, BackendKind::Codex | BackendKind::Antigravity);
-    let allowed = staff.is_none_or(|(norma_bin, cwd)| staff_allows(tool, raw, norma_bin, cwd));
+    let allowed = if deny_all {
+        false
+    } else {
+        staff.is_none_or(|policy| staff_allows(tool, raw, policy, cwd))
+    };
     let allow_kinds: &[&str] = if single_use_staff {
         &["allow_once"]
     } else {
@@ -85,12 +98,15 @@ pub(super) fn answer(
         .map_err(|_| AcpError::Closed)
 }
 
-fn staff_allows(tool: &str, raw: &Value, norma_bin: &Path, cwd: &Path) -> bool {
+fn staff_allows(tool: &str, raw: &Value, policy: &StaffSandboxPolicy, cwd: &Path) -> bool {
     if is_shell(tool) {
-        return staff_command_allowed(raw, norma_bin);
+        return staff_command_allowed_in_policy(raw, policy, cwd);
     }
     if is_read(tool) {
-        return staff_read_allowed(raw, cwd);
+        return staff_read_allowed_in_policy(raw, policy, cwd);
+    }
+    if is_write(tool) {
+        return staff_write_allowed_in_policy(raw, policy, cwd);
     }
     false
 }
@@ -105,7 +121,32 @@ fn is_shell(tool: &str) -> bool {
 fn is_read(tool: &str) -> bool {
     matches!(
         tool.to_ascii_lowercase().as_str(),
-        "read" | "read file" | "read_file"
+        "read"
+            | "read file"
+            | "read_file"
+            | "glob"
+            | "grep"
+            | "find_by_name"
+            | "grep_search"
+            | "list_dir"
+            | "view_file"
+            | "view_file_outline"
+            | "view_code_item"
+    )
+}
+
+fn is_write(tool: &str) -> bool {
+    matches!(
+        tool.to_ascii_lowercase().as_str(),
+        "write"
+            | "edit"
+            | "multi_edit"
+            | "write_file"
+            | "edit_file"
+            | "write_to_file"
+            | "replace_file_content"
+            | "multi_replace_file_content"
+            | "apply_patch"
     )
 }
 

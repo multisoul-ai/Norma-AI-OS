@@ -190,6 +190,8 @@ fn history_parses_agent_last_and_grep() {
             token: "t0".into(),
             op: Box::new(BrainOp::History {
                 agent: "Alan".into(),
+                worker: None,
+                area_id: None,
                 last: Some(3),
                 grep: Some("error".into())
             }),
@@ -202,6 +204,8 @@ fn history_parses_agent_last_and_grep() {
             token: "t0".into(),
             op: Box::new(BrainOp::History {
                 agent: "Alan".into(),
+                worker: None,
+                area_id: None,
                 last: None,
                 grep: None
             }),

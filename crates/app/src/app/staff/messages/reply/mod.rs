@@ -101,7 +101,7 @@ impl MessageBlock for Reply<'_> {
                     }
                     None => body,
                 },
-                StaffPart::Step { .. } | StaffPart::Plan(_) => body,
+                StaffPart::Step { .. } | StaffPart::Plan(_) | StaffPart::MapUpdate(_) => body,
             };
         }
         let note = match reply.status {

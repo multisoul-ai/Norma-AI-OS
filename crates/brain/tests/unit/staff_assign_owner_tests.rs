@@ -86,6 +86,9 @@ fn unverified_or_conflicting_owners_leave_dispatch_state_untouched() {
                     prompt: prompt.into(),
                     why: "Prior work".into(),
                     model: None,
+                    area_id: None,
+                    map_ref: None,
+                    replaces: None,
                 },
             )
             .expect("record prior work");

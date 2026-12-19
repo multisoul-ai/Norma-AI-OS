@@ -1,10 +1,10 @@
 use brain::staff::policy::{
-    authorize_staff, decide_dispatch, risk_categories, AssignDecision, DispatchContext,
-    ProposeReason, RiskCategory, Verdict, AUTO_DISPATCH_LIMIT,
+    authorize_staff, authorize_workspace_staff_op, decide_dispatch, risk_categories,
+    AssignDecision, DispatchContext, ProposeReason, RiskCategory, Verdict,
 };
 use norma::protocol::{
-    AgentProfile, BrainDecision, BrainOp, QuestionAnswer, QuestionRef, QuestionRequestId,
-    ReportKind, ReportPriority, StaffOp, TaskPhase,
+    AgentProfile, BrainDecision, BrainOp, PolicyRule, QuestionAnswer, QuestionRef,
+    QuestionRequestId, ReportKind, ReportPriority, StaffOp, TaskPhase,
 };
 
 /// 场景：任务文本命中四类高风险之一，中英文都要识别；普通开发任务不命中。
@@ -46,26 +46,21 @@ fn risky_work_is_classified_by_category() {
     );
 }
 
-fn dispatch(
-    user_turn: bool,
-    named: bool,
-    auto_dispatch: bool,
-    auto_dispatches: u32,
-    text: &str,
-) -> AssignDecision {
+fn dispatch(user_turn: bool, named: bool, auto_dispatch: bool, text: &str) -> AssignDecision {
     decide_dispatch(&DispatchContext {
         user_turn,
         named,
         auto_dispatch,
-        auto_dispatches,
         text,
+        area_id: Some("area-a"),
+        agent: "Simon",
+        policy_overrides: &[],
     })
 }
 
-/// 场景：派活按用户轮/事件轮、点名、风险和开关决定，不再要求「同一个 Agent 的后续」。
-/// 数据构造：普通文本 "Add the missing test"；高风险文本 "git push the fix"；上限取常量 5。
-/// 预期结果：点名的用户轮即使高风险、开关关闭也直接派；没点名时开关关闭一律询问；
-/// 事件轮在非高风险且次数小于 5 时直接派，风险优先于次数。
+/// 场景：派活按用户轮/事件轮、点名、风险、开关与工作空间策略覆盖规则决定，不再存在 5 次上限（D21）。
+/// 数据构造：普通文本、高风险文本，以及一条针对 `area-a` 的确认规则。
+/// 预期结果：点名的用户轮直接派；没点名时开关关闭一律询问；风险与策略覆盖规则按顺序转提议。
 #[test]
 fn dispatch_follows_the_named_risk_and_switch_table() {
     let plain = "Add the missing test";
@@ -73,59 +68,64 @@ fn dispatch_follows_the_named_risk_and_switch_table() {
     let risk = AssignDecision::Propose(ProposeReason::Risk(vec![RiskCategory::Release]));
     let ask = AssignDecision::Propose(ProposeReason::AutonomyAsk);
     assert_eq!(
-        dispatch(true, true, true, 0, risky),
+        dispatch(true, true, true, risky),
         AssignDecision::Dispatch,
         "点名且开关开：高风险也直接派"
     );
     assert_eq!(
-        dispatch(true, true, false, AUTO_DISPATCH_LIMIT, risky),
+        dispatch(true, true, false, risky),
         AssignDecision::Dispatch,
         "点名且开关关：点名本身就是授权"
     );
     assert_eq!(
-        dispatch(true, false, true, 0, plain),
+        dispatch(true, false, true, plain),
         AssignDecision::Dispatch,
         "用户轮没点名、开关开、无风险：直接派"
     );
     assert_eq!(
-        dispatch(true, false, true, 0, risky),
+        dispatch(true, false, true, risky),
         risk,
         "用户轮没点名、开关开、高风险：转提议"
     );
     assert_eq!(
-        dispatch(true, false, false, 0, plain),
+        dispatch(true, false, false, plain),
         ask,
         "用户轮没点名、开关关：转提议"
     );
+    assert_eq!(dispatch(true, false, false, risky), ask, "开关关优先于风险");
     assert_eq!(
-        dispatch(true, false, false, 0, risky),
-        ask,
-        "开关关优先于风险"
-    );
-    assert_eq!(
-        dispatch(false, false, true, AUTO_DISPATCH_LIMIT - 1, plain),
+        dispatch(false, false, true, plain),
         AssignDecision::Dispatch,
-        "事件轮第 5 次（已有 4 次）仍直接派"
+        "事件轮非高风险且无策略拦截直接派（D21 已移除 5 次上限）"
     );
     assert_eq!(
-        dispatch(false, true, true, 0, risky),
+        dispatch(false, true, true, risky),
         risk,
         "事件轮不因 named 标志绕过风险"
     );
     assert_eq!(
-        dispatch(false, false, true, AUTO_DISPATCH_LIMIT, plain),
-        AssignDecision::Propose(ProposeReason::LimitReached),
-        "事件轮第 5 次之后转提议"
-    );
-    assert_eq!(
-        dispatch(false, false, true, AUTO_DISPATCH_LIMIT, risky),
-        risk,
-        "事件轮又高风险又超限时先报风险"
-    );
-    assert_eq!(
-        dispatch(false, false, false, 0, plain),
+        dispatch(false, false, false, plain),
         ask,
         "事件轮开关关：转提议"
+    );
+    let rules = vec![PolicyRule {
+        id: "rule-ios-confirm".into(),
+        key: "area:area-ios&keyword:migration".into(),
+        label: "iOS 迁移先确认".into(),
+        created_at_ms: 1,
+    }];
+    assert_eq!(
+        decide_dispatch(&DispatchContext {
+            user_turn: false,
+            named: false,
+            auto_dispatch: true,
+            text: "run schema migration",
+            area_id: Some("area-ios"),
+            agent: "Simon",
+            policy_overrides: &rules,
+        }),
+        AssignDecision::Propose(ProposeReason::PolicyOverride("rule-ios-confirm".into())),
+        "命中工作空间策略覆盖规则应降级为提议"
     );
 }
 
@@ -198,6 +198,8 @@ fn staff_may_only_run_whitelisted_commands() {
             agent: "Simon".into(),
             last: Some(3),
             grep: None,
+            worker: None,
+            area_id: None,
         },
         BrainOp::Propose {
             agent: "Simon".into(),
@@ -228,6 +230,9 @@ fn staff_may_only_run_whitelisted_commands() {
             prompt: "p".into(),
             why: "w".into(),
             model: None,
+            area_id: None,
+            map_ref: None,
+            replaces: None,
         }),
         task(StaffOp::Assign {
             task_id: "a".into(),
@@ -237,7 +242,11 @@ fn staff_may_only_run_whitelisted_commands() {
             why: "w".into(),
             model: None,
             owner_of: None,
+            owner_of_proposal: None,
             worker: None,
+            area_id: None,
+            map_ref: None,
+            replaces: None,
         }),
     ];
     for op in &allowed {
@@ -336,11 +345,24 @@ fn staff_may_only_run_whitelisted_commands() {
         Verdict::Allow,
         "archive after done"
     );
+    assert_eq!(
+        denied_code(authorize_workspace_staff_op(&archive)),
+        "staff.denied.session_permanent",
+        "常驻单会话禁止归档"
+    );
+    assert_eq!(
+        denied_code(authorize_workspace_staff_op(&task(StaffOp::Phase {
+            task_id: "a".into(),
+            phase: TaskPhase::Done,
+        }))),
+        "staff.denied.session_permanent",
+        "常驻单会话禁止切换任务阶段"
+    );
 }
 
 /// 场景：降级原因要以稳定的代码回给模型，模型据此决定怎么向用户解释。
-/// 数据构造：四种原因，其中风险带两个类别。
-/// 预期结果：代码分别为 autonomy_ask、limit_reached、risk:release,destructive。不再有 not_follow_up。
+/// 数据构造：三种原因，其中风险带两个类别。
+/// 预期结果：代码分别为 autonomy_ask、policy_override:rule-1、risk:release,destructive。
 #[test]
 fn downgrade_reasons_have_stable_codes() {
     assert_eq!(
@@ -349,9 +371,9 @@ fn downgrade_reasons_have_stable_codes() {
         "check: ProposeReason::AutonomyAsk.code()"
     );
     assert_eq!(
-        ProposeReason::LimitReached.code(),
-        "limit_reached",
-        "check: ProposeReason::LimitReached.code()"
+        ProposeReason::PolicyOverride("rule-1".into()).code(),
+        "policy_override:rule-1",
+        "check: ProposeReason::PolicyOverride.code()"
     );
     assert_eq!(
         ProposeReason::Risk(vec![RiskCategory::Release, RiskCategory::Destructive]).code(),
