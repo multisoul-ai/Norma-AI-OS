@@ -5,9 +5,7 @@
 //! 启用/停用走 `hermes plugins enable|disable`（实测约 3 秒），一律放后台线程，
 //! 不得阻塞 GPUI 前台。
 
-use super::{
-    atomic_file, has_hermes_marker, AgentHookError, HERMES_PLUGIN_MARKER, HERMES_PLUGIN_NAME,
-};
+use super::{atomic_file, has_hermes_marker, AgentHookError, HERMES_PLUGIN_NAME};
 use std::fs;
 use std::path::Path;
 
@@ -79,8 +77,9 @@ pub(super) fn uninstall_hermes_plugin(dir: &Path) -> Result<(), AgentHookError> 
 }
 
 pub(super) fn hermes_plugin_installed_at(dir: &Path) -> bool {
+    // 内容不同即视为过期，确保启动 reconcile 自动把旧插件升级到当前版本。
     fs::read_to_string(dir.join(PLUGIN_INIT_FILE))
-        .is_ok_and(|source| source.contains(HERMES_PLUGIN_MARKER))
+        .is_ok_and(|source| source == hermes_plugin_init_source())
 }
 
 fn run_hermes_plugins(action: &str) -> bool {

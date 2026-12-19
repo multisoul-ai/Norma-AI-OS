@@ -25,6 +25,9 @@ def _post(name, payload):
     dispatch = os.environ.get("NORMA_DISPATCH_ID")
     if dispatch:
         body["_norma_dispatch_id"] = dispatch
+    control_run = os.environ.get("NORMA_CONTROL_RUN_ID")
+    if control_run:
+        body["_norma_control_run_id"] = control_run
     try:
         request = urllib.request.Request(
             endpoint,
@@ -57,11 +60,35 @@ def _session_key(kwargs):
     return kwargs.get("session_id") or ""
 
 
+def _is_subagent(kwargs):
+    if kwargs.get("is_subagent") is True:
+        return True
+    for key in ("parent_session_id", "subagent_type"):
+        value = kwargs.get(key)
+        if isinstance(value, str) and value:
+            return True
+    return False
+
+
+def _subagent_payload(kwargs):
+    payload = _base(kwargs)
+    for key in ("agent_id", "subagent_id", "task_id"):
+        value = kwargs.get(key)
+        if isinstance(value, str) and value:
+            payload["agent_id"] = value
+            break
+    return payload
+
+
 def _on_session_start(**kwargs):
+    if _is_subagent(kwargs):
+        return
     _send("SessionStart", _base(kwargs))
 
 
 def _on_pre_llm_call(**kwargs):
+    if _is_subagent(kwargs):
+        return
     _send("UserPromptSubmit", _base(kwargs))
 
 
@@ -115,6 +142,8 @@ def _on_post_llm_call(**kwargs):
 
 
 def _on_session_end(**kwargs):
+    if _is_subagent(kwargs):
+        return
     payload = _base(kwargs)
     with _lock:
         text = _last_response.pop(_session_key(kwargs), None)
@@ -126,7 +155,17 @@ def _on_session_end(**kwargs):
 
 
 def _on_session_finalize(**kwargs):
+    if _is_subagent(kwargs):
+        return
     _send("SessionEnd", _base(kwargs), wait=True)
+
+
+def _on_subagent_start(**kwargs):
+    _send("SubagentStart", _subagent_payload(kwargs))
+
+
+def _on_subagent_stop(**kwargs):
+    _send("SubagentStop", _subagent_payload(kwargs))
 
 
 def register(ctx):
@@ -144,3 +183,13 @@ def register(ctx):
         ("on_session_finalize", _on_session_finalize),
     ):
         ctx.register_hook(hermes_event, callback)
+    for hermes_event, callback in (
+        ("subagent_start", _on_subagent_start),
+        ("subagent_stop", _on_subagent_stop),
+        ("on_subagent_start", _on_subagent_start),
+        ("on_subagent_stop", _on_subagent_stop),
+    ):
+        try:
+            ctx.register_hook(hermes_event, callback)
+        except Exception:
+            pass

@@ -1,7 +1,7 @@
 //! AgentCard 与 Provider session 的一对一运行时绑定。
 
 use canvas::{AgentProfile, CanvasNodeKind, Document, NodeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use storage::{NodeSession, NodeSessionKind};
 
 use crate::Runtime;
@@ -15,6 +15,8 @@ struct BoundAgentSession {
 #[derive(Debug, Default)]
 pub(crate) struct AgentSessionBindings {
     by_node: HashMap<NodeId, BoundAgentSession>,
+    /// 活跃回合中已拦截的子会话/嵌套 CLI session_id，防止它们在主会话空闲后反向接管父卡片。
+    ignored_child_sessions: HashMap<NodeId, HashSet<String>>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -37,6 +39,7 @@ impl AgentSessionBindings {
         sessions: &[NodeSession],
     ) -> AgentSessionHydrationReport {
         self.by_node.clear();
+        self.ignored_child_sessions.clear();
         let candidates = sessions
             .iter()
             .filter(|session| session.kind == NodeSessionKind::Agent)
@@ -122,10 +125,29 @@ impl AgentSessionBindings {
 
     pub(crate) fn clear(&mut self) {
         self.by_node.clear();
+        self.ignored_child_sessions.clear();
     }
 
     pub(crate) fn remove(&mut self, node_id: NodeId) {
         self.by_node.remove(&node_id);
+        self.ignored_child_sessions.remove(&node_id);
+    }
+
+    pub(crate) fn ignore_child_session(&mut self, node_id: NodeId, session_id: &str) {
+        if session_id.is_empty() {
+            return;
+        }
+        let set = self.ignored_child_sessions.entry(node_id).or_default();
+        if set.len() >= 128 && !set.contains(session_id) {
+            set.clear();
+        }
+        set.insert(session_id.to_string());
+    }
+
+    pub(crate) fn is_ignored_child_session(&self, node_id: NodeId, session_id: &str) -> bool {
+        self.ignored_child_sessions
+            .get(&node_id)
+            .is_some_and(|ids| ids.contains(session_id))
     }
 }
 

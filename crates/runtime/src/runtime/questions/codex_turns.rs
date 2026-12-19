@@ -8,24 +8,28 @@ use serde_json::json;
 impl Runtime {
     pub(in crate::runtime) fn native_codex_turn_blocks_hook(&self, event: &AgentHookEvent) -> bool {
         event.profile == norma::protocol::AgentProfile::Codex
-            && matches!(
-                event.provider_event.as_str(),
-                "Stop" | "StopFailure" | "turn/completed"
-            )
-            && self
-                .questions
-                .native_hosts
-                .get(&event.node_id)
-                .is_some_and(|owned| {
-                    owned.finished_turn.is_none()
-                        || event.turn_id.as_ref() != owned.finished_turn.as_ref()
-                })
+            && self.questions.native_hosts.contains_key(&event.node_id)
+            && match event.provider_event.as_str() {
+                // 原生 Codex 宿主存在时，回合终态由原生 turn/completed 独占，普通 Stop Hook 一律让位。
+                "Stop" | "StopFailure" => true,
+                "turn/completed" => {
+                    self.questions
+                        .native_hosts
+                        .get(&event.node_id)
+                        .is_some_and(|owned| {
+                            owned.finished_turn.is_none()
+                                || event.turn_id.as_ref() != owned.finished_turn.as_ref()
+                        })
+                }
+                _ => false,
+            }
     }
 
     pub(super) fn observe_native_codex_turn(
         &mut self,
         node: NodeId,
         turn: &CodexTurnEvent,
+        defer_turn_completion: bool,
     ) -> bool {
         if !self.questions.connections.get(&node).is_some_and(|target| {
             target.connection_id == turn.attachment.connection_id()
@@ -77,6 +81,10 @@ impl Runtime {
             message: turn.message.clone(),
             raw_json: raw,
         };
+        if defer_turn_completion {
+            self.questions.native_turn_events.push(event);
+            return true;
+        }
         if !self.observe_mobile_hook(&event) {
             return false;
         }

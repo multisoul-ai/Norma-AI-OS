@@ -3,6 +3,7 @@ mod agent_descendants;
 pub mod agent_hooks;
 mod agent_install_hint;
 mod agent_session_bindings;
+mod agent_session_gate;
 mod agent_task_label;
 pub mod command;
 pub mod desktop_drawers;
@@ -31,6 +32,7 @@ pub use agent_hooks::{
     AgentHookRuntimeConfig, INHERITED_AGENT_IDENTITY_ENV,
 };
 pub use agent_session_bindings::AgentSessionHydrationReport;
+pub use agent_session_gate::HookSessionGate;
 pub use ego::{EgoOwnership, EgoTaskCommand, EgoTaskError, EgoTaskState};
 pub use events::{
     AgentTaskState, AgentTaskUpdate, AgentTaskUpdateOutcome, CardAttentionKind, CardAttentionState,

@@ -467,3 +467,7 @@ mod codex_turn_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/agent_hook_grok_pipeline_tests.rs"]
 mod grok_pipeline_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/agent_hook_subagent_gate_tests.rs"]
+mod subagent_gate_tests;
