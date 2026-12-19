@@ -95,6 +95,10 @@ impl From<&str> for LoopError {
 }
 
 const UPLOAD_OBSERVATION_ENDED: &str = "Live upload observation ended";
+// Active 100ms CoreAudio taps jitter by a few ms; wait 200ms before injecting keepalive silence.
+const ACTIVE_CAPTURE_SILENCE_GRACE: std::time::Duration = std::time::Duration::from_millis(200);
+// Skip synthetic keepalive silence once transport already has >=80ms (4x20ms) queued to send.
+const SILENCE_SKIP_QUEUED_BYTES: usize = 640 * 4;
 
 fn local_call_error(
     result: Result<(), LoopError>,
@@ -129,25 +133,61 @@ fn drain_microphone(
     control: &live_voice::LiveControl,
     microphone: &mut std::collections::VecDeque<u8>,
     retain_bytes: usize,
+    must_trim: bool,
     submitted_samples: &mut u64,
     last_real_sample: &mut Option<u64>,
+    dropped_input_bytes: &mut u64,
 ) -> Result<(), LoopError> {
     while microphone.len() > retain_bytes {
+        let take = microphone.len().min(640);
         let mut bytes = vec![0; 640];
-        for byte in &mut bytes {
-            if let Some(sample_byte) = microphone.pop_front() {
-                *byte = sample_byte;
-            } else {
-                break;
-            }
+        for (slot, byte) in bytes.iter_mut().zip(microphone.drain(..take)) {
+            *slot = byte;
         }
         let pcm = PcmAudioChunk::new(audio::PcmFormat::Pcm16, 16_000, 1, bytes)
             .map_err(|error| format!("Invalid microphone frame: {error:?}"))?;
-        control.send_audio(pcm)?;
-        *submitted_samples += 320;
-        *last_real_sample = Some(*submitted_samples);
+        match control.send_audio(pcm) {
+            Ok(()) => {
+                *submitted_samples += 320;
+                *last_real_sample = Some(*submitted_samples);
+            }
+            Err(live_voice::LiveError::Capacity) => {
+                // Realtime speech is lossy: drop stale uplink audio instead of ending the call.
+                *dropped_input_bytes += take as u64;
+                if must_trim && microphone.len() > retain_bytes {
+                    // Keep 16-bit PCM sample alignment when trimming local backlog for new capture.
+                    let extra = (microphone.len() - retain_bytes) & !1;
+                    microphone.drain(..extra);
+                    *dropped_input_bytes += extra as u64;
+                }
+                break;
+            }
+            Err(error) => return Err(error.into()),
+        }
     }
     Ok(())
+}
+
+fn maybe_warn_dropped_input(
+    dropped_input_bytes: u64,
+    logged_dropped_input_bytes: &mut u64,
+    last_input_drop_log: &mut Option<tokio::time::Instant>,
+    queued_audio_bytes: usize,
+    microphone_bytes: usize,
+) {
+    if dropped_input_bytes != *logged_dropped_input_bytes
+        && last_input_drop_log.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
+    {
+        *logged_dropped_input_bytes = dropped_input_bytes;
+        *last_input_drop_log = Some(tokio::time::Instant::now());
+        tracing::warn!(
+            target: "norma_voice",
+            dropped_bytes = dropped_input_bytes,
+            queued_audio_bytes,
+            microphone_bytes,
+            "GPT-Live dropped stale uplink audio because transport fell behind"
+        );
+    }
 }
 
 pub(super) async fn run_audio_loop(
@@ -179,6 +219,10 @@ pub(super) async fn run_audio_loop(
     let mut release_pending = None;
     let mut mute_sequence = 0_u64;
     let mut dropped_output_bytes = 0_u64;
+    let mut dropped_input_bytes = 0_u64;
+    let mut logged_dropped_input_bytes = 0_u64;
+    let mut last_input_drop_log: Option<tokio::time::Instant> = None;
+    let mut last_mic_audio_at: Option<tokio::time::Instant> = None;
     let mut submitted_samples = 0_u64;
     let mut uploaded_samples = 0_u64;
     let mut last_real_sample = None;
@@ -209,13 +253,14 @@ pub(super) async fn run_audio_loop(
                             submitted_samples = 0;
                             uploaded_samples = 0;
                             last_real_sample = None;
-                            if muted { microphone.clear(); draining_generations.clear(); }
+                            if muted { microphone.clear(); draining_generations.clear(); last_mic_audio_at = None; }
                             send_event(CallEvent::Muted(muted))?;
                             user_muted || !input_enabled
                         }
                         CallCommand::SetInputEnabled { enabled, revision } => {
                             release_pending = (!enabled).then_some(revision);
                             if !enabled && !mode.muted { draining_generations.insert(mode.generation); }
+                            if !enabled { last_mic_audio_at = None; }
                             input_enabled = enabled;
                             user_muted || !input_enabled
                         }
@@ -241,15 +286,7 @@ pub(super) async fn run_audio_loop(
                     mode = CaptureMode { generation, muted };
                     capture_mode.send_replace(mode);
                 }
-                _ = clock.tick() => {
-                    reports.pump(|command, scope| control.send_scoped_append(command, scope))?;
-                    if user_muted || microphone.is_empty() { control.send_silence(320)?; submitted_samples += 320; }
-                    // Send at least one 20ms frame and catch up to at most 100ms of local backlog.
-                    else {
-                        let retain_bytes = microphone.len().saturating_sub(640).min(3200);
-                        drain_microphone(&control, &mut microphone, retain_bytes, &mut submitted_samples, &mut last_real_sample)?;
-                    }
-                },
+                // Reclaim uploaded audio permits and advance VAD before producing new frames.
                 observation = uploaded.recv() => {
                     let observation = observation.ok_or(UPLOAD_OBSERVATION_ENDED)?;
                     if observation.input_generation == mute_sequence {
@@ -272,6 +309,40 @@ pub(super) async fn run_audio_loop(
                         }
                     }
                 }
+                _ = clock.tick() => {
+                    reports.pump(|command, scope| control.send_scoped_append(command, scope))?;
+                    if user_muted || microphone.is_empty() {
+                        let capture_active = !user_muted && input_enabled;
+                        let awaiting_next_chunk = capture_active
+                            && last_mic_audio_at.is_some_and(|at| at.elapsed() < ACTIVE_CAPTURE_SILENCE_GRACE);
+                        if !awaiting_next_chunk && control.queued_audio_bytes() < SILENCE_SKIP_QUEUED_BYTES {
+                            match control.send_silence(320) {
+                                Ok(()) => submitted_samples += 320,
+                                Err(live_voice::LiveError::Capacity) => {}
+                                Err(error) => return Err(error.into()),
+                            }
+                        }
+                    } else {
+                        // Send at least one 20ms frame and catch up to at most 100ms of local backlog.
+                        let retain_bytes = microphone.len().saturating_sub(640).min(3200);
+                        drain_microphone(
+                            &control,
+                            &mut microphone,
+                            retain_bytes,
+                            false,
+                            &mut submitted_samples,
+                            &mut last_real_sample,
+                            &mut dropped_input_bytes,
+                        )?;
+                        maybe_warn_dropped_input(
+                            dropped_input_bytes,
+                            &mut logged_dropped_input_bytes,
+                            &mut last_input_drop_log,
+                            control.queued_audio_bytes(),
+                            microphone.len(),
+                        );
+                    }
+                },
                 input = captured.recv() => match input.map_err(|_| "Microphone capture ended")? {
                     CaptureEvent::Ready { generation } if generation == mode.generation && !mode.muted => send_event(CallEvent::Connected)?,
                     CaptureEvent::Pcm { generation, chunk } if !user_muted && ((generation == mode.generation && !mode.muted) || draining_generations.contains(&generation)) => {
@@ -280,13 +351,36 @@ pub(super) async fn run_audio_loop(
                         }
                         // 16000 samples/s × 2B × 0.2s = 6400B of local microphone backlog.
                         if chunk.bytes.len() > 6400 { return Err("Microphone audio exceeded the 200ms buffer".into()); }
+                        if generation == mode.generation && !mode.muted {
+                            last_mic_audio_at = Some(tokio::time::Instant::now());
+                        }
                         // Multiple capture blocks can already be ready after a scheduler stall.
                         if microphone.len() + chunk.bytes.len() > 6400 {
-                            drain_microphone(&control, &mut microphone, 6400 - chunk.bytes.len(), &mut submitted_samples, &mut last_real_sample)?;
+                            drain_microphone(
+                                &control,
+                                &mut microphone,
+                                6400 - chunk.bytes.len(),
+                                true,
+                                &mut submitted_samples,
+                                &mut last_real_sample,
+                                &mut dropped_input_bytes,
+                            )?;
+                            maybe_warn_dropped_input(
+                                dropped_input_bytes,
+                                &mut logged_dropped_input_bytes,
+                                &mut last_input_drop_log,
+                                control.queued_audio_bytes(),
+                                microphone.len(),
+                            );
                         }
                         microphone.extend(chunk.bytes);
                     }
-                    CaptureEvent::Stopped { generation } => draining_generations.retain(|pending| *pending > generation),
+                    CaptureEvent::Stopped { generation } => {
+                        if generation == mode.generation {
+                            last_mic_audio_at = None;
+                        }
+                        draining_generations.retain(|pending| *pending > generation);
+                    }
                     CaptureEvent::Failed { generation, message } if generation == mode.generation => return Err(message.into()),
                     _ => {},
                 },
@@ -326,6 +420,8 @@ pub(super) async fn run_audio_loop(
         }
     }.await;
     // Stop local sound immediately; final cloud usage may take up to the protocol close deadline.
+    let end_queued_audio_bytes = control.queued_audio_bytes();
+    let end_microphone_bytes = microphone.len();
     let requested_close = cancellation.is_cancelled();
     cancellation.cancel();
     reports.clear();
@@ -345,6 +441,17 @@ pub(super) async fn run_audio_loop(
     }
     playback.wait_stopped().await;
     let local_error = local_call_error(result, requested_close, &outcome);
+    if let Some(error) = &local_error {
+        tracing::warn!(
+            target: "norma_voice",
+            %error,
+            queued_audio_bytes = end_queued_audio_bytes,
+            microphone_bytes = end_microphone_bytes,
+            dropped_input_bytes,
+            dropped_output_bytes,
+            "GPT-Live audio loop ended with local error"
+        );
+    }
     CallEnd {
         usage: outcome.usage,
         error: local_error.or_else(|| outcome.error.map(|error| error.to_string())),
@@ -358,3 +465,7 @@ mod output_audio_tests;
 #[cfg(test)]
 #[path = "../../../tests/unit/gpt_live_native_report_audio_tests.rs"]
 mod native_report_audio_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gpt_live_uplink_backpressure_tests.rs"]
+mod uplink_backpressure_tests;
