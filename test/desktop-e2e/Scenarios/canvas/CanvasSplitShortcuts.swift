@@ -45,26 +45,26 @@ public enum CanvasSplitShortcuts {
             return "已进入中文墨黑项目画布"
         }
 
-        try await session.step("⌘1 创建首张终端，⌘\\ 弹出右侧分屏预览并原地切换 ⌘⇧\\ 与 Esc 取消") {
+        try await session.step("⌘1 创建首张终端，⌘R 弹出右侧分屏预览并原地切换 ⌘⇧R 与 Esc 取消") {
             try await session.shortcut(key: 18, modifiers: [0x37]) // ⌘1: Terminal
             try await Task.sleep(nanoseconds: 900_000_000)
-            try await session.shortcut(key: 42, modifiers: [0x37]) // ⌘\: Split Right
-            try await check(session, "picker-right", "画布右半区出现主题强调色半透明分屏预览槽和紧凑选卡浮层，标题为向右分屏，列表包含终端、Claude、Codex 及 1·⌘1 / 2·⌘2 / 3·⌘3 快捷键提示，行高整齐无裁切露头和文字重叠")
-            try await session.shortcut(key: 42, modifiers: [0x37, 0x38]) // ⌘⇧\: Split Down
+            try await session.shortcut(key: 15, modifiers: [0x37]) // ⌘R: Split Right
+            try await check(session, "picker-right", "画布右半区出现主题强调色半透明分屏预览槽和紧凑选卡浮层，标题为向右分屏，方向按钮显示向右分屏 ⌘R 与向下分屏 ⌘⇧R，列表包含终端、Claude、Codex 及 1·⌘1 / 2·⌘2 / 3·⌘3 快捷键提示，行高整齐无裁切露头和文字重叠")
+            try await session.shortcut(key: 15, modifiers: [0x37, 0x38]) // ⌘⇧R: Split Down
             try await check(session, "picker-down", "预览槽与选卡浮层原地切换至画布下半区，标题切为向下分屏，未新建多余卡片")
             try await session.shortcut(key: 53, modifiers: []) // Esc 取消
             try await Task.sleep(nanoseconds: 400_000_000)
             return "预览切换与取消正常"
         }
 
-        try await session.step("⌘\\ → ⌘2 向右分屏创建 Claude，⌘⇧\\ → 3 向下分屏创建 Codex") {
-            try await session.shortcut(key: 42, modifiers: [0x37]) // ⌘\
+        try await session.step("⌘R → ⌘2 向右分屏创建 Claude，⌘⇧R → 3 向下分屏创建 Codex") {
+            try await session.shortcut(key: 15, modifiers: [0x37]) // ⌘R
             try await Task.sleep(nanoseconds: 350_000_000)
             try await session.shortcut(key: 19, modifiers: [0x37]) // ⌘2: Claude
             try await Task.sleep(nanoseconds: 1_800_000_000)
             try await check(session, "right-claude", "左右等宽两张卡片：左侧为终端，右侧为 Claude 卡片且显示 CLAUDE BANNER，选卡浮层已关闭")
 
-            try await session.shortcut(key: 42, modifiers: [0x37, 0x38]) // ⌘⇧\
+            try await session.shortcut(key: 15, modifiers: [0x37, 0x38]) // ⌘⇧R
             try await Task.sleep(nanoseconds: 350_000_000)
             try await session.shortcut(key: 20, modifiers: []) // 裸数字 3: Codex
             try await Task.sleep(nanoseconds: 1_800_000_000)
@@ -82,8 +82,8 @@ public enum CanvasSplitShortcuts {
             guard let shell = fakeShell else { throw E2EError.env("缺少假 CLI 环境") }
             try await open(session, language: "en", home: shell.home)
             try await click(session, 1060, 260) // 重启后画布有 4 张未选中卡片，先单击选中右侧终端再分屏
-            try await session.shortcut(key: 42, modifiers: [0x37]) // ⌘\
-            try await check(session, "picker-en", "英文蓝宝石之夜主题下弹出 Split right 选卡浮层与分屏预览槽，方向按钮显示 Split right ⌘\\ 与 Split down ⌘⇧\\，列表文字和快捷键提示完整清晰无重叠")
+            try await session.shortcut(key: 15, modifiers: [0x37]) // ⌘R
+            try await check(session, "picker-en", "英文蓝宝石之夜主题下弹出 Split right 选卡浮层与分屏预览槽，方向按钮显示 Split right ⌘R 与 Split down ⌘⇧R，列表文字和快捷键提示完整清晰无重叠")
             try await session.shortcut(key: 53, modifiers: [])
             return "⌘1 兼容与英文双主题验收完成"
         }

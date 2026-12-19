@@ -237,7 +237,7 @@ extension Session {
 func keystroke(key: CGKeyCode, modifiers: [CGKeyCode]) throws -> String {
     let names: [CGKeyCode: String] = [
         21: "4", 23: "5",
-        0: "a", 1: "s", 2: "d", 8: "c", 9: "v", 11: "b", 14: "e", 17: "t", 18: "1", 19: "2", 20: "3", 29: "0", 34: "i", 37: "l", 38: "j", 40: "k", 42: "\\", 45: "n", 46: "m", 36: "enter", 43: ",", 48: "tab", 49: "space",
+        0: "a", 1: "s", 2: "d", 8: "c", 9: "v", 11: "b", 14: "e", 15: "r", 17: "t", 18: "1", 19: "2", 20: "3", 29: "0", 34: "i", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 36: "enter", 43: ",", 48: "tab", 49: "space",
         51: "backspace", 53: "escape", 109: "f10", 123: "left", 124: "right", 125: "down", 126: "up",
     ]
     let modifierNames: [CGKeyCode: String] = [0x37: "cmd", 0x38: "shift", 0x3A: "alt", 0x3B: "ctrl"]
@@ -262,7 +262,7 @@ func keystroke(key: CGKeyCode, modifiers: [CGKeyCode]) throws -> String {
 func keyCharacters(_ key: CGKeyCode) throws -> String {
     let table: [CGKeyCode: String] = [
         21: "4", 23: "5",
-        0: "a", 1: "s", 2: "d", 8: "c", 9: "v", 11: "b", 14: "e", 17: "t", 18: "1", 19: "2", 20: "3", 29: "0", 34: "i", 37: "l", 38: "j", 40: "k", 42: "\\", 45: "n", 46: "m", 36: "\r", 43: ",", 48: "\t", 49: " ", 51: "\u{7f}", 53: "\u{1b}",
+        0: "a", 1: "s", 2: "d", 8: "c", 9: "v", 11: "b", 14: "e", 15: "r", 17: "t", 18: "1", 19: "2", 20: "3", 29: "0", 34: "i", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 36: "\r", 43: ",", 48: "\t", 49: " ", 51: "\u{7f}", 53: "\u{1b}",
         109: "\u{F70D}", 123: "\u{F702}", 124: "\u{F703}", 125: "\u{F701}", 126: "\u{F700}",
     ]
     guard let value = table[key] else {

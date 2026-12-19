@@ -69,14 +69,14 @@ fn with_desktop_project_fixture(
     run(session, cx);
 }
 
-/// 场景：完整两步分屏快捷键流程与嵌套分屏——先 ⌘1 建 Terminal，再 ⌘\ → ⌘2 向右分屏建 Claude，
-/// 再 ⌘⇧\ → 3 向下分屏建 Codex，最后普通 ⌘1 兼容原有顶层网格新建方式。
+/// 场景：完整两步分屏快捷键流程与嵌套分屏——先 ⌘1 建 Terminal，再 ⌘R → ⌘2 向右分屏建 Claude，
+/// 再 ⌘⇧R → 3 向下分屏建 Codex，最后普通 ⌘1 兼容原有顶层网格新建方式。
 /// 数据构造：1280×800 桌面项目画布，内嵌画布 1252×645，使用 TestPtyBackend 隔离真实子进程。
 /// 执行过程：
 ///   1. 按 ⌘1 创建第一张 Terminal（T1），断言自动聚焦且无分屏。
-///   2. 按 ⌘\ 进入向右分屏待选态，再不断开 ⌘ 按 ⌘2 创建 Claude（C1）。
+///   2. 按 ⌘R 进入向右分屏待选态，再不断开 ⌘ 按 ⌘2 创建 Claude（C1）。
 ///   3. 断言 T1 在左、C1 在右且等宽，焦点切至 C1，CardLayout 含分屏。
-///   4. 按 ⌘⇧\（验证 cmd-| 上档形态）进入向下分屏，再按裸数字 3 创建 Codex（X1）。
+///   4. 按 ⌘⇧R 进入向下分屏，再按裸数字 3 创建 Codex（X1）。
 ///   5. 断言左一右二嵌套布局（T1 左半、C1 右上、X1 右下），焦点切至 X1。
 ///   6. 非分屏态按 ⌘1 创建 T2，断言兼容原有顶层网格新建（T2 成为新 root，分屏子树保留）。
 /// 预期结果：
@@ -105,11 +105,11 @@ fn split_shortcut_creates_nested_claude_and_codex_while_preserving_cmd_123() {
             id
         });
 
-        dispatch_key(&session, "cmd-\\", cx);
+        dispatch_key(&session, "cmd-r", cx);
         session.read_with(cx, |app, _| {
             assert!(
                 app.interaction.split_flow.is_open(),
-                "⌘\\ 应打开待分屏选卡浮层"
+                "⌘R 应打开待分屏选卡浮层"
             );
             let mode = app
                 .interaction
@@ -130,7 +130,7 @@ fn split_shortcut_creates_nested_claude_and_codex_while_preserving_cmd_123() {
         dispatch_key(&session, "cmd-2", cx);
         let c1 = session.read_with(cx, |app, _| {
             assert!(!app.interaction.split_flow.is_open(), "选卡后应关闭分屏浮层");
-            assert_eq!(app.runtime.document.nodes().len(), 2, "⌘\\ → ⌘2 应新增 Claude 卡片");
+            assert_eq!(app.runtime.document.nodes().len(), 2, "⌘R → ⌘2 应新增 Claude 卡片");
             assert!(app.runtime.document.layout.has_splits(), "应写入分屏关系");
             let c1_node = &app.runtime.document.nodes()[1];
             assert!(
@@ -154,12 +154,11 @@ fn split_shortcut_creates_nested_claude_and_codex_while_preserving_cmd_123() {
             c1_node.id
         });
 
-        // 模拟 macOS US 键盘上 ⌘⇧\ 上报为 cmd-| 的形态。
-        dispatch_key(&session, "cmd-|", cx);
+        dispatch_key(&session, "cmd-shift-r", cx);
         session.read_with(cx, |app, _| {
             assert!(
                 app.interaction.split_flow.is_open(),
-                "⌘⇧\\ 应打开向下分屏选卡浮层"
+                "⌘⇧R 应打开向下分屏选卡浮层"
             );
         });
 
@@ -214,10 +213,10 @@ fn split_shortcut_creates_nested_claude_and_codex_while_preserving_cmd_123() {
 }
 
 /// 场景：待分屏浮层打开时，按另一方向键原地切换方向，按 Esc 取消且绝不向聚焦终端 PTY 泄漏按键。
-/// 数据构造：已有一张聚焦 Terminal；在待分屏态按 ⌘\ → ⌘⇧\ → escape。
+/// 数据构造：已有一张聚焦 Terminal；在待分屏态按 ⌘R → ⌘⇧R → escape。
 /// 执行过程：
 ///   1. ⌘1 建卡并聚焦。
-///   2. ⌘\ 打开向右分屏 → ⌘⇧\ 切换为向下分屏 → Esc 取消。
+///   2. ⌘R 打开向右分屏 → ⌘⇧R 切换为向下分屏 → Esc 取消。
 /// 预期结果：
 ///   - 正断言：切方向后模式为 Down，Esc 后浮层关闭且卡片数仍为 1，焦点仍在原 Terminal。
 ///   - 负断言：原 Terminal 不应丢失聚焦（不能被 Esc 退焦），也不应新增卡片。
@@ -227,8 +226,8 @@ fn split_picker_switches_direction_and_escape_cancels_without_exiting_focus() {
         dispatch_key(&session, "cmd-1", cx);
         let t1 = session.read_with(cx, |app, _| app.runtime.document.nodes()[0].id);
 
-        dispatch_key(&session, "cmd-\\", cx);
-        dispatch_key(&session, "cmd-shift-\\", cx);
+        dispatch_key(&session, "cmd-r", cx);
+        dispatch_key(&session, "cmd-shift-r", cx);
         session.read_with(cx, |app, _| {
             let mode = app
                 .interaction
@@ -244,7 +243,7 @@ fn split_picker_switches_direction_and_escape_cancels_without_exiting_focus() {
                         ..
                     }
                 ),
-                "在待分屏态按 ⌘⇧\\ 应原地切为向下分屏"
+                "在待分屏态按 ⌘⇧R 应原地切为向下分屏"
             );
         });
 
@@ -315,7 +314,7 @@ fn desktop_split_agent_falls_back_to_grid_if_target_removed_during_validation() 
 
 /// 场景：用户在 Settings 中改绑的新建 Agent 快捷键（如把 Codex 改到 ⌘0）在待分屏态同样自动生效。
 /// 数据构造：已有 Terminal T1；把 NewCodexAgent 覆盖为 cmd-0。
-/// 执行过程：按 ⌘\ 打开待分屏态 → 按自定义键 cmd-0。
+/// 执行过程：按 ⌘R 打开待分屏态 → 按自定义键 cmd-0。
 /// 预期结果：
 ///   - 正断言：在 T1 右侧成功创建 Codex 并写入分屏关系。
 ///   - 负断言：浮层应关闭，不应忽略自定义绑定。
@@ -339,7 +338,7 @@ fn split_picker_honors_user_customized_agent_shortcut() {
             );
         });
 
-        dispatch_key(&session, "cmd-\\", cx);
+        dispatch_key(&session, "cmd-r", cx);
         dispatch_key(&session, "cmd-0", cx);
 
         session.read_with(cx, |app, _| {

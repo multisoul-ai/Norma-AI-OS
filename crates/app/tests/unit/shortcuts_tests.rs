@@ -146,13 +146,13 @@ fn test_shortcut_registry_contains_defaults_and_read_only_behaviors() {
     );
     assert_eq!(
         shortcut_for(&effective, ShortcutCommandId::SplitRight),
-        Some("cmd-\\"),
-        "Split Right 默认应使用 Cmd+\\，避开已占用的 Cmd+D"
+        Some("cmd-r"),
+        "Split Right 默认应使用 Cmd+R，避开已占用的 Cmd+D"
     );
     assert_eq!(
         shortcut_for(&effective, ShortcutCommandId::SplitDown),
-        Some("cmd-shift-\\"),
-        "Split Down 默认应使用 Cmd+Shift+\\"
+        Some("cmd-shift-r"),
+        "Split Down 默认应使用 Cmd+Shift+R"
     );
     assert_eq!(
         entry_for(&effective, ShortcutCommandId::SplitRight).category,

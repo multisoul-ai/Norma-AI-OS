@@ -57,8 +57,8 @@ canvas/view.rs
 | `⌘9` | `NewHermesAgent` | `on_new_hermes_agent` | Canvas | 创建 Hermes Agent CLI 卡片 |
 | 未绑定 | `NewAntigravityAgent` | `on_new_antigravity_agent` | Canvas | 创建 Antigravity CLI 卡片；默认不绑定，可在 Settings 中录制 |
 | `⌘D` | `DeleteCard` | `on_delete_card_shortcut` | Canvas | 删除当前聚焦卡片；无聚焦时仅删除唯一选中的画布卡片 |
-| `⌘\` | `SplitRight` | `on_split_direction_shortcut` | Canvas | 打开向右分屏预览与选卡浮层；按 `1–9` / `⌘1–9`、输入过滤或回车创建终端或任意智能体卡片，同方向连按可快速复用上次类型 |
-| `⌘⇧\` | `SplitDown` | `on_split_direction_shortcut` | Canvas | 打开向下分屏预览与选卡浮层；待分屏态下可与 `⌘\` 原地互切方向，`Esc` 取消不透传 PTY |
+| `⌘R` | `SplitRight` | `on_split_direction_shortcut` | Canvas | 打开向右分屏预览与选卡浮层；按 `1–9` / `⌘1–9`、输入过滤或回车创建终端或任意智能体卡片，同方向连按可快速复用上次类型 |
+| `⌘⇧R` | `SplitDown` | `on_split_direction_shortcut` | Canvas | 打开向下分屏预览与选卡浮层；待分屏态下可与 `⌘R` 原地互切方向，`Esc` 取消不透传 PTY |
 | `⌘M` | `ToggleMasterLayout` | `on_toggle_master_layout` | Canvas | 切换 master/detail 布局；无选中时忽略 |
 | `⌘⇧L` | `ReflowLayout` | `on_reflow_layout` | Canvas | 退出 master 模式并按最多三列平铺网格重排全部节点 |
 | `⌘Esc` | `ExitFocus` | `on_exit_focus` | 全局 | 从 `NodeFocused` 退回 `CanvasSelect`（画布选择模式） |
