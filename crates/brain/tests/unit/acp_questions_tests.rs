@@ -135,3 +135,82 @@ fn codex_text_only_questions_allow_input_without_is_other() {
         assert_eq!(items[0].secret, secret, "密码属性不能丢失");
     }
 }
+
+/// 场景：Antigravity CLI 1.6.1 的原生 ask_question 表单使用 `q1` / `q1_other` 及多选 `q2` / `q2_other`。
+/// 数据构造：从真实 `agy acp` 抓取的单题与多题（含多选）elicitation/create 请求。
+/// 执行过程：分别调用 parse_form。
+/// 预期结果：
+///   - 正断言：单题保留题目、选项与 allow_custom=true；多题保留顺序、单/多选语义与各自 allow_custom=true
+///   - 负断言：`q1_other`、`q2_other` 伴随字段不能被解析成额外题目
+#[test]
+fn antigravity_native_forms_recognize_other_fields_and_multi_select() {
+    let single: Value =
+        serde_json::from_str(include_str!("../fixtures/staff/antigravity-question.json"))
+            .expect("antigravity single fixture");
+    let items = parse_form(&single["params"]).expect("antigravity single form");
+    assert_eq!(items.len(), 1, "q1_other 不能变成第二道题");
+    assert_eq!(items[0].key, "q1", "保留原始键 q1");
+    assert_eq!(
+        items[0].prompt, "Which interface theme do you prefer?",
+        "单题应取 field.title 作为题目"
+    );
+    assert_eq!(items[0].options.len(), 2, "应解析出两个选项");
+    assert!(
+        items[0].allow_custom && !items[0].multiple && !items[0].secret,
+        "q1_other 存在时应开启 allow_custom 且保持单选"
+    );
+
+    let multi: Value =
+        serde_json::from_str(include_str!("../fixtures/staff/antigravity-multiple.json"))
+            .expect("antigravity multi fixture");
+    let items = parse_form(&multi["params"]).expect("antigravity multi form");
+    assert_eq!(items.len(), 2, "多题只包含 q1 和 q2，不含 *_other");
+    assert_eq!(items[0].key, "q1", "第一题应为 q1");
+    assert_eq!(items[1].key, "q2", "第二题应为 q2");
+    assert!(
+        !items[0].multiple && items[1].multiple,
+        "第一题单选、第二题多选语义准确"
+    );
+    assert!(
+        items.iter().all(|item| item.allow_custom),
+        "两题均有 *_other 伴随字段，应都允许自定义"
+    );
+    assert_eq!(items[1].options.len(), 3, "多选题应有三个选项");
+    assert_eq!(items[1].options[0].label, "Auth", "保留多选选项标签");
+
+    // 无选项自由文本题、空 description 回落 title、以及混合未知键的通用 MCP 表单边界。
+    let free_text = json!({
+        "mode": "form",
+        "toolCallId": "call_free",
+        "requestedSchema": {
+            "properties": {
+                "q1": {"type": "string", "title": "Branch name?", "description": ""}
+            }
+        }
+    });
+    let parsed = parse_form(&free_text).expect("无选项自由文本题应被接受");
+    assert_eq!(
+        parsed[0].prompt, "Branch name?",
+        "空 description 应回落到 title"
+    );
+    assert!(parsed[0].allow_custom, "无选项 string 题应允许自由输入");
+
+    let mixed_mcp = json!({
+        "mode": "form",
+        "toolCallId": "mcp_mixed",
+        "requestedSchema": {
+            "properties": {
+                "q1": {"type": "string", "title": "Env", "oneOf": [{"const": "prod", "title": "Prod"}]},
+                "api_token": {"type": "string", "title": "API Token"}
+            }
+        }
+    });
+    assert!(
+        parse_form(&mixed_mcp).is_none(),
+        "含未知非伴随字段的 MCP 表单不得误识别为幕僚提问卡"
+    );
+    assert!(
+        native_index("q+1").is_none(),
+        "带正号的 q+1 不是合法的原生问题键"
+    );
+}

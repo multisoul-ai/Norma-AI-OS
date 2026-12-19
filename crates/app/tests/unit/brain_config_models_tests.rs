@@ -65,6 +65,13 @@ fn backend_models_round_trip_per_backend() {
             approval: Some("opencode/beam-free".into()),
         },
     );
+    settings.backend_models.insert(
+        BackendKind::Antigravity,
+        ModelPair {
+            main: Some("gemini-4-neon".into()),
+            approval: Some("gemini-4-hydrogen".into()),
+        },
+    );
     save_settings_to(dir.path(), &settings).unwrap();
     let read = parse_settings(&std::fs::read_to_string(dir.path().join("config.json")).unwrap());
     assert_eq!(read.backend_models, settings.backend_models);
@@ -102,6 +109,29 @@ fn models_for_backend_follow_the_chosen_backend() {
     assert_eq!(
         settings.models_for(BackendKind::OpenCode),
         ModelPair::default()
+    );
+    settings.backend_models.insert(
+        BackendKind::Antigravity,
+        ModelPair {
+            main: Some("gemini-4-neon".into()),
+            approval: Some("gemini-4-hydrogen".into()),
+        },
+    );
+    assert_eq!(
+        settings
+            .models_for(BackendKind::Antigravity)
+            .main
+            .as_deref(),
+        Some("gemini-4-neon"),
+        "选 Antigravity 时应取 Antigravity 保存的主模型"
+    );
+    assert_eq!(
+        settings
+            .models_for(BackendKind::Antigravity)
+            .approval
+            .as_deref(),
+        Some("gemini-4-hydrogen"),
+        "选 Antigravity 时应取 Antigravity 保存的审批模型"
     );
 }
 
@@ -153,5 +183,25 @@ fn brain_skill_follows_the_current_backend() {
     assert!(
         !exists(OrchestrationProvider::Claude),
         "check: !exists(OrchestrationProvider::Claude)"
+    );
+    assert!(
+        sync_brain_skill(&paths, BackendKind::Antigravity, bin),
+        "切换到 Antigravity 时应安装其 norma-brain skill"
+    );
+    assert!(
+        exists(OrchestrationProvider::Antigravity),
+        "Antigravity 的 ~/.gemini/config/skills/norma-brain/SKILL.md 必须存在"
+    );
+    assert!(
+        !exists(OrchestrationProvider::Codex),
+        "切到 Antigravity 后旧后端 Codex 的托管 skill 必须被清理"
+    );
+    assert!(
+        sync_brain_skill(&paths, BackendKind::ClaudeCode, bin),
+        "从 Antigravity 切回 ClaudeCode 时应重新安装 Claude 的 skill"
+    );
+    assert!(
+        !exists(OrchestrationProvider::Antigravity),
+        "切离 Antigravity 后其托管 norma-brain skill 必须被清理"
     );
 }

@@ -1,0 +1,117 @@
+//! 隔离 Antigravity 大脑与幕僚会话的权限配置，保留用户原设置里的认证、自定义模型与代理字段。
+
+use crate::backend::BackendKind;
+use serde_json::{json, Map, Value};
+use std::ffi::OsString;
+use std::io;
+use std::path::PathBuf;
+use std::process::Command;
+
+pub(super) const STAFF_CLI_DIR_NAME: &str = "norma-staff";
+pub(super) const BRAIN_CLI_DIR_NAME: &str = "norma-brain";
+
+const PRESERVED_KEYS: [&str; 6] = [
+    "modelProvider",
+    "gcp",
+    "customModels",
+    "customModelsConfig",
+    "useG1Credits",
+    "sandboxProxy",
+];
+
+/// 为 Antigravity 会话准备受控的 `--cli_dir_name` 配置目录，隔离用户日常模式与权限规则。
+/// 幕僚会话额外硬拒绝写文件、网络访问与 MCP，并要求所有命令和读文件进入权限回调；
+/// 主大脑/审批会话只隔离模式、要求命令走权限回调并禁用用户 MCP。
+pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -> io::Result<()> {
+    if kind != BackendKind::Antigravity {
+        return Ok(());
+    }
+    let home = environment(command, "HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "HOME 缺失或不是绝对路径，不能隔离 Antigravity 权限配置",
+            )
+        })?;
+    let app_dir = home.join(".gemini").join("antigravity-cli");
+    let mut settings = read_preserved_auth(&app_dir.join("settings.json"))?;
+    let cli_dir_name = if staff {
+        STAFF_CLI_DIR_NAME
+    } else {
+        BRAIN_CLI_DIR_NAME
+    };
+    // 权限规则按 Deny > Ask > Allow 生效。
+    settings.insert("agentMode".into(), json!(""));
+    settings.insert("toolPermission".into(), json!("request-review"));
+    settings.insert("allowNonWorkspaceAccess".into(), json!(false));
+    settings.insert("enableTerminalSandbox".into(), json!(false));
+    let permissions = if staff {
+        json!({
+            "allow": [],
+            "ask": ["command(*)", "read_file(*)"],
+            "deny": [
+                "write_file(*)",
+                "read_url(*)",
+                "execute_url(*)",
+                "download_url(*)",
+                "mcp(*)"
+            ]
+        })
+    } else {
+        json!({
+            "allow": [],
+            "ask": ["command(*)"],
+            "deny": ["mcp(*)"]
+        })
+    };
+    settings.insert("permissions".into(), permissions);
+    let rendered = serde_json::to_string_pretty(&Value::Object(settings))
+        .map_err(|error| io::Error::other(format!("序列化 Antigravity 隔离配置失败：{error}")))?;
+    let target = app_dir.join(cli_dir_name).join("settings.json");
+    if std::fs::read_to_string(&target).ok().as_deref() != Some(rendered.as_str()) {
+        crate::persistence::atomic_write(&target, rendered.as_bytes())?;
+    }
+    command.args(["--cli_dir_name", cli_dir_name]);
+    Ok(())
+}
+
+fn read_preserved_auth(path: &std::path::Path) -> io::Result<Map<String, Value>> {
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(error) => return Err(error),
+    };
+    let value: Value = serde_json::from_slice(&data).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Antigravity 用户配置不是有效 JSON",
+        )
+    })?;
+    let object = value.as_object().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Antigravity 用户配置必须是 JSON 对象",
+        )
+    })?;
+    let mut preserved = Map::new();
+    for key in PRESERVED_KEYS {
+        if let Some(entry) = object.get(key) {
+            preserved.insert(key.into(), entry.clone());
+        }
+    }
+    Ok(preserved)
+}
+
+fn environment(command: &Command, key: &str) -> Option<OsString> {
+    match command.get_envs().find(|(name, _)| *name == key) {
+        Some((_, value)) => value.map(OsString::from),
+        None => std::env::var_os(key),
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/antigravity_config_tests.rs"]
+mod tests;

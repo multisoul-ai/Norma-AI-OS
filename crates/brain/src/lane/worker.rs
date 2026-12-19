@@ -55,7 +55,7 @@ pub struct LaneEnv {
     pub retry_backoff: Duration,
     /// 超过这个轮数就重建会话，避免上下文无限增长。
     pub max_turns: u32,
-    /// Claude / Codex 幕僚共用的连接。OpenCode 和自检失败时为空。
+    /// Claude / Codex 幕僚共用的连接。OpenCode、Antigravity 和自检失败时为空。
     pub hub: Option<std::sync::Arc<crate::acp::hub::SharedHub>>,
     /// 只有 Claude 有。满 4 个会话时新任务在这里排队。
     pub(crate) pool: Option<std::sync::Arc<Mutex<super::staff_pool::StaffPool>>>,

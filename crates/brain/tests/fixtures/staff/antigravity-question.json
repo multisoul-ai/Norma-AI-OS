@@ -1,0 +1,35 @@
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "method": "elicitation/create",
+  "params": {
+    "mode": "form",
+    "sessionId": "staff-session",
+    "toolCallId": "call_antigravity_question",
+    "message": "The agent has a question.",
+    "requestedSchema": {
+      "type": "object",
+      "properties": {
+        "q1": {
+          "type": "string",
+          "title": "Which interface theme do you prefer?",
+          "oneOf": [
+            {
+              "const": "1",
+              "title": "Light"
+            },
+            {
+              "const": "2",
+              "title": "Dark"
+            }
+          ]
+        },
+        "q1_other": {
+          "type": "string",
+          "title": "Other",
+          "description": "Optional free-form answer to: Which interface theme do you prefer?"
+        }
+      }
+    }
+  }
+}

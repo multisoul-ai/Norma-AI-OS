@@ -38,6 +38,7 @@ pub(crate) fn handshake(
         on_initialized();
     }
     let codex_staff = staff && options.kind == crate::backend::BackendKind::Codex;
+    let agy_staff = staff && options.kind == crate::backend::BackendKind::Antigravity;
     let mut params = json!({"cwd": options.cwd, "mcpServers": []});
     if let Some(meta) = &options.meta {
         params["_meta"] = meta.clone();
@@ -66,23 +67,32 @@ pub(crate) fn handshake(
             deadline,
             cancel,
         ) {
-            // 幕僚必须确认只读沙箱已设置；其他会话允许沿用适配器的默认模式。
+            // Codex 幕僚须确认只读沙箱、Antigravity 幕僚须确认 default 模式；断连/超时/取消一律中止。
             if codex_staff {
                 // 共用连接会继续运行，不能留下已创建但不可用的会话。
                 let _ = conn.send_request("session/close", json!({"sessionId": session_id}));
                 return Err(error);
             }
-            if matches!(error, AcpError::Cancelled) {
+            if agy_staff
+                || matches!(
+                    error,
+                    AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
+                )
+            {
                 return Err(error);
             }
             tracing::warn!(%error, mode, "大脑会话模式设置失败");
         }
     }
     let collaboration = codex_staff.then(|| "default".to_owned());
+    let effort_config = match options.kind {
+        crate::backend::BackendKind::Antigravity => "thought_level",
+        _ => "reasoning_effort",
+    };
     let configs = [
         ("collaboration_mode", &collaboration),
         ("model", &options.model),
-        ("reasoning_effort", &options.effort),
+        (effort_config, &options.effort),
     ];
     for (config_id, value) in configs {
         let Some(value) = value else { continue };
@@ -94,12 +104,19 @@ pub(crate) fn handshake(
             cancel,
         ) {
             if codex_staff
-                && (config_id == "collaboration_mode" || matches!(error, AcpError::Cancelled))
+                && (config_id == "collaboration_mode"
+                    || matches!(
+                        error,
+                        AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
+                    ))
             {
                 let _ = conn.send_request("session/close", json!({"sessionId": session_id}));
                 return Err(error);
             }
-            if matches!(error, AcpError::Cancelled) {
+            if matches!(
+                error,
+                AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
+            ) {
                 return Err(error);
             }
             tracing::warn!(%error, config_id, value, "大脑会话设置失败");

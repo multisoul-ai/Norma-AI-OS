@@ -156,6 +156,13 @@ fn settings_parse_defaults_to_disabled() {
     assert!(
         on.enabled && on.backend == Some(BackendKind::ClaudeCode) && on.strategy == Strategy::Speed
     );
+    let agy = parse_settings(r#"{"enabled":true,"backend":"antigravity","strategy":"auto"}"#);
+    assert!(
+        agy.enabled
+            && agy.backend == Some(BackendKind::Antigravity)
+            && agy.strategy == Strategy::Auto,
+        "backend=antigravity 应解析为 BackendKind::Antigravity"
+    );
     for text in ["", "not json", "{}", r#"{"backend":"claude"}"#] {
         assert!(!parse_settings(text).enabled, "{text:?} 应视为关闭");
     }
@@ -379,4 +386,9 @@ fn adapter_packages_are_pinned_per_backend() {
         Some("@agentclientprotocol/codex-acp@2.2.2")
     );
     assert_eq!(adapter_package(BackendKind::OpenCode), None);
+    assert_eq!(
+        adapter_package(BackendKind::Antigravity),
+        None,
+        "Antigravity 的 ACP 由用户已安装的 agy CLI 提供，没有 npm 适配器包"
+    );
 }

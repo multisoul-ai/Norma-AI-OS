@@ -112,7 +112,7 @@ pub(crate) struct BrainHostState {
     tracked: HashMap<String, Tracked>,
     installed: Vec<brain::BackendKind>,
     installing: Option<brain::BackendKind>,
-    /// 设置页列出的 Codex、OpenCode 模型。
+    /// 设置页列出的 Codex、OpenCode、Antigravity 模型。
     model_lists: HashMap<brain::BackendKind, ModelList>,
     install_error: Option<(brain::BackendKind, String)>,
     /// 工作空间窗口汇总各项目后的快照，概览渲染读它。

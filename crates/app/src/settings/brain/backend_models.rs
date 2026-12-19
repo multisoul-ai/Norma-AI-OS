@@ -1,4 +1,4 @@
-//! Codex、OpenCode 的模型选择：模型列表从后端读出，用下拉菜单选择，按后端分别保存。
+//! Codex、OpenCode、Antigravity 的模型选择：模型列表从后端读出，用下拉菜单选择，按后端分别保存。
 
 use super::t;
 use super::widgets::row;

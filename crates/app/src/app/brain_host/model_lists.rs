@@ -1,4 +1,4 @@
-//! 设置页要列出的 Codex、OpenCode 模型：打开设置时在后台建一次会话读出来，缓存在内存里。
+//! 设置页要列出的 Codex、OpenCode、Antigravity 模型：打开设置时在后台建一次会话读出来，缓存在内存里。
 
 use super::config;
 use crate::app::MultisoulApp;

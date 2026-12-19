@@ -8,6 +8,7 @@ pub enum BackendKind {
     ClaudeCode,
     Codex,
     OpenCode,
+    Antigravity,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,6 +37,7 @@ impl BackendKind {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
             Self::OpenCode => "OpenCode",
+            Self::Antigravity => "Antigravity CLI",
         }
     }
 }
@@ -73,7 +75,92 @@ pub fn detect(adapter_dir: &Path, path_dirs: &[PathBuf]) -> Vec<Backend> {
             args: vec!["acp".into()],
         });
     }
+    let agy = dirs
+        .iter()
+        .map(|d| d.join("agy"))
+        .filter(|p| p.is_file())
+        .find(|p| agy_supports_acp(p));
+    if let Some(program) = agy {
+        found.push(Backend {
+            kind: BackendKind::Antigravity,
+            program,
+            args: vec!["acp".into()],
+        });
+    }
     found
+}
+
+/// 确认 `agy` 支持 `acp` 子命令，避免 PATH 前面不支持 ACP 或挂起的旧版本遮住新版。
+/// `agy` 对未知子命令 + `--help` 也会以退出码 0 打印顶层 `Usage of agy:`，因此必须核对输出内容并设超时。
+fn agy_supports_acp(program: &Path) -> bool {
+    agy_supports_acp_within(program, std::time::Duration::from_secs(5))
+}
+
+fn agy_supports_acp_within(program: &Path, limit: std::time::Duration) -> bool {
+    let Ok(mut out_file) = tempfile::tempfile() else {
+        return false;
+    };
+    let Ok(out_stdout) = out_file.try_clone() else {
+        return false;
+    };
+    let Ok(out_stderr) = out_file.try_clone() else {
+        return false;
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(["acp", "--help"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::from(out_stdout))
+        .stderr(std::process::Stdio::from(out_stderr));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return false;
+    };
+    let deadline = std::time::Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() >= deadline => {
+                kill_probe_process(&mut child);
+                break None;
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(_) => {
+                kill_probe_process(&mut child);
+                break None;
+            }
+        }
+    };
+    if !status.is_some_and(|s| s.success()) {
+        return false;
+    }
+    if std::io::Seek::seek(&mut out_file, std::io::SeekFrom::Start(0)).is_err() {
+        return false;
+    }
+    let mut buf = Vec::new();
+    let mut limited = std::io::Read::take(&mut out_file, 16 * 1024);
+    let _ = std::io::Read::read_to_end(&mut limited, &mut buf);
+    let text = String::from_utf8_lossy(&buf);
+    text.contains("Usage: agy acp") || text.contains("Agent Client Protocol")
+}
+
+/// 在回收子进程 PID 之前向其独立进程组发送 SIGKILL，避免 fork 出的孙进程残留。
+fn kill_probe_process(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pgid = format!("-{}", child.id());
+        let _ = std::process::Command::new("/bin/kill")
+            .args(["-s", "KILL", &pgid])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// `opencode --version` 的主版本号，兼容 `1.19.3` 与 `opencode v2.1.3` 两种输出。
@@ -150,22 +237,23 @@ pub fn shared_staff_meta(kind: BackendKind, model: Option<&str>, token: &str) ->
                 }
             }
         })),
-        BackendKind::OpenCode => None,
+        BackendKind::OpenCode | BackendKind::Antigravity => None,
     }
 }
 
-/// Claude 使用 default；Codex 使用适配器支持的 workspace-write（可写工作区）。
+/// Claude 与 Antigravity 使用 default；Codex 使用适配器支持的 workspace-write（可写工作区）。
 pub fn session_mode(kind: BackendKind) -> Option<&'static str> {
     match kind {
-        BackendKind::ClaudeCode => Some("default"),
+        BackendKind::ClaudeCode | BackendKind::Antigravity => Some("default"),
         BackendKind::Codex => Some("workspace-write"),
         BackendKind::OpenCode => None,
     }
 }
 
-/// Codex 的推理强度：主会话随策略取 low、medium、high，审批会话始终 low。其他后端不设。
+/// Codex（reasoning_effort）与 Antigravity（thought_level）的推理/思考强度：
+/// 主会话随策略取 low、medium、high，审批会话始终 low。其他后端不设。
 pub fn effort_for(kind: BackendKind, strategy: Strategy, main: bool) -> Option<&'static str> {
-    if kind != BackendKind::Codex {
+    if !matches!(kind, BackendKind::Codex | BackendKind::Antigravity) {
         return None;
     }
     Some(match (main, strategy) {

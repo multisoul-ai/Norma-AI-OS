@@ -177,4 +177,22 @@ fn uninstalling_the_integration_removes_the_brain_skill() {
         !skill_file(&paths).exists(),
         "brain skill must not linger after uninstall"
     );
+
+    ensure_brain_skill(
+        &paths,
+        OrchestrationProvider::Antigravity,
+        Path::new("/app/norma"),
+    )
+    .expect("install antigravity brain skill");
+    let agy_skill = paths
+        .brain_skill_path(OrchestrationProvider::Antigravity)
+        .expect("antigravity brain skill path");
+    assert!(agy_skill.exists(), "Antigravity brain skill 应已安装");
+    installer
+        .uninstall(OrchestrationProvider::Antigravity, &mut NoopRegistry)
+        .expect("uninstall antigravity");
+    assert!(
+        !agy_skill.exists(),
+        "卸载 Antigravity 编排集成时必须一并清理 norma-brain skill"
+    );
 }

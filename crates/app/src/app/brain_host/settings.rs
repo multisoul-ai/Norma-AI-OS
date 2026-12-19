@@ -15,7 +15,7 @@ pub(crate) struct BrainSettingsView {
     pub installing: Option<BackendKind>,
     /// 上一次安装失败的后端与原因。
     pub install_error: Option<(BackendKind, String)>,
-    /// Codex、OpenCode 可选的模型。
+    /// Codex、OpenCode、Antigravity 可选的模型。
     pub model_lists: std::collections::HashMap<BackendKind, super::ModelList>,
     /// “清除幕僚活动记录”已点过一次，等待确认。
     pub confirm_clear_activity: bool,
@@ -30,12 +30,12 @@ impl BrainSettingsView {
     }
 }
 
-/// 能一键装进 `~/.norma/brain/adapters` 的 ACP 适配器；OpenCode 的 ACP 由它自己的 CLI 提供。
+/// 能一键装进 `~/.norma/brain/adapters` 的 ACP 适配器；OpenCode 与 Antigravity 的 ACP 由各自 CLI 提供。
 pub(crate) fn adapter_package(kind: BackendKind) -> Option<&'static str> {
     match kind {
         BackendKind::ClaudeCode => Some("@agentclientprotocol/claude-agent-acp@0.94.0"),
         BackendKind::Codex => Some("@agentclientprotocol/codex-acp@2.2.2"),
-        BackendKind::OpenCode => None,
+        BackendKind::OpenCode | BackendKind::Antigravity => None,
     }
 }
 

@@ -54,7 +54,18 @@ impl Connection {
         env: &[(String, String)],
         kind: crate::backend::BackendKind,
     ) -> io::Result<Self> {
-        let spawned = spawn_child(program, args, cwd, env, kind)?;
+        Self::spawn_with_role(program, args, cwd, env, kind, false)
+    }
+
+    pub(crate) fn spawn_with_role(
+        program: &Path,
+        args: &[String],
+        cwd: &Path,
+        env: &[(String, String)],
+        kind: crate::backend::BackendKind,
+        staff: bool,
+    ) -> io::Result<Self> {
+        let spawned = spawn_child(program, args, cwd, env, kind, staff)?;
         let (tx, rx) = mpsc::channel();
         let stdout = spawned.stdout;
         std::thread::spawn(move || {
@@ -140,6 +151,7 @@ pub(crate) fn spawn_child(
     cwd: &Path,
     env: &[(String, String)],
     kind: crate::backend::BackendKind,
+    staff: bool,
 ) -> io::Result<Spawned> {
     let adapter = (kind == crate::backend::BackendKind::Codex)
         .then(|| super::codex_compat::Adapter::prepare(program, args))
@@ -156,6 +168,7 @@ pub(crate) fn spawn_child(
         .stdout(Stdio::piped())
         .stderr(adapter_stderr());
     super::claude_auth::configure(&mut command, kind)?;
+    super::antigravity_config::configure(&mut command, kind, staff)?;
     let mut child = command.spawn()?;
     let stdin = child
         .stdin

@@ -7,7 +7,7 @@ use brain::{BackendKind, Strategy};
 use gpui::{div, prelude::*, AnyElement, Context};
 use ui::Theme;
 
-pub(super) const BACKENDS: [(&str, &str, BackendKind, &str); 3] = [
+pub(super) const BACKENDS: [(&str, &str, BackendKind, &str); 4] = [
     (
         "settings-brain-backend-claude",
         "Claude Code",
@@ -25,6 +25,12 @@ pub(super) const BACKENDS: [(&str, &str, BackendKind, &str); 3] = [
         "Codex",
         BackendKind::Codex,
         "codex-acp",
+    ),
+    (
+        "settings-brain-backend-antigravity",
+        "Antigravity CLI",
+        BackendKind::Antigravity,
+        "agy acp",
     ),
 ];
 
@@ -71,6 +77,8 @@ pub(super) fn model_rows(
             ui::i18n::format("settings.brain_install_failed", &[("reason", reason)])
         } else if packaged {
             t("settings.brain_backend_no_adapter").to_string()
+        } else if kind == BackendKind::Antigravity {
+            t("settings.brain_antigravity_missing").to_string()
         } else {
             t("settings.brain_opencode_missing").to_string()
         };
@@ -109,6 +117,16 @@ pub(super) fn model_rows(
             &[(
                 "effort",
                 brain::backend::effort_for(BackendKind::Codex, strategy, true)
+                    .unwrap_or_default()
+                    .to_string(),
+            )],
+        )
+        .into(),
+        (Some(BackendKind::Antigravity), strategy) => ui::i18n::format(
+            "settings.brain_strategy_note_antigravity",
+            &[(
+                "effort",
+                brain::backend::effort_for(BackendKind::Antigravity, strategy, true)
                     .unwrap_or_default()
                     .to_string(),
             )],
@@ -153,7 +171,7 @@ pub(super) fn model_rows(
         .into_any_element()
     }));
     match chosen {
-        Some(kind @ (BackendKind::Codex | BackendKind::OpenCode)) => {
+        Some(kind @ (BackendKind::Codex | BackendKind::OpenCode | BackendKind::Antigravity)) => {
             rows.push(super::backend_models::model_row(
                 theme, view, kind, true, cx,
             ));

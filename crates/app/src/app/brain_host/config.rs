@@ -70,7 +70,7 @@ pub(crate) struct BrainSettings {
     pub speak: bool,
     /// 用户点过“以后这类先问我”的操作类别，见 `log::ask_key`。
     pub always_ask: Vec<brain::preferences::AskRule>,
-    /// Codex、OpenCode 的模型，按后端分别保存；Claude Code 用 `main_model` 与 `approval_model`。
+    /// Codex、OpenCode、Antigravity 的模型，按后端分别保存；Claude Code 用 `main_model` 与 `approval_model`。
     pub backend_models: HashMap<BackendKind, ModelPair>,
 }
 
@@ -92,6 +92,7 @@ fn kind_key(kind: BackendKind) -> &'static str {
         BackendKind::ClaudeCode => "claude",
         BackendKind::Codex => "codex",
         BackendKind::OpenCode => "opencode",
+        BackendKind::Antigravity => "antigravity",
     }
 }
 
@@ -174,6 +175,7 @@ pub(super) fn parse_settings(text: &str) -> BrainSettings {
             Some("claude") => Some(BackendKind::ClaudeCode),
             Some("codex") => Some(BackendKind::Codex),
             Some("opencode") => Some(BackendKind::OpenCode),
+            Some("antigravity") => Some(BackendKind::Antigravity),
             _ => None,
         },
         strategy: match value["strategy"].as_str() {
@@ -214,22 +216,26 @@ pub(super) fn parse_settings(text: &str) -> BrainSettings {
                     .collect()
             })
             .unwrap_or_default(),
-        backend_models: [BackendKind::Codex, BackendKind::OpenCode]
-            .into_iter()
-            .filter_map(|kind| {
-                let entry = &value["backend_models"][kind_key(kind)];
-                let text = |key: &str| entry[key].as_str().map(str::to_string);
-                entry.is_object().then(|| {
-                    (
-                        kind,
-                        ModelPair {
-                            main: text("main"),
-                            approval: text("approval"),
-                        },
-                    )
-                })
+        backend_models: [
+            BackendKind::Codex,
+            BackendKind::OpenCode,
+            BackendKind::Antigravity,
+        ]
+        .into_iter()
+        .filter_map(|kind| {
+            let entry = &value["backend_models"][kind_key(kind)];
+            let text = |key: &str| entry[key].as_str().map(str::to_string);
+            entry.is_object().then(|| {
+                (
+                    kind,
+                    ModelPair {
+                        main: text("main"),
+                        approval: text("approval"),
+                    },
+                )
             })
-            .collect(),
+        })
+        .collect(),
     }
 }
 
@@ -321,7 +327,7 @@ pub(super) fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// 按配置挑后端；没有指定时按 Claude Code、Codex、OpenCode 的顺序取第一个。
+/// 按配置挑后端；没有指定时按 Claude Code、Codex、OpenCode、Antigravity CLI 的顺序取第一个。
 pub(super) fn pick_backend(settings: &BrainSettings) -> Option<Backend> {
     let dir = state_dir()?.join("adapters");
     let found = brain::backend::detect(&dir, &search_dirs());
@@ -351,7 +357,7 @@ pub(super) fn adapter_env(
     ]
 }
 
-/// 把 norma-brain skill 只装给当前后端，并卸载另外两个后端里的托管副本。
+/// 把 norma-brain skill 只装给当前后端，并卸载其余后端里的托管副本。
 /// 返回当前后端是否装好；没装好时会话改用提示词里的命令速查，不影响启动。
 pub(super) fn sync_brain_skill(
     paths: &norma::orchestration::InstallPaths,
@@ -363,11 +369,13 @@ pub(super) fn sync_brain_skill(
         BackendKind::ClaudeCode => OrchestrationProvider::Claude,
         BackendKind::Codex => OrchestrationProvider::Codex,
         BackendKind::OpenCode => OrchestrationProvider::OpenCode,
+        BackendKind::Antigravity => OrchestrationProvider::Antigravity,
     };
     for other in [
         BackendKind::ClaudeCode,
         BackendKind::Codex,
         BackendKind::OpenCode,
+        BackendKind::Antigravity,
     ] {
         if other != current {
             if let Err(error) = remove_brain_skill(paths, provider(other)) {

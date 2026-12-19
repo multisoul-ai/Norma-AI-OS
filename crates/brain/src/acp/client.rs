@@ -40,7 +40,7 @@ pub struct SessionOptions {
     /// 建好会话后再用 `session/set_config_option` 切一次模型：适配器会让用户自己的
     /// Claude Code 设置覆盖 `_meta` 里的模型。
     pub model: Option<String>,
-    /// Codex 的推理强度，用 `session/set_config_option` 的 `reasoning_effort` 设置。
+    /// Codex（reasoning_effort）与 Antigravity（thought_level）的推理/思考强度。
     pub effort: Option<String>,
     pub handshake_timeout: Duration,
     /// 幕僚会话才设置。有值时权限回调只放行这个绝对路径下的 `norma brain`。
@@ -122,12 +122,13 @@ impl AcpSession {
         if cancel.load(Ordering::Relaxed) {
             return Err(AcpError::Cancelled);
         }
-        let mut conn = Connection::spawn(
+        let mut conn = Connection::spawn_with_role(
             &options.program,
             &options.args,
             &options.cwd,
             &options.env,
             options.kind,
+            staff,
         )
         .map_err(AcpError::Spawn)?;
         let (session_id, created) = handshake(&mut conn, options, cancel, staff, true, &mut || {})?;
@@ -387,7 +388,7 @@ impl AcpSession {
     }
 }
 
-/// 建一次会话读出后端可选的模型，然后关掉。用于设置页列出 Codex、OpenCode 的模型。
+/// 建一次会话读出后端可选的模型，然后关掉。用于设置页列出 Codex、OpenCode、Antigravity 的模型。
 pub fn discover_models(
     backend: &crate::backend::Backend,
     cwd: PathBuf,
