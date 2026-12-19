@@ -89,7 +89,7 @@ fn staff_draft_images_reserve_space_inside_composer() {
         for width in [320., 520., 900., 320.] {
             cx.simulate_resize(size(px(width), px(400.)));
             cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let composer = cx.debug_bounds("staff-composer").expect("composer");
             let send = cx.debug_bounds("staff-send").expect("send");
             let attach = cx.debug_bounds("staff-attach-image").expect("attach");
@@ -173,7 +173,7 @@ fn staff_user_bubbles_contain_wrapped_text_and_images() {
     for width in [320., 520., 900., 1400., 320.] {
         cx.simulate_resize(size(px(width), px(400.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let reference = cx
             .debug_bounds("user-text-reference")
             .expect("natural text");
@@ -358,7 +358,7 @@ fn staff_conversation_keeps_first_message_and_replies_uncovered() {
     });
     cx.simulate_resize(size(px(1600.), px(900.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 
     let header = cx
         .debug_bounds("staff-conversation-header")
@@ -447,7 +447,7 @@ fn staff_conversation_keeps_first_message_and_replies_uncovered() {
         host.app
             .update(cx, |app, _| app.staff.scroll.scroll_to_bottom());
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx.debug_bounds("staff-messages").expect("viewport");
     let composer = cx.debug_bounds("staff-composer").expect("composer");
     let third = cx.debug_bounds("staff-message-2").expect("last reply");

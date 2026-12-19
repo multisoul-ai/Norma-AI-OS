@@ -96,9 +96,7 @@ pub(super) fn prepare(database: PathBuf, call: LiveCommandRequest, cx: &mut App)
         let (sent, received) = crossbeam_channel::bounded(1);
         let path = database.clone();
         // Do not claim the lease while capturing: revocation, another phone or native input can win.
-        if cx.update(|cx| super::mobile_command::execute_now(database, LiveCommandRequest { reply: sent, ..call }, cx)).is_err() {
-            let _ = reply.try_send(Err("route_expired")); return;
-        }
+        cx.update(|cx| super::mobile_command::execute_now(database, LiveCommandRequest { reply: sent, ..call }, cx));
         // The Provider reply itself depends on foreground progress. Never block an executor worker
         // waiting for it: TestAppContext can run background jobs on its deterministic main executor.
         let result = loop {

@@ -106,7 +106,7 @@ impl VoiceMenuState {
 
     pub(super) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
-        self.trigger_focus.focus(window);
+        self.trigger_focus.focus(window, cx);
         window.refresh();
         cx.notify();
     }
@@ -147,7 +147,7 @@ impl Render for VoiceMenuBody {
         div()
             .w_full()
             .h(px(height).min(window.viewport_size().height - px(56.0)))
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             // GPUI resolves Input's Tab actions before raw key callbacks. Capture
             // both directions here so leaving search cancels instead of indenting.
             .capture_action(cx.listener(|body, _: &IndentInline, window, cx| {

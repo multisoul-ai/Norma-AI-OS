@@ -220,7 +220,7 @@ impl PreviewStore {
             .map(|session| {
                 let max_offset = session.scroll_handle.max_offset();
                 session.state.zoom() > FIT_ZOOM
-                    && (f32::from(max_offset.width) > 0.0 || f32::from(max_offset.height) > 0.0)
+                    && (f32::from(max_offset.x) > 0.0 || f32::from(max_offset.y) > 0.0)
             })
             .unwrap_or(false)
     }
@@ -234,7 +234,7 @@ impl PreviewStore {
         let next = drag_scroll_offset(
             (f32::from(current.x), f32::from(current.y)),
             (pointer_delta.x, pointer_delta.y),
-            (f32::from(max_offset.width), f32::from(max_offset.height)),
+            (f32::from(max_offset.x), f32::from(max_offset.y)),
         );
         if next == (f32::from(current.x), f32::from(current.y)) {
             return false;

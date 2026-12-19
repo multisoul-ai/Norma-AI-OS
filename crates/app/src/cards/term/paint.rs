@@ -415,7 +415,14 @@ fn paint_prepared_text_run(
     cx: &mut App,
 ) {
     let origin = grid_text_origin(bounds, run.row, run.start_col, metrics);
-    let _ = run.shaped.paint(origin, metrics.line_height, window, cx);
+    let _ = run.shaped.paint(
+        origin,
+        metrics.line_height,
+        gpui::TextAlign::Left,
+        None,
+        window,
+        cx,
+    );
 }
 
 #[cfg(test)]

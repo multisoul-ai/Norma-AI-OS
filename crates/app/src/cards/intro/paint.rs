@@ -187,7 +187,14 @@ fn paint_intro_layout(
                 + layout.metrics.line_height * run.row as f32
                 + vertical_text_offset(layout.metrics),
         );
-        let _ = shaped.paint(origin, layout.metrics.line_height, window, cx);
+        let _ = shaped.paint(
+            origin,
+            layout.metrics.line_height,
+            gpui::TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
     }
 }
 

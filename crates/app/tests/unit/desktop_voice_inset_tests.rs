@@ -76,7 +76,7 @@ impl WorkspaceFixture {
 
     fn draw(&mut self) {
         self.cx.run_until_parked();
-        self.cx.update(|window, cx| window.draw(cx).clear());
+        self.cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 
     fn start(&mut self, app: &Entity<MultisoulApp>) {

@@ -330,7 +330,6 @@ fn caption_expand_control(expanded: bool, theme: Theme, cx: &mut Context<Multiso
     let foreground = rgba(0xffffffb8);
     let variant = ButtonCustomVariant::new(cx)
         .foreground(foreground.into())
-        .border(rgba(with_alpha(theme.dock_line, 0x2c)).into())
         .hover(rgba(0xffffff18).into())
         .active(rgba(0xffffff24).into());
 
@@ -342,6 +341,8 @@ fn caption_expand_control(expanded: bool, theme: Theme, cx: &mut Context<Multiso
             ui::i18n::text("chrome.show_the_full_voice_transcript")
         })
         .custom(variant)
+        .border_1()
+        .border_color(rgba(with_alpha(theme.dock_line, 0x2c)))
         .with_size(Size::XSmall)
         .compact()
         .min_w(px(58.0))
@@ -387,6 +388,7 @@ fn caption_expand_control(expanded: bool, theme: Theme, cx: &mut Context<Multiso
 
 fn caption_shadow() -> Vec<BoxShadow> {
     vec![BoxShadow {
+        inset: false,
         color: rgba(0x0409122b).into(),
         offset: point(px(0.0), px(10.0)),
         blur_radius: px(30.0),

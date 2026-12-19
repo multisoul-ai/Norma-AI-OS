@@ -71,16 +71,13 @@ pub(super) fn voice_option(
         .debug_selector(move || selector.into())
         .child(
             Button::new(selector)
-                .custom(
-                    choice_variant(theme, selected, cx).border(
-                        rgba(if selected {
-                            theme.accent_blue
-                        } else {
-                            with_alpha(theme.text_primary, 0x30)
-                        })
-                        .into(),
-                    ),
-                )
+                .custom(choice_variant(theme, selected, cx))
+                .border_1()
+                .border_color(rgba(if selected {
+                    theme.accent_blue
+                } else {
+                    with_alpha(theme.text_primary, 0x30)
+                }))
                 .rounded(ButtonRounded::Size(px(10.0)))
                 .child(
                     div()
@@ -127,7 +124,6 @@ fn choice_variant(theme: Theme, selected: bool, cx: &Context<MultisoulApp>) -> B
             .into(),
         )
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba(with_alpha(theme.accent_blue, 0x00)).into())
         .hover(
             rgba(with_alpha(
                 theme.accent_blue,

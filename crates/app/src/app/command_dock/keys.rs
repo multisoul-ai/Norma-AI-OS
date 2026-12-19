@@ -31,7 +31,7 @@ impl MultisoulApp {
         {
             self.set_command_query(item.completion.clone(), true, window, cx);
         } else {
-            window.focus_next();
+            window.focus_next(cx);
         }
     }
 
@@ -108,7 +108,7 @@ impl MultisoulApp {
             "enter" => self.execute_dock_suggestion(window, cx),
             "escape" => {
                 if !state.visible {
-                    self.focus_handle.focus(window);
+                    self.focus_handle.focus(window, cx);
                 }
                 state.set_visible(false);
             }

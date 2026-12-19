@@ -31,7 +31,7 @@ fn control_text_updates_workspace_search_before_key_up_redraw() {
         app.desktop_workspace.workspaces = catalog.list().expect("应加载两项夹具");
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let search = cx
         .debug_bounds("desktop-workspace-search")
         .expect("应渲染搜索控件");
@@ -42,8 +42,8 @@ fn control_text_updates_workspace_search_before_key_up_redraw() {
             .focused_input(cx)
             .expect("点击必须确实建立输入焦点，不能只验证命令应答")
     });
-    input.read_with(cx, |input, _| {
-        assert_eq!(input.value().as_ref(), "", "输入前控件应为空");
+    cx.read(|cx| {
+        assert_eq!(input.value(cx).as_ref(), "", "输入前控件应为空");
     });
     let mut async_cx = cx.to_async();
     let send = |command, cx: &mut gpui::AsyncApp| {
@@ -58,9 +58,9 @@ fn control_text_updates_workspace_search_before_key_up_redraw() {
         },
         &mut async_cx,
     );
-    input.read_with(cx, |input, _| {
+    cx.read(|cx| {
         assert_eq!(
-            input.value().as_ref(),
+            input.value(cx).as_ref(),
             "Alpha",
             "控件本身必须保留完整文本，不能仅模型改变"
         );
@@ -102,7 +102,7 @@ fn control_text_updates_workspace_search_before_key_up_redraw() {
             "清空后两项必须恢复"
         );
     });
-    input.read_with(cx, |input, _| {
-        assert_eq!(input.value().as_ref(), "", "删除必须实际清空控件文本");
+    cx.read(|cx| {
+        assert_eq!(input.value(cx).as_ref(), "", "删除必须实际清空控件文本");
     });
 }

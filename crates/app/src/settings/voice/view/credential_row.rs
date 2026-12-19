@@ -156,13 +156,6 @@ fn credential_action(
             })
             .into(),
         )
-        .border(
-            rgba(super::with_alpha(
-                accent,
-                if disabled { 0x28 } else { 0x70 },
-            ))
-            .into(),
-        )
         .hover(rgba(super::with_alpha(accent, 0x30)).into())
         .active(rgba(super::with_alpha(accent, 0x48)).into());
     div()
@@ -184,6 +177,11 @@ fn credential_action(
                 )
                 .compact()
                 .custom(variant)
+                .border_1()
+                .border_color(rgba(super::with_alpha(
+                    accent,
+                    if disabled { 0x28 } else { 0x70 },
+                )))
                 .disabled(disabled)
                 .on_click(cx.listener(move |app, _, window, cx| {
                     if !disabled {

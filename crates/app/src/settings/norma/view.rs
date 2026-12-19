@@ -3,7 +3,7 @@ use crate::settings::typography::{control_label, SettingsText, TextRole};
 use gpui::{div, prelude::*, px, rgba, Focusable, MouseButton, Render};
 use ui::component::{
     button::{Button, ButtonVariants},
-    input::Input,
+    input::{Input, Textarea},
     switch::Switch,
     Disableable, Selectable, Sizable,
 };
@@ -16,23 +16,59 @@ pub(crate) fn editor(
     height: Option<f32>,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
-    let focus = input.focus_handle(cx);
     let field = Input::new(input)
         .w_full()
         .settings_font(TextRole::Body)
         .disabled(disabled)
         .small();
-    let field = if let Some(height) = height {
-        field.h(px(height))
-    } else {
-        field
-    };
+    wrap_editor(
+        id,
+        input.focus_handle(cx),
+        disabled,
+        if let Some(height) = height {
+            field.h(px(height)).into_any_element()
+        } else {
+            field.into_any_element()
+        },
+    )
+}
+
+pub(crate) fn textarea(
+    id: &'static str,
+    input: &Entity<TextareaState>,
+    disabled: bool,
+    height: Option<f32>,
+    cx: &App,
+) -> gpui::Stateful<gpui::Div> {
+    let field = Textarea::new(input)
+        .w_full()
+        .settings_font(TextRole::Body)
+        .disabled(disabled)
+        .small();
+    wrap_editor(
+        id,
+        input.focus_handle(cx),
+        disabled,
+        if let Some(height) = height {
+            field.h(px(height)).into_any_element()
+        } else {
+            field.into_any_element()
+        },
+    )
+}
+
+fn wrap_editor(
+    id: &'static str,
+    focus: gpui::FocusHandle,
+    disabled: bool,
+    field: gpui::AnyElement,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .w_full()
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             if !disabled {
-                focus.focus(window);
+                focus.focus(window, cx);
             }
             cx.stop_propagation();
         })

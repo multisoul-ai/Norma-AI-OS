@@ -65,14 +65,6 @@ impl Element for ObservedTarget {
     }
 }
 
-impl IntoElement for ObservedTarget {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 struct TargetHost {
     theme: ui::Theme,
     selected: bool,
@@ -120,9 +112,9 @@ fn project_card_feedback_uses_only_full_card_borders_in_all_themes() {
             style: style.clone(),
         });
         cx.simulate_resize(size(px(800.0), px(600.0)));
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_mouse_move(point(px(600.0), px(450.0)), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let bounds = cx
             .debug_bounds("project-open-target")
             .expect("应绘制完整点击层");
@@ -157,29 +149,29 @@ fn project_card_feedback_uses_only_full_card_borders_in_all_themes() {
         };
         check("静止", 1.0);
         cx.simulate_mouse_move(bounds.center(), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         check("悬停", 1.0);
         cx.simulate_mouse_down(bounds.center(), MouseButton::Left, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         check("按下", 3.0);
         cx.simulate_mouse_up(bounds.center(), MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(point(px(600.0), px(450.0)), None, Modifiers::none());
         host.update_in(cx, |host, window, cx| {
-            window.blur();
+            window.blur(cx);
             host.selected = true;
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         check("选中移出", 2.0);
-        host.update_in(cx, |host, window, _| host.focus.focus(window));
-        cx.update(|window, cx| window.draw(cx).clear());
+        host.update_in(cx, |host, window, cx| host.focus.focus(window, cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         check("键盘焦点", 2.0);
         host.update(cx, |host, cx| {
             host.selected = false;
             cx.notify();
         });
         cx.simulate_mouse_move(bounds.center(), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         check("未选中但聚焦且悬停", 2.0);
         assert_eq!(
             bounds.size,

@@ -1,7 +1,7 @@
 //! Line-delimited JSON requests for the debug-only desktop E2E control channel.
 use gpui::{
     point, px, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, ScrollDelta, ScrollWheelEvent, TouchPhase,
+    PlatformInput, ScrollDelta, ScrollEvent, TouchPhase,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -270,7 +270,8 @@ pub(super) fn mouse_input(
 }
 
 pub(super) fn scroll_input(x: f32, y: f32, dy: f32) -> PlatformInput {
-    PlatformInput::ScrollWheel(ScrollWheelEvent {
+    PlatformInput::Scroll(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: point(px(x), px(y)),
         delta: ScrollDelta::Pixels(point(px(0.0), px(dy))),
         modifiers: Modifiers::none(),

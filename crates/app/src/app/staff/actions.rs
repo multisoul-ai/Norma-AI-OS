@@ -27,7 +27,7 @@ impl MultisoulApp {
         }
         self.staff.enabled = enabled;
         self.staff.sidebar_open = false;
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         if let Some(project) = self
             .staff_project()
             .or_else(|| self.expanded_desktop_project())
@@ -43,7 +43,7 @@ impl MultisoulApp {
     pub(crate) fn toggle_staff_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.staff.sidebar_open = false;
         // The task search may disappear here; move focus before its dispatch path is removed.
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         self.staff.fullscreen = !self.staff.fullscreen;
         if self.staff.fullscreen != window.is_fullscreen() {
             window.toggle_fullscreen();
@@ -101,7 +101,7 @@ impl MultisoulApp {
                 .cloned()
                 .unwrap_or_default();
             input.update(cx, |input, cx| input.set_value(draft, window, cx));
-            input.focus_handle(cx).focus(window);
+            input.focus_handle(cx).focus(window, cx);
         }
         if id
             .as_ref()
@@ -129,9 +129,9 @@ impl MultisoulApp {
                 } else {
                     format!("{current}\n\n{draft}")
                 };
-                input.set_value(combined, window, cx);
+                input.replace_all(combined, window, cx);
             });
-            input.focus_handle(cx).focus(window);
+            input.focus_handle(cx).focus(window, cx);
         }
     }
 

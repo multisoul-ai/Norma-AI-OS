@@ -33,7 +33,7 @@ fn open_right_drawer<'a>(
         app.toggle_desktop_drawer(DesktopDrawerEvent::ToggleRight, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     (host, cx, workspace.id)
 }
 
@@ -106,7 +106,7 @@ fn upcoming_home_tools_show_inline_notice_without_opening_tabs() {
             app.activate_content_home_tool(tool, window, cx);
         });
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             cx.debug_bounds("desktop-home-notice").is_some(),
             "{} 应显示就地提示",
@@ -155,7 +155,7 @@ fn browser_tab_drops_tool_row_and_keeps_new_tab_button_in_strip() {
         }];
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let chrome = cx
         .debug_bounds("desktop-content-chrome")
         .expect("应找到标签条");
@@ -202,7 +202,7 @@ fn new_tab_page_shows_home_over_existing_browser_tab() {
         app.desktop_workspace.content_browser.new_tab_page = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-content-home").is_some(),
         "new_tab_page 应在已有标签时显示首页"

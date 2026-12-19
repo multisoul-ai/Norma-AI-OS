@@ -100,9 +100,8 @@ impl MessageBlock for WorkerResult<'_> {
                                         task.id
                                     )),
                                     crate::preview::rich_link::linkify_inline_paths(&body),
-                                    window,
-                                    cx,
                                 )
+                                .on_link_click(crate::app::staff::handle_link_click)
                                 .selectable(true)
                                 .h_auto()
                                 .flex_none(),

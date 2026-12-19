@@ -202,6 +202,7 @@ pub(crate) fn menu_bar() -> Vec<Menu> {
     menu_bar_spec()
         .into_iter()
         .map(|menu| Menu {
+            disabled: false,
             name: menu.label.into(),
             items: menu.items.into_iter().map(menu_item).collect(),
         })
@@ -218,6 +219,7 @@ fn menu_item(item: MenuItemSpec) -> MenuItem {
         MenuItemSpec::System { label } => MenuItem::os_submenu(label, SystemMenuType::Services),
         MenuItemSpec::Action { label, action } => action_item(label, action),
         MenuItemSpec::Submenu { label, items } => MenuItem::submenu(Menu {
+            disabled: false,
             name: label.into(),
             items: items.into_iter().map(menu_item).collect(),
         }),

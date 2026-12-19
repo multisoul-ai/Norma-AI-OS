@@ -72,14 +72,14 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
     host.update_in(cx, |app, window, cx| {
         app.show_desktop_directory(false, window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let directory_title = cx.debug_bounds("card-titlebar").expect("目录应有真实A标题");
     host.update_in(cx, |app, window, cx| {
         app.expand_desktop_project_area(area.id.clone(), window, cx);
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let full_title = cx.debug_bounds("card-titlebar").expect("展开应有真实A标题");
     let viewport = session.read_with(cx, |app, _| app.runtime.document.viewport);
     let pixel = cx.update(|window, _| 1.0 / window.scale_factor());
@@ -94,7 +94,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
             "不能排队工作空间动画"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar").expect("返回首帧应保留A"),
         full_title,
@@ -124,7 +124,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
             .tick(Duration::from_millis(32));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let midway = cx.debug_bounds("card-titlebar").expect("中途应保留A");
     assert!(
         midway.size.width < full_title.size.width,
@@ -152,7 +152,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
             "反向不能等待目录先落定"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar").expect("反向首帧应有A"),
         midway,
@@ -176,7 +176,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
             "改选B不能排队"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar")
             .expect("改选B首帧应保留正在退场的A"),
@@ -228,7 +228,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
         );
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let last = cx.debug_bounds("card-titlebar").expect("目录末帧应有A");
     assert_same_title(last, directory_title, pixel);
     host.update_in(cx, |app, window, cx| {
@@ -239,14 +239,14 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
         );
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar").expect("目录落定后应有A"),
         last,
         pixel,
     );
     host.update_in(cx, |app, window, cx| app.open_desktop_switcher(window, cx));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar")
             .expect("从目录返回A首帧应连续"),
@@ -268,7 +268,7 @@ fn desktop_direct_directory_preserves_real_card_and_reverses_without_queue() {
         );
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_same_title(
         cx.debug_bounds("card-titlebar").expect("A落定应有真实标题"),
         full_title,

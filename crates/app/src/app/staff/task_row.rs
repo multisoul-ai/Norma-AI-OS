@@ -309,7 +309,7 @@ mod tests {
                 Task::new("hover", "w", "p", "Archive hover with a much longer title"),
             )
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let row = cx
             .debug_bounds("staff-task-hover")
             .expect("initial task row");
@@ -330,7 +330,7 @@ mod tests {
         );
 
         cx.simulate_mouse_move(row.center(), None, Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(
             cx.debug_bounds("staff-task-hover"),
             Some(row),
@@ -347,7 +347,7 @@ mod tests {
             None,
             Modifiers::default(),
         );
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(
             cx.debug_bounds("staff-task-hover"),
             Some(row),

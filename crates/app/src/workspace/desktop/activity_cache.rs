@@ -302,7 +302,7 @@ impl MultisoulApp {
             };
             let generation = input.generation;
             let database = input.database.clone();
-            let version = cx.update(crate::island::begin_refresh).unwrap_or_default();
+            let version = cx.update(crate::island::begin_refresh);
             let projected = cx
                 .background_executor()
                 .spawn(async move { project::project_workspaces(input) })

@@ -99,7 +99,7 @@ fn test_doubao_hold_keyboard_release_and_mode_controls() {
         app.open_voice_settings(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let hold = cx
         .debug_bounds("settings-doubao-mode-hold")
         .expect("豆包设置应显示按住说话");
@@ -203,7 +203,7 @@ fn test_doubao_hold_keyboard_release_and_mode_controls() {
             "停止会话必须取消仍在采集的按钮录音"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let realtime = cx
         .debug_bounds("settings-doubao-mode-realtime")
         .expect("应保留实时选项");

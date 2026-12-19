@@ -136,7 +136,7 @@ fn staff_timeline_items_keep_their_own_height() {
     for width in [320., 520., 900.] {
         cx.simulate_resize(size(px(width), px(480.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let reply_text = cx.debug_bounds("staff-reply-text-0-0").expect("reply text");
         let reply_ref = cx
             .debug_bounds("timeline-reply-reference")

@@ -45,7 +45,7 @@ pub(crate) fn target_display(cx: &App) -> Option<DisplayId> {
     cx.displays()
         .into_iter()
         .map(|display| display.id())
-        .find(|id| u32::from(*id) == wanted)
+        .find(|id| u64::from(*id) == u64::from(wanted))
 }
 
 /// An accessory app never becomes the frontmost application on its own, so launching the

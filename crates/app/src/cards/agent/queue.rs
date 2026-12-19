@@ -43,7 +43,6 @@ pub(crate) fn render_badge(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(theme.panel_high, 0x68)).into())
         .foreground(rgba(theme.text_secondary).into())
-        .border(rgba(with_alpha(theme.edge_highlight, 0x48)).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0x18)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x28)).into());
     div()
@@ -63,6 +62,8 @@ pub(crate) fn render_badge(
                 ))
                 .compact()
                 .custom(variant)
+                .border_1()
+                .border_color(rgba(with_alpha(theme.edge_highlight, 0x48)))
                 .h(px((20.0 * zoom).clamp(18.0, 24.0)))
                 .px(px((7.0 * zoom).clamp(6.0, 9.0)))
                 .text_size(px((9.0 * zoom).clamp(8.0, 10.0)))

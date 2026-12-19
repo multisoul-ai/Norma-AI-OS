@@ -25,8 +25,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
                 })
                 .await;
             while let Ok(call) = receiver.recv().await {
-                let _ = cx
-                    .update(|cx| crate::mobile::workspace_live::start(database.clone(), call, cx));
+                cx.update(|cx| crate::mobile::workspace_live::start(database.clone(), call, cx));
             }
         }));
         let (sender, receiver) = async_channel::bounded::<crate::mobile::LiveSnapshotRequest>(8);
@@ -58,25 +57,24 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
                                 {
                                     return;
                                 }
-                                if let Ok(load) = cx.update(|cx| {
+                                let load = cx.update(|cx| {
                                     crate::workspace::sessions::ensure(
                                         &database,
                                         &project.workspace_id,
                                         request.deadline,
                                         cx,
                                     )
-                                }) {
-                                    let timeout = cx.background_executor().timer(
-                                        request.deadline.saturating_duration_since(Instant::now()),
-                                    );
-                                    futures::future::select(load, timeout).await;
-                                }
+                                });
+                                let timeout = cx.background_executor().timer(
+                                    request.deadline.saturating_duration_since(Instant::now()),
+                                );
+                                futures::future::select(load, timeout).await;
                             }
                         }
                         if Instant::now() >= request.deadline || cancelled.load(Ordering::Acquire) {
                             return;
                         }
-                        if let Ok(projects) = cx.update(|cx| {
+                        let projects = cx.update(|cx| {
                             crate::norma::endpoint::mobile_project_snapshots(
                                 &database,
                                 request.projects,
@@ -84,9 +82,8 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
                                 request.agents,
                                 cx,
                             )
-                        }) {
-                            let _ = request.reply.try_send(projects);
-                        }
+                        });
+                        let _ = request.reply.try_send(projects);
                     }
                 })
                 .await;
@@ -96,7 +93,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
         let database = host.store.path().to_path_buf();
         host.command_task = Some(cx.spawn(async move |_, cx| {
             while let Ok(call) = receiver.recv().await {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     crate::norma::endpoint::mobile_command::execute(database.clone(), call, cx)
                 });
             }
@@ -106,9 +103,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
         let database = host.store.path().to_path_buf();
         host.terminal_task = Some(cx.spawn(async move |_, cx| {
             while let Ok(call) = receiver.recv().await {
-                let _ = cx.update(|cx| {
-                    crate::norma::endpoint::mobile_terminal::read(&database, call, cx)
-                });
+                cx.update(|cx| crate::norma::endpoint::mobile_terminal::read(&database, call, cx));
             }
         }));
         let (sender, receiver) =
@@ -117,7 +112,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
         let database = host.store.path().to_path_buf();
         host.conversation_task = Some(cx.spawn(async move |_, cx| {
             while let Ok(call) = receiver.recv().await {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     crate::norma::endpoint::mobile_conversation::read(database.clone(), call, cx)
                 });
             }
@@ -127,9 +122,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
         let database = host.store.path().to_path_buf();
         host.approval_task = Some(cx.spawn(async move |_, cx| {
             while let Ok(call) = receiver.recv().await {
-                let _ = cx.update(|cx| {
-                    crate::norma::endpoint::mobile_approval::read(&database, call, cx)
-                });
+                cx.update(|cx| crate::norma::endpoint::mobile_approval::read(&database, call, cx));
             }
         }));
         let (sender, receiver) = async_channel::bounded::<crate::mobile::LiveReviewRequest>(8);
@@ -137,7 +130,7 @@ pub(crate) fn attach(store: AppStore, cx: &mut App) -> Entity<MobileController> 
         let database = host.store.path().to_path_buf();
         host.review_task = Some(cx.spawn(async move |_, cx| {
             while let Ok(call) = receiver.recv().await {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     crate::norma::endpoint::mobile_review::read(database.clone(), call, cx)
                 });
             }

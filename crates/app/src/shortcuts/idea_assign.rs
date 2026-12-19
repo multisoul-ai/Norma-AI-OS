@@ -43,8 +43,8 @@ pub(crate) fn canonical_source(keystroke: &gpui::Keystroke) -> String {
             key: digit.to_string(),
             key_char: None,
         }
-        .unparse(),
-        None => keystroke.unparse(),
+        .unparse(gpui::OperatingSystem::Mac),
+        None => keystroke.unparse(gpui::OperatingSystem::Mac),
     }
 }
 

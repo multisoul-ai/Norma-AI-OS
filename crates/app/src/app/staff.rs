@@ -4,7 +4,7 @@ use gpui::{Context, Entity};
 use norma::protocol::{Task, WorkerPhase};
 use std::collections::BTreeMap;
 use std::time::Instant;
-use ui::component::input::InputState;
+use ui::component::input::{InputState, TextareaState};
 mod actions;
 mod archive;
 mod delivery;
@@ -18,7 +18,7 @@ mod detail;
 mod images;
 mod messages;
 mod open_link;
-pub(crate) use open_link::{install_link_handler, register_link_target};
+pub(crate) use open_link::{handle_link_click, register_link_target};
 mod list_type;
 mod proposal_choice;
 mod questions;
@@ -72,7 +72,7 @@ pub(crate) struct StaffState {
     pub proposal_models: BTreeMap<(String, u64), String>,
     /// 已为模型下拉触发过后端模型列表读取。
     pub models_probed: bool,
-    pub input: Option<Entity<InputState>>,
+    pub input: Option<Entity<TextareaState>>,
     pub search: Option<Entity<InputState>>,
     pub query: String,
     pub filter: Option<norma::protocol::TaskDisplayStatus>,
@@ -189,7 +189,7 @@ impl MultisoulApp {
 
     /// 与桌面助手对话相同的 48px 贴底阈值。
     pub(crate) fn staff_near_bottom(&self) -> bool {
-        f32::from(self.staff.scroll.max_offset().height) + f32::from(self.staff.scroll.offset().y)
+        f32::from(self.staff.scroll.max_offset().y) + f32::from(self.staff.scroll.offset().y)
             <= 48.0
     }
 
@@ -198,7 +198,7 @@ impl MultisoulApp {
         if delta_y > gpui::px(0.) {
             self.staff.pinned = false;
         } else if delta_y < gpui::px(0.) {
-            let max_h = self.staff.scroll.max_offset().height;
+            let max_h = self.staff.scroll.max_offset().y;
             let next = (self.staff.scroll.offset().y + delta_y).clamp(-max_h, gpui::px(0.));
             if f32::from(max_h) + f32::from(next) <= 48.0 {
                 self.staff.pinned = true;

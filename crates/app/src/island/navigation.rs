@@ -28,7 +28,7 @@ impl IslandController {
                     window,
                     cx,
                 );
-                host.focus_handle.focus(window);
+                host.focus_handle.focus(window, cx);
             })
         });
         self.event(

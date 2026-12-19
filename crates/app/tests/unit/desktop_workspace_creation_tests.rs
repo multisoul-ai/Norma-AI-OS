@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{point, prelude::*, px, size, EntityInputHandler, Focusable, Modifiers, TestAppContext};
+use gpui::{prelude::*, px, size, EntityInputHandler, Focusable, Modifiers, TestAppContext};
 use ui::component::input::InputEvent;
 use ui::component::Root;
 
@@ -34,7 +34,7 @@ fn desktop_workspace_name_uses_body_sized_text() {
             .expect("应显示名称输入")
     });
     cx.simulate_input("Workspace typography");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let bounds = cx
         .debug_bounds("desktop-workspace-create-name")
         .expect("应绘制输入框");
@@ -63,7 +63,7 @@ fn desktop_workspace_name_uses_body_sized_text() {
 /// 窗口级创建表单只能绘制在宿主层，不能复制到每个真实项目缩略图内。
 ///
 /// 数据构造：一个Root窗口、一个宿主、一个带desktop_host的项目实例；窗口1280×800。
-/// 执行过程：打开创建表单 → 单独绘制嵌入项目 → 再绘制窗口宿主。
+/// 执行过程：打开创建表单 → 保留 Root（使窗口弹窗状态保持存活）并将根临时替换为嵌入项目单独绘制 → 切回 Root 绘制窗口宿主。
 /// 预期结果：项目画布存在但命名输入不存在；宿主仍显示唯一命名输入。
 #[test]
 fn desktop_creation_dialog_is_not_repeated_in_project_previews() {
@@ -82,16 +82,13 @@ fn desktop_creation_dialog_is_not_repeated_in_project_previews() {
         }
     }
     let mut host = None;
-    let mut content = None;
-    let (_, cx) = test.add_window_view(|window, cx| {
+    let (root, cx) = test.add_window_view(|window, cx| {
         let app =
             cx.new(|cx| MultisoulApp::new_with_database_context(cx, paths.clone(), store.clone()));
         host = Some(app.clone());
-        let preview = cx.new(|_| PreviewRoot(app.into()));
-        content = Some(preview.clone());
-        Root::new(preview, window, cx)
+        Root::new(app, window, cx)
     });
-    let content = content.expect("窗口内容存在");
+    let keep_root = root.clone();
     let host = host.expect("宿主存在");
     let session = cx.new(|cx| {
         let mut app = MultisoulApp::new_with_database_context(cx, paths, store);
@@ -104,11 +101,10 @@ fn desktop_creation_dialog_is_not_repeated_in_project_previews() {
     host.update_in(cx, |app, window, cx| {
         app.create_desktop_workspace(window, cx)
     });
-    content.update(cx, |preview, cx| {
-        preview.0 = session.into();
-        cx.notify();
+    cx.update(|window, cx| {
+        window.replace_root(cx, |_, _| PreviewRoot(session.into()));
+        window.draw(cx).clear(cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
     assert!(
         cx.debug_bounds("canvas-surface").is_some(),
         "真实项目内容仍应绘制"
@@ -117,11 +113,10 @@ fn desktop_creation_dialog_is_not_repeated_in_project_previews() {
         cx.debug_bounds("desktop-workspace-create-name").is_none(),
         "嵌入项目不能重绘窗口级命名弹窗"
     );
-    content.update(cx, |preview, cx| {
-        preview.0 = host.into();
-        cx.notify();
+    cx.update(|window, cx| {
+        window.replace_root(cx, |_, _| PreviewRoot(keep_root.clone().into()));
+        window.draw(cx).clear(cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
     assert!(
         cx.debug_bounds("desktop-workspace-create-name").is_some(),
         "宿主的命名弹窗不能一起被隐藏"
@@ -142,7 +137,7 @@ fn desktop_workspace_creation_waits_for_a_name() {
     let catalog = store.desktop_workspace_store();
     let mut test = TestAppContext::single();
     let mut host = None;
-    let (view, cx) = test.add_window_view(|window, cx| {
+    let (_, cx) = test.add_window_view(|window, cx| {
         let app = cx.new(|cx| MultisoulApp::new_with_database_context(cx, paths, store));
         host = Some(app.clone());
         Root::new(app, window, cx)
@@ -151,9 +146,7 @@ fn desktop_workspace_creation_waits_for_a_name() {
     let viewport = size(px(1280.0), px(800.0));
     cx.simulate_resize(viewport);
     cx.run_until_parked();
-    cx.draw(point(px(0.0), px(0.0)), viewport, |_, _| {
-        gpui::AnyView::from(view.clone()).into_element()
-    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let create = cx
         .debug_bounds("desktop-workspace-create")
         .expect("应有创建入口");
@@ -173,9 +166,7 @@ fn desktop_workspace_creation_waits_for_a_name() {
             "命名之前不能激活新空间"
         );
     });
-    cx.draw(point(px(0.0), px(0.0)), viewport, |_, _| {
-        gpui::AnyView::from(view.clone()).into_element()
-    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-workspace-create-name").is_some(),
         "点击后应显示名称输入框"
@@ -206,7 +197,10 @@ fn desktop_workspace_creation_waits_for_a_name() {
         input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.replace_and_mark_text_in_range(None, "官网", Some(2..2), window, cx);
-            cx.emit(InputEvent::PressEnter { secondary: false });
+            cx.emit(InputEvent::PressEnter {
+                secondary: false,
+                shift: false,
+            });
         });
     });
     cx.run_until_parked();
@@ -293,7 +287,7 @@ fn desktop_workspace_creation_preserves_pending_project_on_cancel() {
     let catalog = store.desktop_workspace_store();
     let mut test = TestAppContext::single();
     let mut host = None;
-    let (view, cx) = test.add_window_view(|window, cx| {
+    let (_, cx) = test.add_window_view(|window, cx| {
         let app = cx.new(|cx| MultisoulApp::new_with_database_context(cx, paths, store));
         host = Some(app.clone());
         Root::new(app, window, cx)
@@ -308,9 +302,7 @@ fn desktop_workspace_creation_preserves_pending_project_on_cancel() {
         app.desktop_workspace.pending_project_source = workspace::WorkspaceSource::Clone;
         app.choose_desktop_project_destination(None, window, cx);
     });
-    cx.draw(point(px(0.0), px(0.0)), viewport, |_, _| {
-        gpui::AnyView::from(view.clone()).into_element()
-    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     host.update_in(cx, |app, window, cx| {
@@ -344,9 +336,7 @@ fn desktop_workspace_creation_preserves_pending_project_on_cancel() {
             .expect("应再次显示命名框");
         input.update(cx, |input, cx| input.set_value("项目验收", window, cx));
     });
-    cx.draw(point(px(0.0), px(0.0)), viewport, |_, _| {
-        gpui::AnyView::from(view.clone()).into_element()
-    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     let saved = catalog.list().expect("应保存新空间");

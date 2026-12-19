@@ -134,7 +134,7 @@ fn check_directory_project_zoom(home: bool, count: usize, cache: CardCache) {
         "落地时工作空间画布应放大到至少整窗宽（{case}），实际 {frame:?}"
     );
     if !home {
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let header = cx
             .debug_bounds("desktop-workspace-header-0")
             .expect("镜头期间目录外壳仍在渲染");
@@ -232,7 +232,7 @@ fn desktop_workspace_shell_fades_out_at_drawer_landing() {
         assert_eq!(landed, expanded, "进入镜头应落在抽屉间画布（home={home}）");
         assert_fades(&series, 1.0, 0.0, home);
         if !home {
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let header = cx
                 .debug_bounds("desktop-workspace-header-0")
                 .expect("镜头期间目录外壳仍在渲染");

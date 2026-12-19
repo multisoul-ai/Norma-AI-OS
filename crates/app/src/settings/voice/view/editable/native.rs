@@ -212,14 +212,6 @@ struct VoiceInputPrepaintState {
     selection: Option<PaintQuad>,
 }
 
-impl IntoElement for VoiceInputElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for VoiceInputElement {
     type RequestLayoutState = ();
     type PrepaintState = VoiceInputPrepaintState;
@@ -363,7 +355,14 @@ impl Element for VoiceInputElement {
         let Some(line) = prepaint.line.take() else {
             return;
         };
-        let _ = line.paint(bounds.origin, window.line_height(), window, cx);
+        let _ = line.paint(
+            bounds.origin,
+            window.line_height(),
+            gpui::TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
         if focus.is_focused(window) {
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

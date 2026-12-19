@@ -1,8 +1,7 @@
 use super::{
-    agent_error, closed_workspace_response, execute_validated_in_workspace, new_workspace_route_id,
-    receipt_state, resolve_target_definition, resolve_targets, response_error_code,
-    routing_error_response, serialized_profile, source_active_task_ref, validate_source,
-    NormaEndpointHost,
+    agent_error, execute_validated_in_workspace, new_workspace_route_id, receipt_state,
+    resolve_target_definition, resolve_targets, response_error_code, routing_error_response,
+    serialized_profile, source_active_task_ref, validate_source, NormaEndpointHost,
 };
 use gpui::App;
 use norma::protocol::{AgentErrorCode, CardCommandResult, WireRequest, WireResponse};
@@ -206,7 +205,7 @@ pub(super) fn spawn_global_dispatch(
                         cx,
                     )
                 });
-                let mut response = executed.unwrap_or_else(|_| closed_workspace_response(request_id));
+                let mut response = executed;
                 let local_task = globalize_dispatch_response(
                     &mut response,
                     &stored.task_ref,

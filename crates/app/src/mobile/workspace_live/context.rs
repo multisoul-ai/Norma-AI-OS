@@ -29,13 +29,11 @@ pub(super) async fn prepare_area(
         .iter()
         .find(|bound| bound.area.id == area_id)
         .ok_or_else(|| AdapterError::Rejected("项目不在群聊内".into()))?;
-    let service = cx
-        .update(|cx| {
-            let session = crate::workspace::desktop::mobile::session(database, &area.area, cx)
-                .ok_or_else(|| AdapterError::Rejected("项目不可用".into()))?;
-            session.update(cx, |app, _| app.shared_context_service())
-        })
-        .map_err(|error| AdapterError::Failed(error.to_string()))??;
+    let service = cx.update(|cx| {
+        let session = crate::workspace::desktop::mobile::session(database, &area.area, cx)
+            .ok_or_else(|| AdapterError::Rejected("项目不可用".into()))?;
+        session.update(cx, |app, _| app.shared_context_service())
+    })?;
     service.snapshot().await?;
     Ok(())
 }

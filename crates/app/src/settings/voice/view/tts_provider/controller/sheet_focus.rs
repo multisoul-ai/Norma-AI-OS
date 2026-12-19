@@ -38,9 +38,9 @@ fn cycle_tts_sheet_focus(
     backward: bool,
 ) {
     if backward {
-        window.focus_prev();
+        window.focus_prev(cx);
     } else {
-        window.focus_next();
+        window.focus_next(cx);
     }
     if sheet_child_focused(sheet, window, cx) {
         return;
@@ -56,19 +56,19 @@ fn sheet_child_focused(sheet: &FocusHandle, window: &Window, cx: &gpui::App) -> 
     sheet.contains_focused(window, cx) && !sheet.is_focused(window)
 }
 
-fn focus_first_sheet_stop(sheet: &FocusHandle, window: &mut Window, cx: &gpui::App) {
-    sheet.focus(window);
-    window.focus_next();
+fn focus_first_sheet_stop(sheet: &FocusHandle, window: &mut Window, cx: &mut gpui::App) {
+    sheet.focus(window, cx);
+    window.focus_next(cx);
     if !sheet_child_focused(sheet, window, cx) {
-        sheet.focus(window);
+        sheet.focus(window, cx);
     }
 }
 
 fn focus_last_sheet_stop(sheet: &FocusHandle, window: &mut Window, cx: &mut gpui::App) {
-    sheet.focus(window);
+    sheet.focus(window, cx);
     let mut last = None;
     for _ in 0..48 {
-        window.focus_next();
+        window.focus_next(cx);
         if sheet_child_focused(sheet, window, cx) {
             last = window.focused(cx);
         } else {
@@ -76,6 +76,6 @@ fn focus_last_sheet_stop(sheet: &FocusHandle, window: &mut Window, cx: &mut gpui
         }
     }
     if let Some(handle) = last {
-        handle.focus(window);
+        handle.focus(window, cx);
     }
 }

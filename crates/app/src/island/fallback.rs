@@ -30,7 +30,7 @@ impl IslandController {
         };
         cx.spawn(async move |_, cx| {
             while let Ok((granted, failed)) = outcomes.recv().await {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     super::preferences::report_notification_permission(granted, failed, cx)
                 });
             }

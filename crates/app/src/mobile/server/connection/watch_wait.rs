@@ -24,7 +24,10 @@ impl WatchWait {
             .as_fd()
             .try_clone_to_owned()
             .map_err(|_| "unavailable")?;
-        AsyncFd::with_interest(TcpStream::from(fd), Interest::READABLE)
+        // SAFETY: `fd` is a freshly cloned `OwnedFd` moved into `TcpStream`, so its
+        // descriptor stays open and owned exclusively by the returned `AsyncFd` for
+        // the entire lifetime of the reactor registration.
+        unsafe { AsyncFd::register_with_interest(TcpStream::from(fd), Interest::READABLE) }
             .map(Self)
             .map_err(|_| "unavailable")
     }

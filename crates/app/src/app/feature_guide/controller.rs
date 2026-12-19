@@ -86,7 +86,7 @@ impl MultisoulApp {
         self.revalidate_feature_guide_media(cx);
         self.sync_feature_guide_media(cx);
         if self.feature_guide.is_visible() {
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         }
         cx.notify();
         cx.on_next_frame(window, |app, _, cx| {

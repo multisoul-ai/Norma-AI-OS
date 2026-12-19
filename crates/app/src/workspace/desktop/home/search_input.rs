@@ -77,7 +77,7 @@ impl MultisoulApp {
         self.desktop_workspace.home.search_open = true;
         self.desktop_workspace.home.search_focus_dismissed = false;
         self.desktop_workspace.actions_workspace_id = None;
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
@@ -91,7 +91,7 @@ impl MultisoulApp {
         input.update(cx, |input, cx| input.set_value("", window, cx));
         // GPUI emits Focus after drawing, including focus restored from a panel button.
         self.desktop_workspace.home.search_focus_dismissed = true;
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.desktop_workspace.home.search_open = false;
         self.desktop_workspace.home.cursor = 0;
         self.desktop_workspace.home.older_expanded = false;

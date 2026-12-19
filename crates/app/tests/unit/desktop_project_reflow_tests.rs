@@ -168,7 +168,7 @@ fn desktop_project_reflow_preserves_agents_and_camera_origin() {
         cx.notify();
         terminal
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let actions = cx
         .debug_bounds("desktop-project-actions-0")
         .expect("项目菜单应存在");
@@ -224,7 +224,7 @@ fn desktop_project_reflow_preserves_agents_and_camera_origin() {
             .tick(Duration::from_millis(100));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let drawn = cx
         .debug_bounds("desktop-project-area-2")
         .expect("中间帧C项目必须可见");
@@ -271,7 +271,7 @@ fn desktop_project_reflow_preserves_agents_and_camera_origin() {
             .tick(Duration::from_millis(330));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     b_session.read_with(cx, |app, _| {
         assert_eq!(
             app.runtime.document.to_snapshot(),

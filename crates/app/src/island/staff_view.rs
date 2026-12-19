@@ -2,8 +2,8 @@
 //! report pill, summary card, activity timeline, suggestion chips and a message pill.
 use super::{staff, style, style::Tone, view::IslandView};
 use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, AnyElement, Context,
-    Entity, FontWeight, SharedString, Window,
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, AnyElement, Context, Entity,
+    FontWeight, SharedString, Window,
 };
 use runtime::island::staff::{ago, Ago, StaffRole};
 use runtime::island::IslandEvent;
@@ -288,7 +288,6 @@ impl IslandView {
                             .custom(
                                 ButtonCustomVariant::new(cx)
                                     .color(rgb(0x1d1d1d).into())
-                                    .border(rgba(0).into())
                                     .hover(rgb(0x303030).into())
                                     .active(rgb(0x404040).into()),
                             )

@@ -80,7 +80,7 @@ pub(super) fn monitor_result(
         if !verified {let _=reply.try_send(Err("outcome_unknown".into()));return;}
         let mut binding=(target.run_id.clone(),target.session_id.clone());
         loop {
-            let snapshot=session.read_with(cx,|app,_| app.mobile_card_snapshots().into_iter().find(|c|c.node_id==target.node_id)).ok().flatten();
+            let snapshot=session.read_with(cx,|app,_| app.mobile_card_snapshots().into_iter().find(|c|c.node_id==target.node_id));
             if target.run_id.is_none() {
                 if let Some(card)=&snapshot {target.run_id=card.run_id.clone();target.session_id=card.session_id.clone();}
             } else if target.session_id.is_none() {
@@ -184,7 +184,7 @@ pub(super) fn reply_to_card(
                 let _=cx.background_executor().spawn(async move{event_store.record_event(&event_device,&event_op,"task_result",&body)}).await;
                 let _=reply.try_send(Ok(payload));return;
             }
-            let current=session.read_with(cx,|app,_|app.mobile_card_snapshots().into_iter().find(|c|c.node_id==target.node_id)).ok().flatten();
+            let current=session.read_with(cx,|app,_|app.mobile_card_snapshots().into_iter().find(|c|c.node_id==target.node_id));
             if current.is_none_or(|c|c.run_id!=target.run_id || c.session_id!=target.session_id) {let _=reply.try_send(Err("outcome_unknown".into()));return;}
             cx.background_executor().timer(Duration::from_secs(1)).await;
         }
@@ -203,21 +203,19 @@ pub(super) async fn recover(
     let database = database.to_path_buf();
     let mac = mac.to_owned();
     let workspace = workspace.to_owned();
-    let projects = cx
-        .update(|cx| {
-            areas
-                .iter()
-                .filter_map(|bound| {
-                    let session =
-                        crate::workspace::desktop::mobile::session(&database, &bound.area, cx)?;
-                    Some((
-                        bound.area.id.clone(),
-                        session.read(cx).persistence.project_store()?.clone(),
-                    ))
-                })
-                .collect::<std::collections::HashMap<_, _>>()
-        })
-        .map_err(|e| e.to_string())?;
+    let projects = cx.update(|cx| {
+        areas
+            .iter()
+            .filter_map(|bound| {
+                let session =
+                    crate::workspace::desktop::mobile::session(&database, &bound.area, cx)?;
+                Some((
+                    bound.area.id.clone(),
+                    session.read(cx).persistence.project_store()?.clone(),
+                ))
+            })
+            .collect::<std::collections::HashMap<_, _>>()
+    });
     cx.background_executor().spawn(async move {
         let store=storage::WorkspaceChatStore::new(database.clone());
         for event in store.pending_results(&mac,&workspace).map_err(|_|"unavailable")? {

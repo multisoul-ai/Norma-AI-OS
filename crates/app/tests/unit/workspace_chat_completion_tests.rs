@@ -124,7 +124,7 @@ fn workspace_catalog_preserves_desktop_host_failure() {
         .expect("应关联有效项目目录");
     // 一个目录请求只产生一份回复，容量 = 1。
     let (reply, result) = crossbeam_channel::bounded(1);
-    let mut cx = gpui::TestAppContext::single();
+    let cx = gpui::TestAppContext::single();
     cx.update(|cx| {
         super::start(
             paths.app_db_path().to_owned(),

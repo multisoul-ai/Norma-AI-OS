@@ -1,9 +1,9 @@
 use super::images::staff_can_send;
 use super::*;
-use gpui::{div, prelude::*, px, rgba, Div, Focusable, KeyDownEvent, Window};
+use gpui::{div, prelude::*, px, rgba, Div, Focusable, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
-    input::{Input, InputEvent},
+    input::{InputEvent, Textarea},
     Disableable, IconName, Sizable,
 };
 use ui::i18n::text as t;
@@ -13,7 +13,7 @@ impl MultisoulApp {
         self.ensure_proposal_model_lists(cx);
         if self.staff.input.is_none() {
             let input = cx.new(|cx| {
-                InputState::new(window, cx).auto_grow(1, 5).placeholder(
+                TextareaState::new(window, cx).auto_grow(1, 5).placeholder(
                     ui::i18n::input_placeholder("staff.message_placeholder", window, cx),
                 )
             });
@@ -65,9 +65,9 @@ impl MultisoulApp {
                         .bg(rgba(theme.text_primary)),
                 )
                 .tooltip(t("staff.stop_generation"))
-                .on_click(cx.listener(move |app, _, window, _| {
+                .on_click(cx.listener(move |app, _, window, cx| {
                     app.stop_staff_turn(&id, round);
-                    input_focus.focus(window);
+                    input_focus.focus(window, cx);
                 }))
         });
         // 底部留白：原来提示行占的位置，输入框不贴着面板底边。
@@ -93,22 +93,15 @@ impl MultisoulApp {
                         composer.child(self.staff_image_chips(cx))
                     })
                     .capture_action(cx.listener(
-                        |app, _: &ui::component::input::Enter, window, cx| {
-                            app.send_staff_message(window, cx);
-                            cx.stop_propagation();
+                        |app, action: &ui::component::input::Enter, window, cx| {
+                            if !action.shift {
+                                app.send_staff_message(window, cx);
+                                cx.stop_propagation();
+                            }
                         },
                     ))
                     .capture_action(cx.listener(|app, _: &ui::component::input::Paste, _, cx| {
                         if app.paste_staff_clipboard_image(cx) {
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .capture_key_down(cx.listener(|app, event: &KeyDownEvent, window, cx| {
-                        let keystroke = &event.keystroke;
-                        if keystroke.key == "enter" && keystroke.modifiers.shift {
-                            if let Some(input) = app.staff.input.clone() {
-                                input.update(cx, |input, cx| input.insert("\n", window, cx));
-                            }
                             cx.stop_propagation();
                         }
                     }))
@@ -119,7 +112,7 @@ impl MultisoulApp {
                             .gap(px(8.))
                             .child(
                                 div().w_full().min_h(px(34.)).max_h(px(120.)).child(
-                                    Input::new(input)
+                                    Textarea::new(input)
                                         .appearance(false)
                                         .text_size(px(14.))
                                         .disabled(self.staff.busy),

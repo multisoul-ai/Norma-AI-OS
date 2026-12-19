@@ -16,7 +16,7 @@ use agent::{MemoryPreferences, MemoryRevision, MemoryScopeAlias, MemorySummary};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Subscription, Window};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use ui::component::input::{InputEvent, InputState};
+use ui::component::input::{InputEvent, InputState, TextareaState};
 pub(crate) use view::editor as settings_editor;
 
 pub(crate) struct MemoryContextInvalidated;
@@ -66,7 +66,7 @@ pub(crate) struct MemoryView {
     original_description: String,
     kind: Option<agent::MemoryKind>,
     modified: Option<String>,
-    body: Entity<InputState>,
+    body: Entity<TextareaState>,
     original: String,
     editing: bool,
     busy: bool,
@@ -118,24 +118,28 @@ impl MemoryView {
             ))
         });
         let body = cx.new(|cx| {
-            InputState::new(window, cx)
-                .multi_line(true)
-                .placeholder(ui::i18n::input_placeholder(
-                    "norma.write_what_you_want_norma_to_remember_markdown_supported",
-                    window,
-                    cx,
-                ))
+            TextareaState::new(window, cx).placeholder(ui::i18n::input_placeholder(
+                "norma.write_what_you_want_norma_to_remember_markdown_supported",
+                window,
+                cx,
+            ))
         });
-        let subscriptions = [&search, &id_input, &title_input, &description_input, &body]
-            .into_iter()
-            .map(|input| {
-                cx.subscribe(input, |_, _, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Change) {
-                        cx.notify();
-                    }
+        let mut subscriptions: Vec<Subscription> =
+            [&search, &id_input, &title_input, &description_input]
+                .into_iter()
+                .map(|input| {
+                    cx.subscribe(input, |_, _, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            cx.notify();
+                        }
+                    })
                 })
-            })
-            .collect();
+                .collect();
+        subscriptions.push(cx.subscribe(&body, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        }));
         let mut view = Self {
             theme,
             service: Arc::new(Mutex::new(storage::MemoryAccess::new(

@@ -78,7 +78,7 @@ fn browser_scene_preserves_document_and_detached_session() {
         visible: true,
     });
     cx.simulate_resize(size(px(200.), px(120.)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         let view = &app.browsers.views[&7];
         let (placement, interactive, _) = view.presentation.expect("必须从paint同步Browser呈现");
@@ -104,7 +104,7 @@ fn browser_scene_preserves_document_and_detached_session() {
             .sessions
             .insert(("workspace".into(), "other-project".into()), other.clone());
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         assert!(
             app.browsers.views[&7].presentation.unwrap().1,
@@ -114,7 +114,7 @@ fn browser_scene_preserves_document_and_detached_session() {
     host.update(cx, |host, _| {
         host.desktop_workspace.expanded_area_id = Some("other-project".into());
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         assert!(
             !app.browsers.views[&7].presentation.unwrap().1,
@@ -125,7 +125,7 @@ fn browser_scene_preserves_document_and_detached_session() {
         root.shifted = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.update(cx, |app, cx| {
         let view = &app.browsers.views[&7];
         let (placement, _, _) = view.presentation.expect("移动后必须仍有原生呈现");
@@ -147,7 +147,7 @@ fn browser_scene_preserves_document_and_detached_session() {
         assert_eq!(app.browsers.views.len(), 1, "切换不能复制网页条目");
     });
     host.update(cx, |host, _| host.screen = AppScreen::Launchpad);
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         assert!(
             !app.browsers.views[&7].presentation.unwrap().1,
@@ -158,7 +158,7 @@ fn browser_scene_preserves_document_and_detached_session() {
         root.visible = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         let view = &app.browsers.views[&7];
         assert!(view.presentation.is_none(), "离场必须清理呈现状态");
@@ -235,7 +235,7 @@ fn workbench_preview_fits_remaining_space_below_notice() {
         s.notice = Some("Git 操作完成".into());
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.read_with(cx, |app, _| {
         let id = (1_u64 << 63) | 0xabcd1234; // 内容标签 ID 按十六进制解析，并置高位。
         let view = app.browsers.views.get(&id).expect("原生预览应已呈现");

@@ -1,7 +1,6 @@
 use super::{
-    agent_error, closed_workspace_response, execute_validated_in_workspace, receipt_state,
-    resolve_targets, routing_error_response, serialized_profile, validate_source,
-    NormaEndpointHost,
+    agent_error, execute_validated_in_workspace, receipt_state, resolve_targets,
+    routing_error_response, serialized_profile, validate_source, NormaEndpointHost,
 };
 use crate::norma::route::WorkspaceRouteError;
 use gpui::App;
@@ -195,8 +194,7 @@ pub(super) fn spawn_global_task_control(
                     .resolve_active(&route.target_workspace_id)
                     .cloned()
             })
-            .ok()
-            .and_then(Result::ok);
+            .ok();
         let mut response = match target {
             Some(target) => {
                 let local_command = match command {
@@ -222,7 +220,6 @@ pub(super) fn spawn_global_task_control(
                         cx,
                     )
                 })
-                .unwrap_or_else(|_| closed_workspace_response(request_id))
             }
             None if is_read_only => {
                 stored_task_status_response(request_id, &route, true, is_result)

@@ -274,6 +274,7 @@ impl MultisoulApp {
 
 pub(super) fn chrome_shadow(theme: Theme) -> Vec<BoxShadow> {
     vec![BoxShadow {
+        inset: false,
         color: rgba(theme.shadow_color).into(),
         offset: point(px(0.0), px(18.0)),
         blur_radius: px(36.0),

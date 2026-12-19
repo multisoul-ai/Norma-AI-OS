@@ -135,21 +135,19 @@ pub(super) fn dispatch_guarded(
             let _ = response.send(failure(id, error.to_string()));
             return;
         }
-        let mut reply = cx
-            .update(|cx| {
-                let current = target
-                    .app
-                    .update(cx, |app, _| {
-                        app.prepare_brain_context(&token)
-                            .is_ok_and(|current| current.scope() == service.scope())
-                    })
-                    .unwrap_or(false);
-                if !current {
-                    return failure(id, "大脑令牌或来源项目已失效".into());
-                }
-                super::execute_in_workspace(target, request, cx)
-            })
-            .unwrap_or_else(|_| failure(id, "目标项目已关闭".into()));
+        let mut reply = cx.update(|cx| {
+            let current = target
+                .app
+                .update(cx, |app, _| {
+                    app.prepare_brain_context(&token)
+                        .is_ok_and(|current| current.scope() == service.scope())
+                })
+                .unwrap_or(false);
+            if !current {
+                return failure(id, "大脑令牌或来源项目已失效".into());
+            }
+            super::execute_in_workspace(target, request, cx)
+        });
         if let Ok(result) = &mut reply.result {
             service.save_brain_action_result(op, result).await;
         }

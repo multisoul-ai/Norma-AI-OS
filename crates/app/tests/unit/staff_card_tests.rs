@@ -63,7 +63,7 @@ fn staff_question_cards_render_each_state_and_remove_terminal_actions() {
         });
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let card = cx
             .debug_bounds("staff-question-q")
             .expect("question bounds");
@@ -133,7 +133,7 @@ fn staff_ignored_proposal_collapses_and_only_latest_can_restore() {
         });
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             cx.debug_bounds("staff-ignored-1").is_some(),
             "忽略行始终可见"
@@ -207,7 +207,7 @@ fn staff_proposal_card_collapses_long_prompt_and_keeps_footer_inside() {
         });
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let card = cx.debug_bounds("staff-proposal-card-1").expect("建议卡");
         let panel = cx
             .debug_bounds("staff-proposal-prompt-1")

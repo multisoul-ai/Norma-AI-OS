@@ -119,11 +119,11 @@ fn island_question_inputs_keep_new_focus_and_clear_empty_custom_answer() {
     // GPUI dispatches Focus/Blur only for an active window, including TestPlatform.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     for input in [&inputs[1], &inputs[0]] {
         cx.update(|window, cx| {
-            window.focus(&input.read(cx).focus_handle(cx));
-            window.draw(cx).clear();
+            window.focus(&input.read(cx).focus_handle(cx), cx);
+            window.draw(cx).clear(cx);
         });
         cx.run_until_parked();
     }
@@ -134,7 +134,9 @@ fn island_question_inputs_keep_new_focus_and_clear_empty_custom_answer() {
             "后到旧Blur不能清掉第一输入的新焦点"
         );
     });
-    cx.update(|window, cx| inputs[1].update(cx, |input, cx| input.set_value("extra", window, cx)));
+    cx.update(|window, cx| {
+        inputs[1].update(cx, |input, cx| input.replace_all("extra", window, cx))
+    });
     cx.run_until_parked();
     owner.read_with(cx, |state, cx| {
         assert_eq!(
@@ -143,7 +145,7 @@ fn island_question_inputs_keep_new_focus_and_clear_empty_custom_answer() {
             "实际Change须选择自定义文本"
         );
     });
-    cx.update(|window, cx| inputs[1].update(cx, |input, cx| input.set_value("  ", window, cx)));
+    cx.update(|window, cx| inputs[1].update(cx, |input, cx| input.replace_all("  ", window, cx)));
     cx.run_until_parked();
     owner.read_with(cx, |state, cx| {
         let answers = state.editing[&id].editor.answers(cx);
@@ -227,15 +229,15 @@ fn island_question_restored_focus_does_not_revoke_delegation() {
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     cx.update(|window, cx| {
-        window.focus(&input.read(cx).focus_handle(cx));
-        window.draw(cx).clear();
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+        window.draw(cx).clear(cx);
     });
     cx.deactivate_window();
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     source.read_with(cx, |app, _| {
         assert!(
             app.question_overview_rows("a")[0].delegated,

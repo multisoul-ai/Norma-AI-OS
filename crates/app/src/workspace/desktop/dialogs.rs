@@ -83,7 +83,7 @@ impl MultisoulApp {
                 cx.notify();
             }
         });
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.desktop_workspace.switcher_input = Some(input);
         self.desktop_switcher_subscription = Some(subscription);
         self.desktop_workspace.search_query.clear();
@@ -97,7 +97,7 @@ impl MultisoulApp {
         let return_to = self.desktop_workspace.switcher_return.take();
         self.close_desktop_switcher(cx);
         self.desktop_workspace.pending_navigation = None;
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         if let Some((workspace_id, area_id)) = return_to {
             if let Some(area_id) = area_id {
                 self.expand_desktop_project_area(area_id, window, cx);
@@ -182,6 +182,8 @@ impl MultisoulApp {
                     .debug_selector(|| "desktop-workspace-switch-create".into())
                     .label(ui::i18n::text("shortcuts.new_workspace"))
                     .custom(glass_button_variant(theme, cx))
+                    .border_1()
+                    .border_color(gpui::rgba(theme.dock_line))
                     .disabled(self.desktop_workspace.busy)
                     .on_click(
                         cx.listener(|app, _, window, cx| app.create_desktop_workspace(window, cx)),
