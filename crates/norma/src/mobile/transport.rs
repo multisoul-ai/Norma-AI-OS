@@ -7,7 +7,7 @@ use std::{
     time::Instant,
 };
 use tungstenite::{
-    handshake::server::{Request, Response},
+    handshake::server::{Callback, ErrorResponse, Request, Response},
     protocol::WebSocketConfig,
     WebSocket,
 };
@@ -79,19 +79,24 @@ pub fn accept_mobile_websocket(
         .max_frame_size(Some(256 * 1024))
         .write_buffer_size(0)
         .max_write_buffer_size(512 * 1024);
-    let callback = |request: &Request, response: Response| {
-        if request.uri().path() != "/mobile"
-            || request.uri().query().is_some()
-            || request.headers().contains_key("origin")
-        {
-            let mut error = tungstenite::handshake::server::ErrorResponse::new(Some(
-                "mobile endpoint unavailable".into(),
-            ));
-            *error.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
-            return Err(error);
+    struct MobileHandshake;
+    impl Callback for MobileHandshake {
+        fn on_request(
+            self,
+            request: &Request,
+            response: Response,
+        ) -> std::result::Result<Response, ErrorResponse> {
+            if request.uri().path() != "/mobile"
+                || request.uri().query().is_some()
+                || request.headers().contains_key("origin")
+            {
+                let mut error = ErrorResponse::new(Some("mobile endpoint unavailable".into()));
+                *error.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
+                return Err(error);
+            }
+            Ok(response)
         }
-        Ok(response)
-    };
-    tungstenite::accept_hdr_with_config(tls, callback, Some(config))
+    }
+    tungstenite::accept_hdr_with_config(tls, MobileHandshake, Some(config))
         .map_err(|_| anyhow::anyhow!("mobile TLS/WebSocket handshake failed"))
 }

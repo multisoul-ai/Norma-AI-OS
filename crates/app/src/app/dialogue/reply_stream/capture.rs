@@ -74,9 +74,9 @@ pub(crate) fn write_pcm_chunks_to_wav(path: &Path, chunks: &[PcmAudioChunk]) -> 
         {
             return Err("PCM capture chunks have inconsistent formats".to_string());
         }
-        for bytes in chunk.bytes.chunks_exact(2) {
+        for bytes in chunk.bytes.as_chunks::<2>().0 {
             writer
-                .write_sample(i16::from_le_bytes([bytes[0], bytes[1]]))
+                .write_sample(i16::from_le_bytes(*bytes))
                 .map_err(|error| error.to_string())?;
         }
     }

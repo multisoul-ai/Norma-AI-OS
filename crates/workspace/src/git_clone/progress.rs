@@ -43,10 +43,9 @@ pub fn parse_git_progress_line(line: &str) -> Option<CloneProgress> {
         (CloneStage::Receiving, detail)
     } else if let Some(detail) = line.strip_prefix("Resolving deltas:") {
         (CloneStage::Resolving, detail)
-    } else if let Some(detail) = line.strip_prefix("Updating files:") {
-        (CloneStage::CheckingOut, detail)
     } else {
-        return None;
+        let detail = line.strip_prefix("Updating files:")?;
+        (CloneStage::CheckingOut, detail)
     };
 
     Some(CloneProgress {

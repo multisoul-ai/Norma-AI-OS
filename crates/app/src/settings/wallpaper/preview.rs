@@ -129,7 +129,7 @@ pub(crate) fn render_preview_from_rgba(rgba: RgbaImage) -> WallpaperPreview {
     } else {
         rgba
     };
-    for pixel in buffer.chunks_exact_mut(4) {
+    for pixel in buffer.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let byte_len = buffer.len();

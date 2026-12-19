@@ -329,11 +329,10 @@ fn voice_controls(item: &TtsCatalogItem<'_>, cx: &mut Context<MultisoulApp>) -> 
 }
 
 fn percentage(downloaded: u64, total: u64) -> u64 {
-    if total == 0 {
-        0
-    } else {
-        downloaded.saturating_mul(100) / total
-    }
+    downloaded
+        .saturating_mul(100)
+        .checked_div(total)
+        .unwrap_or(0)
 }
 
 fn installation_status(installation: &TtsModelInstallState) -> &'static str {

@@ -133,10 +133,7 @@ fn match_leading_agents<'a>(
 ) -> Option<(Vec<AddressedAgent>, &'a str)> {
     let mut remaining = input;
     let mut matched = Vec::new();
-    loop {
-        let Some((agent, rest)) = match_one_leading_agent(remaining, roster) else {
-            break;
-        };
+    while let Some((agent, rest)) = match_one_leading_agent(remaining, roster) {
         if matched
             .iter()
             .any(|existing: &AddressedAgent| existing.definition_id == agent.definition_id)
@@ -186,7 +183,7 @@ fn match_one_leading_agent<'a>(
             }
         })
         .collect::<Vec<_>>();
-    candidates.sort_by(|left, right| right.2.cmp(&left.2));
+    candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.2));
     let (entry, rest, _) = candidates.into_iter().next()?;
     // Require a separator or end after the name so "Alanine" does not match "Alan".
     if !rest.is_empty() && !is_address_separator(rest.chars().next().unwrap_or('\0')) {

@@ -8,7 +8,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::{
     accept_async, accept_hdr_async,
     tungstenite::{
-        handshake::server::{Request, Response},
+        handshake::server::{Callback, ErrorResponse, Request, Response},
         http, Message,
     },
 };
@@ -25,13 +25,20 @@ async fn authentication_rejection_is_reported_without_key_material() {
     let address = listener.local_addr().expect("应有地址");
     let server = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.expect("应接收");
-        let result = accept_hdr_async(tcp, |_request: &Request, _response: Response| {
-            Err(http::Response::builder()
-                .status(401)
-                .body(Some("not authorized".into()))
-                .expect("拒绝响应有效"))
-        })
-        .await;
+        struct RejectUnauthorized;
+        impl Callback for RejectUnauthorized {
+            fn on_request(
+                self,
+                _request: &Request,
+                _response: Response,
+            ) -> Result<Response, ErrorResponse> {
+                Err(http::Response::builder()
+                    .status(401)
+                    .body(Some("not authorized".into()))
+                    .expect("拒绝响应有效"))
+            }
+        }
+        let result = accept_hdr_async(tcp, RejectUnauthorized).await;
         assert!(result.is_err(), "假上游须拒绝而非建立WS");
     });
     let result = connect_loopback(

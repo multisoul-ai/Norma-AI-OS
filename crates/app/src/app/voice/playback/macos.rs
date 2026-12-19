@@ -176,10 +176,9 @@ fn schedule_chunk(
     let destination =
         unsafe { std::slice::from_raw_parts_mut((*channel_data).as_ptr(), frame_count as usize) };
     for (destination_sample, source_bytes) in
-        destination.iter_mut().zip(chunk.bytes.chunks_exact(2))
+        destination.iter_mut().zip(chunk.bytes.as_chunks::<2>().0)
     {
-        *destination_sample =
-            f32::from(i16::from_le_bytes([source_bytes[0], source_bytes[1]])) / 32_768.0;
+        *destination_sample = f32::from(i16::from_le_bytes(*source_bytes)) / 32_768.0;
     }
     unsafe { buffer.setFrameLength(frame_count) };
 

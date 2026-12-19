@@ -156,7 +156,7 @@ pub(super) fn render_ego_preview_from_rgba(rgba: RgbaImage) -> Arc<RenderImage> 
         } else {
             rgba
         };
-    for pixel in buffer.chunks_exact_mut(4) {
+    for pixel in buffer.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![Frame::new(buffer)]))

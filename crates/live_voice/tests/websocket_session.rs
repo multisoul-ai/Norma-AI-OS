@@ -7,7 +7,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::{
     accept_hdr_async,
     tungstenite::{
-        handshake::server::{Request, Response},
+        handshake::server::{Callback, ErrorResponse, Request, Response},
         Message,
     },
 };
@@ -25,12 +25,30 @@ async fn live_websocket_streams_both_directions_and_finalizes() {
         let address = listener.local_addr().expect("应有本地地址");
         let server = tokio::spawn(async move {
             let (tcp, _) = listener.accept().await.expect("应接受客户端");
-            let mut socket = accept_hdr_async(tcp, |request: &Request, response: Response| {
-                assert_eq!(request.uri().path(), "/v1/live/sessions", "使用Live会话路由");
-                assert!(request.uri().query().is_none(), "模型不能进入URL查询参数");
-                assert_eq!(request.headers()["authorization"], "Bearer fixture-key", "假Key应仅进入认证头");
-                Ok(response)
-            }).await.expect("应完成WS握手");
+            struct VerifyLiveHandshake;
+            impl Callback for VerifyLiveHandshake {
+                fn on_request(
+                    self,
+                    request: &Request,
+                    response: Response,
+                ) -> Result<Response, ErrorResponse> {
+                    assert_eq!(
+                        request.uri().path(),
+                        "/v1/live/sessions",
+                        "使用Live会话路由"
+                    );
+                    assert!(request.uri().query().is_none(), "模型不能进入URL查询参数");
+                    assert_eq!(
+                        request.headers()["authorization"],
+                        "Bearer fixture-key",
+                        "假Key应仅进入认证头"
+                    );
+                    Ok(response)
+                }
+            }
+            let mut socket = accept_hdr_async(tcp, VerifyLiveHandshake)
+                .await
+                .expect("应完成WS握手");
             let start = socket.next().await.expect("应有首包").expect("首包不能报错");
             let start: Value = serde_json::from_str(start.to_text().expect("Live首包应为文本"))
                 .expect("首包应为JSON");

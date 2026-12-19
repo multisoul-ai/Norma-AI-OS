@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  RUST_TOOLCHAIN: 1.91.1
+  RUST_TOOLCHAIN: 1.100.1
   CARGO_PACKAGER_VERSION: 0.11.8
 
 jobs:

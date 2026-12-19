@@ -54,8 +54,10 @@ fn pcm16_rms_energy(bytes: &[u8]) -> f32 {
         return 0.0;
     }
     let sum_of_squares = bytes
-        .chunks_exact(2)
-        .map(|sample| f32::from(i16::from_le_bytes([sample[0], sample[1]])) / 32_768.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|sample| f32::from(i16::from_le_bytes(*sample)) / 32_768.0)
         .map(|sample| sample * sample)
         .sum::<f32>();
     let rms = (sum_of_squares / (bytes.len() / 2) as f32).sqrt();
