@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Run vendored GPUI unit tests explicitly via its manifest, outside app-wide tests.
-exclude = ["vendor/gpui-0.2.2", "vendor/gpui-component-0.5.1"]
+exclude = ["vendor/gpui-0.3.0", "vendor/gpui_platform_apple-0.3.0", "vendor/gpui-component-1.0.0"]
 members = [
   "crates/media_store",
   "crates/model_store",
@@ -35,9 +35,9 @@ license = "AGPL-3.0-only"
 # 版本钉死见 Global Constraints。gpui/alacritty_terminal 精确 pin。
 [workspace.dependencies]
 # 壳层
-gpui = "=0.2.2"
-# Longbridge 组件库；与 gpui 0.2.2 对齐的 crates.io 版本（勿跟 git main，那会拉 Zed 最新 gpui）
-gpui-component = "=0.5.1"
+gpui = "=0.3.0"
+# Longbridge 组件库门面；与 gpui 0.3.0 对齐的 crates.io 版本（仅启用 gpui-pre 与 component）
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component"] }
 # 域层
 portable-pty = "0.9"
 alacritty_terminal = "=0.26"
@@ -92,13 +92,14 @@ voice_sherpa = { path = "crates/voice_sherpa" }
 ui = { path = "crates/ui" }
 norma = { path = "crates/norma" }
 
-# GPUI shares one process-lifetime CVDisplayLink per display to avoid CoreVideo's
-# teardown race. Window subscriptions/sources are released; paints and occlusion
-# reuse the window source. See vendor/gpui-0.2.2/NORMA_PATCH.md.
+# Minimal GPUI 0.3.0 + gpui_platform_apple + gpui-component patches (scene(),
+# on_scene_presentation, open_window_sync, PaintSurface.opacity, debug E2E hooks,
+# test-only svg font lazy load, and ButtonCustomVariant 1.0.0 alpha/border/layout).
+# See vendor/*/NORMA_PATCH.md.
 [patch.crates-io]
-gpui = { path = "vendor/gpui-0.2.2" }
-# Link-click hook for TextView (see vendor/gpui-component-0.5.1/NORMA_PATCH.md).
-gpui-component = { path = "vendor/gpui-component-0.5.1" }
+gpui = { path = "vendor/gpui-0.3.0" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple-0.3.0" }
+gpui-component = { path = "vendor/gpui-component-1.0.0" }
 sherpa-onnx-sys = { path = "vendor/sherpa-onnx-sys-1.13.3" }
 
 [profile.dev]

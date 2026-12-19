@@ -241,7 +241,7 @@ fn toggle_brain_trace_shortcut_is_configurable_and_conflict_free() {
 ///   - 自定义过的 SwitchWorkspace、ShowWorkspaceDirectory 仍由各自的自定义键触发。
 #[test]
 fn custom_shortcut_wins_over_swapped_default_with_same_keystroke() {
-    let dispatch = |state: &ShortcutSettingsState, key: &str| {
+    let dispatch = |state: &ShortcutSettingsState, key: &'static str| {
         state.command_for_keystroke(&Keystroke::parse(key).expect("测试键位合法"))
     };
 

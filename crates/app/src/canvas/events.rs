@@ -16,7 +16,7 @@ use crate::canvas::terminal_hit::{
 };
 use crate::canvas::terminal_link::{terminal_link_intent, TerminalLinkIntent};
 use canvas::{hit_test, CanvasNode, CanvasRect, NodeId, Vec2};
-use gpui::{px, Context, MouseButton, MouseDownEvent, MouseMoveEvent, ScrollWheelEvent, Window};
+use gpui::{px, Context, MouseButton, MouseDownEvent, MouseMoveEvent, ScrollEvent, Window};
 use runtime::{route, NodeScroll, Route};
 use std::time::{Duration, Instant};
 
@@ -48,7 +48,7 @@ fn visible_hit(
 /// 滚轮/触控板平移画布；卡片内部滚动优先于画布滚动。
 pub(super) fn on_scroll(
     app: &mut MultisoulApp,
-    ev: &ScrollWheelEvent,
+    ev: &ScrollEvent,
     window: &mut Window,
     cx: &mut Context<MultisoulApp>,
 ) {
@@ -133,7 +133,7 @@ pub(super) fn on_mouse_down(
     let screen = pt_to_vec(ev.position);
     if should_focus_app_root_for_mouse_down(ev.button) {
         app.release_all_browser_input();
-        app.focus_handle.focus(window);
+        app.focus_handle.focus(window, cx);
     }
     // 画布上任意鼠标按下都应关闭展开的 ✚ 菜单（避免菜单悬浮在画布之上）。
     // 不 return：让正常画布点击逻辑继续执行。

@@ -79,54 +79,55 @@ fn open_multisoul_window(
         }
         InitialWindowState::Launchpad => super::desktop::sessions::detached(&desktop_database, cx),
     };
-    let root_handle = cx.open_window(window_options(title, bounds, display), |window, cx| {
-        let app = if let Some(app) = existing {
-            app.update(cx, |app, cx| {
-                if opening_workspace {
-                    app.attach_project_window(window, cx);
-                } else {
-                    app.attach_desktop_host_window(window, cx);
-                }
-            });
-            app
-        } else {
-            cx.new(|cx| {
-                let mut app =
-                    MultisoulApp::new_with_database_context(cx, database_paths, app_store);
-                app.test_database_guard = test_database_guard;
-                #[cfg(feature = "e2e-test-support")]
-                if visual_preview_name().as_deref() == Some("github-clone") {
-                    app.open_clone_project_dialog(window, cx);
-                }
-                app.start_dialogue_turn_loop(window, cx);
-                app.start_cef_message_pump_loop(window, cx);
-                match state {
-                    InitialWindowState::Launchpad => {}
-                    InitialWindowState::Workspace(path) => {
-                        app.open_workspace_path(path, window, cx);
+    let root_handle =
+        cx.open_window_sync(window_options(title, bounds, display), |window, cx| {
+            let app = if let Some(app) = existing {
+                app.update(cx, |app, cx| {
+                    if opening_workspace {
+                        app.attach_project_window(window, cx);
+                    } else {
+                        app.attach_desktop_host_window(window, cx);
                     }
-                    InitialWindowState::ClonedWorkspace(path) => {
-                        app.open_workspace_path_with_source(
-                            path,
-                            workspace::WorkspaceSource::Clone,
-                            window,
-                            cx,
-                        );
-                    }
-                }
+                });
                 app
-            })
-        };
-        app_entity = Some(app.clone());
-        MultisoulApp::guard_preview_window_close(&app, window, cx);
-        window.focus(&app.read(cx).focus_handle);
-        let root_focus = app.read(cx).focus_handle.clone();
-        window.defer(cx, move |window, _cx| {
-            root_focus.focus(window);
-            window.activate_window();
-        });
-        cx.new(|cx| Root::new(app, window, cx))
-    })?;
+            } else {
+                cx.new(|cx| {
+                    let mut app =
+                        MultisoulApp::new_with_database_context(cx, database_paths, app_store);
+                    app.test_database_guard = test_database_guard;
+                    #[cfg(feature = "e2e-test-support")]
+                    if visual_preview_name().as_deref() == Some("github-clone") {
+                        app.open_clone_project_dialog(window, cx);
+                    }
+                    app.start_dialogue_turn_loop(window, cx);
+                    app.start_cef_message_pump_loop(window, cx);
+                    match state {
+                        InitialWindowState::Launchpad => {}
+                        InitialWindowState::Workspace(path) => {
+                            app.open_workspace_path(path, window, cx);
+                        }
+                        InitialWindowState::ClonedWorkspace(path) => {
+                            app.open_workspace_path_with_source(
+                                path,
+                                workspace::WorkspaceSource::Clone,
+                                window,
+                                cx,
+                            );
+                        }
+                    }
+                    app
+                })
+            };
+            app_entity = Some(app.clone());
+            MultisoulApp::guard_preview_window_close(&app, window, cx);
+            let root_focus = app.read(cx).focus_handle.clone();
+            window.focus(&root_focus, cx);
+            window.defer(cx, move |window, cx| {
+                root_focus.focus(window, cx);
+                window.activate_window();
+            });
+            cx.new(|cx| Root::new(app, window, cx))
+        })?;
     let app = app_entity.ok_or_else(|| {
         anyhow::anyhow!("production window should create a nested MultisoulApp entity")
     })?;

@@ -143,8 +143,8 @@ impl MultisoulApp {
             .on_key_down(cx.listener(move |app, event: &KeyDownEvent, w, cx| {
                 match event.keystroke.key.as_str() {
                     "enter" | "space" => activate(app, w, cx),
-                    "down" => w.focus_next(),
-                    "up" => w.focus_prev(),
+                    "down" => w.focus_next(cx),
+                    "up" => w.focus_prev(cx),
                     "right" => match &expand {
                         Some((false, toggle)) => toggle(app, w, cx),
                         _ => return,

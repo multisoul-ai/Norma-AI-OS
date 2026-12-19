@@ -44,7 +44,7 @@ macro_rules! window {
         });
         cx.simulate_resize(size(px(900.), px(700.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         (handle.expect("app entity"), cx)
     }};
 }
@@ -79,7 +79,7 @@ fn finished_reply_collapses_its_process_and_offers_actions() {
     app.update(cx, |app, _| {
         app.staff.expanded.insert("process-t-1".into());
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("staff-step-a").is_some(),
         "展开后显示步骤 a"

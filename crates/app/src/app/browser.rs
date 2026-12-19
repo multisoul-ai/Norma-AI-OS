@@ -452,7 +452,9 @@ impl MultisoulApp {
             return;
         };
         let focus_handle = self.focus_handle.clone();
-        let _ = cx.update_window(window_handle, |_, window, _| focus_handle.focus(window));
+        let _ = cx.update_window(window_handle, |_, window, cx| {
+            focus_handle.focus(window, cx)
+        });
     }
 }
 

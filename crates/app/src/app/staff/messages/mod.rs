@@ -62,7 +62,7 @@ impl MultisoulApp {
 pub(super) fn message_column() -> gpui::Div {
     div()
         .w(px(tokens::READING_WIDTH))
-        .flex_shrink()
+        .flex_shrink_1()
         .min_w_0()
         .flex()
 }

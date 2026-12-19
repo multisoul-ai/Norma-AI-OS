@@ -26,7 +26,7 @@ fn desktop_home_first_workspace_welcome_and_creation() {
     let host = host.expect("应创建宿主");
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let welcome = cx
         .debug_bounds("desktop-home-welcome")
         .expect("空目录应显示欢迎面板");
@@ -67,7 +67,7 @@ fn desktop_home_first_workspace_welcome_and_creation() {
         cx.notify();
     });
     cx.simulate_resize(size(px(360.0), px(480.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let welcome = cx
         .debug_bounds("desktop-home-welcome")
         .expect("窄窗仍显示欢迎面板");
@@ -94,7 +94,7 @@ fn desktop_home_first_workspace_welcome_and_creation() {
         "创建按钮不能与标题重叠或被裁断"
     );
     cx.simulate_click(create.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let cancel = cx
         .debug_bounds("desktop-workspace-create-cancel")
         .expect("应打开原有命名弹窗");
@@ -103,10 +103,10 @@ fn desktop_home_first_workspace_welcome_and_creation() {
         catalog.list().expect("读取目录").is_empty(),
         "取消不能创建默认命名的工作空间"
     );
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_click(create.center(), Modifiers::none());
     cx.simulate_input("My first workspace");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let confirm = cx
         .debug_bounds("desktop-workspace-create-confirm")
         .expect("应显示创建确认按钮");
@@ -135,7 +135,7 @@ fn desktop_home_first_workspace_welcome_and_creation() {
         app.show_desktop_launchpad(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-home-card-0").is_some(),
         "返回首页应展示刚创建的工作空间"
@@ -149,7 +149,7 @@ fn desktop_home_first_workspace_welcome_and_creation() {
         .expect("应有搜索");
     cx.simulate_click(search.center(), Modifiers::none());
     cx.simulate_input("missing workspace");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-workspace-search").is_some(),
         "搜索无结果时应保留搜索入口"
@@ -197,7 +197,7 @@ fn desktop_home_combo_search_and_keyboard_open() {
         app.motion.reduce_motion = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     for selector in [
         "desktop-home-card-0",
         "desktop-home-card-1",
@@ -233,7 +233,7 @@ fn desktop_home_combo_search_and_keyboard_open() {
     );
     cx.simulate_click(search.center(), Modifiers::none());
     cx.simulate_input("Workspace 00");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-home-search-results").is_some(),
         "聚焦与输入展开搜索"

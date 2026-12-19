@@ -78,7 +78,7 @@ pub(super) fn execute_presentation_command(
             }
         }
         app.release_all_browser_input();
-        app.focus_handle.focus(window);
+        app.focus_handle.focus(window, cx);
         app.show_presentation_notification(source_name, cx);
         return Ok(execution);
     }
@@ -100,7 +100,7 @@ pub(super) fn execute_presentation_command(
         app.refresh_preview_node(*node_id, cx);
     }
     app.release_all_browser_input();
-    app.focus_handle.focus(window);
+    app.focus_handle.focus(window, cx);
     app.show_presentation_notification(source_name, cx);
     Ok(execution)
 }

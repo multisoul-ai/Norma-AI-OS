@@ -53,7 +53,7 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
             .collect::<Vec<_>>()
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     for (key, index) in [
         ("down", 0),
         ("right", 1),
@@ -72,7 +72,7 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
     ] {
         cx.simulate_keystrokes(key);
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let selected = cx
             .debug_bounds(SELECTED[index])
             .expect("方向键应绘制目标空间选中环");
@@ -116,9 +116,9 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
             .expect("已打开空间仍在目录")
             .saturating_sub(3)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("up");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds(SELECTED[expected]).is_some(),
         "返回后从原空间按实际布局向上移动"
@@ -141,9 +141,9 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
         app.desktop_workspace.directory.selected = None;
         app.open_desktop_switcher(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("down right");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds(SELECTED[1]).is_some(),
         "切换器空搜索框不能吞掉方向键"
@@ -164,7 +164,7 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
             app.desktop_workspace.directory.selected = Some(ids[1].clone());
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_keystrokes("down");
         host.read_with(cx, |app, _| {
             assert_eq!(
@@ -191,7 +191,7 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
         app.desktop_workspace.actions_workspace_id = None;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("cmd-down");
     cx.run_until_parked();
     host.read_with(cx, |app, _| {
@@ -211,7 +211,7 @@ fn desktop_directory_arrows_scroll_and_command_down_enters_selected_workspace() 
         app.focus_command_input(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("down right cmd-down");
     host.read_with(cx, |app, _| {
         assert_eq!(

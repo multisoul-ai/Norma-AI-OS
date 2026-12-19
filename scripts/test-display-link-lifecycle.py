@@ -1,70 +1,103 @@
 #!/usr/bin/env python3
-"""Native regression: compile the production DisplayLink, then count real heap objects.
+"""Verify DisplayLink lifecycle guard after upgrading to gpui 0.3.0.
 
-Requires macOS with an active display and permission for `heap` to inspect our
-own probe process. No production Norma process or user session is modified.
+In gpui 0.3.0, macOS 14+ frame pacing uses `CADisplayLink` in
+`gpui_platform_apple` (invalidated in `Drop`), and macOS 12–13 uses the
+upstream shared `CVDisplayLink` registry in `gpui_platform_macos` (no longer
+a Norma-maintained vendor patch under `vendor/gpui-0.2.2`).
+
+This guard fails loudly instead of silently skipping:
+1. Confirms `Cargo.lock` resolves `gpui_platform_macos` >= 0.3.0 and
+   `gpui_platform_apple` >= 0.3.0.
+2. Confirms `vendor/gpui_platform_apple-0.3.0/src/display_link.rs` exists,
+   invalidates in `Drop`, and does not call `forget(` / `leak(`.
+3. Confirms no custom `CVDisplayLink` implementation was re-introduced under
+   `vendor/gpui*` without its own lifecycle probe.
 """
-import os
 import re
-import selectors
-import subprocess
-import tempfile
 from pathlib import Path
 
+from rust_tokens import rust_tokens
+
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "vendor/gpui-0.2.2/tests/display_link_lifecycle/Cargo.toml"
+LOCKFILE = ROOT / "Cargo.lock"
+APPLE_DISPLAY_LINK = ROOT / "vendor/gpui_platform_apple-0.3.0/src/display_link.rs"
+MIN_VERSION = (0, 3, 0)
 
 
-def snapshot(pid):
-    # Give native inspection 60 seconds; exceeding it is an ENV/failure, not a pass.
-    result = subprocess.run(["heap", "-s", "--noContent", str(pid)], capture_output=True, text=True, check=True, timeout=60)
-    counts = {}
-    for name in ("CVDisplayLink", "dispatch_source_t", "NSMachPort"):
-        match = re.search(rf"^\s*(\d+)\s+\d+\s+[\d.]+\s+{name}\s", result.stdout, re.M)
-        if match is None:
-            raise RuntimeError(f"heap did not report {name}; native inspection unavailable")
-        counts[name] = int(match[1])
-    return counts
+def drop_impl_contains_invalidate(code) -> bool:
+    header = ["impl", "Drop", "for", "DisplayLink", "{"]
+    for i in range(len(code) - len(header) + 1):
+        if code[i : i + len(header)] != header:
+            continue
+        depth = 0
+        body_start = i + len(header)
+        for j in range(i + len(header) - 1, len(code)):
+            if code[j] == "{":
+                depth += 1
+            elif code[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    body = code[body_start:j]
+                    return "self . invalidate ( )" in " ".join(body)
+    return False
 
 
-def ready(proc):
-    # Each exercise pumps < 1 second; 30 seconds allows slow CI, but bounds deadlocks.
-    with selectors.DefaultSelector() as selector:
-        selector.register(proc.stdout, selectors.EVENT_READ)
-        if not selector.select(timeout=30) or proc.stdout.readline().strip() != "READY":
-            raise RuntimeError("native callback/lifecycle probe failed or timed out")
+def parse_lock_packages(text: str):
+    packages = {}
+    for block in re.split(r"(?m)^\[\[package\]\]\s*$", text)[1:]:
+        name_m = re.search(r'(?m)^name\s*=\s*"([^"]+)"', block)
+        ver_m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', block)
+        if name_m and ver_m:
+            packages.setdefault(name_m.group(1), []).append(ver_m.group(1))
+    return packages
 
 
-def main():
-    with tempfile.TemporaryDirectory(prefix="norma-display-link-") as target:
-        env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target, CARGO_INCREMENTAL="0")
-        subprocess.run(["cargo", "build", "--manifest-path", str(MANIFEST), "--locked", "--quiet"], env=env, check=True, timeout=600)
-        proc = subprocess.Popen([str(Path(target) / "debug/display-link-lifecycle")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        try:
-            ready(proc)
-            before = snapshot(proc.pid)
-            proc.stdin.write("churn\n")
-            proc.stdin.flush()
-            ready(proc)
-            after = snapshot(proc.pid)
-            print(f"native resources: before={before}, after={after}")
-            # These are exact owned-object counts, not noisy RSS thresholds.
-            if after["CVDisplayLink"] != before["CVDisplayLink"]:
-                raise AssertionError("CVDisplayLink count grew after 64 window closes")
-            if after["dispatch_source_t"] != before["dispatch_source_t"]:
-                raise AssertionError("window dispatch sources were not reclaimed")
-            if after["NSMachPort"] != before["NSMachPort"]:
-                raise AssertionError("display-link Mach ports accumulated")
-            proc.stdin.write("quit\n")
-            proc.stdin.flush()
-            proc.wait(timeout=10)
-            if proc.returncode:
-                raise RuntimeError("native probe failed at exit")
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait()
+def parse_semver(raw: str):
+    parts = raw.split("-")[0].split(".")
+    return tuple(int(p) for p in parts[:3])
+
+
+def main() -> int:
+    packages = parse_lock_packages(LOCKFILE.read_text(encoding="utf-8"))
+
+    for name in ("gpui_platform_macos", "gpui_platform_apple"):
+        versions = packages.get(name, [])
+        if not versions:
+            raise AssertionError(f"Cargo.lock is missing required crate {name}")
+        for version in versions:
+            if parse_semver(version) < MIN_VERSION:
+                raise AssertionError(
+                    f"{name} {version} is below {MIN_VERSION}; upstream shared DisplayLink is not guaranteed"
+                )
+
+    if not APPLE_DISPLAY_LINK.is_file():
+        raise AssertionError(f"missing expected file: {APPLE_DISPLAY_LINK.relative_to(ROOT)}")
+
+    source = APPLE_DISPLAY_LINK.read_text(encoding="utf-8")
+    code = [token for _, token in rust_tokens(source) if not token.startswith("//")]
+    if not drop_impl_contains_invalidate(code):
+        raise AssertionError("impl Drop for DisplayLink must call self.invalidate() inside its body")
+    joined = " ".join(code)
+    if re.search(r"\b(?:forget|leak|into_raw) \(", joined) or "ManuallyDrop" in code:
+        raise AssertionError("CADisplayLink must not use forget/leak/into_raw/ManuallyDrop")
+
+    vendor_root = ROOT / "vendor"
+    for path in sorted(vendor_root.glob("gpui*/**/*.rs")):
+        text = path.read_text(encoding="utf-8")
+        if "CVDisplayLinkCreate" in text:
+            raise AssertionError(
+                f"found vendored CVDisplayLinkCreate in {path.relative_to(ROOT)}; "
+                "restore native heap lifecycle probe instead of relying on upstream guard"
+            )
+
+    print(
+        "display-link guard passed: "
+        f"gpui_platform_macos={packages['gpui_platform_macos']}, "
+        f"gpui_platform_apple={packages['gpui_platform_apple']}"
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -16,14 +16,6 @@ pub(super) struct BrowserAddressInputPrepaintState {
     selection: Option<PaintQuad>,
 }
 
-impl IntoElement for BrowserAddressInputElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for BrowserAddressInputElement {
     type RequestLayoutState = ();
     type PrepaintState = BrowserAddressInputPrepaintState;
@@ -159,7 +151,14 @@ impl Element for BrowserAddressInputElement {
         let Some(line) = prepaint.line.take() else {
             return;
         };
-        let _ = line.paint(bounds.origin, window.line_height(), window, cx);
+        let _ = line.paint(
+            bounds.origin,
+            window.line_height(),
+            gpui::TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
         if focus.is_focused(window) {
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

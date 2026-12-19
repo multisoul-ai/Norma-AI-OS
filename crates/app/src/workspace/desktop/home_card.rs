@@ -197,7 +197,7 @@ impl MultisoulApp {
                                     Some(action_id.clone())
                                 };
                                 if !actions_open {
-                                    menu_focus.focus(window);
+                                    menu_focus.focus(window, cx);
                                 }
                                 cx.notify();
                             })),
@@ -242,7 +242,7 @@ impl MultisoulApp {
                     .size(px(0.0))
                     .child(gpui::deferred(
                         gpui::anchored()
-                            .anchor(gpui::Corner::TopRight)
+                            .anchor(gpui::Anchor::TopRight)
                             .snap_to_window_with_margin(px(8.0))
                             .child(self.desktop_home_actions(index, workspace.id, window, cx)),
                     )),

@@ -58,7 +58,7 @@ impl MultisoulApp {
         self.toggle_settings_panel(cx);
         if self.settings_panel.open {
             crate::app::native_input::focus_gpui(window, "settings_open");
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         }
     }
 
@@ -71,7 +71,7 @@ impl MultisoulApp {
         self.toggle_settings_panel(cx);
         if self.settings_panel.open {
             crate::app::native_input::focus_gpui(window, "settings_shortcut");
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         }
     }
 
@@ -182,7 +182,7 @@ impl MultisoulApp {
         crate::app::native_input::focus_gpui(window, "voice_settings_open");
         self.sync_feature_guide_blockers(cx);
         self.settings_panel.select(SettingsSection::NormaVoice);
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         self.refresh_asr_model_states(cx);
         self.refresh_tts_model_states(cx);
         self.refresh_voice_microphone_requirement(cx);

@@ -48,16 +48,14 @@ pub(super) fn render_add_task_form(
         cx,
         |window, cx| {
             let input = cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder(ui::i18n::input_placeholder(
-                        "cards.describe_the_task_to_queue",
-                        window,
-                        cx,
-                    ))
-                    .multi_line(false)
+                InputState::new(window, cx).placeholder(ui::i18n::input_placeholder(
+                    "cards.describe_the_task_to_queue",
+                    window,
+                    cx,
+                ))
             });
             let focus = input.focus_handle(cx);
-            window.defer(cx, move |window, _cx| focus.focus(window));
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
             AddTaskInputState { input }
         },
     );
@@ -111,7 +109,6 @@ fn primary_variant(theme: Theme, cx: &mut Context<MultisoulApp>) -> ButtonCustom
     ButtonCustomVariant::new(cx)
         .color(rgba(theme.accent_blue).into())
         .foreground(rgba(0xffffffff).into())
-        .border(rgba(theme.accent_blue).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0xe8)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0xc8)).into())
 }

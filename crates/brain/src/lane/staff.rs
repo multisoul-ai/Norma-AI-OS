@@ -35,7 +35,7 @@ pub(super) fn prompt_with(task: &Task, scope: &BrainScope, bin: &Path) -> String
 提议里只写用户说过的要求；你补的内容必须和用户的原话分开标注，因为 Worker 会把提议当作完整指令，写错的假设会白白浪费一轮执行。
 同一轮里可以并行提多条提议（交给不同 Agent）。每一轮提出的提议合起来就是当前完整方案，会替换之前还没被采用的提议；想保留的旧提议要在这一轮原样再提一遍。方案没有变化就不要提。
 
-提问使用原生提问工具 question / AskUserQuestion / request_user_input，宿主会将问题显示为卡片。并发问题全部按到达顺序显示。
+提问使用原生提问工具 question / AskUserQuestion / request_user_input / ask_question，宿主会将问题显示为卡片。并发问题全部按到达顺序显示。
 用户答案保存为下一轮用户消息，不回传当前工具。提问被跳过或超时时，不为接收人未确定的事项猜人或派发。
 快照中 ignored=true 的提议是用户已忽略的选择，不要再次提相同方案。忽略本身不触发新一轮。
 

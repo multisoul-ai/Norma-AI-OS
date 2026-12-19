@@ -114,7 +114,7 @@ fn frost_rgba(rgba: RgbaImage) -> Arc<RenderImage> {
         rgba
     };
     let mut frosted = frost_wallpaper_pixels(&bounded);
-    for pixel in frosted.chunks_exact_mut(4) {
+    for pixel in frosted.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![Frame::new(frosted)]))

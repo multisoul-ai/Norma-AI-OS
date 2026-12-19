@@ -4,9 +4,31 @@
 
 use crate::app::video_decoder::{DecodedVideoFrame, VideoDecoder};
 #[cfg(target_os = "macos")]
-use core_video::pixel_buffer::{
-    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CVPixelBuffer,
+use objc2_core_foundation::CFRetained;
+#[cfg(target_os = "macos")]
+use objc2_core_video::{
+    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
+    CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType,
+    CVPixelBufferGetPlaneCount, CVPixelBufferGetWidth,
 };
+
+#[cfg(target_os = "macos")]
+fn create_test_pixel_buffer(format: u32, width: usize, height: usize) -> CFRetained<CVPixelBuffer> {
+    let mut raw = std::ptr::null_mut();
+    let status = unsafe {
+        CVPixelBufferCreate(
+            None,
+            width,
+            height,
+            format,
+            None,
+            std::ptr::NonNull::from(&mut raw),
+        )
+    };
+    assert_eq!(status, kCVReturnSuccess, "CVPixelBufferCreate must succeed");
+    let ptr = std::ptr::NonNull::new(raw).expect("CVPixelBufferCreate must return non-null");
+    unsafe { CFRetained::from_raw(ptr) }
+}
 
 /// Live surface frame wrapper: wrong pixel formats must be rejected before GPUI paint.
 /// 数据构造：
@@ -23,8 +45,7 @@ use core_video::pixel_buffer::{
 #[cfg(target_os = "macos")]
 #[test]
 fn test_decoded_video_frame_rejects_non_420f_pixel_buffer() {
-    let buffer = CVPixelBuffer::new(kCVPixelFormatType_32BGRA, 2, 2, None)
-        .expect("test should construct a 2x2 BGRA CVPixelBuffer");
+    let buffer = create_test_pixel_buffer(kCVPixelFormatType_32BGRA, 2, 2);
 
     let result = DecodedVideoFrame::from_buffer(buffer);
 
@@ -54,8 +75,7 @@ fn test_decoded_video_frame_rejects_non_420f_pixel_buffer() {
 #[cfg(target_os = "macos")]
 #[test]
 fn test_decoded_video_frame_rejects_420f_without_iosurface() {
-    let buffer = CVPixelBuffer::new(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, 2, 2, None)
-        .expect("test should construct a 2x2 420f CVPixelBuffer without IOSurface options");
+    let buffer = create_test_pixel_buffer(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, 2, 2);
 
     assert!(
         !DecodedVideoFrame::buffer_has_io_surface(&buffer),
@@ -121,32 +141,38 @@ fn test_decoder_preserves_increasing_presentation_timestamps_for_4k_source() {
         "约 29.93fps 视频的相邻 PTS 必须位于 20ms..50ms，实际为 {delta:?}"
     );
     assert_eq!(
-        (first.buffer().get_width(), first.buffer().get_height()),
+        (
+            CVPixelBufferGetWidth(first.buffer()),
+            CVPixelBufferGetHeight(first.buffer())
+        ),
         (3840, 2160),
         "首帧必须保持生产源的真实 4K 尺寸"
     );
     assert_eq!(
-        (second.buffer().get_width(), second.buffer().get_height()),
+        (
+            CVPixelBufferGetWidth(second.buffer()),
+            CVPixelBufferGetHeight(second.buffer())
+        ),
         (3840, 2160),
         "第二帧必须继续保持生产源的真实 4K 尺寸"
     );
     assert_eq!(
-        first.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(first.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "携带 PTS 的首帧必须是 420f，不能回退为 32BGRA"
     );
     assert_eq!(
-        second.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(second.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "携带 PTS 的 live 帧仍必须是 420f，不能回退为 32BGRA"
     );
     assert_eq!(
-        first.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(first.buffer()),
         2,
         "携带 PTS 的首帧必须保持双平面 420f"
     );
     assert_eq!(
-        second.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(second.buffer()),
         2,
         "携带 PTS 的 live 帧必须继续保持双平面 420f"
     );
@@ -190,12 +216,12 @@ fn spike_decoder_returns_420f_surface_frames() {
     let second = dec.next_frame().expect("decode second 420f frame");
 
     assert_eq!(
-        first.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(first.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "first live video frame must be 420f for gpui::surface"
     );
     assert_eq!(
-        first.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(first.buffer()),
         2,
         "first live video frame must be bi-planar 420f for GPUI Metal surface rendering"
     );
@@ -204,20 +230,20 @@ fn spike_decoder_returns_420f_surface_frames() {
         "first live video frame must be backed by IOSurface for low-copy GPUI surface rendering"
     );
     assert!(
-        first.buffer().get_width() > 0,
+        CVPixelBufferGetWidth(first.buffer()) > 0,
         "first decoded frame width should be positive"
     );
     assert!(
-        first.buffer().get_height() > 0,
+        CVPixelBufferGetHeight(first.buffer()) > 0,
         "first decoded frame height should be positive"
     );
     assert_eq!(
-        second.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(second.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "second live video frame must remain 420f after reader advances"
     );
     assert_eq!(
-        second.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(second.buffer()),
         2,
         "second live video frame must remain bi-planar 420f after reader advances"
     );
@@ -226,11 +252,11 @@ fn spike_decoder_returns_420f_surface_frames() {
         "second live video frame must remain IOSurface-backed after reader advances"
     );
     assert!(
-        second.buffer().get_width() > 0,
+        CVPixelBufferGetWidth(second.buffer()) > 0,
         "second decoded frame width should be positive"
     );
     assert!(
-        second.buffer().get_height() > 0,
+        CVPixelBufferGetHeight(second.buffer()) > 0,
         "second decoded frame height should be positive"
     );
 }
@@ -300,42 +326,42 @@ fn benchmark_video_decoder_hd_matrix() {
     let milliseconds_per_frame = elapsed.as_secs_f64() * 1_000.0 / frame_count as f64;
 
     assert_eq!(
-        first.buffer().get_width(),
+        CVPixelBufferGetWidth(first.buffer()),
         expected_width,
         "first decoded frame width must equal the declared experiment width"
     );
     assert_eq!(
-        first.buffer().get_height(),
+        CVPixelBufferGetHeight(first.buffer()),
         expected_height,
         "first decoded frame height must equal the declared experiment height"
     );
     assert_eq!(
-        last.buffer().get_width(),
+        CVPixelBufferGetWidth(last.buffer()),
         expected_width,
         "last decoded frame width must remain equal to the declared experiment width"
     );
     assert_eq!(
-        last.buffer().get_height(),
+        CVPixelBufferGetHeight(last.buffer()),
         expected_height,
         "last decoded frame height must remain equal to the declared experiment height"
     );
     assert_eq!(
-        first.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(first.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "first benchmark frame must stay on the 420f live surface path"
     );
     assert_eq!(
-        last.buffer().get_pixel_format(),
+        CVPixelBufferGetPixelFormatType(last.buffer()),
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
         "last benchmark frame must stay on the 420f live surface path"
     );
     assert_eq!(
-        first.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(first.buffer()),
         2,
         "first benchmark frame must be bi-planar instead of a packed BGRA image"
     );
     assert_eq!(
-        last.buffer().get_plane_count(),
+        CVPixelBufferGetPlaneCount(last.buffer()),
         2,
         "last benchmark frame must remain bi-planar instead of a packed BGRA image"
     );

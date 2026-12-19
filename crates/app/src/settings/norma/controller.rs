@@ -241,7 +241,7 @@ impl MemoryView {
         });
         self.body
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.title_input.focus_handle(cx).focus(window);
+        self.title_input.focus_handle(cx).focus(window, cx);
         cx.notify();
     }
     pub(super) fn discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -351,7 +351,7 @@ impl MemoryView {
             let invalidated = result.as_ref().is_ok_and(|output| output.saved)
                 || matches!(&result, Err(agent::AdapterError::Unknown(_)));
             if invalidated {
-                let _ = app_cx.update(|cx| revocation::revoke_for_database(&database, cx));
+                app_cx.update(|cx| revocation::revoke_for_database(&database, cx));
             }
             let _ = this.update_in(cx, |view, window, cx| {
                 if invalidated {
@@ -420,7 +420,7 @@ impl MemoryView {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             if result.is_ok() && recall && !value {
-                let _ = cx.update(|cx| revocation::revoke_for_database(&database, cx));
+                cx.update(|cx| revocation::revoke_for_database(&database, cx));
             }
             let _ = this.update(cx, |view, cx| {
                 view.busy = false;

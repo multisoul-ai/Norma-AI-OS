@@ -40,7 +40,7 @@ fn dock_avatar_enters_staff_and_top_right_button_returns() {
         app.expand_desktop_project_area(area.id.clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 
     let avatar = cx
         .debug_bounds("toolbar-staff")
@@ -69,7 +69,7 @@ fn dock_avatar_enters_staff_and_top_right_button_returns() {
             "幕僚仍在桌面工作区内"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("workspace-command-dock").is_none(),
         "幕僚页不显示画布底栏"
@@ -87,7 +87,7 @@ fn dock_avatar_enters_staff_and_top_right_button_returns() {
     host.update(cx, |app, _| {
         assert!(!app.staff.enabled, "点击返回应回到画布")
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("workspace-command-dock").is_some()
             && cx.debug_bounds("toolbar-staff").is_some(),

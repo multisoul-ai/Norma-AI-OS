@@ -26,10 +26,9 @@ mod task_dispatch;
 pub(crate) use routing::allows_sole_target_fallback;
 pub(crate) use routing::protocol_compatibility_error;
 use routing::{
-    agent_error, closed_workspace_response, execute_cross_workspace, execute_in_workspace,
-    execute_validated_in_workspace, receipt_state, resolve_target_definition, resolve_targets,
-    response_error_code, routing_error_response, serialized_profile, source_active_task_ref,
-    validate_source,
+    agent_error, execute_cross_workspace, execute_in_workspace, execute_validated_in_workspace,
+    receipt_state, resolve_target_definition, resolve_targets, response_error_code,
+    routing_error_response, serialized_profile, source_active_task_ref, validate_source,
 };
 use task_control::spawn_global_task_control;
 pub(crate) mod mobile_approval;
@@ -119,9 +118,7 @@ pub(crate) fn install(cx: &mut App) -> std::io::Result<()> {
     cx.set_global(NormaEndpointHost::bind(default_socket_path())?);
     cx.spawn(async move |cx| loop {
         cx.background_executor().timer(ENDPOINT_POLL_INTERVAL).await;
-        if cx.update(drain_requests).is_err() {
-            break;
-        }
+        cx.update(drain_requests);
     })
     .detach();
     Ok(())

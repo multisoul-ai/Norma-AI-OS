@@ -72,6 +72,7 @@ impl MultisoulApp {
             .border_l_1()
             .border_color(rgba(with_alpha(theme.edge_highlight, 0x55)))
             .shadow(vec![BoxShadow {
+                inset: false,
                 color: rgba(crate::workspace::desktop::surface_theme::shadow_color(
                     theme, 0x70,
                 ))

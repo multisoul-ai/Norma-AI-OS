@@ -1,6 +1,7 @@
 //! 最小 ACP client：只用到 initialize、session/new、session/set_mode、session/prompt、
 //! session/request_permission。手写是为了少一层依赖，权限请求一律放行。
 
+mod antigravity_config;
 mod claude_auth;
 pub mod client;
 mod codex_compat;

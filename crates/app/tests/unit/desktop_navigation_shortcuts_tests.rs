@@ -33,8 +33,8 @@ fn desktop_navigation_shortcuts_work_from_project_focus() {
     let host = host.unwrap();
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     cx.run_until_parked();
-    host.update_in(cx, |app, window, _| window.focus(&app.focus_handle));
-    cx.update(|window, cx| window.draw(cx).clear());
+    host.update_in(cx, |app, window, cx| window.focus(&app.focus_handle, cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("cmd-shift-a");
     host.update(cx, |app, _| {
         assert!(
@@ -88,7 +88,7 @@ fn desktop_navigation_shortcuts_work_from_project_focus() {
         app.settings_panel.open = false;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("cmd-shift-a");
     cx.run_until_parked();
     host.update(cx, |app, cx| {
@@ -262,7 +262,7 @@ fn desktop_navigation_shortcuts_yield_to_focused_command_input() {
         app.desktop_workspace.sessions[&(workspace.id.clone(), a.id.clone())].clone()
     });
     session.update_in(cx, |app, window, cx| app.focus_command_input(window, cx));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let focused = session.update_in(cx, |app, window, cx| app.command_input_focused(window, cx));
     assert!(focused, "前置条件：子项目命令输入框必须已聚焦");
     for key in ["cmd-right", "cmd-shift-right", "cmd-up", "cmd-shift-up"] {

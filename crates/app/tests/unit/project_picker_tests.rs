@@ -14,7 +14,7 @@ fn open_component_root_launchpad(
         let bounds = Bounds::centered(None, size(px(800.0), px(600.0)), cx);
         let mut app_entity = None;
         let root_handle = cx
-            .open_window(
+            .open_window_sync(
                 window_options("Project Picker Test".to_string(), bounds, None),
                 |window, cx| {
                     let app = cx.new(|cx| {

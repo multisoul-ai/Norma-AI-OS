@@ -6,6 +6,7 @@ use canvas::AgentProfile;
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use std::path::PathBuf;
 
+mod peer_catalog;
 mod peers;
 
 type AgentDefinitionRow = (
@@ -81,6 +82,8 @@ impl AgentDefinitionStore {
         input: &NewAgentDefinition,
         origin: AgentDefinitionOrigin,
     ) -> StorageResult<AgentDefinition> {
+        let _workspace_lock = self.workspace_lock();
+        let _workspace_guard = peers::lock_guard(_workspace_lock.as_deref());
         self.reject_peer_conflict(&input.name)?;
         let mut connection = open_project_connection(&self.path)?;
         let now = current_unix_timestamp()?;
@@ -148,6 +151,8 @@ impl AgentDefinitionStore {
     }
 
     pub fn update(&self, input: &AgentDefinitionUpdate) -> StorageResult<AgentDefinition> {
+        let _workspace_lock = self.workspace_lock();
+        let _workspace_guard = peers::lock_guard(_workspace_lock.as_deref());
         // Existing cross-project duplicates stay editable until the user renames them.
         if self.get(input.id)?.map(|current| current.name) != Some(input.name.clone()) {
             self.reject_peer_conflict(&input.name)?;
@@ -368,7 +373,7 @@ fn decode_agent_definition_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Agen
     ))
 }
 
-fn encode_agent_definition_origin(origin: AgentDefinitionOrigin) -> &'static str {
+pub(super) fn encode_agent_definition_origin(origin: AgentDefinitionOrigin) -> &'static str {
     match origin {
         AgentDefinitionOrigin::Explicit => "explicit",
         AgentDefinitionOrigin::QuickCard => "quick_card",

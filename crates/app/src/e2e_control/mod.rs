@@ -97,17 +97,17 @@ pub(crate) fn install(cx: &mut App) {
 
 fn execute_command(command: Command, cx: &mut AsyncApp) -> Outcome {
     match command {
-        Command::Key { keystroke } => match Keystroke::parse(&keystroke) {
-            Ok(key) => execute_keys(vec![key], cx),
-            Err(error) => Outcome::Done(Response::error(error.to_string())),
-        },
+        Command::Key { keystroke } => {
+            match Keystroke::parse_with_os(&keystroke, gpui::OperatingSystem::Mac) {
+                Ok(key) => execute_keys(vec![key], cx),
+                Err(error) => Outcome::Done(Response::error(error.to_string())),
+            }
+        }
         Command::Text { text } => execute_keys(text_keystrokes(&text), cx),
         Command::NsMouse { .. } | Command::NsText { .. } | Command::NsKey { .. } => {
             execute_native(command, cx)
         }
-        command => cx
-            .update(|cx| execute(command, cx))
-            .unwrap_or_else(|_| Outcome::Done(Response::error("app unavailable"))),
+        command => cx.update(|cx| execute(command, cx)),
     }
 }
 
@@ -116,9 +116,8 @@ fn execute_command(command: Command, cx: &mut AsyncApp) -> Outcome {
 /// from KeyDown, otherwise controlled inputs can restore their stale model value.
 fn execute_keys(keys: Vec<Keystroke>, cx: &mut AsyncApp) -> Outcome {
     let handle = match cx.update(target_window) {
-        Ok(Some(handle)) => handle,
-        Ok(None) => return Outcome::Done(Response::error("no window")),
-        Err(_) => return Outcome::Done(Response::error("app unavailable")),
+        Some(handle) => handle,
+        None => return Outcome::Done(Response::error("no window")),
     };
     for (index, key) in keys.into_iter().enumerate() {
         for phase in ["down", "up"] {
@@ -136,12 +135,12 @@ fn execute_keys(keys: Vec<Keystroke>, cx: &mut AsyncApp) -> Outcome {
                     }
                 })
             });
-            let error = match outcome {
-                Ok(Ok(())) => continue,
-                Ok(Err(_)) => "window closed",
-                Err(_) => "app unavailable",
-            };
-            return Outcome::Done(Response::error(format!("key[{index}] {phase}: {error}")));
+            if outcome.is_ok() {
+                continue;
+            }
+            return Outcome::Done(Response::error(format!(
+                "key[{index}] {phase}: window closed"
+            )));
         }
     }
     Outcome::Done(Response::ok())
@@ -221,14 +220,12 @@ fn capture_to(window: WindowInfo, path: &Path) -> Response {
 
 /// AppKit input is delivered after `update` returns so GPUI can re-enter the app.
 fn execute_native(command: Command, cx: &mut AsyncApp) -> Outcome {
-    let native = cx
-        .update(|cx| {
-            let handle = target_window(cx).ok_or("no window")?;
-            handle
-                .update(cx, |_, window, _| ns_input::native_window(window))
-                .map_err(|_| "window closed")?
-        })
-        .unwrap_or(Err("app unavailable"));
+    let native = cx.update(|cx| {
+        let handle = target_window(cx).ok_or("no window")?;
+        handle
+            .update(cx, |_, window, _| ns_input::native_window(window))
+            .map_err(|_| "window closed")?
+    });
     let native = match native {
         Ok(native) => native,
         Err(error) => return Outcome::Done(Response::error(error)),
@@ -281,6 +278,7 @@ fn execute_in(command: Command, window: &mut Window, cx: &mut App) -> Outcome {
             done(Response::ok())
         }
         Command::Deactivate => {
+            window.set_preserve_mouse_position_for_e2e(false);
             window.set_inactive_for_e2e(cx);
             done(Response::ok())
         }
@@ -293,6 +291,7 @@ fn execute_in(command: Command, window: &mut Window, cx: &mut App) -> Outcome {
             pressed,
             modifiers,
         } => {
+            window.set_preserve_mouse_position_for_e2e(true);
             window.dispatch_event(
                 mouse_input(phase, button, x, y, click_count, pressed, &modifiers),
                 cx,
@@ -331,9 +330,10 @@ fn execute_in(command: Command, window: &mut Window, cx: &mut App) -> Outcome {
         Command::VoiceTranscript { text } => {
             let host = crate::workspace::desktop::sessions::windowed(cx);
             if let Some(host) = host {
-                host.update(cx, |app, cx| {
-                    let expanded = app
-                        .desktop_workspace
+                // 先只读取得展开项目会话，再在 host 借用外执行 update，避免子会话回写 desktop_host 时重入 panic。
+                let target = {
+                    let app = host.read(cx);
+                    app.desktop_workspace
                         .active_id
                         .as_ref()
                         .zip(app.desktop_workspace.expanded_area_id.as_ref())
@@ -342,14 +342,10 @@ fn execute_in(command: Command, window: &mut Window, cx: &mut App) -> Outcome {
                                 .sessions
                                 .get(&(workspace.clone(), area.clone()))
                                 .cloned()
-                        });
-                    if let Some(expanded) = expanded {
-                        expanded
-                            .update(cx, |app, cx| app.handle_final_voice_text(text, window, cx));
-                    } else {
-                        app.handle_final_voice_text(text, window, cx);
-                    }
-                });
+                        })
+                        .unwrap_or_else(|| host.clone())
+                };
+                target.update(cx, |app, cx| app.handle_final_voice_text(text, window, cx));
                 done(Response::ok())
             } else {
                 done(Response::error("no windowed project host"))
@@ -382,26 +378,24 @@ fn execute_in(command: Command, window: &mut Window, cx: &mut App) -> Outcome {
 /// verify pixels because Metal/WindowServer presentation is asynchronous.
 async fn settle_frames(cx: &mut AsyncApp) -> Result<(), &'static str> {
     let (painted, wait) = async_channel::bounded::<()>(1);
-    let queued = cx
-        .update(|cx| {
-            let Some(handle) = target_window(cx) else {
-                return false;
-            };
-            handle
-                .update(cx, |_, window, _| {
+    let queued = cx.update(|cx| {
+        let Some(handle) = target_window(cx) else {
+            return false;
+        };
+        handle
+            .update(cx, |_, window, _| {
+                window.refresh();
+                window.on_next_frame(move |window, _| {
+                    // Callbacks run before draw. Refresh here, then acknowledge on
+                    // the next callback: the first frame has now drawn/presented.
                     window.refresh();
-                    window.on_next_frame(move |window, _| {
-                        // Callbacks run before draw. Refresh here, then acknowledge on
-                        // the next callback: the first frame has now drawn/presented.
-                        window.refresh();
-                        window.on_next_frame(move |_, _| {
-                            let _ = painted.try_send(());
-                        });
+                    window.on_next_frame(move |_, _| {
+                        let _ = painted.try_send(());
                     });
-                })
-                .is_ok()
-        })
-        .unwrap_or(false);
+                });
+            })
+            .is_ok()
+    });
     if !queued {
         return Err("E2E frame barrier: window unavailable");
     }

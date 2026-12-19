@@ -37,23 +37,29 @@ impl MessageBlock for User<'_> {
                 .bg(rgba(theme.panel_high));
             if !visible.is_empty() {
                 let id = gpui::SharedString::from(format!("staff-user-text-{}-{index}", task.id));
-                let text = if markdown {
+                let text: AnyElement = if markdown {
                     crate::app::staff::register_link_target(window, cx);
                     ui::component::text::TextView::markdown(
                         id,
                         crate::preview::rich_link::linkify_plain_text(&visible),
-                        window,
-                        cx,
                     )
+                    .on_link_click(crate::app::staff::handle_link_click)
                     .selectable(true)
+                    .h_auto()
+                    .flex_none()
+                    .into_any_element()
                 } else {
-                    ui::component::text::TextView::plain(id, visible, window, cx)
+                    div()
+                        .h_auto()
+                        .flex_none()
+                        .child(ui::base::SelectableText::new(id, visible))
+                        .into_any_element()
                 };
                 bubble = bubble.child(
                     div()
                         .debug_selector(move || format!("staff-user-text-{index}"))
                         .when(!paths.is_empty(), |text| text.mb(px(tokens::SPACE_8)))
-                        .child(text.h_auto().flex_none()),
+                        .child(text),
                 );
             }
             let image_count = paths.len();

@@ -120,7 +120,7 @@ pub(crate) fn refresh(
         .spawn(async move { inspect_integrations(database_path, install_paths) });
     cx.spawn(async move |cx| {
         let result = work.await;
-        let _ = cx.update(|cx| finish_refresh(generation, result, cx));
+        cx.update(|cx| finish_refresh(generation, result, cx));
     })
     .detach();
 }

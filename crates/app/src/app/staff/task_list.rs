@@ -1,4 +1,4 @@
-use super::list_type::{text, CALLOUT, SPACE_2, SPACE_3};
+use super::list_type::{text, CALLOUT, SPACE_1, SPACE_2, SPACE_3};
 use super::*;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
 use norma::protocol::{staff_chip_counts, staff_visible_tasks, Task, TaskDisplayStatus};
@@ -103,7 +103,7 @@ impl MultisoulApp {
                             .small()
                             .w_full()
                             .h(px(30.))
-                            .px(px(6.))
+                            .px(px(2.))
                             .rounded(px(8.))
                             .justify_center()
                             .selected(selected)
@@ -111,7 +111,7 @@ impl MultisoulApp {
                                 div()
                                     .flex()
                                     .items_baseline()
-                                    .gap(px(SPACE_2))
+                                    .gap(px(SPACE_1))
                                     .child(text(CALLOUT).child(label))
                                     .child(
                                         text(CALLOUT)

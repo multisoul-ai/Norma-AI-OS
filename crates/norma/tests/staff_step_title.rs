@@ -96,6 +96,29 @@ fn step_titles_carry_the_file_or_directory_they_touch() {
         StepTitle::Tool("Bash".into()),
         "没有任何线索时只留工具名，不编造路径"
     );
+    assert_eq!(
+        step_title_at(
+            Some("run_command"),
+            Some(r#"{"CommandLine":"/app/norma brain task assign t1 Alice --title ok"}"#),
+            None
+        ),
+        StepTitle::Norma(vec!["brain".into(), "task".into(), "assign".into()]),
+        "Antigravity run_command 使用 CommandLine 字段，也应提取 norma 子命令"
+    );
+    assert_eq!(
+        step_title_at(Some("read_file"), Some(r#"{"Path":"/p/a.md"}"#), None),
+        at("read_file", "/p/a.md"),
+        "Antigravity read_file 使用 Path 字段，没有 locations 时也应显示路径"
+    );
+    assert_eq!(
+        step_title_at(
+            Some("run_command"),
+            Some(r#"{"command":null,"CommandLine":"/app/norma brain agents"}"#),
+            None
+        ),
+        StepTitle::Norma(vec!["brain".into(), "agents".into()]),
+        "command 显式为 null 时也应回落读取 Antigravity 的 CommandLine"
+    );
 }
 
 /// 场景：参数、凭据、URL、环境变量赋值、重定向目标、搜索模式都不是文件或目录，不得进入快照。

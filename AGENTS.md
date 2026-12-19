@@ -53,7 +53,7 @@ Workspace 分层：
 - **存储/性能热路径禁令**：不要在 `Runtime::drain_all`、PTY output chunk、`canvas_view::on_mouse_move`、`runtime::route`、`send_node_input`、关闭无脏 flush 中同步写 SQLite、扫描会话目录或阻塞查库。
 - **GPUI 前台禁阻塞**：语音结束、LLM planning/refine、recognizer join、网络/文件 IO、长 sleep 或 CPU 重活必须移到 `background_executor`/后台线程；前台只做状态更新和 runtime UI 副作用。
 - **视频/动画壁纸低拷贝**：live 视频/动画帧不得每帧经 CPU RGBA/`RenderImage`/`img()` 路径上屏；解码推进必须后台化，上屏必须用 420f `surface()` 或等价低拷贝路径，并由 `scripts/check-video-wallpaper-performance.py` 护栏拦截回退。
-- **版本钉死需审慎**：`gpui =0.2.2`、`gpui-component =0.5.1`、`alacritty_terminal =0.26`，升级前先验证 API。
+- **版本钉死需审慎**：`gpui =0.3.0`、`gpui-kit =1.0.0`（`gpui-component 1.0.0`）、`alacritty_terminal =0.26`，升级前先验证 API。
 - **GUI 优先 gpui-component**：`crates/app`/`crates/ui` 写控件时优先用 `ui::component`（Longbridge），非必要不造轮子；细节见 [`docs/references/gpui-component.md`](docs/references/gpui-component.md)。
 - **用户可见文案必须国际化**：UI（含抽屉、状态、空态、占位符、tooltip）及后端产生的用户提示/错误都须支持中英文，禁止硬编码；域层保留结构化状态与错误参数，在展示边界翻译，缓存提示和已有输入框须随语言切换，用户内容不翻译。修改后跑 `python3 scripts/check-i18n.py` 与双语定向验收；实现接口见 `crates/ui/src/i18n.rs`。
 - **交互元素必须有状态反馈**：菜单项、按钮、可点击列表行等必须覆盖适用的 hover、pressed、keyboard focus、selected/toggled 与 disabled 状态；hover 在全部主题下必须清晰可辨，完整规范见 [`docs/quality/ui-interaction-feedback.md`](docs/quality/ui-interaction-feedback.md)。
@@ -61,17 +61,19 @@ Workspace 分层：
 - **其余页面与交互遵循 Apple 设计语言**：以 Apple Human Interface Guidelines 和 macOS 原生体验为设计基线，优先清晰层级、内容优先、直接操作、即时反馈、一致性与可访问性；新建或改版用户可见页面、布局、样式或交互前，必须先加载 `.agents/skills/apple-design`，涉及动效、手势或视觉打磨时按 [`CLAUDE.md`](CLAUDE.md) §8 选择相关本地设计 skill。方案和验收标准须说明技能如何落地；skill 中的 Web 示例仅作原则参考，GPUI 实现仍须以钉死版本和现有代码为准。
 - **iOS 样式规范**：新建或改版 iOS 原生页面、组件、布局与动效时，先读 [`docs/design-docs/norma-ios-style-guide.md`](docs/design-docs/norma-ios-style-guide.md)；W 系列原型只作视觉参考，现行产品结构与逐屏冲突以该规范所列来源为准。
 - **GPUI 代码先查 skills**：编写 GPUI 时先查 `gpui-*` skills，再落到钉死版本与现有写法；有现成组件时仍优先组件库。
-- **GPUI 圆角子层不可只靠 overflow**：GPUI 0.2.2 的 `overflow_hidden()` 仅矩形裁剪；圆角容器内的全尺寸不透明 `div`/`img`/`surface` 必须自身绘制外侧圆角，或避开四角分区渲染，并用自动化测试守住。
+- **GPUI 圆角子层不可只靠 overflow**：GPUI 0.3.0 的 `overflow_hidden()` 仅矩形裁剪；圆角容器内的全尺寸不透明 `div`/`img`/`surface` 必须自身绘制外侧圆角，或避开四角分区渲染，并用自动化测试守住。
 - **单文件 ≤ 500 行**：Rust 源码由 [`scripts/check-max-file-lines.sh`](scripts/check-max-file-lines.sh) 拦截，超长先拆职责。
 - **Agent 指南 ≤ 300 行**：`AGENTS.md` 与 `CLAUDE.md` 由 [`scripts/check-agent-guide-lines.sh`](scripts/check-agent-guide-lines.sh) 拦截；超长内容归档到 `docs/`，并在 §4 增加指针。
 - **禁止 `#[allow(...)]`**：Rust 源码不得用 allow 压制编译器或 clippy 诊断；由 [`scripts/check-no-allow.sh`](scripts/check-no-allow.sh) 拦截，必须修根因。
 - **本地 hook 可安装**：运行 `bash scripts/install-git-hooks.sh` 后，原生 pre-commit 会跑 staged 约束和轻量 Rust 检查。
 - **`dev` 合并门禁**：所有变更必须通过 PR 合并到 `dev`；合并前必须确认 PR 最新提交的 CI（含 `rust checks`）已全部完成并通过，禁止直接推送、绕过 CI 或使用管理员权限强制合并。
 - **禁止在主目录 `dev` 上直接改代码**：主仓库目录只保持干净的 `dev` 检出；任何修改（含文档）先 `git worktree add -b <type>/<topic>-<date> ../<dir> dev`，在 worktree 分支开发并通过 PR 合并；不要用 `git stash` 在 worktree 间搬运改动。
+- **多 worktree 构建走串行共享缓存**：多 worktree 开发时，先完成代码修改与零产物静态检查（`cargo fmt --check`、`scripts/check-*.sh/py`）；域层纯 Rust TDD 聚焦单测及重型检查/构建/提交验证均优先经 `python3 scripts/task-build-cache.py shared -- <check|test|clippy|build ...>` 串行复用外置共享槽（自动关闭增量，切换 worktree 时清理 workspace 与变更的 `vendor/` 产物防假通过，`.githooks/pre-commit` 默认已接入）；定期用 `python3 scripts/task-build-cache.py gc --apply` 回收超额槽与孤儿任务缓存。真实桌面 E2E 仍按固定工作树 `target/` 契约执行；完整工作模式见 [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)。
 - **Agent 不得绕过提交验证**：禁止 `git commit --no-verify`、`git commit -n` 及关闭/替换 hook；完整规则与按范围提速流程见 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md)。
 - **写代码前先 TDD**：新功能或 bugfix 先补能失败的聚焦测试，再实现。
 - **测试目录按 crate 维护**：大型独立单元测试放 `crates/<crate>/tests/unit/` 并从源码模块用 `#[path]` 挂载；集成测试放 `crates/<crate>/tests/*.rs`；crate 专用 helper 放 `crates/<crate>/tests/support/`。
-- **测试注释必须完整**：测试上方写场景、数据构造、执行过程、预期结果；关键数值写推导。
+- **注释要精简、有用**。优先解释代码看不出的设计原因、约束和边界。保留安全依据、接口契约与工具指令。避免逐行复述、重复段落、改动流水账、AI 署名和写作模板。
+- **测试注释必须完整**。在测试上方简述场景、数据构造、执行过程和预期结果，写清关键数值的推导。可以合并表述，避免只写“见断言”。
 - **断言必须具体**：每个 `assert!` / `assert_eq!` 带说明字符串；关键状态要有正断言和负断言。
 - **PTY 生命周期要收口**：项目运行实例释放或主动退出 App 时必须 kill/wait 子进程；手机服务开启后关窗只解除视图，保留同一 Runtime / PTY。
 - **资源生命周期门禁**：后台 `open` 必须等待回收；禁止用遗忘资源掩盖生命周期问题。运行 `python3 scripts/check-resource-lifecycle.py`、`cargo lint-resources`；原生显示资源回归与限制见 [`docs/quality/mechanized-constraints.md`](docs/quality/mechanized-constraints.md) R7。
@@ -89,7 +91,7 @@ Workspace 分层：
 
 | 域 | 栈 |
 |----|----|
-| Shell/UI | Rust 2021, GPUI 0.2.2, gpui-component 0.5.1, Metal |
+| Shell/UI | Rust 2021, GPUI 0.3.0, gpui-kit 1.0.0 (gpui-component 1.0.0), Metal |
 | Canvas | 自定义 geometry/document/selection/hit_test |
 | Terminal | portable-pty 0.9, alacritty_terminal 0.26, crossbeam-channel |
 | Runtime | 纯 Rust 状态机与 LiveNode 注册表 |
@@ -142,7 +144,7 @@ Workspace 分层：
 | 卡片 RuntimeEvent 扩展 | [`docs/references/card-runtime-events.md`](docs/references/card-runtime-events.md) |
 | 机械化约束（lint 脚本） | [`docs/quality/mechanized-constraints.md`](docs/quality/mechanized-constraints.md) |
 | Agent 执行分级与提交完整性 | [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md) |
-| 临时任务独立构建、验收后缓存回收与 E2E 边界 | [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口 `scripts/task-build-cache.py` |
+| 多 worktree 串行共享缓存、临时独立构建、回收与 E2E 边界 | [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口 `scripts/task-build-cache.py` |
 | 历史 SDD 施工记录 | [`.superpowers/sdd/progress.md`](.superpowers/sdd/progress.md) |
 
 ## 5. 改完代码必跑的验证
@@ -175,11 +177,14 @@ Workspace 分层：
 | 代码行数 lint | `bash scripts/check-max-file-lines.sh` |
 | 禁止 `#[allow]` lint | `bash scripts/check-no-allow.sh` |
 | Agent 指南行数 lint | `bash scripts/check-agent-guide-lines.sh` |
+| Rust 行注释变更 | `python3 scripts/check-comments.py` 检查新增行。逐条判断提示，保留有价值的说明，详见[检查范围](docs/quality/mechanized-constraints.md#rust-comment-checks) |
 
 ## 6. 常用命令
 
 ```bash
 cargo run -p app
+python3 scripts/task-build-cache.py shared -- check -p app
+python3 scripts/task-build-cache.py gc --apply
 cargo test -p canvas -p terminal -p runtime -p storage -p model_store -p tts
 cargo test --workspace
 cargo check -p app
@@ -207,7 +212,7 @@ xcrun metal --version
 ## 7. 给 Agent 的协作约定
 
 - 行动前先检索本地文件，不凭记忆回答。
-- 涉及 GPUI API、元素、样式、actions、async、testing 或 troubleshooting 时，先加载对应 `gpui-*` skill；若 skill 与 `gpui =0.2.2` 或现有代码冲突，以本仓库验证结果为准。
+- 涉及 GPUI API、元素、样式、actions、async、testing 或 troubleshooting 时，先加载对应 `gpui-*` skill；若 skill 与 `gpui =0.3.0` 或现有代码冲突，以本仓库验证结果为准。
 - 修改代码后按第 5 节跑对应验证；验证失败先定位根因。
 - 按 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md) 选择最小充分流程；没有明确理由，不启动重型 skill、并行审查或全仓验证。
 - **进行代码 review 时必须使用独立 subagent 做对抗式审查**：主动寻找反例、遗漏和测试假阳性，主 Agent 核验发现及证据；触发条件与范围见 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md)。

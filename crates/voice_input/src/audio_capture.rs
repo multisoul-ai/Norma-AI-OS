@@ -391,8 +391,8 @@ mod macos {
             return Err("duplex playback expects mono PCM16".to_string());
         }
         let mut input = Vec::with_capacity(pcm.bytes.len() / 2);
-        for sample in pcm.bytes.chunks_exact(2) {
-            input.push(f32::from(i16::from_le_bytes([sample[0], sample[1]])) / 32_768.0);
+        for sample in pcm.bytes.as_chunks::<2>().0 {
+            input.push(f32::from(i16::from_le_bytes(*sample)) / 32_768.0);
         }
         if pcm.sample_rate_hz == crate::duplex_playback::DUPLEX_OUTPUT_RATE_HZ {
             return Ok(input);

@@ -29,6 +29,7 @@ fn desktop_cmd_d_delete_reflows_remaining_cards() {
     });
     project.update_in(cx, |app, window, cx| {
         let event = KeyDownEvent {
+            prefer_character_input: false,
             keystroke: Keystroke::parse("cmd-d").expect("应解析 Cmd+D"),
             is_held: false,
         };
@@ -96,6 +97,7 @@ fn desktop_cmd_d_on_focused_agent_card_reflows_remaining_cards() {
     });
     project.update_in(cx, |app, window, cx| {
         let event = KeyDownEvent {
+            prefer_character_input: false,
             keystroke: Keystroke::parse("cmd-d").expect("应解析 Cmd+D"),
             is_held: false,
         };

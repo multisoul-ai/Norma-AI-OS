@@ -63,7 +63,8 @@ pub struct CardBodyContext<'a> {
     pub browser_loading: bool,
     pub ego_preview: Option<Arc<gpui::RenderImage>>,
     #[cfg(all(target_os = "macos", not(feature = "e2e-test-support")))]
-    pub ego_live_preview: Option<core_video::pixel_buffer::CVPixelBuffer>,
+    pub ego_live_preview:
+        Option<objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>>,
     pub ego_preview_error: Option<String>,
     /// 卡片内容区是否被 GPUI 浮层（如布局菜单）遮挡。遮挡时浏览器卡片应渲染
     /// 中性背景，避免显示 "Loading browser..." 占位文字。

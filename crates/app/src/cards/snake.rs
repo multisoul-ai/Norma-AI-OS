@@ -54,7 +54,7 @@ fn build_snake_paths(
     snake: WorkingSnake,
     zoom: f32,
     node_radius_px: f32,
-) -> Vec<(Path<Pixels>, Background)> {
+) -> Vec<(Path, Background)> {
     let stroke_width = snake.stroke_px * zoom;
     let centerline_inset = (snake.inset_px * zoom).max(stroke_width * 0.5 + 1.0);
     let track = RoundedTrack::new(bounds, centerline_inset, node_radius_px - centerline_inset);
@@ -90,7 +90,7 @@ fn build_track_segment(
     start_phase: f32,
     end_phase: f32,
     stroke_width: f32,
-) -> Option<Path<Pixels>> {
+) -> Option<Path> {
     if end_phase - start_phase <= EPSILON || track.perimeter <= EPSILON || stroke_width <= EPSILON {
         return None;
     }

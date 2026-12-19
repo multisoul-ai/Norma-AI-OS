@@ -285,7 +285,6 @@ fn details_button(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(interaction.background).into())
         .foreground(rgba(interaction.foreground).into())
-        .border(rgba(0x00000000).into())
         .hover(rgba(interaction.hover).into())
         .active(rgba(interaction.active).into());
     let state_selector = if expanded {

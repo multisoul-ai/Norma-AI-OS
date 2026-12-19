@@ -67,28 +67,33 @@ pub(crate) fn open(
                         )
                     }),
             )
-            .footer(move |_, _, _, _| {
-                let cancel = cancel.clone();
-                let confirm = confirm.clone();
-                vec![
-                    Button::new("wallpaper-delete-cancel")
-                        .debug_selector(|| "wallpaper-delete-cancel".into())
-                        .child(control_label(ui::i18n::text("common.cancel")))
-                        .on_wallpaper_activate(true, move |_, window, cx| {
-                            cancel.update(cx, |app, cx| app.finish_wallpaper_delete(false, cx));
-                            window.close_dialog(cx);
-                        }),
-                    Button::new("wallpaper-delete-confirm")
-                        .debug_selector(|| "wallpaper-delete-confirm".into())
-                        .danger()
-                        .child(control_label(ui::i18n::text(
-                            "settings.delete_from_library",
-                        )))
-                        .on_wallpaper_activate(true, move |_, window, cx| {
-                            confirm.update(cx, |app, cx| app.finish_wallpaper_delete(true, cx));
-                            window.close_dialog(cx);
-                        }),
-                ]
-            })
+            .footer(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("wallpaper-delete-cancel")
+                            .debug_selector(|| "wallpaper-delete-cancel".into())
+                            .child(control_label(ui::i18n::text("common.cancel")))
+                            .on_wallpaper_activate(true, move |_, window, cx| {
+                                cancel.update(cx, |app, cx| app.finish_wallpaper_delete(false, cx));
+                                window.close_dialog(cx);
+                            }),
+                    )
+                    .child(
+                        Button::new("wallpaper-delete-confirm")
+                            .debug_selector(|| "wallpaper-delete-confirm".into())
+                            .danger()
+                            .child(control_label(ui::i18n::text(
+                                "settings.delete_from_library",
+                            )))
+                            .on_wallpaper_activate(true, move |_, window, cx| {
+                                confirm.update(cx, |app, cx| app.finish_wallpaper_delete(true, cx));
+                                window.close_dialog(cx);
+                            }),
+                    ),
+            )
     });
 }

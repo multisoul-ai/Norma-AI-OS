@@ -209,21 +209,21 @@ def main() -> int:
         (
             "CVPixelBufferGetIOSurface",
             "DecodedVideoFrame must validate IOSurface backing without retaining it",
-            "call CVPixelBufferGetIOSurface as a null check; do not use core-video's owning get_io_surface() wrapper.",
+            "call CVPixelBufferGetIOSurface as a null check; do not wrap its borrowed pointer in CFRetained::from_raw.",
         ),
         (
-            "get_plane_count()",
+            "CVPixelBufferGetPlaneCount(",
             "DecodedVideoFrame must validate the expected 420f plane layout",
             "reject live frames that are not bi-planar.",
         ),
     ):
         require_contains(failures, video_decoder, decoder_code, needle, message, hint)
 
-    if "get_io_surface()" in decoder_code:
+    if "get_io_surface()" in decoder_code or "CFRetained::from_raw" in decoder_code and "CVPixelBufferGetIOSurface" in decoder_code and re.search(r"CFRetained::from_raw\s*\([^;]*CVPixelBufferGetIOSurface", decoder_code):
         add_failure(
             failures,
             video_decoder,
-            "live frame validation must not call CVPixelBuffer::get_io_surface()",
+            "live frame validation must not take ownership of CVPixelBufferGetIOSurface",
             "use a non-retaining CVPixelBufferGetIOSurface null check to avoid over-releasing CoreVideo-owned surfaces.",
         )
 

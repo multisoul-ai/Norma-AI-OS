@@ -54,7 +54,7 @@ fn desktop_home_preview_tracks_saved_and_live_geometry_without_terminal_content(
             );
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let left = cx
             .debug_bounds("desktop-home-node-0-0-1")
             .expect("保存的左窗口应显示为示意卡");
@@ -110,7 +110,7 @@ fn desktop_home_preview_tracks_saved_and_live_geometry_without_terminal_content(
             .insert((workspace.id, area.id), session.clone());
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-home-node-0-0-1").is_some(),
         "实时会话节点应显示"
@@ -121,7 +121,7 @@ fn desktop_home_preview_tracks_saved_and_live_geometry_without_terminal_content(
     );
     session.update(cx, |app, _| app.runtime.document = Document::new());
     host.update(cx, |_, cx| cx.notify());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-home-node-0-0-1").is_none(),
         "清空实时画布后不能复活保存节点"

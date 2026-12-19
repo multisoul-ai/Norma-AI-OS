@@ -11,51 +11,21 @@ import re
 import subprocess
 from pathlib import Path
 
-
-DISPLAY_LINK = "vendor/gpui-0.2.2/src/platform/mac/display_link.rs"
-
-
-def tokens(source):
-    """Skip Rust comments; preserve strings as indivisible tokens (including raw strings)."""
-    result = []
-    i = 0
-    while i < len(source):
-        if source[i].isspace():
-            i += 1
-        elif source.startswith("//", i):
-            end = source.find("\n", i)
-            i = len(source) if end == -1 else end
-        elif source.startswith("/*", i):
-            depth = 1
-            i += 2
-            while i < len(source) and depth:
-                if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        else:
-            raw = re.match(r'(?:br|cr|r)(#*)"', source[i:])
-            if raw:
-                end_marker = '"' + raw[1]
-                end = source.find(end_marker, i + raw.end())
-                end = len(source) if end == -1 else end + len(end_marker)
-            else:
-                match = re.match(r'''(?:b|c)?"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'|[A-Za-z_][A-Za-z_0-9]*|::|[^\s]''', source[i:])
-                end = i + len(match[0])
-            result.append(source[i:end])
-            i = end
-    return result
+from rust_tokens import rust_tokens
 
 
+DISPLAY_LINK = "vendor/gpui_platform_apple-0.3.0/src/display_link.rs"
+
+
+def is_display_link_path(path):
+    return path.startswith(DISPLAY_LINK[:-3]) or (
+        path.startswith("vendor/gpui") and "/display_link" in path
+    )
 def check_source(path, source):
-    display_link = path.startswith("vendor/gpui-0.2.2/src/platform/mac/display_link")
+    display_link = is_display_link_path(path)
     if not display_link and not ("Command" in source and "open" in source):
         return []
-    code = tokens(source)
+    code = [token for _, token in rust_tokens(source) if not token.startswith("//")]
     # Raw and ordinary literals denote the same executable.
     code = [re.sub(r'^r(#+)?"(.*)"\1?$', r'"\2"', item, flags=re.S) if item.startswith('r') else item for item in code]
     code = ['"<literal>"' if re.match(r'^(?:br|cr|b|c)?"|^(?:br|cr)#', item)
@@ -125,9 +95,12 @@ def main():
     root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
     options = ["--cached"] if args.staged else ["--cached", "--others", "--exclude-standard"]
     paths = set(subprocess.check_output(["git", "ls-files", "-z", *options], cwd=root).decode().split("\0"))
+    if not args.staged and (root / "vendor").is_dir() and not (root / DISPLAY_LINK).is_file():
+        print(f"ERROR: expected vendored DisplayLink source missing: {DISPLAY_LINK}")
+        return True
     failures = []
     for path in sorted(paths):
-        if not path.endswith(".rs") or not (path.startswith("crates/") or path.startswith(DISPLAY_LINK[:-3])):
+        if not path.endswith(".rs") or not (path.startswith("crates/") or is_display_link_path(path)):
             continue
         if args.staged:
             source = subprocess.check_output(["git", "show", f":{path}"], cwd=root).decode()

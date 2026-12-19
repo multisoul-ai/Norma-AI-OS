@@ -289,7 +289,6 @@ pub(super) fn mode_option(
             })
             .into(),
         )
-        .border(rgba(0x00000000).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0x28)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x38)).into());
     Button::new(selector)

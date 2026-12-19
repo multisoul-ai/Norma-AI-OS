@@ -66,143 +66,144 @@ pub(in crate::settings::voice::view) fn zipvoice_reference_controls(
     } else {
         "settings-zipvoice-reference-import-disabled"
     };
-    let mut controls =
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .pt(px(4.0))
-            .border_t_1()
-            .border_color(rgba(with_alpha(theme.edge_highlight, 0x35)))
-            .child(
-                div()
-                    .pt(px(8.0))
-                    .settings_text(TextRole::Helper, theme)
-                    .child(ui::i18n::text(
-                        "voice.clone_reference_16_khz_mono_pcm_wav_3_15_seconds",
-                    )),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(reference_field_label(
-                        theme,
-                        ui::i18n::text("voice.reference_wav"),
-                    ))
-                    .child(
-                        div()
-                            .id("settings-zipvoice-reference-path")
-                            .debug_selector(|| "settings-zipvoice-reference-path".to_string())
-                            .w_full()
-                            .min_h(px(38.0))
-                            .px(px(10.0))
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(rgba(with_alpha(theme.edge_highlight, 0x58)))
-                            .bg(rgba(with_alpha(theme.panel_high, 0xb8)))
-                            .on_click(cx.listener(move |_, _, window, _| path_focus.focus(window)))
-                            .child(
-                                Input::new(&path)
-                                    .settings_font(TextRole::Body)
-                                    .appearance(false)
-                                    .cleanable(true),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(reference_field_label(
-                        theme,
-                        ui::i18n::text("voice.exact_transcript"),
-                    ))
-                    .child(
-                        div()
-                            .id("settings-zipvoice-reference-transcript")
-                            .debug_selector(|| "settings-zipvoice-reference-transcript".to_string())
-                            .w_full()
-                            .min_h(px(38.0))
-                            .px(px(10.0))
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(rgba(if transcript_required {
-                                with_alpha(theme.destructive, 0x98)
-                            } else {
-                                with_alpha(theme.edge_highlight, 0x58)
-                            }))
-                            .bg(rgba(with_alpha(theme.panel_high, 0xb8)))
-                            .on_click(
-                                cx.listener(move |_, _, window, _| transcript_focus.focus(window)),
-                            )
-                            .child(
-                                Input::new(&transcript)
-                                    .settings_font(TextRole::Body)
-                                    .appearance(false)
-                                    .cleanable(true),
-                            ),
-                    )
-                    .when(transcript_required, |field| {
-                        field.child(
-                            div()
-                                .id("settings-zipvoice-reference-transcript-required")
-                                .debug_selector(|| {
-                                    "settings-zipvoice-reference-transcript-required".to_string()
-                                })
-                                .settings_font(TextRole::Helper)
-                                .text_color(rgba(theme.destructive))
-                                .child(ui::i18n::text(
-                                    "voice.required_enter_the_exact_words_spoken_in_the_wav",
-                                )),
+    let mut controls = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .pt(px(4.0))
+        .border_t_1()
+        .border_color(rgba(with_alpha(theme.edge_highlight, 0x35)))
+        .child(
+            div()
+                .pt(px(8.0))
+                .settings_text(TextRole::Helper, theme)
+                .child(ui::i18n::text(
+                    "voice.clone_reference_16_khz_mono_pcm_wav_3_15_seconds",
+                )),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(reference_field_label(
+                    theme,
+                    ui::i18n::text("voice.reference_wav"),
+                ))
+                .child(
+                    div()
+                        .id("settings-zipvoice-reference-path")
+                        .debug_selector(|| "settings-zipvoice-reference-path".to_string())
+                        .w_full()
+                        .min_h(px(38.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(rgba(with_alpha(theme.edge_highlight, 0x58)))
+                        .bg(rgba(with_alpha(theme.panel_high, 0xb8)))
+                        .on_click(cx.listener(move |_, _, window, cx| path_focus.focus(window, cx)))
+                        .child(
+                            Input::new(&path)
+                                .settings_font(TextRole::Body)
+                                .appearance(false)
+                                .cleanable(true),
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(reference_field_label(
+                    theme,
+                    ui::i18n::text("voice.exact_transcript"),
+                ))
+                .child(
+                    div()
+                        .id("settings-zipvoice-reference-transcript")
+                        .debug_selector(|| "settings-zipvoice-reference-transcript".to_string())
+                        .w_full()
+                        .min_h(px(38.0))
+                        .px(px(10.0))
+                        .py(px(6.0))
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(rgba(if transcript_required {
+                            with_alpha(theme.destructive, 0x98)
+                        } else {
+                            with_alpha(theme.edge_highlight, 0x58)
+                        }))
+                        .bg(rgba(with_alpha(theme.panel_high, 0xb8)))
+                        .on_click(
+                            cx.listener(move |_, _, window, cx| transcript_focus.focus(window, cx)),
                         )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        action_button(theme, ui::i18n::text("voice.choose_wav"), theme.accent_blue)
-                            .id("settings-zipvoice-reference-browse")
-                            .debug_selector(|| "settings-zipvoice-reference-browse".to_string())
-                            .when(!busy, |button| {
-                                button.on_click(cx.listener(|app, _, _, cx| {
-                                    app.choose_zipvoice_reference_audio(cx)
-                                }))
-                            }),
+                        .child(
+                            Input::new(&transcript)
+                                .settings_font(TextRole::Body)
+                                .appearance(false)
+                                .cleanable(true),
+                        ),
+                )
+                .when(transcript_required, |field| {
+                    field.child(
+                        div()
+                            .id("settings-zipvoice-reference-transcript-required")
+                            .debug_selector(|| {
+                                "settings-zipvoice-reference-transcript-required".to_string()
+                            })
+                            .settings_font(TextRole::Helper)
+                            .text_color(rgba(theme.destructive))
+                            .child(ui::i18n::text(
+                                "voice.required_enter_the_exact_words_spoken_in_the_wav",
+                            )),
                     )
-                    .child(
-                        action_button(
-                            theme,
-                            if importing {
-                                ui::i18n::text("voice.importing")
-                            } else if ready {
-                                ui::i18n::text("voice.replace")
-                            } else {
-                                ui::i18n::text("voice.import")
-                            },
-                            theme.accent_blue,
-                        )
-                        .id(import_selector)
-                        .debug_selector(move || import_selector.to_string())
-                        .when(!can_import, |button| button.opacity(0.48).cursor_default())
-                        .when(can_import, |button| {
+                }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    action_button(theme, ui::i18n::text("voice.choose_wav"), theme.accent_blue)
+                        .id("settings-zipvoice-reference-browse")
+                        .debug_selector(|| "settings-zipvoice-reference-browse".to_string())
+                        .when(!busy, |button| {
                             button.on_click(
-                                cx.listener(|app, _, _, cx| app.import_zipvoice_reference(cx)),
+                                cx.listener(|app, _, _, cx| {
+                                    app.choose_zipvoice_reference_audio(cx)
+                                }),
                             )
                         }),
-                    ),
-            );
+                )
+                .child(
+                    action_button(
+                        theme,
+                        if importing {
+                            ui::i18n::text("voice.importing")
+                        } else if ready {
+                            ui::i18n::text("voice.replace")
+                        } else {
+                            ui::i18n::text("voice.import")
+                        },
+                        theme.accent_blue,
+                    )
+                    .id(import_selector)
+                    .debug_selector(move || import_selector.to_string())
+                    .when(!can_import, |button| button.opacity(0.48).cursor_default())
+                    .when(can_import, |button| {
+                        button.on_click(
+                            cx.listener(|app, _, _, cx| app.import_zipvoice_reference(cx)),
+                        )
+                    }),
+                ),
+        );
     if ready {
         controls = controls.child(
             div()
@@ -267,7 +268,6 @@ fn reference_input(
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder(ui::i18n::input_placeholder(placeholder_key, window, cx))
-                    .multi_line(false)
                     .default_value(initial_value)
             });
             let subscription = cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {

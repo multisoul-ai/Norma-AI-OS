@@ -60,7 +60,6 @@ pub(super) fn action(
                     rgb(bg).into()
                 })
                 .foreground(rgb(fg).into())
-                .border(rgba(0x00000000).into())
                 .hover(rgb(hover).into())
                 .active(rgb(active).into()),
         )

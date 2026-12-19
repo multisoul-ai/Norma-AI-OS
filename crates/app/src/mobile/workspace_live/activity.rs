@@ -155,9 +155,8 @@ fn decide(
                 })
             });
             match receiver {
-                Ok(Ok(r)) => r.recv().await.unwrap_or(Err("outcome_unknown".into())),
-                Ok(Err(e)) => Err(e.into()),
-                Err(_) => Err("outcome_unknown".into()),
+                Ok(r) => r.recv().await.unwrap_or(Err("outcome_unknown".into())),
+                Err(e) => Err(e.into()),
             }
         };
         let _ = reply.try_send(result);

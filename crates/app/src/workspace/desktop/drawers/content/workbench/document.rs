@@ -11,7 +11,7 @@ use gpui::{
 };
 use std::rc::Rc;
 use storage::DesktopContentTab;
-use ui::component::input::Input;
+use ui::component::input::Editor;
 
 pub(super) const LINE_HEIGHT: f32 = 22.8;
 const PATH_BAR_HEIGHT: f32 = 36.0;
@@ -261,7 +261,12 @@ impl MultisoulApp {
             return div()
                 .flex_1()
                 .min_h(px(0.0))
-                .child(Input::new(&draft.input).appearance(false).h_full().w_full())
+                .child(
+                    Editor::new(&draft.input)
+                        .appearance(false)
+                        .h_full()
+                        .w_full(),
+                )
                 .into_any_element();
         }
         if let Some(preview) = &s.preview {
@@ -283,8 +288,8 @@ impl MultisoulApp {
                 .flex_1()
                 .min_h(px(0.0))
                 .child(
-                    Input::new(input)
-                        .disabled(true)
+                    Editor::new(input)
+                        .readonly(true)
                         .appearance(false)
                         .h_full()
                         .w_full(),
@@ -358,7 +363,7 @@ impl MultisoulApp {
                     .collect::<Vec<_>>()
             }),
         )
-        .track_scroll(self.workbench_text_scroll.clone())
+        .track_scroll(&self.workbench_text_scroll)
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .with_width_from_item(longest)
         .font_family("Menlo")

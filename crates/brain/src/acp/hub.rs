@@ -150,7 +150,7 @@ impl Drop for Live {
     }
 }
 
-/// Claude / Codex 幕僚共用的一条连接。OpenCode 不走这里。
+/// Claude / Codex 幕僚共用的一条连接。OpenCode 与 Antigravity 不走这里。
 pub struct SharedHub {
     kind: BackendKind,
     program: std::path::PathBuf,
@@ -170,7 +170,7 @@ impl SharedHub {
         cwd: std::path::PathBuf,
         env: Vec<(String, String)>,
     ) -> Option<Arc<Self>> {
-        if kind == BackendKind::OpenCode {
+        if matches!(kind, BackendKind::OpenCode | BackendKind::Antigravity) {
             return None;
         }
         Some(Arc::new(Self {
@@ -373,7 +373,7 @@ fn start_live(
         stdin,
         stdout,
         adapter,
-    } = spawn_child(program, args, cwd, env, kind)?;
+    } = spawn_child(program, args, cwd, env, kind, true)?;
     let board = Arc::new(Mutex::new(Switchboard::new()));
     let alive = Arc::new(AtomicBool::new(true));
     let stdin = Arc::new(Mutex::new(stdin));

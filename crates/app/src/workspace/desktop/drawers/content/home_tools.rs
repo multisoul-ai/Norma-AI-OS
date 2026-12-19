@@ -78,7 +78,7 @@ impl HomeTool {
 
 /// macOS-style label such as ⌃⇧G, matching the prototype's kbd text.
 fn symbol_label(source: &str) -> String {
-    let Ok(keystroke) = gpui::Keystroke::parse(source) else {
+    let Ok(keystroke) = gpui::Keystroke::parse_with_os(source, gpui::OperatingSystem::Mac) else {
         return source.to_string();
     };
     let m = keystroke.modifiers;

@@ -36,7 +36,7 @@ fn settings_keyboard_layout_keycaps_fit_and_align_right() {
     let mut test = TestAppContext::single();
     let (_, cx) = test.add_window_view(|_, _| KeyboardRows);
     cx.simulate_resize(size(px(440.0), px(300.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let short = cx.debug_bounds("short-key").expect("应渲染短按键");
     let long = cx.debug_bounds("long-key").expect("应渲染长按键");
 

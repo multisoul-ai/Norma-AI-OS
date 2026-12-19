@@ -219,13 +219,14 @@ fn provider_action(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(tone, 0x0c)).into())
         .foreground(rgba(tone).into())
-        .border(rgba(with_alpha(tone, 0x78)).into())
         .hover(rgba(with_alpha(tone, 0x1c)).into())
         .active(rgba(with_alpha(tone, 0x2c)).into());
     let button = Button::new(("settings-orchestration-action", provider_index(provider)))
         .debug_selector(move || selector.to_string())
         .child(control_label(label))
         .custom(variant)
+        .border_1()
+        .border_color(rgba(with_alpha(tone, 0x78)))
         .w_full()
         .h(px(40.0))
         .on_click(cx.listener(move |app, _, _window: &mut Window, cx| {
@@ -292,7 +293,6 @@ fn disclosure(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(0x00000000).into())
         .foreground(rgba(theme.text_secondary).into())
-        .border(rgba(0x00000000).into())
         .hover(rgba(with_alpha(theme.text_secondary, 0x10)).into())
         .active(rgba(with_alpha(theme.text_secondary, 0x20)).into());
     div()

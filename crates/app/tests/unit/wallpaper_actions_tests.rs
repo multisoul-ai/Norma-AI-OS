@@ -263,7 +263,7 @@ fn wallpaper_delete_confirmation_is_window_scoped_and_cancel_preserves_reference
             "确认应针对所选文件，不再列出旧项目范围"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let bounds = cx
         .debug_bounds("wallpaper-delete-cancel")
         .expect("取消按钮必须在模态层可见");

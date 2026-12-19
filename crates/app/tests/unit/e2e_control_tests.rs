@@ -208,7 +208,7 @@ fn mouse_button_is_preserved_by_the_control_protocol() {
 #[test]
 fn scroll_command_uses_pixel_delta() {
     let event = scroll_input(430.0, 360.0, -320.0);
-    let PlatformInput::ScrollWheel(event) = event else {
+    let PlatformInput::Scroll(event) = event else {
         panic!("应生成 ScrollWheel，实际 {event:?}");
     };
     assert_eq!(event.position.y, px(360.0), "滚动位置 y 应为 360");

@@ -32,16 +32,16 @@ fn settings_text_input_accepts_keystrokes_without_canvas_side_effects() {
         app.screen = AppScreen::Canvas;
         app.settings_panel.open();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let persona = app.read_with(cx, |app, _| {
         app.norma_persona.as_ref().expect("应加载人设").clone()
     });
     let input = persona.read_with(cx, |view, _| view.instructions.clone());
     cx.update(|window, cx| {
-        input.focus_handle(cx).focus(window);
-        window.draw(cx).clear();
+        input.focus_handle(cx).focus(window, cx);
+        window.draw(cx).clear(cx);
     });
     cx.simulate_keystrokes("p r o b e space shift-a");
     assert_eq!(
@@ -58,8 +58,8 @@ fn settings_text_input_accepts_keystrokes_without_canvas_side_effects() {
         "",
         "输入框应保留全选与删除行为"
     );
-    app.update_in(cx, |app, window, _| app.focus_handle.focus(window));
-    cx.update(|window, cx| window.draw(cx).clear());
+    app.update_in(cx, |app, window, cx| app.focus_handle.focus(window, cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("x space right");
     assert_eq!(
         input.read_with(cx, |input, _| input.value().to_string()),
@@ -117,13 +117,13 @@ fn settings_text_input_in_expanded_project_reaches_platform_text_channel() {
     let host = host.expect("应创建宿主");
     host.update(cx, |app, _| app.motion.reduce_motion = true);
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let title = cx
         .debug_bounds("desktop-home-title-0")
         .expect("应展示隔离空间");
     cx.simulate_click(title.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let area_bounds = cx
         .debug_bounds("desktop-project-area-0")
         .expect("应展示空项目");
@@ -133,16 +133,16 @@ fn settings_text_input_in_expanded_project_reaches_platform_text_channel() {
         app.desktop_workspace.sessions[&(workspace.id.clone(), area.id.clone())].clone()
     });
     project.update(cx, |app, _| app.settings_panel.open());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let persona = project.read_with(cx, |app, _| {
         app.norma_persona.as_ref().expect("项目应加载人设").clone()
     });
     let input = persona.read_with(cx, |view, _| view.instructions.clone());
     cx.update(|window, cx| {
-        input.focus_handle(cx).focus(window);
-        window.draw(cx).clear();
+        input.focus_handle(cx).focus(window, cx);
+        window.draw(cx).clear(cx);
     });
     cx.simulate_keystrokes("p r o j e c t space 1");
     assert_eq!(
@@ -160,8 +160,8 @@ fn settings_text_input_in_expanded_project_reaches_platform_text_channel() {
         assert!(!app.settings_panel.open, "宿主不得打开第二份设置");
     });
     cx.simulate_keystrokes("cmd-a backspace");
-    project.update_in(cx, |app, window, _| app.focus_handle.focus(window));
-    cx.update(|window, cx| window.draw(cx).clear());
+    project.update_in(cx, |app, window, cx| app.focus_handle.focus(window, cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("escape");
     project.read_with(cx, |app, _| {
         assert!(!app.settings_panel.open, "窗口层项目设置应支持Esc关闭");

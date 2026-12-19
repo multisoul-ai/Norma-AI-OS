@@ -218,9 +218,11 @@ impl MultisoulApp {
         cx: &mut gpui::Context<Self>,
     ) -> bool {
         let node_ids = self.pending_agent_submissions.due_node_ids(now);
-        node_ids.into_iter().fold(false, |changed, node_id| {
-            self.submit_pending_agent_task_for_ready_node(node_id, cx) || changed
-        })
+        let mut changed = false;
+        for node_id in node_ids {
+            changed |= self.submit_pending_agent_task_for_ready_node(node_id, cx);
+        }
+        changed
     }
 
     pub(crate) fn submit_pending_agent_task_for_ready_node(

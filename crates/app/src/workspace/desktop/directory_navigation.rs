@@ -12,13 +12,14 @@ pub(crate) struct DirectorySelection {
 impl MultisoulApp {
     pub(super) fn capture_directory_input_key(
         &mut self,
-        key: &str,
+        key: &'static str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         // Input 的动作先于原始按键路由消费导航键；空输入时走同一目录路由。
         self.capture_directory_key(
             &KeyDownEvent {
+                prefer_character_input: false,
                 keystroke: gpui::Keystroke::parse(key).expect("固定目录输入键位合法"),
                 is_held: false,
             },

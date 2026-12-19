@@ -491,5 +491,522 @@ class TaskBuildCacheTests(unittest.TestCase):
         self.assertEqual(self.protected.read_bytes(), b"e2e-permission-bundle", "固定授权 bundle 哨兵仍应存在")
 
 
+class SharedBuildSlotTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="norma-shared-cache-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.cache_root = self.root / "cache"
+        env = dict(os.environ)
+        for key in (
+            "NORMA_SHARED_SLOT_LIMIT", "CARGO_BUILD_TARGET", "GIT_DIR", "GIT_WORK_TREE",
+            "GIT_COMMON_DIR", "NORMA_PRECOMMIT_LOCAL_TARGET",
+        ):
+            env.pop(key, None)
+        env["NORMA_TASK_CACHE_ROOT"] = str(self.cache_root)
+        self.environment = env
+        self.repo = self.root / "repo-main"
+        self.repo.mkdir()
+        self.init_git_repo(self.repo)
+
+    def git(self, cwd, *args):
+        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, f"git {' '.join(args)} 失败：{result.stderr}")
+        return result.stdout.strip()
+
+    def init_git_repo(self, path):
+        self.git(path, "init", "-b", "main")
+        self.git(path, "config", "user.name", "Test")
+        self.git(path, "config", "user.email", "test@example.com")
+        (path / "crates/member_a/src").mkdir(parents=True)
+        (path / "vendor/patched-dep/src").mkdir(parents=True)
+        (path / "Cargo.toml").write_text(
+            '[workspace]\nresolver = "2"\nmembers = ["crates/member_a"]\nexclude = ["vendor/patched-dep"]\n'
+        )
+        (path / "crates/member_a/Cargo.toml").write_text(
+            '[package]\nname = "member_a"\nversion = "0.1.0"\nedition = "2021"\n\n'
+            '[dependencies]\npatched-dep = { path = "../../vendor/patched-dep" }\n'
+        )
+        (path / "crates/member_a/src/lib.rs").write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn base_test() { assert_eq!(super::label(), "base"); }\n'
+            '}\n'
+        )
+        (path / "vendor/patched-dep/Cargo.toml").write_text(
+            '[package]\nname = "patched-dep"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (path / "vendor/patched-dep/src/lib.rs").write_text('pub fn label() -> &\'static str { "base" }\n')
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=path, check=True, capture_output=True)
+        self.git(path, "add", ".")
+        self.git(path, "commit", "-m", "init fixture")
+
+    def add_worktree(self, name):
+        wt = self.root / name
+        self.git(self.repo, "worktree", "add", "--detach", str(wt), "HEAD")
+        return wt
+
+    def invoke(self, workspace, *arguments, env=None):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--workspace", str(workspace), *arguments],
+            env=env or self.environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    # 场景：多 worktree 复用共享槽时，若新切换 worktree 的源码 mtime 比前一次编译产物更旧，
+    # Cargo 可能误判 fresh 导致静默假通过（Cargo #12516）。
+    # 构造两个同基线 git worktree，将 wt_b 的源码 mtime 拨回 600 秒前并新增独有测试；
+    # 先在 wt_a 运行 shared test，再切到 wt_b 运行 shared test；
+    # 预期复用同一共享槽目录、强制清理 workspace 并真正编译执行 wt_b 的测试（1 passed，而非 0 passed）。
+    def test_shared_cross_worktree_prevents_older_mtime_false_pass(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        lib_b = wt_b / "crates/member_a/src/lib.rs"
+        lib_b.write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn wt_b_only_test() { assert_eq!(super::label(), "base"); }\n'
+            '}\n'
+        )
+        older = time.time() - 600
+        os.utime(lib_b, (older, older))
+
+        res_a = self.invoke(wt_a, "shared", "--", "test", "--offline", "-p", "member_a")
+        self.assertEqual(res_a.returncode, 0, f"wt_a 共享构建必须成功：{res_a.stderr}")
+        res_b = self.invoke(wt_b, "shared", "--", "test", "--offline", "-p", "member_a", "wt_b_only_test")
+        self.assertEqual(res_b.returncode, 0, f"wt_b 共享构建必须成功：{res_b.stderr}")
+        self.assertIn("running 1 test", res_b.stdout, "切换 worktree 必须重编并实际执行 wt_b 独有测试，防止假通过")
+        self.assertIn("wt_b_only_test ... ok", res_b.stdout, "必须命中 wt_b 的新测试函数")
+        slots = list((self.cache_root / "shared").glob("*/slot.json"))
+        self.assertEqual(len(slots), 1, "同仓库同基线 worktree 应复用同一个共享槽")
+        self.assertFalse((wt_a / "target").exists(), "wt_a 不得生成本地 target")
+        self.assertFalse((wt_b / "target").exists(), "wt_b 不得生成本地 target")
+
+    # 场景：项目通过 vendor/ 本地路径补丁覆盖依赖，仅清 workspace 无法覆盖 vendor 源码变更。
+    # 构造 wt_a（vendor="base"）、wt_b（修改 vendor="from-b" 且 mtime 拨回 600 秒前）与 wt_c（同 wt_b）；
+    # 依次运行 shared test；预期 wt_b 识别 vendor 指纹变更并重编 patched-dep 使断言通过，
+    # 而 wt_c 在 vendor 内容不变时仅重编 workspace，不重复编译 patched-dep。
+    def test_shared_cleans_changed_external_path_dep_and_reuses_unchanged(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        wt_c = self.add_worktree("wt-c")
+        for wt in (wt_b, wt_c):
+            dep_lib = wt / "vendor/patched-dep/src/lib.rs"
+            dep_lib.write_text('pub fn label() -> &\'static str { "from-b" }\n')
+            older = time.time() - 600
+            os.utime(dep_lib, (older, older))
+            mem_lib = wt / "crates/member_a/src/lib.rs"
+            mem_lib.write_text(
+                'pub fn label() -> &\'static str { patched_dep::label() }\n'
+                '#[cfg(test)]\nmod tests {\n'
+                '    #[test]\n    fn vendor_changed_test() { assert_eq!(super::label(), "from-b"); }\n'
+                '}\n'
+            )
+            os.utime(mem_lib, (older, older))
+
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "test", "--offline", "-p", "member_a").returncode, 0,
+            "wt_a 基线共享测试应通过")
+        res_b = self.invoke(wt_b, "shared", "--", "test", "--offline", "-p", "member_a", "vendor_changed_test")
+        self.assertEqual(res_b.returncode, 0, f"修改 vendor 且 mtime 更旧时必须自动重编并通过：{res_b.stdout}\n{res_b.stderr}")
+        self.assertIn("running 1 test", res_b.stdout, "wt_b 必须执行断言新 vendor 值的测试")
+        self.assertIn("Compiling patched-dep", res_b.stderr, "vendor 变更时应清理并重编 patched-dep")
+
+        res_c = self.invoke(wt_c, "shared", "--", "test", "--offline", "-p", "member_a", "vendor_changed_test")
+        self.assertEqual(res_c.returncode, 0, f"wt_c 共享测试应通过：{res_c.stderr}")
+        self.assertIn("running 1 test", res_c.stdout, "wt_c 必须实际执行测试")
+        self.assertIn("Compiling member_a", res_c.stderr, "wt_c 切换工作树必须重编 workspace member")
+        self.assertNotIn("Compiling patched-dep", res_c.stderr, "vendor 内容未变时应直接复用缓存，不重编 patched-dep")
+
+    # 场景：两个 worktree 同时触发 shared 构建，必须经全局锁严格串行排队，而非并发争抢或直接失败。
+    # 用可控 barrier 假 Cargo 让 wt_a 持锁后启动 wt_b，并等待 proc_b 明确输出等待提示后才放行 wt_a；
+    # 预期 wt_a 持锁期间 wt_b 未启动 Cargo，放行后 wt_b 自动获锁并成功完成。
+    def test_shared_serializes_concurrent_worktrees_via_global_lock(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        tools = self.root / "serial-tools"
+        tools.mkdir()
+        real_cargo = shutil.which("cargo")
+        ready_a = self.root / "ready-a"
+        release_a = self.root / "release-a"
+        started_b = self.root / "started-b"
+        wrapper = tools / "cargo"
+        wrapper.write_text(
+            "#!/usr/bin/env python3\nimport os, sys, time\nfrom pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "if args and args[0] == 'check':\n"
+            "    tag = os.environ.get('NORMA_TEST_TAG', '')\n"
+            f"    if tag == 'a':\n"
+            f"        Path({str(ready_a)!r}).write_text('a')\n"
+            f"        while not Path({str(release_a)!r}).exists(): time.sleep(0.02)\n"
+            f"        sys.exit(0)\n"
+            f"    if tag == 'b':\n"
+            f"        Path({str(started_b)!r}).write_text('b')\n"
+            f"        sys.exit(0)\n"
+            f"os.execv({real_cargo!r}, [{real_cargo!r}, *args])\n"
+        )
+        wrapper.chmod(0o755)
+        base_env = dict(self.environment, PATH=str(tools) + os.pathsep + self.environment.get("PATH", ""))
+        proc_a = subprocess.Popen(
+            [sys.executable, str(SCRIPT), "--workspace", str(wt_a), "shared", "--", "check", "--offline"],
+            env=dict(base_env, NORMA_TEST_TAG="a"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        proc_b = None
+        err_b_log = self.root / "err-b.log"
+        err_b_handle = None
+        try:
+            deadline = time.monotonic() + 15
+            while not ready_a.exists() and proc_a.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(ready_a.exists(), "wt_a 必须先进入共享构建并持有全局锁")
+            err_b_handle = err_b_log.open("w+", encoding="utf-8")
+            proc_b = subprocess.Popen(
+                [sys.executable, str(SCRIPT), "--workspace", str(wt_b), "shared", "--", "check", "--offline"],
+                env=dict(base_env, NORMA_TEST_TAG="b"),
+                stdout=subprocess.PIPE, stderr=err_b_handle, text=True,
+            )
+            deadline_b = time.monotonic() + 15
+            while proc_b.poll() is None and time.monotonic() < deadline_b:
+                if err_b_log.exists() and "等待" in err_b_log.read_text(encoding="utf-8"):
+                    break
+                time.sleep(0.02)
+            self.assertIn("等待", err_b_log.read_text(encoding="utf-8"), "wt_b 必须明确进入全局锁排队等待")
+            self.assertFalse(started_b.exists(), "wt_a 持锁期间 wt_b 不得并发进入 Cargo check")
+            self.assertIsNone(proc_b.poll(), "wt_b 应排队等待而非提前退出失败")
+            release_a.write_text("go")
+            out_a, err_a = proc_a.communicate(timeout=20)
+            out_b, _ = proc_b.communicate(timeout=20)
+            self.assertEqual(proc_a.returncode, 0, f"wt_a 应成功：{out_a}\n{err_a}")
+            self.assertEqual(proc_b.returncode, 0, f"wt_b 排队后应成功：{out_b}\n{err_b_log.read_text()}")
+            self.assertTrue(started_b.exists(), "wt_a 释放后 wt_b 必须执行")
+        finally:
+            release_a.write_text("go")
+            for p in (proc_a, proc_b):
+                if p and p.poll() is None:
+                    p.kill()
+                    p.communicate(timeout=10)
+            if err_b_handle is not None:
+                err_b_handle.close()
+
+    # 场景：不同 Cargo.lock 应落入独立共享槽；超过 NORMA_SHARED_SLOT_LIMIT 后自动按 LRU 淘汰最旧槽，
+    # 且 gc 默认仅预览、--apply 回收超额槽与已删 worktree 的孤儿任务缓存，精确保留最新槽与活跃任务。
+    def test_shared_slot_separation_lru_and_gc_reclaim(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        wt_c = self.add_worktree("wt-c")
+        wt_gone = self.add_worktree("wt-gone")
+        # 改变不同 worktree 的包版本，使 cargo metadata/check 生成真实不同的 Cargo.lock。
+        for wt, ver in ((wt_b, "0.2.0"), (wt_c, "0.3.0")):
+            manifest = wt / "crates/member_a/Cargo.toml"
+            manifest.write_text(manifest.read_text().replace('version = "0.1.0"', f'version = "{ver}"'))
+            subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=wt, check=True, capture_output=True)
+        self.assertEqual(self.invoke(wt_a, "run", "keep-task", "--", "check", "--offline").returncode, 0,
+            "活跃 worktree 的独立任务应构建成功")
+        self.assertEqual(self.invoke(wt_gone, "run", "orphan-task", "--", "check", "--offline").returncode, 0,
+            "待删除 worktree 的独立任务应构建成功")
+        self.git(self.repo, "worktree", "remove", "--force", str(wt_gone))
+
+        env_two = dict(self.environment, NORMA_SHARED_SLOT_LIMIT="2")
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "check", "--offline", env=env_two).returncode, 0, "槽 1 应成功")
+        slot_a = next((self.cache_root / "shared").glob("*/slot.json")).parent
+        time.sleep(0.05)
+        self.assertEqual(self.invoke(wt_b, "shared", "--", "check", "--offline", env=env_two).returncode, 0, "槽 2 应成功")
+        slot_b = next(p.parent for p in (self.cache_root / "shared").glob("*/slot.json") if p.parent != slot_a)
+        self.assertEqual(len(list((self.cache_root / "shared").glob("*/slot.json"))), 2, "前两槽应共存")
+
+        # 构建第 3 个不同 lock 槽，验证 run_shared 自动 LRU 淘汰最旧的 slot_a 并保留 slot_b 和 slot_c。
+        time.sleep(0.05)
+        self.assertEqual(self.invoke(wt_c, "shared", "--", "check", "--offline", env=env_two).returncode, 0, "槽 3 应成功")
+        remaining = {p.parent for p in (self.cache_root / "shared").glob("*/slot.json")}
+        self.assertEqual(len(remaining), 2, "自动 LRU 必须将槽数维持在 NORMA_SHARED_SLOT_LIMIT=2")
+        self.assertNotIn(slot_a, remaining, "最旧的槽 slot_a 必须被自动 LRU 淘汰")
+        self.assertIn(slot_b, remaining, "较新的槽 slot_b 应被保留")
+        slot_c = next(p for p in remaining if p != slot_b)
+
+        preview = self.invoke(wt_a, "gc", "--max-slots", "1")
+        self.assertEqual(preview.returncode, 0, f"gc 预览应成功：{preview.stderr}")
+        self.assertEqual(len(list((self.cache_root / "shared").glob("*/slot.json"))), 2, "gc 默认预览不能删除共享槽")
+        self.assertEqual(len(list(self.cache_root.glob("*/orphan-task/target"))), 1, "gc 默认预览不能删除孤儿任务")
+
+        applied = self.invoke(wt_a, "gc", "--max-slots", "1", "--apply")
+        self.assertEqual(applied.returncode, 0, f"gc --apply 应成功：{applied.stderr}")
+        after_gc = {p.parent for p in (self.cache_root / "shared").glob("*/slot.json")}
+        self.assertEqual(after_gc, {slot_c}, "gc --max-slots 1 必须精确保留最新的 slot_c 并淘汰较旧的 slot_b")
+        self.assertEqual(len(list(self.cache_root.glob("*/orphan-task/target"))), 0, "已删除 worktree 的孤儿任务缓存必须回收")
+        self.assertEqual(len(list(self.cache_root.glob("*/keep-task/target"))), 1, "仍存在的活跃 worktree 任务缓存必须保留")
+
+    # 场景：旧分支仍使用 Cargo < 1.93（无 cargo clean --workspace），shared 不能直接传 --workspace 失败。
+    # 用假 Cargo 伪装版本为 1.91.1 并拒绝 clean --workspace，测试跨 worktree 且旧 mtime 场景；
+    # 预期自动降级为逐成员 cargo clean -p，同样防止静默假通过。
+    def test_shared_pre_193_cargo_falls_back_to_member_clean(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        lib_b = wt_b / "crates/member_a/src/lib.rs"
+        lib_b.write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn fallback_191_test() { assert_eq!(super::label(), "base"); }\n'
+            '}\n'
+        )
+        older = time.time() - 600
+        os.utime(lib_b, (older, older))
+
+        tools = self.root / "cargo-191"
+        tools.mkdir()
+        real_cargo = shutil.which("cargo")
+        wrapper = tools / "cargo"
+        wrapper.write_text(
+            "#!/usr/bin/env python3\nimport os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if args == ['--version']:\n"
+            "    print('cargo 1.91.1 (fixture)')\n"
+            "    sys.exit(0)\n"
+            "if args and args[0] == 'clean' and '--workspace' in args:\n"
+            "    sys.stderr.write('unexpected --workspace on Cargo 1.91\\n')\n"
+            "    sys.exit(2)\n"
+            f"os.execv({real_cargo!r}, [{real_cargo!r}, *args])\n"
+        )
+        wrapper.chmod(0o755)
+        env_191 = dict(self.environment, PATH=str(tools) + os.pathsep + self.environment.get("PATH", ""))
+
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "test", "--offline", "-p", "member_a", env=env_191).returncode, 0,
+            "Cargo 1.91 模拟环境下 wt_a 应通过")
+        res_b = self.invoke(wt_b, "shared", "--", "test", "--offline", "-p", "member_a", "fallback_191_test", env=env_191)
+        self.assertEqual(res_b.returncode, 0, f"Cargo 1.91 降级清理应通过且不传 --workspace：{res_b.stderr}")
+        self.assertIn("running 1 test", res_b.stdout, "降级逐成员清理后也必须真正执行 wt_b 测试")
+
+    # 场景：shared 必须同样拒绝越权参数与符号链接 target，守住 E2E 隔离边界。
+    # 构造 --target-dir 覆盖以及将共享槽 target 换为指向 E2E 的符号链接；预期均 fail-closed。
+    def test_shared_rejects_override_flags_and_symlink_target(self):
+        wt_a = self.add_worktree("wt-a")
+        res_flag = self.invoke(wt_a, "shared", "--", "check", "--target-dir", str(wt_a / "target"))
+        self.assertNotEqual(res_flag.returncode, 0, "shared 必须拒绝 --target-dir 覆盖")
+        self.assertIn("不允许", res_flag.stderr, "拒绝信息应明确")
+
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "check", "--offline").returncode, 0, "先建立合法共享槽")
+        slot_target = next((self.cache_root / "shared").glob("*/target"))
+        e2e_sentinel = wt_a / "target/desktop-workspace-e2e/NormaE2E.app/sentinel"
+        e2e_sentinel.parent.mkdir(parents=True)
+        e2e_sentinel.write_bytes(b"e2e-protected")
+        slot_target.rename(slot_target.parent / "saved-target")
+        slot_target.symlink_to(wt_a / "target", target_is_directory=True)
+        res_link = self.invoke(wt_a, "shared", "--", "check", "--offline")
+        self.assertNotEqual(res_link.returncode, 0, "共享槽 target 为符号链接时必须拒绝")
+        self.assertEqual(e2e_sentinel.read_bytes(), b"e2e-protected", "E2E 哨兵必须保持不变")
+
+    # 场景：.githooks/pre-commit 触发 staged Rust 检查时，默认经 task-build-cache.py shared 跑 clippy，
+    # 避免每个 worktree 生成本地 target；设置 NORMA_PRECOMMIT_LOCAL_TARGET=1 时可回退直接 cargo clippy。
+    # 构造含真实 pre-commit 副本与 staged .rs 的临时 git 仓库，用 stub 拦截检查与命令调用并真实执行 hook；
+    # 预期默认走 task-build-cache.py shared -- clippy 且不直接调用 cargo clippy，开启回退后相反。
+    def test_pre_commit_routes_clippy_through_shared_cache_by_default(self):
+        hook_repo = self.root / "hook-repo"
+        hook_repo.mkdir()
+        self.git(hook_repo, "init", "-b", "main")
+        self.git(hook_repo, "config", "user.name", "Test")
+        self.git(hook_repo, "config", "user.email", "test@example.com")
+        (hook_repo / ".githooks").mkdir()
+        hook = hook_repo / ".githooks/pre-commit"
+        shutil.copy2(SCRIPT.parents[1] / ".githooks/pre-commit", hook)
+        hook.chmod(0o755)
+        (hook_repo / "scripts").mkdir()
+        for name in (
+            "check-max-file-lines.sh", "check-no-allow.sh", "check-agent-guide-lines.sh",
+            "check-performance-guardrails.sh", "check-codesign-readiness.sh",
+            "check-video-wallpaper-performance.py", "check-resource-lifecycle.py",
+            "test-check-resource-lifecycle.py", "check-staff-list-type.py",
+        ):
+            stub = hook_repo / "scripts" / name
+            stub.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n" if name.endswith(".py") else "#!/bin/sh\nexit 0\n")
+            stub.chmod(0o755)
+        log_file = self.root / "hook-calls.log"
+        # 复制真实 task-build-cache.py，验证 pre-commit 传递的真实参数可被解析并透传非 0 退出码。
+        shutil.copy2(SCRIPT, hook_repo / "scripts/task-build-cache.py")
+        tools = self.root / "hook-tools"
+        tools.mkdir()
+        real_cargo = shutil.which("cargo")
+        fake_cargo = tools / "cargo"
+        fake_cargo.write_text(
+            "#!/usr/bin/env python3\nimport os, sys\nfrom pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "if args and args[0] in ('clippy', 'fmt'):\n"
+            "    with Path(os.environ['NORMA_HOOK_LOG']).open('a') as f:\n"
+            "        f.write('cargo ' + ' '.join(args) + ' TARGET=' + os.environ.get('CARGO_TARGET_DIR', '') + '\\n')\n"
+            "    if args[0] == 'clippy' and os.environ.get('NORMA_FAIL_CLIPPY') == '1':\n"
+            "        sys.exit(101)\n"
+            "    sys.exit(0)\n"
+            f"os.execv({real_cargo!r}, [{real_cargo!r}, *args])\n"
+        )
+        fake_cargo.chmod(0o755)
+        (hook_repo / "Cargo.toml").write_text('[package]\nname = "hook-demo"\nversion = "0.1.0"\nedition = "2021"\n')
+        (hook_repo / "src").mkdir()
+        (hook_repo / "src/lib.rs").write_text("pub fn ok() {}\n")
+        self.git(hook_repo, "add", "Cargo.toml", "src/lib.rs")
+
+        env_default = dict(
+            self.environment,
+            PATH=str(tools) + os.pathsep + self.environment.get("PATH", ""),
+            NORMA_HOOK_LOG=str(log_file),
+        )
+        res_default = subprocess.run(["bash", str(hook)], cwd=hook_repo, env=env_default,
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(res_default.returncode, 0, f"默认 pre-commit 应成功：{res_default.stderr}")
+        calls_default = log_file.read_text().splitlines()
+        clippy_lines = [line for line in calls_default if line.startswith("cargo clippy ")]
+        self.assertEqual(len(clippy_lines), 1, f"默认必须执行一次 clippy，实际：{calls_default}")
+        self.assertIn(f"TARGET={self.cache_root.resolve()}/shared/", clippy_lines[0],
+            f"默认必须经共享槽运行 clippy，实际：{clippy_lines[0]}")
+        self.assertTrue(any(line.startswith("cargo fmt --check") for line in calls_default),
+            f"cargo fmt --check 仍必须执行，实际：{calls_default}")
+
+        # clippy 失败时，pre-commit 必须阻断提交并透传非 0 退出码。
+        res_fail = subprocess.run(["bash", str(hook)], cwd=hook_repo,
+            env=dict(env_default, NORMA_FAIL_CLIPPY="1"), capture_output=True, text=True, timeout=30)
+        self.assertEqual(res_fail.returncode, 101, f"clippy 失败必须透传退出码 101：{res_fail.stderr}")
+
+        log_file.unlink()
+        env_local = dict(env_default, NORMA_PRECOMMIT_LOCAL_TARGET="1")
+        res_local = subprocess.run(["bash", str(hook)], cwd=hook_repo, env=env_local,
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(res_local.returncode, 0, f"回退本地 target 的 pre-commit 应成功：{res_local.stderr}")
+        calls_local = log_file.read_text().splitlines()
+        local_clippy = [line for line in calls_local if line.startswith("cargo clippy ")]
+        self.assertEqual(len(local_clippy), 1, f"回退模式应直接调用一次 cargo clippy：{calls_local}")
+        self.assertTrue(local_clippy[0].endswith("TARGET="), f"回退模式不得注入共享槽 CARGO_TARGET_DIR：{local_clippy[0]}")
+
+    # 场景：显式传入 --target <triple> 跨 worktree 构建且源码 mtime 更旧时，
+    # 必须清理目标 triple 下的 workspace 产物并与无 --target 隔离分槽，防止静默假通过（C1）。
+    def test_shared_explicit_target_triple_prevents_stale_false_pass(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        version = subprocess.check_output(["rustc", "-vV"], text=True)
+        host = next(line.split(": ", 1)[1].strip() for line in version.splitlines() if line.startswith("host:"))
+        lib_b = wt_b / "crates/member_a/src/lib.rs"
+        lib_b.write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn target_triple_only_test() { assert_eq!(super::label(), "base"); }\n'
+            '}\n'
+        )
+        older = time.time() - 600
+        os.utime(lib_b, (older, older))
+
+        self.assertEqual(
+            self.invoke(wt_a, "shared", "--", "test", "--offline", "--target", host, "-p", "member_a").returncode,
+            0, "wt_a 显式 --target 构建应通过",
+        )
+        res_b = self.invoke(wt_b, "shared", "--", "test", "--offline", "--target", host,
+            "-p", "member_a", "target_triple_only_test")
+        self.assertEqual(res_b.returncode, 0, f"wt_b 显式 --target 必须成功：{res_b.stderr}")
+        self.assertIn("running 1 test", res_b.stdout, "显式 --target 切换 worktree 必须重编并命中 wt_b 独有测试")
+        # 再跑一次不带 --target 的检查，应与带 --target 隔离分槽（共 2 个槽）。
+        self.assertEqual(self.invoke(wt_b, "shared", "--", "check", "--offline").returncode, 0, "无 --target 应成功")
+        self.assertEqual(len(list((self.cache_root / "shared").glob("*/slot.json"))), 2,
+            "显式 --target 与默认 host 布局必须隔离分槽")
+
+    # 场景：共享槽回收中断残留 cleaning/ 目录且总槽数未超 max_slots 时，
+    # gc --apply 必须无视槽数上限优先续清，解除死锁并让后续 shared 恢复可用（C2）。
+    def test_gc_recovers_half_cleaned_shared_slot_regardless_of_slot_limit(self):
+        wt_a = self.add_worktree("wt-a")
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "check", "--offline").returncode, 0, "先建立合法共享槽")
+        slot_dir = next((self.cache_root / "shared").glob("*/slot.json")).parent
+        (slot_dir / "target").rename(slot_dir / "cleaning")
+        blocked = self.invoke(wt_a, "shared", "--", "check", "--offline")
+        self.assertNotEqual(blocked.returncode, 0, "残留 cleaning/ 时 shared 必须 fail-closed 提示先 gc")
+        self.assertIn("gc --apply", blocked.stderr, "错误提示应引导运行 gc --apply")
+
+        recovered = self.invoke(wt_a, "gc", "--max-slots", "2", "--apply")
+        self.assertEqual(recovered.returncode, 0, f"gc --apply 应续清半回收槽：{recovered.stderr}")
+        self.assertFalse((slot_dir / "cleaning").exists(), "半回收 cleaning/ 必须已被彻底清理")
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "check", "--offline").returncode, 0,
+            "gc 恢复后 shared 必须重新可用")
+
+    # 场景：短参数 -m 及合并短参数簇 -qm/-qZ/-qC、缺失值的 --target 均必须拒绝（H1）。
+    def test_shared_rejects_short_and_combined_override_flags(self):
+        wt_a = self.add_worktree("wt-a")
+        for bad_args in (
+            ["check", "-m", str(wt_a / "Cargo.toml")],
+            ["check", f"-m{wt_a / 'Cargo.toml'}"],
+            ["check", "-qm", str(wt_a / "Cargo.toml")],
+            ["check", "-qZ", "unstable-options"],
+            ["check", "-qC", "opt-level=0"],
+            ["check", "--target", "--offline"],
+        ):
+            with self.subTest(bad_args=bad_args):
+                res = self.invoke(wt_a, "shared", "--", *bad_args)
+                self.assertNotEqual(res.returncode, 0, f"必须拒绝越权或畸形参数：{bad_args}")
+        # 正常带值选项（如 -p member_a、-q）不得误杀。
+        ok = self.invoke(wt_a, "shared", "--", "check", "--offline", "-q", "-p", "member_a")
+        self.assertEqual(ok.returncode, 0, f"正常参数不应被误拦截：{ok.stderr}")
+
+    # 场景：用户传入 --locked 且 Cargo.lock 与 Cargo.toml 不同步时，
+    # cargo metadata 不得先静默重写 Cargo.lock 导致假通过（H2）。
+    def test_shared_locked_mode_does_not_rewrite_lockfile(self):
+        wt_a = self.add_worktree("wt-a")
+        lock_file = wt_a / "Cargo.lock"
+        original_lock = lock_file.read_text()
+        (wt_a / "crates/member_a/Cargo.toml").write_text(
+            (wt_a / "crates/member_a/Cargo.toml").read_text().replace('version = "0.1.0"', 'version = "0.2.0"')
+        )
+        res = self.invoke(wt_a, "shared", "--", "check", "--offline", "--locked")
+        self.assertNotEqual(res.returncode, 0, "--locked 在 lockfile 过期时必须失败")
+        self.assertEqual(lock_file.read_text(), original_lock, "--locked 模式下绝不能静默改写 Cargo.lock")
+
+    # 场景：已通过的 shared 构建在触发自动 LRU 回收旧槽时，若旧槽正被进程打开占用，
+    # 必须跳过该忙碌旧槽并保持本次 shared 返回码 0（H3）。
+    def test_shared_busy_old_slot_eviction_does_not_fail_passing_build(self):
+        wt_a = self.add_worktree("wt-a")
+        wt_b = self.add_worktree("wt-b")
+        manifest_b = wt_b / "crates/member_a/Cargo.toml"
+        manifest_b.write_text(manifest_b.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=wt_b, check=True, capture_output=True)
+        env_one = dict(self.environment, NORMA_SHARED_SLOT_LIMIT="1")
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "build", "--offline", env=env_one).returncode, 0,
+            "槽 A 应构建成功")
+        old_slot = next((self.cache_root / "shared").glob("*/slot.json")).parent
+        lock_file = old_slot / "target/debug/.cargo-lock"
+        with lock_file.open("r+") as cargo_lock:
+            fcntl.flock(cargo_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            res_b = self.invoke(wt_b, "shared", "--", "check", "--offline", env=env_one)
+        self.assertEqual(res_b.returncode, 0, f"旧槽忙碌不得导致已通过的新构建失败：{res_b.stderr}")
+        self.assertTrue((old_slot / "target").exists(), "被占用的旧槽应跳过保留，不能强删")
+        self.assertIn("跳过", res_b.stdout, "跳过忙碌旧槽应输出明确提示")
+
+    # 场景：同 worktree 切换 HEAD（旧 mtime）与 vendor/ 嵌套 src/target 源码变更均须触发清理（H5/H4）。
+    def test_shared_same_worktree_head_switch_and_nested_vendor_target_dir(self):
+        wt_a = self.add_worktree("wt-a")
+        nested = wt_a / "vendor/patched-dep/src/target"
+        nested.mkdir(parents=True)
+        nested_mod = nested / "mod.rs"
+        nested_mod.write_text('pub fn tag() -> &\'static str { "v1" }\n')
+        (wt_a / "vendor/patched-dep/src/lib.rs").write_text(
+            'mod target;\npub fn label() -> &\'static str { target::tag() }\n'
+        )
+        (wt_a / "crates/member_a/src/lib.rs").write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn nested_test() { assert_eq!(super::label(), "v1"); }\n'
+            '}\n'
+        )
+        self.assertEqual(self.invoke(wt_a, "shared", "--", "test", "--offline", "-p", "member_a", "nested_test").returncode,
+            0, "首次含 vendor/src/target 测试应通过")
+
+        # 仅修改 vendor/patched-dep/src/target/mod.rs 并回拨 mtime，确认不会被误过滤跳过。
+        older = time.time() - 600
+        nested_mod.write_text('pub fn tag() -> &\'static str { "v2" }\n')
+        os.utime(nested_mod, (older, older))
+        (wt_a / "crates/member_a/src/lib.rs").write_text(
+            'pub fn label() -> &\'static str { patched_dep::label() }\n'
+            '#[cfg(test)]\nmod tests {\n'
+            '    #[test]\n    fn nested_test_v2() { assert_eq!(super::label(), "v2"); }\n'
+            '}\n'
+        )
+        os.utime(wt_a / "crates/member_a/src/lib.rs", (older, older))
+        res_v2 = self.invoke(wt_a, "shared", "--", "test", "--offline", "-p", "member_a", "nested_test_v2")
+        self.assertEqual(res_v2.returncode, 0, f"vendor/src/target 变更必须被哈希检测并重编：{res_v2.stdout}\n{res_v2.stderr}")
+        self.assertIn("running 1 test", res_v2.stdout, "必须执行新测试并断言 v2")
+
+
 if __name__ == "__main__":
     unittest.main()

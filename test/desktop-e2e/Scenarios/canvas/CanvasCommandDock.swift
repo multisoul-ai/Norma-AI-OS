@@ -39,10 +39,8 @@ public enum CanvasCommandDock {
             let dialog = try await session.capture()
             try session.save(dialog, "00-dialog.png")
             try await session.type("DockCheck")
-            try await session.click(
-                local: CGPoint(x: Double(dialog.windowFrame.width) / 2 + 140, y: Double(dialog.windowFrame.height) / 2 + 119),
-                on: dialog
-            )
+            // gpui-component 1.0 移除了 0.5.1 Dialog slide-down 末态的 +30px 偏移；改用回车提交（creation.rs 监听 PressEnter）。
+            try await session.shortcut(key: 36, modifiers: [])
             try await Task.sleep(nanoseconds: 2_500_000_000)
             try session.save(try await session.capture(), "00-canvas.png")
             return "工作空间已创建"

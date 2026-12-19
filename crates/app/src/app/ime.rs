@@ -5,8 +5,8 @@ use crate::app::{AppScreen, MultisoulApp};
 use canvas::CanvasRect;
 use gpui::{
     App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InputHandler,
-    InspectorElementId, IntoElement, Keystroke, LayoutId, Pixels, Point, Style, UTF16Selection,
-    WeakEntity, Window,
+    InspectorElementId, Keystroke, LayoutId, Pixels, Point, Style, UTF16Selection, WeakEntity,
+    Window,
 };
 use runtime::{route, InputEvent, InputMode, NodeInput, Route, Runtime};
 use std::ops::Range;
@@ -33,14 +33,6 @@ impl TerminalImeHandler {
 impl TerminalImeElement {
     pub(crate) fn new(focus_handle: FocusHandle, app: WeakEntity<MultisoulApp>) -> Self {
         Self { focus_handle, app }
-    }
-}
-
-impl IntoElement for TerminalImeElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

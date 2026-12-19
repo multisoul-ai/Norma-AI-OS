@@ -12,7 +12,7 @@ pub(super) fn build_corner_seam_paths(
     requested_inset: f32,
     edge_opacity: f32,
     scale_factor: f32,
-) -> Vec<(Path<Pixels>, Background)> {
+) -> Vec<(Path, Background)> {
     let inset = requested_inset.clamp(0.0, width.min(height) * 0.5);
     let compensation = corner_seam_compensation_alpha(edge_opacity);
     if inset <= EPSILON || compensation <= EPSILON {

@@ -1,0 +1,60 @@
+{
+  "jsonrpc": "2.0",
+  "id": 43,
+  "method": "elicitation/create",
+  "params": {
+    "mode": "form",
+    "sessionId": "staff-session",
+    "toolCallId": "call_antigravity_multi",
+    "message": "The agent has 2 questions.",
+    "requestedSchema": {
+      "type": "object",
+      "properties": {
+        "q1": {
+          "type": "string",
+          "title": "Framework?",
+          "oneOf": [
+            {
+              "const": "1",
+              "title": "React"
+            },
+            {
+              "const": "2",
+              "title": "Vue"
+            }
+          ]
+        },
+        "q1_other": {
+          "type": "string",
+          "title": "Other",
+          "description": "Optional free-form answer to: Framework?"
+        },
+        "q2": {
+          "type": "array",
+          "title": "Features?",
+          "items": {
+            "anyOf": [
+              {
+                "const": "1",
+                "title": "Auth"
+              },
+              {
+                "const": "2",
+                "title": "Tests"
+              },
+              {
+                "const": "3",
+                "title": "CI"
+              }
+            ]
+          }
+        },
+        "q2_other": {
+          "type": "string",
+          "title": "Other",
+          "description": "Optional free-form answer to: Features?"
+        }
+      }
+    }
+  }
+}

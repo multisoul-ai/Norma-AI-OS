@@ -42,7 +42,7 @@ fn desktop_empty_project_preview_click_opens_its_canvas() {
         app.finish_desktop_zoom(window, cx);
         app.desktop_workspace.sessions[&(workspace.id.clone(), area.id.clone())].clone()
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let preview = cx
         .debug_bounds("desktop-project-live-0")
         .expect("应绘制空项目预览");
@@ -112,7 +112,7 @@ fn desktop_populated_preview_click_opens_without_activating_nested_controls() {
         node
     });
     let before = session.read_with(cx, |app, _| app.runtime.document.to_snapshot());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let menu = cx
         .debug_bounds("desktop-project-actions-0")
         .expect("应有项目菜单按钮");
@@ -128,9 +128,9 @@ fn desktop_populated_preview_click_opens_without_activating_nested_controls() {
             "菜单点击不能冒泡为项目展开"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_click(menu.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let preview = cx
         .debug_bounds("desktop-project-live-0")
         .expect("应绘制项目预览");
@@ -148,7 +148,7 @@ fn desktop_populated_preview_click_opens_without_activating_nested_controls() {
     host.update_in(cx, |app, window, cx| {
         app.collapse_desktop_project_area(window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let close = cx
         .debug_bounds("node-close")
         .expect("缩略图仍显示原卡片关闭按钮");
@@ -245,7 +245,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
         id
     });
     host.update(cx, |_, cx| cx.notify());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let small_title = cx
         .debug_bounds("card-titlebar")
         .expect("项目缩略必须保留真实卡片标题栏");
@@ -266,7 +266,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
         app.motion.reduce_motion = false;
         app.expand_desktop_project_area(area.id.clone(), window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let first_frame = cx
         .debug_bounds("card-titlebar")
         .expect("转场起点应有真实标题");
@@ -287,7 +287,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
         }
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let midway = cx
         .debug_bounds("card-titlebar")
         .expect("动画中仍应有真实标题");
@@ -313,7 +313,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
         app.motion.reduce_motion = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let full_title = cx
         .debug_bounds("card-titlebar")
         .expect("展开应保留同一标题栏");
@@ -343,7 +343,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
     host.update_in(cx, |app, window, cx| {
         app.collapse_desktop_project_area(window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let title = cx
         .debug_bounds("card-titlebar")
         .expect("返回总览仍绘制真实卡片");
@@ -378,7 +378,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
         app.finish_desktop_zoom(window, cx);
         app.motion.reduce_motion = true;
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let expanded_title = cx
         .debug_bounds("card-titlebar")
         .expect("展开后保留真实标题");
@@ -402,11 +402,11 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
             "展开后的正文应命中原终端"
         )
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     // 重放三次缓存帧，覆盖真实窗口中点击后持续刷新的输入处理器。
     for _ in 0..3 {
         host.update(cx, |_, cx| cx.notify());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
     }
     cx.simulate_input("printf 'LIVE_PREVIEW_OK\\n'");
     cx.simulate_keystrokes("enter");
@@ -448,7 +448,7 @@ fn desktop_live_preview_scales_the_original_canvas_and_routes_input() {
             "进入只读目录必须移走真实终端焦点，防止键入隐藏卡片"
         )
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let schematic = cx
         .debug_bounds("desktop-home-node-0-0-1")
         .expect("首页应使用真实节点布局的示意卡");

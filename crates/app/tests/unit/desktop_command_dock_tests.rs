@@ -41,7 +41,7 @@ fn desktop_command_dock_keeps_suggestions_and_keyboard_on_the_project() {
         app.finish_desktop_zoom(window, cx);
         app.desktop_workspace.sessions[&(workspace.id.clone(), area.id.clone())].clone()
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("workspace-command-dock").is_some(),
         "项目底部应保留原 Command Dock"
@@ -64,15 +64,15 @@ fn desktop_command_dock_keeps_suggestions_and_keyboard_on_the_project() {
             .expect("项目必须初始化命令输入")
             .input
             .focus_handle(cx)
-            .focus(window);
+            .focus(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("command-dock-input").is_some(),
         "输入获得焦点后底部原输入仍应可见"
     );
     cx.simulate_keystrokes("cmd-k");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let input = cx
         .debug_bounds("command-dock-input")
         .expect("Cmd+K 应按需显示原有命令输入");
@@ -92,7 +92,7 @@ fn desktop_command_dock_keeps_suggestions_and_keyboard_on_the_project() {
             .tick(Duration::from_millis(220), false);
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("command-dock-suggestions").is_some(),
         "宿主必须展示项目的建议面板"
@@ -132,7 +132,7 @@ fn desktop_command_dock_keeps_suggestions_and_keyboard_on_the_project() {
         assert!(state.error.is_none(), "已受理的异步创建不能误报失败：{:?}", state.error);
         assert!(state.draft.is_empty(), "命令受理后应清空草稿，防止重复创建");
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let workspace_button = cx
         .debug_bounds("toolbar-workspace")
         .expect("应有工作空间入口");
@@ -177,15 +177,15 @@ fn personal_memory_input_is_on_demand_without_a_project() {
         ui::component::Root::new(entity, window, cx)
     });
     cx.simulate_resize(size(px(1280.0), px(800.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("workspace-command-dock").is_none(),
         "无项目首页不能常驻底部菜单"
     );
     let host = host.expect("应创建宿主");
-    host.update_in(cx, |app, window, _| app.focus_handle.focus(window));
+    host.update_in(cx, |app, window, cx| app.focus_handle.focus(window, cx));
     cx.simulate_keystrokes("cmd-k");
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("command-dock-input").is_some(),
         "Cmd+K 后必须显示可用的个人对话输入"
@@ -246,7 +246,7 @@ fn editing_next_draft_does_not_cancel_pending_norma_reply() {
         state.pending_reply = true;
         state.reply_generation = 7;
         state.input.update(cx, |input, cx| {
-            input.set_value("/the".to_owned(), window, cx)
+            input.replace_all("/the".to_owned(), window, cx)
         });
         app.complete_command_input(window, cx);
     });

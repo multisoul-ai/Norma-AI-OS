@@ -191,7 +191,7 @@ fn setup_detail_with_scroll_focus(content: Div, content_scroll: &ScrollHandle, f
             let current = scroll.offset();
             let unscrolled_target_top = target.top() - current.y;
             let desired_y = (viewport.top() + px(16.0) - unscrolled_target_top)
-                .clamp(-scroll.max_offset().height, px(0.0));
+                .clamp(-scroll.max_offset().y, px(0.0));
             if f32::from(current.y - desired_y).abs() <= 0.5 {
                 return;
             }
@@ -206,13 +206,14 @@ fn finish_setup_button(theme: Theme, cx: &mut Context<MultisoulApp>) -> Div {
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(theme.accent_blue, 0x14)).into())
         .foreground(rgba(theme.accent_blue).into())
-        .border(rgba(with_alpha(theme.accent_blue, 0x50)).into())
         .hover(rgba(with_alpha(theme.accent_blue, 0x25)).into())
         .active(rgba(with_alpha(theme.accent_blue, 0x38)).into());
     div().w_full().flex().justify_end().child(
         Button::new("voice-review-setup-done")
             .debug_selector(|| "voice-review-setup-done".to_string())
             .custom(variant)
+            .border_1()
+            .border_color(rgba(with_alpha(theme.accent_blue, 0x50)))
             .child(control_label(ui::i18n::text("voice.done_reviewing")))
             .on_activate(cx.listener(MultisoulApp::on_voice_finish_review_setup)),
     )

@@ -22,9 +22,11 @@ pub(crate) fn pcm16_chunk_to_f32_samples(chunk: &PcmAudioChunk) -> Result<Vec<f3
     }
     Ok(chunk
         .bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
-            let sample = i16::from_le_bytes([pair[0], pair[1]]);
+            let sample = i16::from_le_bytes(*pair);
             f32::from(sample) / 32_768.0
         })
         .collect())

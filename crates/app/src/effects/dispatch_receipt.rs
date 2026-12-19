@@ -58,7 +58,7 @@ impl DispatchPaintPlan {
 }
 
 pub(crate) struct DispatchPaintPlan {
-    pub(super) paths: Vec<(Path<Pixels>, Background)>,
+    pub(super) paths: Vec<(Path, Background)>,
     pub(super) quads: Vec<PaintQuad>,
     effect_count: usize,
     build_elapsed: Duration,

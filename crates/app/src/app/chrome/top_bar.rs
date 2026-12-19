@@ -249,6 +249,8 @@ impl MultisoulApp {
                                     .h(px(36.0))
                                     .rounded(px(12.0))
                                     .custom(top_bar_button(theme, cx))
+                                    .border_1()
+                                    .border_color(rgba(with_alpha(theme.text_primary, 0x20)))
                                     .tooltip(ui::i18n::text("shortcuts.add_project"))
                                     .disabled(self.desktop_workspace.busy)
                                     .on_click(cx.listener(|app, _, window, cx| {
@@ -407,6 +409,8 @@ fn launchpad_button(theme: ui::Theme, cx: &gpui::App) -> Button {
         .h(px(36.0))
         .rounded(px(12.0))
         .custom(top_bar_button(theme, cx))
+        .border_1()
+        .border_color(rgba(with_alpha(theme.text_primary, 0x20)))
         .child(launchpad_grid_glyph(theme.text_primary))
 }
 
@@ -414,7 +418,6 @@ fn top_bar_button(theme: ui::Theme, cx: &gpui::App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(theme.text_primary, 0x0c)).into())
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba(with_alpha(theme.text_primary, 0x20)).into())
         .hover(rgba(theme.panel_high).into())
         .active(rgba(theme.node_fill).into())
 }

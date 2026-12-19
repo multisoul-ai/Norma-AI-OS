@@ -1,7 +1,6 @@
 use crate::app::MultisoulApp;
 use gpui::{
-    point, px, size, AppContext, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext,
-    TouchPhase,
+    point, px, size, AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
 };
 
 /// 场景：未配置语音时呈现「听 / 说 / 高级设置」三组；高级设置默认折叠，展开后才出现模型与诊断。
@@ -25,7 +24,7 @@ fn voice_settings_match_grouped_prototype_before_setup() {
         .expect("宿主")
         .update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let listen = cx
         .debug_bounds("voice-command-group-listen")
         .expect("听分组应存在");
@@ -72,31 +71,33 @@ fn voice_settings_match_grouped_prototype_before_setup() {
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("内容视口");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let toggle = cx
         .debug_bounds("voice-command-advanced-toggle")
         .expect("高级设置开关应存在");
     cx.simulate_click(toggle.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("内容视口");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     open_group(
         &host.clone().expect("宿主"),
         cx,
@@ -110,7 +111,7 @@ fn voice_settings_match_grouped_prototype_before_setup() {
         "未配置模型也必须显示明确状态标签，不能留空白"
     );
     cx.simulate_resize(size(px(640.0), px(700.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let listen = cx
         .debug_bounds("voice-command-group-listen")
         .expect("窄屏听分组");
@@ -148,7 +149,7 @@ fn voice_settings_expose_a1_install_and_jev_configuration() {
     let host = host.expect("宿主");
     host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("voice-a1-status-row").is_none(),
         "A1 状态行收进更多设置，折叠时不应出现"
@@ -160,42 +161,45 @@ fn voice_settings_expose_a1_install_and_jev_configuration() {
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("内容视口");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("内容视口");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let toggle = cx
         .debug_bounds("voice-command-advanced-toggle")
         .expect("高级设置开关应存在");
     cx.simulate_click(toggle.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx
         .debug_bounds("settings-content-scroll")
         .expect("展开后内容视口");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), -px(4000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     // 只显示当前来源的设置：先切到 A1 来源再找安装入口。
     host.update(cx, |app, cx| {
         app.voice_settings
@@ -248,7 +252,7 @@ fn open_group(
         cx.notify();
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
 /// 场景：豆包模式下顶部分段条必须与内容区同宽，不能按文字内容收缩。
@@ -274,7 +278,7 @@ fn doubao_mode_tabs_fill_content_width() {
         app.select_desktop_voice_mode(crate::settings::voice::DesktopVoiceMode::Doubao, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let viewport = cx.debug_bounds("settings-content-scroll").expect("视口");
     let tab = cx
         .debug_bounds("settings-voice-desktop-mode-gpt-live")

@@ -18,15 +18,6 @@
 //! in `mod.rs`; no inner `#![cfg]` is needed (it would duplicate that gate).
 
 use anyhow::{anyhow, bail, ensure, Result};
-use core_foundation::base::TCFType;
-use core_foundation::string::{CFString, CFStringRef};
-use core_video::pixel_buffer::{
-    kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferLock_ReadOnly,
-    kCVPixelBufferMetalCompatibilityKey, kCVPixelFormatType_32BGRA,
-    kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CVPixelBuffer, CVPixelBufferRef,
-};
-use core_video::pixel_buffer_io_surface::CVPixelBufferGetIOSurface;
-use core_video::r#return::kCVReturnSuccess;
 use image::RgbaImage;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -34,9 +25,19 @@ use objc2_av_foundation::{
     AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput, AVAssetTrack, AVMediaTypeVideo,
     AVURLAsset,
 };
+use objc2_core_foundation::CFRetained;
+use objc2_core_video::{
+    kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
+    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
+    CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
+    CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType, CVPixelBufferGetPlaneCount,
+    CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
+    CVPixelBufferUnlockBaseAddress,
+};
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 use std::ffi::c_void;
 use std::path::Path;
+use std::ptr::NonNull;
 use std::time::Duration;
 
 /// NSString value of CoreVideo's `kCVPixelBufferPixelFormatTypeKey` output
@@ -50,35 +51,39 @@ extern "C-unwind" {
     /// or NULL when the sample buffer carries no image. Resolved from
     /// CoreMedia.framework, linked by `objc2-core-media`.
     fn CMSampleBufferGetImageBuffer(sbuf: *mut c_void) -> *mut c_void;
+
+    /// Returns a borrowed `IOSurfaceRef` (get-rule) or NULL. Used only as a
+    /// non-retaining null check without pulling in `objc2-io-surface`.
+    fn CVPixelBufferGetIOSurface(pixel_buffer: *const c_void) -> *mut c_void;
 }
 
 /// A decoded live video frame. `buffer` is guaranteed to be 420f, the pixel
-/// format GPUI 0.2.2's surface renderer accepts.
+/// format GPUI 0.3's surface renderer accepts.
 pub(crate) struct DecodedVideoFrame {
-    buffer: CVPixelBuffer,
+    buffer: CFRetained<CVPixelBuffer>,
     presentation_time: Option<Duration>,
 }
 
 impl DecodedVideoFrame {
     #[cfg(test)]
-    pub(crate) fn from_buffer(buffer: CVPixelBuffer) -> Result<Self> {
+    pub(crate) fn from_buffer(buffer: CFRetained<CVPixelBuffer>) -> Result<Self> {
         Self::from_buffer_with_presentation_time(buffer, None)
     }
 
     fn from_buffer_with_presentation_time(
-        buffer: CVPixelBuffer,
+        buffer: CFRetained<CVPixelBuffer>,
         presentation_time: Option<Duration>,
     ) -> Result<Self> {
-        let actual = buffer.get_pixel_format();
+        let actual = CVPixelBufferGetPixelFormatType(&buffer);
         ensure!(
             actual == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
             "decoded live video frame pixel format must be 420f for gpui::surface, got {}",
             actual
         );
         ensure!(
-            buffer.get_plane_count() == 2,
+            CVPixelBufferGetPlaneCount(&buffer) == 2,
             "decoded live video frame must be bi-planar 420f for gpui::surface, got {} planes",
-            buffer.get_plane_count()
+            CVPixelBufferGetPlaneCount(&buffer)
         );
         ensure!(
             Self::buffer_has_io_surface(&buffer),
@@ -90,7 +95,7 @@ impl DecodedVideoFrame {
         })
     }
 
-    pub(crate) fn buffer(&self) -> &CVPixelBuffer {
+    pub(crate) fn buffer(&self) -> &CFRetained<CVPixelBuffer> {
         &self.buffer
     }
 
@@ -99,10 +104,9 @@ impl DecodedVideoFrame {
     }
 
     pub(crate) fn buffer_has_io_surface(buffer: &CVPixelBuffer) -> bool {
-        // `CVPixelBufferGetIOSurface` returns a borrowed IOSurfaceRef. Do not
-        // wrap it in `IOSurface`; core-video 0.4.3's convenience wrapper treats
-        // the pointer as owned and can release CoreVideo-owned storage.
-        unsafe { !CVPixelBufferGetIOSurface(buffer.as_concrete_TypeRef()).is_null() }
+        // `CVPixelBufferGetIOSurface` returns a borrowed IOSurfaceRef; check
+        // for null without taking ownership.
+        unsafe { !CVPixelBufferGetIOSurface(std::ptr::from_ref(buffer).cast()).is_null() }
     }
 }
 
@@ -147,12 +151,10 @@ impl VideoDecoder {
                     let presentation_time = Duration::try_from_secs_f64(presentation_seconds).ok();
                     let sbuf_ptr = Retained::as_ptr(&sb) as *mut c_void;
                     let img_ptr = unsafe { CMSampleBufferGetImageBuffer(sbuf_ptr) };
-                    if img_ptr.is_null() {
+                    let Some(img_ptr) = NonNull::new(img_ptr.cast::<CVPixelBuffer>()) else {
                         continue;
-                    }
-                    let buffer = unsafe {
-                        <CVPixelBuffer as TCFType>::wrap_under_get_rule(img_ptr as CVPixelBufferRef)
                     };
+                    let buffer = unsafe { CFRetained::retain(img_ptr) };
                     return DecodedVideoFrame::from_buffer_with_presentation_time(
                         buffer,
                         presentation_time,
@@ -187,12 +189,10 @@ impl VideoDecoder {
             };
             let sbuf_ptr = Retained::as_ptr(&sb) as *mut c_void;
             let img_ptr = unsafe { CMSampleBufferGetImageBuffer(sbuf_ptr) };
-            if img_ptr.is_null() {
+            let Some(img_ptr) = NonNull::new(img_ptr.cast::<CVPixelBuffer>()) else {
                 continue;
-            }
-            let buffer = unsafe {
-                <CVPixelBuffer as TCFType>::wrap_under_get_rule(img_ptr as CVPixelBufferRef)
             };
+            let buffer = unsafe { CFRetained::retain(img_ptr) };
             return bgra_pixel_buffer_to_rgba(&buffer);
         }
     }
@@ -278,8 +278,9 @@ fn new_video_output_settings(pixel_format: u32) -> Retained<NSDictionary<NSStrin
     // SAFETY: CoreVideo exposes these process-lifetime CFString constants after
     // the framework is loaded. We convert their string values into NSString keys
     // for objc2 Foundation's typed NSDictionary.
-    let metal_key = unsafe { ns_string_from_cf_key(kCVPixelBufferMetalCompatibilityKey) };
-    let iosurface_key = unsafe { ns_string_from_cf_key(kCVPixelBufferIOSurfacePropertiesKey) };
+    let metal_key = NSString::from_str(&unsafe { kCVPixelBufferMetalCompatibilityKey }.to_string());
+    let iosurface_key =
+        NSString::from_str(&unsafe { kCVPixelBufferIOSurfacePropertiesKey }.to_string());
 
     let pixel_format_value: Retained<AnyObject> = NSNumber::new_u32(pixel_format).into();
     let metal_value: Retained<AnyObject> = NSNumber::new_bool(true).into();
@@ -291,16 +292,6 @@ fn new_video_output_settings(pixel_format: u32) -> Retained<NSDictionary<NSStrin
         &[&*pixel_format_key, &*metal_key, &*iosurface_key],
         &[pixel_format_value, metal_value, iosurface_value],
     )
-}
-
-/// Convert a CoreVideo CFString key into an NSString with the same value.
-///
-/// # SAFETY
-/// `key` must be a valid CoreFoundation string constant that lives for the
-/// duration of the process.
-unsafe fn ns_string_from_cf_key(key: CFStringRef) -> Retained<NSString> {
-    let cf_key = unsafe { <CFString as TCFType>::wrap_under_get_rule(key) };
-    NSString::from_str(&cf_key.to_string())
 }
 
 /// Add `output` to `reader` and start reading; Err on rejection / start failure.
@@ -324,18 +315,19 @@ fn attach_and_start(
 
 /// Copy a 32BGRA CVPixelBuffer into an `image::RgbaImage` (swapping B↔R).
 fn bgra_pixel_buffer_to_rgba(buf: &CVPixelBuffer) -> Result<RgbaImage> {
-    let lock_status = buf.lock_base_address(kCVPixelBufferLock_ReadOnly);
+    let lock_status =
+        unsafe { CVPixelBufferLockBaseAddress(buf, CVPixelBufferLockFlags::ReadOnly) };
     ensure!(
         lock_status == kCVReturnSuccess,
         "CVPixelBufferLockBaseAddress failed: {}",
         lock_status
     );
     let outcome = (|| -> Result<RgbaImage> {
-        let width = buf.get_width();
-        let height = buf.get_height();
-        let bytes_per_row = buf.get_bytes_per_row();
+        let width = CVPixelBufferGetWidth(buf);
+        let height = CVPixelBufferGetHeight(buf);
+        let bytes_per_row = CVPixelBufferGetBytesPerRow(buf);
         // SAFETY: lock succeeded; base address is valid until unlock.
-        let base = unsafe { buf.get_base_address() };
+        let base = CVPixelBufferGetBaseAddress(buf);
         ensure!(!base.is_null(), "CVPixelBuffer base address is null");
         let mut img = RgbaImage::new(width as u32, height as u32);
         for y in 0..height {
@@ -356,6 +348,6 @@ fn bgra_pixel_buffer_to_rgba(buf: &CVPixelBuffer) -> Result<RgbaImage> {
         }
         Ok(img)
     })();
-    let _ = buf.unlock_base_address(kCVPixelBufferLock_ReadOnly);
+    let _ = unsafe { CVPixelBufferUnlockBaseAddress(buf, CVPixelBufferLockFlags::ReadOnly) };
     outcome
 }

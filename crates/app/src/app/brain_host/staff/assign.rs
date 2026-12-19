@@ -113,7 +113,7 @@ impl MultisoulApp {
                     self.interrupt_agent_by_user(node);
                 }
                 brain::staff::worker_life::Effect::CloseCard => {
-                    self.remove_node_and_reflow(node, window);
+                    self.remove_node_and_reflow(node, window, cx);
                 }
                 _ => {}
             }

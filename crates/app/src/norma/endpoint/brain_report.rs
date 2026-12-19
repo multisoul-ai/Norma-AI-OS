@@ -76,16 +76,14 @@ pub(super) fn dispatch(
         };
         // A reply always reaches the island chat; an explicit report request also forces speech.
         let forced = kind == ReportKind::Reply
-            && cx
-                .update(|cx| {
-                    crate::island::staff::state(cx).update(cx, |staff, cx| {
-                        cx.notify();
-                        staff
-                            .deliver_reply(&text, reply_to)
-                            .is_some_and(|reply| reply.speak)
-                    })
+            && cx.update(|cx| {
+                crate::island::staff::state(cx).update(cx, |staff, cx| {
+                    cx.notify();
+                    staff
+                        .deliver_reply(&text, reply_to)
+                        .is_some_and(|reply| reply.speak)
                 })
-                .unwrap_or(false);
+            });
         let delivery = target
             .app
             .update(cx, |app, cx| {
@@ -111,7 +109,7 @@ pub(super) fn dispatch(
         }
         if forced {
             let queued = delivery.unwrap_or(false);
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 crate::island::staff::state(cx).update(cx, |staff, cx| {
                     staff.end_speech(queued);
                     cx.notify();

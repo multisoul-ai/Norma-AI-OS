@@ -233,12 +233,12 @@ impl VoiceSettingsInputs {
 
     pub(crate) fn focus_tts_sheet_later(&self, window: &mut Window, cx: &mut gpui::App) {
         let focus = self.tts_sheet_focus.clone();
-        window.defer(cx, move |window, _| focus.focus(window));
+        window.defer(cx, move |window, cx| focus.focus(window, cx));
     }
 
     pub(crate) fn focus_tts_row_later(&self, window: &mut Window, cx: &mut gpui::App) {
         let focus = self.tts_row_focus.clone();
-        window.defer(cx, move |window, _| focus.focus(window));
+        window.defer(cx, move |window, cx| focus.focus(window, cx));
     }
 
     pub(crate) fn input(&self, field: VoiceSettingsField) -> Entity<VoiceTextInput> {

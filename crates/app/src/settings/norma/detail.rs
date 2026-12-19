@@ -175,7 +175,7 @@ impl MemoryView {
                         .settings_text(TextRole::Label, theme)
                         .child(ui::i18n::text("norma.memory_content_markdown_supported")),
                 )
-                .child(super::view::editor(
+                .child(super::view::textarea(
                     "memory-body-input",
                     &self.body,
                     self.busy || self.pending_save.is_some(),
@@ -343,7 +343,7 @@ impl MemoryView {
                                     .disabled(self.busy)
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.editing = true;
-                                        view.body.focus_handle(cx).focus(window);
+                                        view.body.focus_handle(cx).focus(window, cx);
                                         cx.notify();
                                     })),
                             )

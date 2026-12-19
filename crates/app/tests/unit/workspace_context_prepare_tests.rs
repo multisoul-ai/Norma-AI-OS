@@ -17,9 +17,9 @@ fn execute_prepared(
     cx.update(|_, cx| {
         cx.spawn(async move |cx| {
             let result = match prepare_scoped(&database, &areas, &command, cx).await {
-                Ok(()) => cx
-                    .update(|cx| execute_scoped(&database, &areas, "phone", "op", command, cx))
-                    .unwrap_or_else(|error| Err(AdapterError::Failed(error.to_string()))),
+                Ok(()) => {
+                    cx.update(|cx| execute_scoped(&database, &areas, "phone", "op", command, cx))
+                }
                 Err(error) => Err(error),
             };
             sent.send(result).unwrap();

@@ -78,7 +78,7 @@ fn staff_wide_reading_column_keeps_every_line_inside_its_message() {
     for width in [1600., 1280., 900., 520.] {
         cx.simulate_resize(size(px(width), px(800.)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let mut previous: Option<Bounds<Pixels>> = None;
         for index in 0..outer.len() {
             let message = cx.debug_bounds(outer[index]).expect("message bounds");

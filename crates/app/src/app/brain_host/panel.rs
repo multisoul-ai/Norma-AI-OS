@@ -130,7 +130,7 @@ impl MultisoulApp {
             .on_key_down(cx.listener(|app, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                     app.close_brain_trace(cx);
-                    window.focus(&app.focus_handle);
+                    window.focus(&app.focus_handle, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -138,7 +138,7 @@ impl MultisoulApp {
                 MouseButton::Left,
                 cx.listener(|app, _, window, cx| {
                     app.close_brain_trace(cx);
-                    window.focus(&app.focus_handle);
+                    window.focus(&app.focus_handle, cx);
                 }),
             )
             .child(

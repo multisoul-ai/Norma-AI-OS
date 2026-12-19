@@ -42,9 +42,9 @@ fn staff_fullscreen_from_search_restores_keyboard_escape() {
             .as_ref()
             .expect("search")
             .focus_handle(cx)
-            .focus(window);
+            .focus(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     source.update_in(cx, |app, window, cx| {
         app.toggle_staff_fullscreen(window, cx);
         assert!(
@@ -52,7 +52,7 @@ fn staff_fullscreen_from_search_restores_keyboard_escape() {
             "搜索卸载前须把焦点交回页面"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         source.read_with(cx, |app, _| app.staff.fullscreen),
         "前置应进入全屏"

@@ -76,14 +76,14 @@ fn command_dock_bounds(
     });
     cx.run_until_parked();
     host.update_in(cx, |app, window, cx| app.finish_desktop_zoom(window, cx));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let default_overview = assert_command_dock_controls_fit(cx, project_count, false);
     host.update_in(cx, |app, _, cx| {
         app.desktop_workspace.drawers.right_open = true;
         app.desktop_workspace.drawer_motion.retarget(true);
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let overview = assert_command_dock_controls_fit(cx, project_count, false);
 
     host.update_in(cx, |app, window, cx| {
@@ -91,7 +91,7 @@ fn command_dock_bounds(
         app.finish_desktop_zoom(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let project = assert_command_dock_controls_fit(cx, project_count, true);
     (default_overview, overview, project)
 }

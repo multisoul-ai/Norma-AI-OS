@@ -179,7 +179,7 @@ impl MultisoulApp {
         let root_focus = self.focus_handle.clone();
         window.defer(cx, move |window, cx| {
             if window.focused(cx).is_none() {
-                root_focus.focus(window);
+                root_focus.focus(window, cx);
             }
         });
     }
@@ -262,7 +262,7 @@ impl MultisoulApp {
         let Some(node_id) = current_delete_node_id(&self.runtime) else {
             return;
         };
-        self.close_node_through_route(node_id, window);
+        self.close_node_through_route(node_id, window, cx);
         cx.notify();
     }
 

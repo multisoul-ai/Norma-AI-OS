@@ -46,9 +46,9 @@ fn desktop_overview_arrow_selects_and_command_arrow_enters() {
         for area in app.desktop_workspace.areas.iter_mut() {
             area.added_at_unix_ms = ids.iter().position(|id| id == &area.id).unwrap() as i64;
         }
-        window.focus(&app.focus_handle);
+        window.focus(&app.focus_handle, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let selected = |cx: &mut gpui::VisualTestContext| {
         host.update(cx, |app, _| app.desktop_workspace.selected_area_id.clone())
     };
@@ -152,9 +152,9 @@ fn desktop_overview_vertical_arrows_select_and_command_down_expands() {
         for area in app.desktop_workspace.areas.iter_mut() {
             area.added_at_unix_ms = ids.iter().position(|id| id == &area.id).unwrap() as i64;
         }
-        window.focus(&app.focus_handle);
+        window.focus(&app.focus_handle, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let selected = |cx: &mut gpui::VisualTestContext| {
         host.update(cx, |app, _| app.desktop_workspace.selected_area_id.clone())
     };
@@ -275,7 +275,7 @@ fn desktop_overview_restores_selection_and_accepts_arrows_during_return() {
         app.expand_desktop_project_area(ids[1].clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("cmd-up");
     cx.run_until_parked();
     host.update(cx, |app, _| {
@@ -348,7 +348,7 @@ fn desktop_overview_restores_selection_and_accepts_arrows_during_return() {
         app.finish_desktop_zoom(window, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update_in(cx, |app, window, cx| {
         app.expand_desktop_project_area(ids[1].clone(), window, cx);
         assert!(
@@ -363,7 +363,7 @@ fn desktop_overview_restores_selection_and_accepts_arrows_during_return() {
             "已展开b时裸方向键不能误操作隐藏的总览"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("cmd-up left");
     cx.run_until_parked();
     host.update_in(cx, |app, window, cx| {

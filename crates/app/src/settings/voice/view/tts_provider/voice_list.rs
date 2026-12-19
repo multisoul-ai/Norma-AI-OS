@@ -48,7 +48,7 @@ pub(super) fn minimax_voice_catalog(
         .rounded(px(9.0))
         .border_1()
         .border_color(rgba(with_alpha(theme.edge_highlight, 0x42)))
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .child(
             uniform_list(
                 "settings-tts-minimax-voice-list-items",

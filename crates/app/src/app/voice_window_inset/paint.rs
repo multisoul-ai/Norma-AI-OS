@@ -24,13 +24,14 @@ pub(crate) fn paint_prims(
                 radius,
                 blur,
                 rgba,
-            } => window.paint_shadows(
+            } => window.paint_drop_shadows(
                 Bounds {
                     origin: at(rect.x, rect.y),
                     size: size(px(rect.w * scale), px(rect.h * scale)),
                 },
                 Corners::all(px(radius * scale)),
                 &[BoxShadow {
+                    inset: false,
                     color: gpui::rgba(*rgba).into(),
                     offset: point(px(0.0), px(0.0)),
                     blur_radius: px(blur * scale),

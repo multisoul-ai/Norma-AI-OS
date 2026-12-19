@@ -249,7 +249,7 @@ impl Runtime {
             .take(256)
             .collect();
         let generation = NEXT_MOBILE_LAUNCH
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
             })
             .map_err(|_| control_error("mobile launch identity exhausted"))?;

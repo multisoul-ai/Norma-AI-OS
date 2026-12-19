@@ -48,7 +48,7 @@ fn draw(width: f32, selected: bool) -> (TestAppContext, Option<(f32, f32)>, bool
             })
         });
     }
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let doc = cx
         .debug_bounds("files-path-bar")
         .map(|b| b.size.width.into());

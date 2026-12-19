@@ -30,13 +30,13 @@ fn test_voice_shortcut_works_when_window_has_no_focus() {
     app.update(cx, |app, _| {
         app.screen = AppScreen::Canvas;
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     app.read_with(cx, |app, _| {
         assert!(!app.settings_panel.open, "前置条件：设置面板应处于关闭状态");
     });
 
     cx.update(|window, cx| {
-        window.blur();
+        window.blur(cx);
         assert!(
             window.focused(cx).is_none(),
             "前置条件：blur 后窗口不应持有任何焦点"
@@ -95,21 +95,21 @@ fn test_voice_shortcut_routes_to_expanded_project_when_host_is_focused() {
     let host = host.expect("应创建宿主");
     host.update(cx, |app, _| app.motion.reduce_motion = true);
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let title = cx.debug_bounds("desktop-home-title-0").expect("应展示空间");
     cx.simulate_click(title.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let bounds = cx
         .debug_bounds("desktop-project-area-0")
         .expect("应展示空项目");
     cx.simulate_click(bounds.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let project = host.read_with(cx, |app, _| {
         app.desktop_workspace.sessions[&(workspace.id.clone(), area.id.clone())].clone()
     });
-    host.update_in(cx, |app, window, _| app.focus_handle.focus(window));
+    host.update_in(cx, |app, window, cx| app.focus_handle.focus(window, cx));
 
     cx.simulate_keystrokes("cmd-e");
     cx.run_until_parked();

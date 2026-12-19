@@ -145,7 +145,7 @@ impl MultisoulApp {
             .iter()
             .find(|entry| entry.command == ShortcutCommandId::FocusCommandInput)
             .and_then(|entry| entry.current_keystroke.as_deref())
-            .and_then(|key| Keystroke::parse(key).ok())
+            .and_then(|key| Keystroke::parse_with_os(key, gpui::OperatingSystem::Mac).ok())
             .filter(|_| !focused);
         let theme = self.theme;
         div()
@@ -154,7 +154,7 @@ impl MultisoulApp {
             .w(px(360.0))
             .min_w(px(if narrow_desktop { 150.0 } else { 240.0 }))
             .flex_none()
-            .flex_shrink()
+            .flex_shrink_1()
             .h(px(34.0))
             .flex()
             .items_center()

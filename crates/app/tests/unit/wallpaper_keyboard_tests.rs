@@ -47,8 +47,8 @@ fn wallpaper_actions_activate_once_and_respect_disabled_state() {
         });
         ui::component::Root::new(view, window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, _| window.focus_next());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.focus_next(cx));
     cx.simulate_keystrokes("tab escape");
     assert_eq!(activations.get(), 0, "Escape 不得选择壁纸");
     cx.simulate_keystrokes("enter");
@@ -63,7 +63,7 @@ fn wallpaper_actions_activate_once_and_respect_disabled_state() {
     enabled.set(false);
     cx.update(|window, cx| {
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     cx.simulate_keystrokes("enter space");
     assert_eq!(activations.get(), 3, "禁用按钮不能通过遗留焦点触发键盘操作");

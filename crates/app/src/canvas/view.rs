@@ -265,7 +265,7 @@ pub fn render_canvas(
                 .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |app, _, window, cx| {
                     cx.stop_propagation();
-                    app.close_node_through_route(id, window);
+                    app.close_node_through_route(id, window, cx);
                     cx.notify();
                 })),
         );
@@ -467,7 +467,7 @@ pub fn render_canvas(
         .debug_selector(|| "canvas".to_string())
         .size_full()
         .relative()
-        .on_scroll_wheel(cx.listener(events::on_scroll))
+        .on_scroll(cx.listener(events::on_scroll))
         .on_mouse_down(MouseButton::Left, cx.listener(events::on_mouse_down))
         .on_mouse_down(MouseButton::Middle, cx.listener(events::on_mouse_down))
         .on_mouse_move(cx.listener(events::on_mouse_move))

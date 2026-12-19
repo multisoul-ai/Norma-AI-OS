@@ -80,7 +80,7 @@ impl IslandView {
         if mode_now != IslandMode::Compact && window.focused(cx).is_none() {
             // GPUI focus routing only: this does not activate the native App or panel.
             // Alert and activity must receive Escape the same way expanded does.
-            self.focus.focus(window);
+            self.focus.focus(window, cx);
         }
         let mode = self.controller.read(cx).displays.mode_on(self.display);
         // One paint at the content's own height, then a single morph. Measuring
@@ -209,8 +209,8 @@ impl IslandView {
         }
     }
 
-    pub fn focus_header(&self, window: &mut Window) {
-        self.focus.focus(window);
+    pub fn focus_header(&self, window: &mut Window, cx: &mut gpui::App) {
+        self.focus.focus(window, cx);
     }
 
     pub fn event(&mut self, event: IslandEvent, cx: &mut Context<Self>) {

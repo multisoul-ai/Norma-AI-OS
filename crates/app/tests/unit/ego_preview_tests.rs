@@ -384,7 +384,9 @@ fn l3_real_ego_window_capture_returns_non_blank_page_pixels() {
     // sample_pixels ≈ 2_000；stride_pixels = max(pixel_count / 2_000, 1)。
     let stride_pixels = (pixel_count / 2_000).max(1);
     let colors: std::collections::HashSet<[u8; 3]> = bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .step_by(stride_pixels)
         .map(|pixel| [pixel[0], pixel[1], pixel[2]])
         .collect();

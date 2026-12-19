@@ -177,7 +177,7 @@ pub(super) fn agent_search_input(
         .bg(rgba(with_alpha(theme.text_primary, 0x0d)))
         .settings_text(TextRole::Body, theme)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            focus.focus(window);
+            focus.focus(window, cx);
             cx.stop_propagation();
         })
         .child(

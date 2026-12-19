@@ -28,9 +28,7 @@ pub(crate) fn install(cx: &mut App) {
     cx.default_global::<Registered>().handler = true;
     cx.spawn(async move |cx| {
         while presses.recv().await.is_ok() {
-            if cx.update(super::windows::toggle).is_err() {
-                break;
-            }
+            cx.update(super::windows::toggle);
         }
     })
     .detach();
@@ -42,7 +40,7 @@ pub(crate) fn install(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let source = load.await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if let Err(error) = sync(source.as_deref(), cx) {
                 tracing::warn!(?error, "island hot-key could not be registered at launch");
             }

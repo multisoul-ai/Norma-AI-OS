@@ -49,14 +49,14 @@ impl MultisoulApp {
                     match event.keystroke.key.as_str() {
                         "escape" => {
                             app.desktop_workspace.actions_workspace_id = None;
-                            return_focus.focus(window);
+                            return_focus.focus(window, cx);
                             cx.notify();
                             cx.stop_propagation();
                         }
                         "up" | "down" => {
                             app.desktop_workspace.home.menu_cursor =
                                 if event.keystroke.key == "up" { 0 } else { 1 };
-                            focus.focus(window);
+                            focus.focus(window, cx);
                             cx.notify();
                             cx.stop_propagation();
                         }

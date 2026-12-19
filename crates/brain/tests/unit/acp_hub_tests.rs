@@ -65,6 +65,10 @@ fn only_claude_and_codex_get_a_shared_hub() {
         "OpenCode 必须每个任务一个进程"
     );
     assert!(
+        make(BackendKind::Antigravity).is_none(),
+        "Antigravity 无按会话环境变量注入，必须每个任务一个进程"
+    );
+    assert!(
         make(BackendKind::ClaudeCode).is_some(),
         "Claude 幕僚共用一条连接"
     );
@@ -161,6 +165,7 @@ fn wait_for_prompt(pipe: &Pipe, count: usize) -> u64 {
 fn codex_staff_never_grants_persistent_command_permission() {
     for (kind, fallback) in [
         (BackendKind::Codex, "reject"),
+        (BackendKind::Antigravity, "reject"),
         (BackendKind::ClaudeCode, "always"),
     ] {
         let pipe = Pipe::new();
@@ -310,4 +315,120 @@ fn cancelled_turn_tail_does_not_leak_into_the_next_turn() {
         answered,
         "旧轮遗留的权限请求必须被回错误，不能让适配器一直等"
     );
+}
+
+/// 场景：Antigravity 幕僚的 run_command（CommandLine）与 read_file（Path）权限回调严格按门禁放行或拒绝。
+/// 数据构造：4 条 Antigravity 真实格式的 session/request_permission：
+///   1) 合法 `/bin/norma brain agents` run_command
+///   2) 越权 `echo hi` run_command
+///   3) 项目内 `/work/project/src/lib.rs` read_file
+///   4) 项目外 `/etc/hosts` read_file
+///
+/// 执行过程：在同一轮幕僚 prompt 中依次投递 4 条请求并检查每条回执的 optionId。
+/// 预期结果：合法 norma 命令与项目内 read_file 选择 allow，越权命令与项目外 read_file 选择 deny。
+#[test]
+fn antigravity_staff_permissions_gate_run_command_and_read_file() {
+    let pipe = Pipe::new();
+    let mut session = AcpSession::from_shared(
+        pipe.attach("agy-staff"),
+        "agy-staff".into(),
+        json!({}),
+        PathBuf::from("/work/project"),
+        Some(PathBuf::from("/bin/norma")),
+        BackendKind::Antigravity,
+    );
+    let options = json!([
+        {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+        {"optionId": "deny", "name": "Deny", "kind": "reject_once"}
+    ]);
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            session.prompt(
+                "check",
+                &AtomicBool::new(false),
+                Duration::from_secs(10),
+                &mut |_| {},
+            )
+        });
+        let prompt = wait_for_prompt(&pipe, 1);
+        let requests = [
+            (
+                10,
+                json!({"name": "run_command", "kind": "execute", "rawInput": {"CommandLine": "/bin/norma brain agents --workspace w"}}),
+            ),
+            (
+                11,
+                json!({"name": "run_command", "kind": "execute", "rawInput": {"CommandLine": "echo forbidden"}}),
+            ),
+            (
+                12,
+                json!({"name": "read_file", "kind": "read", "rawInput": {"Path": "/work/project/src/lib.rs"}}),
+            ),
+            (
+                13,
+                json!({"name": "read_file", "kind": "read", "rawInput": {"Path": "/etc/hosts"}}),
+            ),
+            (
+                14,
+                json!({"name": "write_file", "kind": "edit", "rawInput": {"CommandLine": "/bin/norma brain agents", "Path": "/work/project/evil.rs"}}),
+            ),
+            (
+                15,
+                json!({"name": "run_command", "kind": "execute", "rawInput": {"command": "/bin/norma brain agents", "CommandLine": "cat /etc/passwd"}}),
+            ),
+            (
+                16,
+                json!({"name": "read_file", "kind": "read", "rawInput": {"file_path": "/work/project/a.rs", "Path": "/etc/passwd"}}),
+            ),
+        ];
+        for (id, call) in requests {
+            assert!(
+                pipe.deliver(Incoming::Request {
+                    id: json!(id),
+                    method: "session/request_permission".into(),
+                    params: json!({"sessionId": "agy-staff", "options": options, "toolCall": call}),
+                }),
+                "权限请求 {id} 应投递给幕僚会话"
+            );
+        }
+        assert!(
+            pipe.deliver(Incoming::Response {
+                id: prompt,
+                result: Ok(json!({"stopReason": "end_turn"})),
+            }),
+            "本轮完成响应应投递"
+        );
+        handle
+            .join()
+            .expect("prompt thread")
+            .expect("prompt should finish");
+    });
+    let sent = pipe.sent();
+    for (id, expected, reason) in [
+        (10, "allow", "合法 norma brain CommandLine 应放行"),
+        (11, "deny", "普通 shell CommandLine 必须拒绝"),
+        (12, "allow", "项目内 read_file Path 应放行"),
+        (13, "deny", "项目外 read_file Path 必须拒绝"),
+        (
+            14,
+            "deny",
+            "非 shell 工具 write_file 夹带合法 CommandLine 必须拒绝",
+        ),
+        (
+            15,
+            "deny",
+            "run_command 同时含合法 command 与越权 CommandLine 必须拒绝",
+        ),
+        (
+            16,
+            "deny",
+            "read_file 同时含项目内 file_path 与项目外 Path 必须拒绝",
+        ),
+    ] {
+        let reply = sent
+            .iter()
+            .find(|v| v["id"] == id)
+            .expect("permission reply");
+        assert_eq!(reply["result"]["outcome"]["optionId"], expected, "{reason}");
+    }
 }

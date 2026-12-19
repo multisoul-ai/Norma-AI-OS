@@ -57,7 +57,7 @@ fn desktop_project_dock_navigates_only_the_current_workspace() {
     });
     cx.run_until_parked();
     host.update_in(cx, |app, window, cx| app.finish_desktop_zoom(window, cx));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("toolbar-project-01").is_some(),
         "当前空间 A 应有 01 入口"
@@ -91,7 +91,7 @@ fn desktop_project_dock_navigates_only_the_current_workspace() {
         );
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let selected = cx
         .debug_bounds("toolbar-project-02")
         .expect("展开 B 后仍应显示编号");
@@ -106,7 +106,7 @@ fn desktop_project_dock_navigates_only_the_current_workspace() {
         .debug_bounds("toolbar-project-01")
         .expect("B 画布仍可切换到 A");
     cx.simulate_click(first.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-project-switch").is_some(),
         "同级切换必须绘制真实项目过渡层"
@@ -194,7 +194,7 @@ fn desktop_project_dock_navigates_only_the_current_workspace() {
         app.expand_desktop_project_area(a.id.clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update_in(cx, |app, window, cx| {
         app.desktop_workspace.sessions.remove(&(workspace.id.clone(), b.id.clone()));
         app.expand_desktop_project_area(b.id.clone(), window, cx);
@@ -223,7 +223,7 @@ fn desktop_project_dock_navigates_only_the_current_workspace() {
         app.expand_desktop_project_area(a.id.clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let overview = cx
         .debug_bounds("toolbar-project-overview")
         .expect("展开项目后应有总览入口");

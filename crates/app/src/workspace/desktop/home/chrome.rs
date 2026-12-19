@@ -103,6 +103,7 @@ impl MultisoulApp {
                         linear_color_stop(rgba(0x6fd3e8ff), 1.0),
                     ))
                     .shadow(vec![gpui::BoxShadow {
+                        inset: false,
                         color: rgba(0x8e7cf824).into(),
                         offset: gpui::point(px(0.0), px(0.0)),
                         blur_radius: px(0.0),
