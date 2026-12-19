@@ -68,6 +68,7 @@ Workspace 分层：
 - **本地 hook 可安装**：运行 `bash scripts/install-git-hooks.sh` 后，原生 pre-commit 会跑 staged 约束和轻量 Rust 检查。
 - **`dev` 合并门禁**：所有变更必须通过 PR 合并到 `dev`；合并前必须确认 PR 最新提交的 CI（含 `rust checks`）已全部完成并通过，禁止直接推送、绕过 CI 或使用管理员权限强制合并。
 - **禁止在主目录 `dev` 上直接改代码**：主仓库目录只保持干净的 `dev` 检出；任何修改（含文档）先 `git worktree add -b <type>/<topic>-<date> ../<dir> dev`，在 worktree 分支开发并通过 PR 合并；不要用 `git stash` 在 worktree 间搬运改动。
+- **多 worktree 构建走串行共享缓存**：多 worktree 开发时，先完成代码修改与零产物静态检查（`cargo fmt --check`、`scripts/check-*.sh/py`）；域层纯 Rust TDD 聚焦单测及重型检查/构建/提交验证均优先经 `python3 scripts/task-build-cache.py shared -- <check|test|clippy|build ...>` 串行复用外置共享槽（自动关闭增量，切换 worktree 时清理 workspace 与变更的 `vendor/` 产物防假通过，`.githooks/pre-commit` 默认已接入）；定期用 `python3 scripts/task-build-cache.py gc --apply` 回收超额槽与孤儿任务缓存。真实桌面 E2E 仍按固定工作树 `target/` 契约执行；完整工作模式见 [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)。
 - **Agent 不得绕过提交验证**：禁止 `git commit --no-verify`、`git commit -n` 及关闭/替换 hook；完整规则与按范围提速流程见 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md)。
 - **写代码前先 TDD**：新功能或 bugfix 先补能失败的聚焦测试，再实现。
 - **测试目录按 crate 维护**：大型独立单元测试放 `crates/<crate>/tests/unit/` 并从源码模块用 `#[path]` 挂载；集成测试放 `crates/<crate>/tests/*.rs`；crate 专用 helper 放 `crates/<crate>/tests/support/`。
@@ -143,7 +144,7 @@ Workspace 分层：
 | 卡片 RuntimeEvent 扩展 | [`docs/references/card-runtime-events.md`](docs/references/card-runtime-events.md) |
 | 机械化约束（lint 脚本） | [`docs/quality/mechanized-constraints.md`](docs/quality/mechanized-constraints.md) |
 | Agent 执行分级与提交完整性 | [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md) |
-| 临时任务独立构建、验收后缓存回收与 E2E 边界 | [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口 `scripts/task-build-cache.py` |
+| 多 worktree 串行共享缓存、临时独立构建、回收与 E2E 边界 | [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口 `scripts/task-build-cache.py` |
 | 历史 SDD 施工记录 | [`.superpowers/sdd/progress.md`](.superpowers/sdd/progress.md) |
 
 ## 5. 改完代码必跑的验证
@@ -182,6 +183,8 @@ Workspace 分层：
 
 ```bash
 cargo run -p app
+python3 scripts/task-build-cache.py shared -- check -p app
+python3 scripts/task-build-cache.py gc --apply
 cargo test -p canvas -p terminal -p runtime -p storage -p model_store -p tts
 cargo test --workspace
 cargo check -p app
