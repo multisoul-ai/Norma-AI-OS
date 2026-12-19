@@ -25,7 +25,11 @@ staged_rust=$(
 
 if [ -n "$staged_rust" ]; then
   echo "[pre-commit] checking Rust resource ownership..."
-  cargo clippy --workspace --lib --bins --quiet -- -D clippy::zombie_processes -D clippy::mem_forget
+  if [ "${NORMA_PRECOMMIT_LOCAL_TARGET:-0}" = "1" ] || [ ! -f "scripts/task-build-cache.py" ] || ! grep -q '"shared"' scripts/task-build-cache.py; then
+    cargo clippy --workspace --lib --bins --quiet -- -D clippy::zombie_processes -D clippy::mem_forget
+  else
+    python3 scripts/task-build-cache.py shared -- clippy --workspace --lib --bins --quiet -- -D clippy::zombie_processes -D clippy::mem_forget
+  fi
 
   echo "[pre-commit] running cargo fmt --check..."
   cargo fmt --check

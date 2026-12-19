@@ -210,7 +210,7 @@ Follow the project test comment and assertion rules in [`docs/quality/test-requi
 
 Choose the smallest sufficient implementation and verification flow from [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md). Apply its commit/merge and evidence-reuse rules before invoking implementation/review skills or expanding validation; cross-crate files in a merge alone do not trigger full-suite validation.
 
-临时任务独立构建、验收后缓存回收与 E2E 边界见 [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口为 `scripts/task-build-cache.py`。
+多 worktree 串行共享缓存（`shared`/`gc`）、临时独立构建（`run`/`finish`）与 E2E 边界见 [`docs/references/task-build-cache.md`](docs/references/task-build-cache.md)，入口为 `scripts/task-build-cache.py`（`.githooks/pre-commit` 默认已接入 `shared`）。
 
 进行代码 review 时必须使用独立 subagent 做对抗式审查：主动寻找反例、遗漏和测试假阳性，主 Agent 核验发现及证据；触发条件与范围见 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md)。
 
