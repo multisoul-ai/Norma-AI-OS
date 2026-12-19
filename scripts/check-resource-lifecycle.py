@@ -11,51 +11,17 @@ import re
 import subprocess
 from pathlib import Path
 
+from rust_tokens import rust_tokens
+
 
 DISPLAY_LINK = "vendor/gpui-0.2.2/src/platform/mac/display_link.rs"
-
-
-def tokens(source):
-    """Skip Rust comments; preserve strings as indivisible tokens (including raw strings)."""
-    result = []
-    i = 0
-    while i < len(source):
-        if source[i].isspace():
-            i += 1
-        elif source.startswith("//", i):
-            end = source.find("\n", i)
-            i = len(source) if end == -1 else end
-        elif source.startswith("/*", i):
-            depth = 1
-            i += 2
-            while i < len(source) and depth:
-                if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        else:
-            raw = re.match(r'(?:br|cr|r)(#*)"', source[i:])
-            if raw:
-                end_marker = '"' + raw[1]
-                end = source.find(end_marker, i + raw.end())
-                end = len(source) if end == -1 else end + len(end_marker)
-            else:
-                match = re.match(r'''(?:b|c)?"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'|[A-Za-z_][A-Za-z_0-9]*|::|[^\s]''', source[i:])
-                end = i + len(match[0])
-            result.append(source[i:end])
-            i = end
-    return result
 
 
 def check_source(path, source):
     display_link = path.startswith("vendor/gpui-0.2.2/src/platform/mac/display_link")
     if not display_link and not ("Command" in source and "open" in source):
         return []
-    code = tokens(source)
+    code = [token for _, token in rust_tokens(source) if not token.startswith("//")]
     # Raw and ordinary literals denote the same executable.
     code = [re.sub(r'^r(#+)?"(.*)"\1?$', r'"\2"', item, flags=re.S) if item.startswith('r') else item for item in code]
     code = ['"<literal>"' if re.match(r'^(?:br|cr|b|c)?"|^(?:br|cr)#', item)
