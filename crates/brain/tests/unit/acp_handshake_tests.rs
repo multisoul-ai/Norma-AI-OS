@@ -140,3 +140,140 @@ fn codex_staff_closes_session_when_required_mode_is_rejected() {
         assert!(staff.closed, "应关闭已创建的会话，避免在共用连接上残留");
     }
 }
+
+struct AntigravityRpc {
+    mode: Option<Value>,
+    configs: Vec<(String, Value)>,
+    reject_thought_level: bool,
+    reject_mode: bool,
+    close_on_config: bool,
+    next: Option<Incoming>,
+}
+
+impl AntigravityRpc {
+    fn new(reject_thought_level: bool) -> Self {
+        Self {
+            mode: None,
+            configs: Vec::new(),
+            reject_thought_level,
+            reject_mode: false,
+            close_on_config: false,
+            next: None,
+        }
+    }
+}
+
+impl Rpc for AntigravityRpc {
+    fn send_request(&mut self, method: &str, params: Value) -> io::Result<u64> {
+        if self.close_on_config && method == "session/set_config_option" {
+            self.next = None;
+            return Ok(1);
+        }
+        let result = match method {
+            "initialize" => Ok(json!({})),
+            "session/new" => Ok(json!({"sessionId": "agy-session"})),
+            "session/set_mode" => {
+                self.mode = Some(params["modeId"].clone());
+                if self.reject_mode {
+                    Err(json!({"code": -32602, "message": "Invalid mode"}))
+                } else {
+                    Ok(json!({}))
+                }
+            }
+            "session/set_config_option" => {
+                let id = params["configId"].as_str().unwrap_or_default().to_string();
+                let val = params["value"].clone();
+                self.configs.push((id.clone(), val));
+                if self.reject_thought_level && id == "thought_level" {
+                    Err(json!({"code": -32602, "message": "Thinking level not offered"}))
+                } else {
+                    Ok(json!({}))
+                }
+            }
+            _ => panic!("unexpected antigravity handshake request {method}"),
+        };
+        self.next = Some(Incoming::Response { id: 1, result });
+        Ok(1)
+    }
+
+    fn respond(&mut self, _: &Value, _: Value) -> io::Result<()> {
+        unreachable!("the fixture does not issue requests")
+    }
+
+    fn respond_error(&mut self, _: &Value, _: i64, _: &str) -> io::Result<()> {
+        unreachable!("the fixture does not issue requests")
+    }
+
+    fn recv(&mut self, _: Duration) -> Result<Incoming, RecvTimeoutError> {
+        self.next.take().ok_or(RecvTimeoutError::Disconnected)
+    }
+}
+
+/// 场景：Antigravity 握手须按先 model 后 thought_level 的顺序设置，且不支持思考等级的模型报错时握手仍继续。
+/// 数据构造：两个 AntigravityRpc 假连接，分别接受和拒绝 thought_level；SessionOptions 指定模型与 effort。
+/// 执行过程：分别运行 handshake。
+/// 预期结果：
+///   - 正断言：mode 设为 default；先发 model 再发 thought_level（不发 reasoning_effort）；拒绝 thought_level 时仍成功返回会话
+///   - 负断言：不能发送 Codex 专用的 reasoning_effort 或 collaboration_mode
+#[test]
+fn antigravity_handshake_sets_default_mode_model_and_thought_level() {
+    let opts = SessionOptions {
+        kind: BackendKind::Antigravity,
+        program: "agy".into(),
+        args: vec!["acp".into()],
+        cwd: "/tmp".into(),
+        env: vec![],
+        meta: None,
+        mode: session_mode(BackendKind::Antigravity).map(str::to_owned),
+        model: Some("gemini-4-hydrogen".into()),
+        effort: Some("low".into()),
+        handshake_timeout: Duration::from_secs(1),
+        staff_shell: Some("/tmp/norma".into()),
+    };
+    let cancel = AtomicBool::new(false);
+    let mut normal = AntigravityRpc::new(false);
+    let (sid, _) = handshake(&mut normal, &opts, &cancel, true, true, &mut || {})
+        .expect("normal antigravity handshake");
+    assert_eq!(sid, "agy-session", "应返回会话 id");
+    assert_eq!(
+        normal.mode,
+        Some(json!("default")),
+        "应显式设为 default 模式"
+    );
+    assert_eq!(
+        normal.configs,
+        vec![
+            ("model".into(), json!("gemini-4-hydrogen")),
+            ("thought_level".into(), json!("low")),
+        ],
+        "应先设 model 再设 thought_level，且不发 reasoning_effort"
+    );
+
+    let mut orchestrator = AntigravityRpc::new(true);
+    let (sid2, _) = handshake(&mut orchestrator, &opts, &cancel, true, true, &mut || {})
+        .expect("thought_level 被拒绝时握手仍应成功");
+    assert_eq!(
+        sid2, "agy-session",
+        "thought_level 不支持时不应中断会话创建"
+    );
+
+    let mut bad_mode = AntigravityRpc::new(false);
+    bad_mode.reject_mode = true;
+    assert!(
+        matches!(
+            handshake(&mut bad_mode, &opts, &cancel, true, true, &mut || {}),
+            Err(crate::acp::client::AcpError::Remote(_))
+        ),
+        "Antigravity 幕僚 set_mode 失败必须中止握手，不得降级放行"
+    );
+
+    let mut closed = AntigravityRpc::new(false);
+    closed.close_on_config = true;
+    assert!(
+        matches!(
+            handshake(&mut closed, &opts, &cancel, true, true, &mut || {}),
+            Err(crate::acp::client::AcpError::Closed)
+        ),
+        "握手期间适配器断开连接不得被吞掉"
+    );
+}

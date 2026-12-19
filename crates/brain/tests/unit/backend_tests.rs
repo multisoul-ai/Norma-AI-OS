@@ -55,6 +55,78 @@ fn fake_opencode(dir: &Path, version: &str) {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// 写一个按 `acp --help` 真实输出决定是否支持 ACP 的假 agy 可执行文件。
+/// 真实旧版 `agy` 对未知子命令 + `--help` 也会以退出码 0 打印顶层 `Usage of agy:`。
+fn fake_agy(dir: &Path, supports_acp: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("agy");
+    let body = if supports_acp {
+        "#!/bin/sh\n[ \"$1\" = \"acp\" ] && [ \"$2\" = \"--help\" ] && printf 'Usage: agy acp [flags]\\n\\nStart the Agent Client Protocol (ACP) stdio server\\n' && exit 0\nexit 1\n"
+    } else {
+        "#!/bin/sh\nprintf 'Usage of agy:\\n  --model\\n'\nexit 0\n"
+    };
+    fs::write(&path, body).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// 场景：旧版 agy 对 `acp --help` 打印顶层帮助并返回 exit 0 时，不能误判或遮住后面的新版；
+/// 挂起的假 agy 也必须在限时内中止并返回 false，避免阻塞大脑初始化。
+///
+/// 数据构造：不支持 acp 但 exit 0 的旧 agy、支持 acp 的新 agy、以及 `sleep 30` 挂起脚本。
+/// 执行过程：分别对「旧+新」「仅旧」调用 detect，并对挂起脚本以 300ms 上限调用 agy_supports_acp_within。
+/// 预期结果：旧+新选中新版且 args=["acp"]；仅旧检测为空；挂起脚本在限时附近返回 false。
+#[test]
+fn antigravity_detection_requires_acp_subcommand_and_skips_shadowing_old_binary() {
+    use std::os::unix::fs::PermissionsExt;
+    let adapters = tempfile::tempdir().unwrap();
+    let (old, new, hang) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    fake_agy(old.path(), false);
+    fake_agy(new.path(), true);
+    let found = detect(
+        adapters.path(),
+        &[old.path().to_path_buf(), new.path().to_path_buf()],
+    );
+    assert_eq!(found.len(), 1, "应检测到一个支持 ACP 的 Antigravity CLI");
+    assert_eq!(
+        found[0].kind,
+        BackendKind::Antigravity,
+        "检测到的后端应为 Antigravity"
+    );
+    assert_eq!(
+        found[0].program,
+        new.path().join("agy"),
+        "应跳过前面只打印顶层帮助（即使 exit 0）的旧版本并选中后面的新版"
+    );
+    assert_eq!(
+        found[0].args,
+        vec!["acp".to_string()],
+        "Antigravity 必须以 acp 子命令启动"
+    );
+    let only_old = detect(adapters.path(), &[old.path().to_path_buf()]);
+    assert!(
+        only_old.is_empty(),
+        "对 acp --help 仅回退打印顶层帮助的旧版 agy 不能作为后端"
+    );
+    let hang_bin = hang.path().join("agy");
+    // 两条命令使 `/bin/sh` fork 出孙进程 `sleep 30`，验证孙进程不会阻塞超时返回。
+    fs::write(&hang_bin, "#!/bin/sh\nsleep 30\necho done\n").unwrap();
+    fs::set_permissions(&hang_bin, fs::Permissions::from_mode(0o755)).unwrap();
+    let started = std::time::Instant::now();
+    assert!(
+        !agy_supports_acp_within(&hang_bin, std::time::Duration::from_millis(300)),
+        "fork 孙进程挂起的 agy 必须判为不支持 ACP"
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(3),
+        "挂起检测必须在限时内中止且不被孙进程拖死，实际 {:?}",
+        started.elapsed()
+    );
+}
+
 /// OpenCode 1.x 没有原生问答（`elicitation/create`），PATH 里排在前面的旧版不能遮住新版。
 ///
 /// 数据构造：PATH 先放 1.19.3（nvm），后放 2.1.3（homebrew）。
@@ -132,7 +204,11 @@ fn strategies_map_to_models() {
         (speed.main.as_deref(), speed.approval.as_deref()),
         (Some("haiku"), Some("haiku"))
     );
-    for kind in [BackendKind::Codex, BackendKind::OpenCode] {
+    for kind in [
+        BackendKind::Codex,
+        BackendKind::OpenCode,
+        BackendKind::Antigravity,
+    ] {
         assert_eq!(
             models_for(kind, Strategy::Quality),
             Models {
@@ -179,6 +255,19 @@ fn claude_sessions_ignore_user_settings() {
         session_mode(BackendKind::OpenCode).is_none(),
         "OpenCode 应沿用适配器自己的模式"
     );
+    assert_eq!(
+        session_mode(BackendKind::Antigravity),
+        Some("default"),
+        "Antigravity 会话应使用 default 模式"
+    );
+    assert!(
+        session_meta(BackendKind::Antigravity, None, true).is_none(),
+        "Antigravity 不使用 Claude 专用的 session_meta"
+    );
+    assert!(
+        shared_staff_meta(BackendKind::Antigravity, None, "tok").is_none(),
+        "Antigravity 不走共用连接，没有 shared_staff_meta"
+    );
 }
 
 /// 场景：Codex 会话请求已验证的 ACP 模式，允许写入工作区。
@@ -218,6 +307,26 @@ fn codex_strategy_maps_to_reasoning_effort() {
     assert_eq!(
         effort_for(BackendKind::OpenCode, Strategy::Auto, true),
         None
+    );
+    assert_eq!(
+        effort_for(BackendKind::Antigravity, Strategy::Speed, true),
+        Some("low"),
+        "Antigravity 速度优先主会话为 low"
+    );
+    assert_eq!(
+        effort_for(BackendKind::Antigravity, Strategy::Auto, true),
+        Some("medium"),
+        "Antigravity 自动策略主会话为 medium"
+    );
+    assert_eq!(
+        effort_for(BackendKind::Antigravity, Strategy::Quality, true),
+        Some("high"),
+        "Antigravity 质量优先主会话为 high"
+    );
+    assert_eq!(
+        effort_for(BackendKind::Antigravity, Strategy::Quality, false),
+        Some("low"),
+        "Antigravity 审批会话始终 low"
     );
 }
 

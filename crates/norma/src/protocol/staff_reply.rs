@@ -361,7 +361,7 @@ fn tool_detail(input: Option<&str>, path: Option<&str>) -> Option<String> {
     let raw = path
         .filter(|path| !path.is_empty())
         .map(str::to_owned)
-        .or_else(|| field(&["file_path", "path", "filePath", "notebook_path"]))
+        .or_else(|| field(&["file_path", "path", "filePath", "notebook_path", "Path"]))
         .or_else(|| command_of(input?).and_then(|command| command_target(&command)))?;
     Some(shorten(&raw))
 }
@@ -420,7 +420,11 @@ fn shorten(raw: &str) -> String {
 /// ACP 的 `rawInput` 里的命令：字符串，或拆开的字符串数组。
 fn command_of(input: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(input).ok()?;
-    match value.get("command")? {
+    match value
+        .get("command")
+        .filter(|value| !value.is_null())
+        .or_else(|| value.get("CommandLine"))?
+    {
         serde_json::Value::String(command) => Some(command.clone()),
         serde_json::Value::Array(parts) => Some(
             parts

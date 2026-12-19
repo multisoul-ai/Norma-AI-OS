@@ -20,6 +20,15 @@ fn opencode_native_question_reaches_card_and_resumes_from_user_message() {
     concurrent_questions(BackendKind::OpenCode, "opencode", false);
 }
 
+/// 场景：Antigravity 原生 ask_question 的 q1/q1_other 表单必须进入卡片，回答在下一轮用户消息中续接。
+/// 数据构造：安装版 Antigravity 1.6.1 抓包，经真实 stdio 同时发送两张表单；隔离 HOME 防止写入用户目录。
+/// 执行过程：启动 Antigravity 幕僚任务、回答第一题并跳过第二题，再进入下一轮。
+/// 预期结果：两卡及时发布；原工具只收到 decline，答案 Dark 在下一轮用户消息中出现。
+#[test]
+fn antigravity_native_question_reaches_card_and_resumes_from_user_message() {
+    concurrent_questions(BackendKind::Antigravity, "antigravity", false);
+}
+
 fn concurrent_questions(kind: BackendKind, provider: &str, pause: bool) {
     let root = tempfile::tempdir().expect("root");
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -51,6 +60,7 @@ fn concurrent_questions(kind: BackendKind, provider: &str, pause: bool) {
             "CLAUDE_CONFIG_DIR".into(),
             root.path().display().to_string(),
         ),
+        ("HOME".into(), root.path().display().to_string()),
         (
             "FAKE_QUESTION_FIXTURES".into(),
             manifest.join("tests/fixtures/staff").display().to_string(),
@@ -122,6 +132,14 @@ fn concurrent_questions(kind: BackendKind, provider: &str, pause: bool) {
         }
     }
     service.shutdown();
+    if kind == BackendKind::Antigravity {
+        assert!(
+            root.path()
+                .join(".gemini/antigravity-cli/norma-staff/settings.json")
+                .is_file(),
+            "Antigravity 幕僚启动后必须在隔离 HOME 下生成 norma-staff/settings.json"
+        );
+    }
     assert!(
         pending.is_some(),
         "并发两题必须在任何回答前全部发布，不能被首题阻塞"

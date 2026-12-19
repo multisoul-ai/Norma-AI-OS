@@ -1,5 +1,5 @@
 //! 主会话和审批会话的权限请求直接放行。幕僚会话只放行 `norma brain` 和项目内 Read。
-use super::staff_shell::{command_text, read_inside_project, staff_command_allowed};
+use super::staff_shell::{staff_command_allowed, staff_read_allowed};
 use super::{
     client::AcpError,
     trace::{ToolTrace, TraceItem, TraceKind},
@@ -27,22 +27,25 @@ pub(super) fn answer(
     let raw = &call["rawInput"];
     let wanted = raw["command"]
         .as_str()
+        .or_else(|| raw["CommandLine"].as_str())
         .or_else(|| raw["file_path"].as_str())
         .or_else(|| raw["path"].as_str())
+        .or_else(|| raw["Path"].as_str())
         .unwrap_or_default();
     let tool = call["name"]
         .as_str()
         .or(call["kind"].as_str())
         .unwrap_or("tool");
-    let codex_staff = staff.is_some() && backend == BackendKind::Codex;
+    let single_use_staff =
+        staff.is_some() && matches!(backend, BackendKind::Codex | BackendKind::Antigravity);
     let allowed = staff.is_none_or(|(norma_bin, cwd)| staff_allows(tool, raw, norma_bin, cwd));
-    let allow_kinds: &[&str] = if codex_staff {
+    let allow_kinds: &[&str] = if single_use_staff {
         &["allow_once"]
     } else {
         &["allow_once", "allow_always"]
     };
     let approval = allowed.then(|| pick_kind(params, allow_kinds)).flatten();
-    let allowed = allowed && (!codex_staff || approval.is_some());
+    let allowed = allowed && (!single_use_staff || approval.is_some());
     let mut item = TraceItem::new(
         TraceKind::Permission,
         if allowed {
@@ -83,15 +86,11 @@ pub(super) fn answer(
 }
 
 fn staff_allows(tool: &str, raw: &Value, norma_bin: &Path, cwd: &Path) -> bool {
-    if command_text(raw).is_some() || is_shell(tool) {
+    if is_shell(tool) {
         return staff_command_allowed(raw, norma_bin);
     }
     if is_read(tool) {
-        let path = raw["file_path"]
-            .as_str()
-            .or_else(|| raw["path"].as_str())
-            .unwrap_or("");
-        return read_inside_project(path, cwd);
+        return staff_read_allowed(raw, cwd);
     }
     false
 }
@@ -99,12 +98,15 @@ fn staff_allows(tool: &str, raw: &Value, norma_bin: &Path, cwd: &Path) -> bool {
 fn is_shell(tool: &str) -> bool {
     matches!(
         tool.to_ascii_lowercase().as_str(),
-        "bash" | "execute" | "terminal" | "powershell"
+        "bash" | "execute" | "terminal" | "powershell" | "run_command"
     )
 }
 
 fn is_read(tool: &str) -> bool {
-    tool.eq_ignore_ascii_case("read") || tool.eq_ignore_ascii_case("read file")
+    matches!(
+        tool.to_ascii_lowercase().as_str(),
+        "read" | "read file" | "read_file"
+    )
 }
 
 /// 按 kind 的优先顺序选适配器给出的选项。

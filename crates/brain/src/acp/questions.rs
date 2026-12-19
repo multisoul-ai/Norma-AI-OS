@@ -131,6 +131,21 @@ fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
             value["_meta"]["codex"]["isOther"].is_boolean() || native_index(key).is_some()
         })
         .collect();
+    // 拒绝含未知非伴随键的表单（例如同时含 q1 与 api_token 的普通 MCP 授权表单）。
+    let known_question = |key: &str| fields.iter().any(|(q, _)| q.as_str() == key);
+    if properties.iter().any(|(key, value)| {
+        if known_question(key) {
+            return false;
+        }
+        let codex_note = value["_meta"]["codex"]["role"].as_str() == Some("user_note");
+        let companion = key
+            .strip_suffix("_custom")
+            .or_else(|| key.strip_suffix("_other"))
+            .is_some_and(known_question);
+        !codex_note && !companion
+    }) {
+        return None;
+    }
     fields.sort_by_key(|(key, _)| native_index(key).unwrap_or(0));
     let count = fields.len();
     let items: Vec<_> = fields
@@ -143,13 +158,17 @@ fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
             } else {
                 &field["oneOf"]
             };
+            let free_text =
+                field["type"] == "string" && choices.as_array().is_none_or(Vec::is_empty);
             let allow_custom = if codex {
                 field["_meta"]["codex"]["isOther"]
                     .as_bool()
                     .unwrap_or(false)
-                    || (field["type"] == "string" && choices.as_array().is_none_or(Vec::is_empty))
+                    || free_text
             } else {
                 properties.contains_key(&format!("{key}_custom"))
+                    || properties.contains_key(&format!("{key}_other"))
+                    || free_text
             };
             let options = choices
                 .as_array()
@@ -169,13 +188,11 @@ fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
                 })
                 .collect();
             let prompt = if codex {
-                field["title"].as_str()
+                non_empty(&field["title"])
             } else if count == 1 && key.starts_with("question_") {
-                params["message"].as_str()
+                non_empty(&params["message"])
             } else {
-                field["description"]
-                    .as_str()
-                    .or_else(|| field["title"].as_str())
+                non_empty(&field["description"]).or_else(|| non_empty(&field["title"]))
             };
             QuestionItem {
                 key: key.clone(),
@@ -194,11 +211,18 @@ fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
     Some(items)
 }
 
+fn non_empty(value: &Value) -> Option<&str> {
+    value.as_str().filter(|text| !text.trim().is_empty())
+}
+
 fn native_index(key: &str) -> Option<usize> {
-    key.strip_prefix("question_")
-        .or_else(|| key.strip_prefix('q'))?
-        .parse()
-        .ok()
+    let digits = key
+        .strip_prefix("question_")
+        .or_else(|| key.strip_prefix('q'))?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 #[cfg(test)]

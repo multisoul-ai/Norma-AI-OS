@@ -2,24 +2,68 @@
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 
-/// 拆开 `rawInput` 后，命令必须是 `norma_bin brain ...`，且不能带 shell 复合语法。
+/// 拆开 `rawInput` 后，所有存在的命令字段都必须是合法的 `norma_bin brain ...`，
+/// 防止携带多个命令字段（如同时传 `command` 与 `CommandLine`）走私越权命令。
 pub fn staff_command_allowed(raw_input: &Value, norma_bin: &Path) -> bool {
-    raw_input["additionalPermissions"].is_null()
-        && raw_input["url"].is_null()
-        && command_text(raw_input).is_some_and(|command| command_allowed(&command, norma_bin))
+    if !raw_input["additionalPermissions"].is_null() || !raw_input["url"].is_null() {
+        return false;
+    }
+    let Some(commands) = all_commands(raw_input) else {
+        return false;
+    };
+    !commands.is_empty()
+        && commands
+            .iter()
+            .all(|command| command_allowed(command, norma_bin))
 }
 
-pub(super) fn command_text(raw_input: &Value) -> Option<String> {
-    let command = if raw_input.get("command").is_some() {
-        &raw_input["command"]
-    } else {
-        raw_input
+/// 检查 `rawInput` 中所有存在的读路径字段，全部必须落在项目目录内。
+pub(super) fn staff_read_allowed(raw_input: &Value, cwd: &Path) -> bool {
+    let Some(object) = raw_input.as_object() else {
+        return false;
     };
-    command
-        .as_str()
-        .or_else(|| command["normaShellCommand"].as_str())
-        .or_else(|| raw_input["normaShellCommand"].as_str())
-        .map(str::to_owned)
+    let mut found = false;
+    for key in ["file_path", "path", "Path", "filePath", "notebook_path"] {
+        let Some(value) = object.get(key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let Some(path) = value.as_str() else {
+            return false;
+        };
+        if !read_inside_project(path, cwd) {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
+fn all_commands(raw_input: &Value) -> Option<Vec<&str>> {
+    if let Some(text) = raw_input.as_str() {
+        return Some(vec![text]);
+    }
+    let object = raw_input.as_object()?;
+    let mut out = Vec::new();
+    for key in ["command", "normaShellCommand", "CommandLine"] {
+        let Some(value) = object.get(key) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let text = if key == "command" {
+            value
+                .as_str()
+                .or_else(|| value.get("normaShellCommand").and_then(Value::as_str))?
+        } else {
+            value.as_str()?
+        };
+        out.push(text);
+    }
+    Some(out)
 }
 
 pub(super) fn command_allowed(command: &str, norma_bin: &Path) -> bool {
@@ -36,9 +80,10 @@ pub(super) fn command_allowed(command: &str, norma_bin: &Path) -> bool {
         && argv.get(1).is_some_and(|arg| arg == "brain")
 }
 
-/// 项目外的 Read 拒绝。相对路径先按工作目录展开，`..` 先折掉再比较。
+/// 项目外的 Read 拒绝。`cwd` 必须为绝对路径；若 `cwd` 实际存在，按 POSIX 语义逐段展开
+/// 符号链接再处理 `..`，防止 `link/../outside` 在词法折叠时绕过目录边界，也阻止越界符号链接 fail-open。
 pub(super) fn read_inside_project(path: &str, cwd: &Path) -> bool {
-    if path.is_empty() || path.contains('\0') {
+    if path.is_empty() || path.contains('\0') || !cwd.is_absolute() {
         return false;
     }
     let joined = if Path::new(path).is_absolute() {
@@ -46,9 +91,62 @@ pub(super) fn read_inside_project(path: &str, cwd: &Path) -> bool {
     } else {
         cwd.join(path)
     };
-    let cwd = lexical(cwd);
-    let full = lexical(&joined);
-    full.starts_with(&cwd)
+    if let Ok(real_cwd) = cwd.canonicalize() {
+        let Some(real_full) = resolve_real_path(&joined) else {
+            return false;
+        };
+        return real_full.starts_with(&real_cwd);
+    }
+    lexical(&joined).starts_with(lexical(cwd))
+}
+
+/// 逐段解析真实路径：先展开已存在的符号链接，再在真实路径上应用 `..`。
+/// 遇到悬空符号链接或无权限目录一律返回 `None`（fail-closed）。
+fn resolve_real_path(path: &Path) -> Option<PathBuf> {
+    if let Ok(real) = path.canonicalize() {
+        return Some(real);
+    }
+    let mut resolved = PathBuf::new();
+    let mut missing = false;
+    for part in path.components() {
+        match part {
+            Component::Prefix(prefix) => resolved.push(prefix.as_os_str()),
+            Component::RootDir => resolved.push(part.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !missing {
+                    let meta = std::fs::symlink_metadata(&resolved).ok()?;
+                    if meta.file_type().is_symlink() {
+                        return None;
+                    }
+                }
+                resolved.pop();
+                if missing && std::fs::symlink_metadata(&resolved).is_ok() {
+                    resolved = resolved.canonicalize().ok()?;
+                    missing = false;
+                }
+            }
+            Component::Normal(name) => {
+                resolved.push(name);
+                if missing {
+                    continue;
+                }
+                match resolved.canonicalize() {
+                    Ok(real) => resolved = real,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        if std::fs::symlink_metadata(&resolved)
+                            .is_ok_and(|meta| meta.file_type().is_symlink())
+                        {
+                            return None;
+                        }
+                        missing = true;
+                    }
+                    Err(_) => return None,
+                }
+            }
+        }
+    }
+    Some(resolved)
 }
 
 fn peel_shell(command: &str) -> Option<String> {

@@ -26,12 +26,15 @@ while True:
         assert 'form' in message['params']['clientCapabilities'].get('elicitation', {})
         result = {'protocolVersion': 1, 'agentCapabilities': {}}
     elif method == 'session/new':
-        if os.environ.get('FAKE_QUESTION_FIRST', 'claude') == 'claude':
+        provider = os.environ.get('FAKE_QUESTION_FIRST', 'claude')
+        if provider == 'claude':
             options = message['params']['_meta']['claudeCode']['options']
             assert options['tools'] == ['Bash', 'Read'], options
             permissions = options['settings']['permissions']
             assert permissions['ask'] == ['Bash'], permissions
             assert permissions['blockReadsOutsideWorkingDirectories'] is True
+        elif provider == 'antigravity':
+            assert '--cli_dir_name' in sys.argv and 'norma-staff' in sys.argv, sys.argv
         result = {'sessionId': 'staff-session'}
     elif method == 'session/prompt':
         text = ''.join(part.get('text', '') for part in message['params']['prompt'])
@@ -49,8 +52,10 @@ while True:
         if not task['questions']:
             fixtures = pathlib.Path(os.environ['FAKE_QUESTION_FIXTURES'])
             if os.environ.get('FAKE_QUESTION_PAUSE') == '1': time.sleep(.02)
-            for index, provider in enumerate([os.environ.get('FAKE_QUESTION_FIRST', 'claude'), 'codex']):
-                request = json.loads((fixtures / (provider + '-question.json')).read_text())
+            first = os.environ.get('FAKE_QUESTION_FIRST', 'claude')
+            second = 'antigravity-multiple' if first == 'antigravity' else 'codex-question'
+            for index, stem in enumerate([first + '-question', second]):
+                request = json.loads((fixtures / (stem + '.json')).read_text())
                 request['id'] = 100 + index
                 request['params']['toolCallId'] += str(index)
                 send(request)
