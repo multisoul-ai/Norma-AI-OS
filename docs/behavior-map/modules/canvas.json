@@ -4,10 +4,12 @@
   "summary": "卡片分屏与间距调整、删卡补位、CLI 内容展示布局、运行特效、命令 Dock 及左右抽屉占位",
   "code_paths": [
     "crates/canvas/",
+    "crates/runtime/src/split_flow.rs",
     "crates/app/src/canvas/",
     "crates/app/src/app/canvas_surface.rs",
     "crates/app/src/app/layout_actions.rs",
     "crates/app/src/app/layout_menu.rs",
+    "crates/app/src/app/split_picker/",
     "crates/app/src/app/command_dock/",
     "crates/app/src/app/presentation.rs",
     "crates/app/src/cards/run_effect/"
@@ -25,6 +27,21 @@
           "keywords": ["分屏", "panes", "间距", "spacing", "嵌套终端", "恢复网格"],
           "docs": [],
           "scenarios": ["canvas-card-panes"]
+        },
+        {
+          "id": "B-CANVAS-SPLIT-SHORTCUTS-01",
+          "title": "⌘R/⌘⇧R 左右与上下分屏预览、选卡浮层快捷创建智能体卡片与 ⌘1–9 兼容",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["分屏快捷键", "Cmd+R", "Cmd+Shift+R", "选卡浮层", "split picker", "Codex", "Claude Code"],
+          "docs": [
+            {
+              "path": "docs/references/keyboard-shortcuts.md",
+              "section": "2. 可配置 App 命令快捷键",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-split-shortcuts"]
         },
         {
           "id": "B-CANVAS-REFLOW-01",

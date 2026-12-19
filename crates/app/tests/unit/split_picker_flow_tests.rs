@@ -79,6 +79,7 @@ fn with_desktop_project_fixture(
 ///   4. 按 ⌘⇧R 进入向下分屏，再按裸数字 3 创建 Codex（X1）。
 ///   5. 断言左一右二嵌套布局（T1 左半、C1 右上、X1 右下），焦点切至 X1。
 ///   6. 非分屏态按 ⌘1 创建 T2，断言兼容原有顶层网格新建（T2 成为新 root，分屏子树保留）。
+///
 /// 预期结果：
 ///   - 正断言：四张卡片类型、几何位置、聚焦目标和 splits 关系全部符合预期。
 ///   - 负断言：普通 ⌘1 不应吞掉已有分屏，也不应误触发选卡浮层。
@@ -217,6 +218,7 @@ fn split_shortcut_creates_nested_claude_and_codex_while_preserving_cmd_123() {
 /// 执行过程：
 ///   1. ⌘1 建卡并聚焦。
 ///   2. ⌘R 打开向右分屏 → ⌘⇧R 切换为向下分屏 → Esc 取消。
+///
 /// 预期结果：
 ///   - 正断言：切方向后模式为 Down，Esc 后浮层关闭且卡片数仍为 1，焦点仍在原 Terminal。
 ///   - 负断言：原 Terminal 不应丢失聚焦（不能被 Esc 退焦），也不应新增卡片。
@@ -361,4 +363,52 @@ fn split_picker_honors_user_customized_agent_shortcut() {
             );
         });
     });
+}
+
+/// 场景：分屏快捷键默认绑定为 ⌘R / ⌘⇧R 并归类在 Layout 分组，避开 DeleteCard 的 ⌘D。
+/// 数据构造：使用默认偏好生成 effective_shortcuts 列表。
+/// 执行过程：查询 SplitRight 与 SplitDown 的默认键位、分组与可编辑标记。
+/// 预期结果：
+///   - 正断言：SplitRight=cmd-r、SplitDown=cmd-shift-r，均归属 settings.layout 且可编辑。
+///   - 负断言：两者均不得与 DeleteCard 的 cmd-d 冲突。
+#[test]
+fn split_shortcuts_default_to_cmd_r_and_cmd_shift_r_in_layout_category() {
+    let effective =
+        crate::shortcuts::effective_shortcuts(&crate::shortcuts::ShortcutPreferences::default());
+    let right = effective
+        .iter()
+        .find(|entry| entry.command == ShortcutCommandId::SplitRight)
+        .expect("SplitRight 应存在于有效快捷键表");
+    let down = effective
+        .iter()
+        .find(|entry| entry.command == ShortcutCommandId::SplitDown)
+        .expect("SplitDown 应存在于有效快捷键表");
+
+    assert_eq!(
+        right.current_keystroke.as_deref(),
+        Some("cmd-r"),
+        "Split Right 默认应使用 Cmd+R，避开已占用的 Cmd+D"
+    );
+    assert_eq!(
+        down.current_keystroke.as_deref(),
+        Some("cmd-shift-r"),
+        "Split Down 默认应使用 Cmd+Shift+R"
+    );
+    assert_eq!(
+        right.category, "settings.layout",
+        "Split Right 应归类在 Layout 分组"
+    );
+    assert_eq!(
+        down.category, "settings.layout",
+        "Split Down 应归类在 Layout 分组"
+    );
+    assert!(
+        right.editable && down.editable,
+        "分屏快捷键应支持在 Settings 中改键"
+    );
+    assert_ne!(
+        right.current_keystroke.as_deref(),
+        Some("cmd-d"),
+        "Split Right 不得与 DeleteCard 的 Cmd+D 冲突"
+    );
 }

@@ -69,6 +69,7 @@ fn catalog_order_matches_cmd_digit_slots_and_covers_all_agents() {
 ///   4. 再次 trigger_direction(Right) → 断言原地切回 Right 而非关闭。
 ///   5. 再按一次 trigger_direction(Right) → 断言同方向连按直接确认当前高亮的 Claude Code。
 ///   6. 打开后 cancel() → 断言退出待分屏态且保留 last_kind。
+///
 /// 预期结果：
 ///   - 正断言：状态流转、分屏目标、方向翻转与上次类型记忆完全一致。
 ///   - 负断言：切方向不会误触发创建；取消不会清空 last_kind。
