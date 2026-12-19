@@ -15,6 +15,10 @@ pub(super) fn pi_extension_path(home: &Path, agent_dir_env: Option<&str>) -> Pat
         .join(super::PI_EXTENSION_FILE_NAME)
 }
 
+pub(super) fn pi_extension_source() -> String {
+    super::path_convention::embed_prompt(PI_EXTENSION_SOURCE)
+}
+
 pub(super) fn install_pi_extension(path: &Path) -> Result<(), AgentHookError> {
     match fs::read_to_string(path) {
         Ok(source) if !has_pi_marker(&source) => {
@@ -30,10 +34,7 @@ pub(super) fn install_pi_extension(path: &Path) -> Result<(), AgentHookError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(AgentHookError::Io(error)),
     }
-    atomic_file::replace(
-        path,
-        super::path_convention::embed_prompt(PI_EXTENSION_SOURCE).as_bytes(),
-    )?;
+    atomic_file::replace(path, pi_extension_source().as_bytes())?;
     Ok(())
 }
 

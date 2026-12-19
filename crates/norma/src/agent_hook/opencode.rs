@@ -48,8 +48,11 @@ function toolName(value) {
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-// 子 Agent（task 工具）建的子会话：它的开始/空闲/结束不是这张卡片的回合。
+// 子 Agent（task 工具）建的子会话：它的开始/空闲/结束不是这张卡片的回合，
+// 但通过 SubagentStart / SubagentStop 记入工作账本，避免父会话先空闲时误报完成。
 const childSessions = new Set();
+const childParents = new Map();
+const activeChildSessions = new Set();
 const LIFECYCLE_EVENTS = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "StopFailure", "QuestionRequest", "QuestionSettled"]);
 
 async function postHook(providerEvent, sessionID, extra = {}) {
@@ -65,6 +68,8 @@ async function postHook(providerEvent, sessionID, extra = {}) {
     ...extra.raw_json,
     _norma_dispatch_id: process.env.NORMA_DISPATCH_ID,
   };
+  const controlRunId = stringValue(process.env.NORMA_CONTROL_RUN_ID);
+  if (controlRunId) rawJson._norma_control_run_id = controlRunId;
   if (extra.tool_name) rawJson.tool_name = extra.tool_name;
   if (extra.message) rawJson.message = extra.message;
   if (extra.prompt) rawJson.prompt = extra.prompt;
@@ -104,11 +109,21 @@ function payload(event) {
 }
 
 function sessionIdOf(data) {
-  return stringValue(data.sessionID) || stringValue(data.info?.id) || stringValue(data.part?.sessionID);
+  return (
+    stringValue(data.sessionID) ||
+    stringValue(data.session?.id) ||
+    stringValue(data.info?.id) ||
+    stringValue(data.part?.sessionID)
+  );
 }
 
 function parentIdOf(data) {
-  return stringValue(data.parentID) || stringValue(data.info?.parentID);
+  return (
+    stringValue(data.parentID) ||
+    stringValue(data.parent_id) ||
+    stringValue(data.session?.parentID) ||
+    stringValue(data.info?.parentID)
+  );
 }
 
 function errorText(error) {
@@ -140,12 +155,37 @@ export default {
       if (msgRoles.size > 200) msgRoles.delete(msgRoles.keys().next().value);
     }
 
+    async function emitSubagentStart(sessionID) {
+      if (!sessionID || !childSessions.has(sessionID) || activeChildSessions.has(sessionID)) return;
+      activeChildSessions.add(sessionID);
+      const parentID = childParents.get(sessionID);
+      await postHook("SubagentStart", sessionID, {
+        raw_json: parentID
+          ? { agent_id: sessionID, parent_session_id: parentID }
+          : { agent_id: sessionID },
+      });
+    }
+
+    async function emitSubagentStop(sessionID) {
+      if (!sessionID || !activeChildSessions.has(sessionID)) return;
+      activeChildSessions.delete(sessionID);
+      const parentID = childParents.get(sessionID);
+      await postHook("SubagentStop", sessionID, {
+        raw_json: parentID
+          ? { agent_id: sessionID, parent_session_id: parentID }
+          : { agent_id: sessionID },
+      });
+    }
+
     async function onEvent(event) {
       const type = event?.type;
       const data = payload(event);
       const sessionID = sessionIdOf(data);
       const parentID = parentIdOf(data);
-      if (sessionID && parentID) childSessions.add(sessionID);
+      if (sessionID && parentID) {
+        childSessions.add(sessionID);
+        childParents.set(sessionID, parentID);
+      }
 
       // OpenCode 2 的原生问题是 form，不是 1.19.3 的 GET /question。
       if (type === "form.created") {
@@ -161,6 +201,10 @@ export default {
 
       if (type === "session.created" || type === "session.forked") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStart(sessionID);
+          return;
+        }
         await postHook("SessionStart", sessionID, {
           raw_json: { cwd: data.location?.directory || data.info?.directory },
         });
@@ -169,35 +213,59 @@ export default {
 
       if (type === "session.deleted" || type === "session.archived") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStop(sessionID);
+          return;
+        }
         await postHook("SessionEnd", sessionID);
         return;
       }
 
       if (type === "session.updated" && data.info?.id && data.info?.time?.archived) {
+        if (childSessions.has(data.info.id)) {
+          await emitSubagentStop(data.info.id);
+          return;
+        }
         await postHook("SessionEnd", data.info.id);
         return;
       }
 
       if ((type === "session.status" && data.status?.type === "idle") || type === "session.idle") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStop(sessionID);
+          return;
+        }
         await postHook("Stop", sessionID);
         return;
       }
 
       if (type === "session.execution.started" || type === "session.step.started") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStart(sessionID);
+          return;
+        }
         await postHook("UserPromptSubmit", sessionID, {});
         return;
       }
 
       if (type === "session.execution.succeeded" || type === "session.execution.interrupted") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStop(sessionID);
+          return;
+        }
         await postHook("Stop", sessionID);
         return;
       }
 
       if (type === "session.execution.failed" || type === "session.error") {
         if (!sessionID) return;
+        if (childSessions.has(sessionID)) {
+          await emitSubagentStop(sessionID);
+          return;
+        }
         await postHook("StopFailure", sessionID, { message: errorText(data.error) });
         return;
       }

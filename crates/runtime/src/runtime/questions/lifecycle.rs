@@ -134,6 +134,29 @@ impl Runtime {
         {
             return false;
         }
+        let previous = self.agent_session_id(event.node_id);
+        let explicit_switch = matches!(
+            event
+                .raw_json
+                .get("source")
+                .and_then(serde_json::Value::as_str),
+            Some("clear" | "resume")
+        );
+        let trusted_native_attach = self
+            .questions
+            .native_hosts
+            .get(&event.node_id)
+            .is_some_and(|owned| owned.attaching);
+        // 活跃回合中突然冒出的异源 SessionStart 通常是子代理或嵌套 CLI，不得踢掉当前主会话；
+        // 但原生宿主本进程可信附着（如 TUI 主动 /new）允许切换。
+        if event.provider_event == "SessionStart"
+            && previous.as_deref().is_some_and(|prev| prev != session)
+            && !explicit_switch
+            && !trusted_native_attach
+            && self.is_agent_task_active(event.node_id)
+        {
+            return false;
+        }
         if event.provider_event == "SessionStart" {
             self.questions.resume_expected.remove(&event.node_id);
             self.questions.ended_sessions.remove(&event.node_id);
@@ -143,7 +166,6 @@ impl Runtime {
                 }
             }
         }
-        let previous = self.agent_session_id(event.node_id);
         match event.provider_event.as_str() {
             "SessionStart" if previous.as_deref() != Some(session) => {
                 self.close_question_session(event.node_id);

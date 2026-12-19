@@ -16,6 +16,7 @@ pub(super) fn is_grok_main_turn_event(event: &AgentHookEvent) -> bool {
             | "Stop"
             | "StopFailure"
             | "StopCancelled"
+            | "Notification"
     );
     let in_subagent = raw
         .get("subagentType")
@@ -26,7 +27,12 @@ pub(super) fn is_grok_main_turn_event(event: &AgentHookEvent) -> bool {
 }
 
 pub(super) fn is_idle_prompt(event: &AgentHookEvent) -> bool {
+    let in_subagent = event
+        .raw_json
+        .get("subagentType")
+        .is_some_and(|value| !value.is_null());
     event.profile == AgentProfile::Grok
+        && !in_subagent
         && first_string(&event.raw_json, &["notificationType", "notification_type"]).as_deref()
             == Some("idle_prompt")
 }

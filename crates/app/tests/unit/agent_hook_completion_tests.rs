@@ -223,13 +223,13 @@ fn drain_session_end_in_the_quiet_window_publishes_done_before_ended() {
     );
 }
 
-/// 同一 drain 里先到的 Stop 必须排在后到的 UserPromptSubmit 前面。
+/// 同一 drain 里已到期的 Stop 必须排在后到的 UserPromptSubmit 前面。
 ///
 /// 数据构造：
-///   Codex 卡 1 张。Codex 的 Stop 会立刻变成 Done，不进确认窗口。
-///   事件顺序：Stop，然后 UserPromptSubmit「下一句」。
+///   Codex 卡 1 张；全 CLI 统一走 800ms 确认窗口。
+///   t=1000 收到 Stop 打开窗口，t=1800（窗口刚到期）收到同一会话的 UserPromptSubmit「下一句」。
 ///
-/// 执行过程：两条事件放进同一条 hook channel，一次 drain。
+/// 执行过程：t=1000 先 drain 开窗，t=1800 把下一句放进 hook channel 后一次 drain。
 ///
 /// 预期结果：
 ///   - 正断言：queue_effects 先是 Terminal，再是 Started。
@@ -258,6 +258,12 @@ fn stop_before_next_prompt_keeps_arrival_order() {
             "stop_hook_active": false
         })))
         .expect("Stop 应进入队列");
+    let opened = server.drain_into_runtime_at(&mut runtime, None, 1_000);
+    assert!(
+        opened.terminal_tasks.is_empty(),
+        "Codex Stop 当帧只开确认窗口，不得立刻完成"
+    );
+
     sender
         .send(hook(json!({
             "hook_event_name": "UserPromptSubmit",
@@ -266,7 +272,7 @@ fn stop_before_next_prompt_keeps_arrival_order() {
         })))
         .expect("UserPromptSubmit 应进入队列");
 
-    let report = server.drain_into_runtime_at(&mut runtime, None, 1_000);
+    let report = server.drain_into_runtime_at(&mut runtime, None, 1_800);
     assert!(
         matches!(
             report.queue_effects.as_slice(),

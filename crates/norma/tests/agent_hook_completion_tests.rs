@@ -387,27 +387,32 @@ fn subagent_stop_snapshot_does_not_finish_while_the_agent_is_still_listed() {
     );
 }
 
-/// 非 Claude 的 Stop 保持立即转发，不进入账本，也不等窗口。
+/// 非 Claude（如 Codex）的 Stop 同样进入完成判定确认窗口，安静 800ms 后才确认完成。
 ///
-/// 数据构造：Codex Stop，node=9。时间直接跳到 30 分钟之后。
+/// 数据构造：Codex Stop，node=9。窗口长度 CONFIRMATION_WINDOW_MS = 800ms。
 ///
-/// 执行过程：observe 一次，再 poll。
+/// 执行过程：observe 一次 Stop，检查当帧 KeepThinking，再在 799ms / 800ms 轮询。
 ///
 /// 预期结果：
-///   - 正断言：唯一动作是 Forward，且 provider_event=Stop。
-///   - 负断言：没有任何 Confirm 或 Probe。
+///   - 正断言：Stop 当帧返回 KeepThinking，满 800ms 后 Confirm(unsettled=false)。
+///   - 负断言：Stop 当帧不得立刻 Forward 或 Confirm，差 1ms 也不得 Confirm。
 #[test]
-fn non_claude_stop_stays_immediate() {
+fn codex_stop_uses_confirmation_window() {
     let mut judge = judge();
     let event = parse_hook_event(HookSource::Codex, 9, json!({"hook_event_name": "Stop"}))
         .expect("Codex Stop 应可解析");
     let actions = judge.observe(&event, 0);
     assert!(
-        matches!(actions.as_slice(), [CompletionAction::Forward(forwarded)] if forwarded.provider_event == "Stop"),
-        "Codex Stop 必须原样转发，实际 {actions:?}"
+        matches!(actions.as_slice(), [CompletionAction::KeepThinking { event }] if event.provider_event == "Stop"),
+        "Codex Stop 必须先进入确认窗口保持 Thinking，实际 {actions:?}"
+    );
+    assert_eq!(
+        quiet_until_confirm(&mut judge, 0),
+        vec![false],
+        "空账本 Codex Stop 安静 800ms 后应确认完成"
     );
     assert!(
         judge.poll(30 * 60 * 1000).is_empty(),
-        "未接入的 profile 不应被确认窗口或超时再发一次完成"
+        "确认完成后不得重复发 Confirm"
     );
 }

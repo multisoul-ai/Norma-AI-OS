@@ -37,7 +37,15 @@ function post(providerEvent, ctx, extra = {}) {
   } catch {
     // Context probing must never break Pi.
   }
-  const rawJson = { hook_event_name: providerEvent, session_id: sessionId, cwd, ...extra.raw, _norma_dispatch_id: process.env.NORMA_DISPATCH_ID };
+  const controlRunId = str(process.env.NORMA_CONTROL_RUN_ID);
+  const rawJson = {
+    hook_event_name: providerEvent,
+    session_id: sessionId,
+    cwd,
+    ...extra.raw,
+    _norma_dispatch_id: process.env.NORMA_DISPATCH_ID,
+    ...(controlRunId ? { _norma_control_run_id: controlRunId } : {}),
+  };
   const body = {
     node_id: nodeID,
     profile: "Pi",
@@ -81,8 +89,9 @@ export default function (pi) {
     });
   };
 
-  on("session_start", (_event, ctx) => {
-    post("SessionStart", ctx);
+  on("session_start", (event, ctx) => {
+    const source = str(event.reason);
+    post("SessionStart", ctx, { raw: source ? { source } : {} });
   });
 
   on("before_agent_start", (event, ctx) => {
