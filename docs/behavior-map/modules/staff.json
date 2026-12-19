@@ -1,0 +1,266 @@
+{
+  "module": "staff",
+  "title": "幕僚任务工作台、派发与渲染",
+  "summary": "幕僚任务侧栏、富文本流式回复与停止复制、提议采用/自动派发/撤回、OpenCode 投递、任务归档与协议恢复",
+  "code_paths": [
+    "crates/brain/",
+    "crates/app/src/app/staff/",
+    "crates/app/src/app/staff.rs",
+    "crates/app/src/app/clipboard_image.rs",
+    "crates/norma/"
+  ],
+  "domains": [
+    {
+      "id": "staff-chat-layout",
+      "title": "任务列表、输入区、流式回复与复制",
+      "behaviors": [
+        {
+          "id": "B-STAFF-LIST-01",
+          "title": "幕僚任务侧栏密度、悬停归档、空筛选、长标题及窄窗折叠浮层（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["任务列表", "侧栏", "窄窗折叠", "悬停归档", "筛选"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-12-norma-staff-tasks.md",
+              "section": "幕僚任务列表",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-task-list-layout", "staff-task-list-layout-en"]
+        },
+        {
+          "id": "B-STAFF-COMPOSER-01",
+          "title": "输入框剪贴板粘贴图片缩略图、移除恢复及宽窄窗气泡边界（双语）",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["输入框", "粘贴图片", "缩略图", "composer", "剪贴板"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-13-staff-message-cards-acceptance.md",
+              "section": "输入与消息卡片",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-composer-images", "staff-composer-images-en"]
+        },
+        {
+          "id": "B-STAFF-PROPOSAL-01",
+          "title": "长中英混排说明后的待采用提议卡片间距、信息与按钮完整性（双语）",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["提议卡片", "proposal", "长说明", "24px 间距", "窄窗"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-13-staff-message-cards-acceptance.md",
+              "section": "提议卡片布局",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-proposal-layout", "staff-proposal-layout-en"]
+        },
+        {
+          "id": "B-STAFF-STOPCOPY-01",
+          "title": "流式回复停止保留可见正文、延迟分片丢弃及跨行拖选 Cmd+C/Cmd+V 复制（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["停止生成", "stop", "跨行复制", "剪贴板", "流式回复"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "幕僚回复",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-15-staff-turn-rendering.md",
+              "section": "流式回复与停止",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-chat-stop-copy", "staff-chat-stop-copy-en"]
+        },
+        {
+          "id": "B-STAFF-STREAM-01",
+          "title": "工作空间总览启动幕僚任务、实时流式分片计划可见、项目筛选与跨空间隔离（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["工作空间流式", "streaming", "项目筛选", "草稿隔离", "跨空间隔离"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-14-staff-turn-timeline.md",
+              "section": "工作空间流式可见性",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-workspace-streaming", "staff-workspace-streaming-en"]
+        }
+      ]
+    },
+    {
+      "id": "staff-workflow-dispatch",
+      "title": "端到端派工、自动派发与撤回",
+      "behaviors": [
+        {
+          "id": "B-STAFF-WORKFLOW-01",
+          "title": "幕僚完整工作流：建任务、提议采用建独立 Worker、Hook 回传结果、阶段流转与画布切换（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["幕僚工作流", "workflow", "采用提议", "Worker", "Hook 落盘", "M1"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-12-norma-staff-m1-goal.md",
+              "section": "幕僚 M1 端到端闭环",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-13-staff-worker-dispatch.md",
+              "section": "Worker 派发与结果回传",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-workflow", "staff-workflow-en"]
+        },
+        {
+          "id": "B-STAFF-OPENCODE-01",
+          "title": "无 SessionStart 的 OpenCode 派发超时进入需要你且重新投递复用同一卡片",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["OpenCode", "无 SessionStart", "重新投递", "15 秒超时", "复用卡片"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-16-staff-dispatch-engine-model.md",
+              "section": "OpenCode 投递与重试",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-opencode-dispatch"]
+        },
+        {
+          "id": "B-STAFF-AUTODISP-01",
+          "title": "自动派发给同一/负责人 Agent 带标记可撤回，高风险或条件不符自动降级为提议（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["自动派发", "auto dispatch", "owner", "降级为提议", "高风险", "撤回"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "自动派发",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-18-staff-dispatch-latency.md",
+              "section": "自动派发策略",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "staff-auto-dispatch",
+            "staff-auto-dispatch-en",
+            "staff-owner-dispatch"
+          ]
+        },
+        {
+          "id": "B-STAFF-WITHDRAW-01",
+          "title": "撤回派发：未运行的新建卡片从画布移除，复用的已有卡片撤回后仍保留在画布",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["撤回", "withdraw", "新建卡片消失", "复用卡片保留"],
+          "docs": [],
+          "scenarios": ["staff-withdraw-new", "staff-withdraw-reuse"]
+        }
+      ]
+    },
+    {
+      "id": "staff-rich-rendering",
+      "title": "富文本外链、工具步骤路径与长回复",
+      "behaviors": [
+        {
+          "id": "B-STAFF-RICHLINK-01",
+          "title": "幕僚回复中的文件路径与外链点击在右抽屉打开，缺失路径给出明确提示",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["富文本链接", "rich link", "HTML 路径", "Markdown 路径", "外链", "右抽屉"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-15-rich-text-open-in-drawer.md",
+              "section": "富文本点击进右抽屉",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-rich-link"]
+        },
+        {
+          "id": "B-STAFF-TOOLSTEPS-01",
+          "title": "过程摘要展开后每条工具步骤（Read/cd/rg）清晰展示目标文件、目录或查询路径",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["工具步骤", "过程摘要", "locations", "文件路径", "Read"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "过程摘要",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-tool-step-paths"]
+        },
+        {
+          "id": "B-STAFF-LONGREPLY-01",
+          "title": "含长路径表格与列表的长富文本回复贴底末行完整可见且表格可读换行",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["长回复", "long reply", "表格换行", "贴底可见"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-15-staff-turn-rendering.md",
+              "section": "长富文本渲染",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-long-reply"]
+        }
+      ]
+    },
+    {
+      "id": "staff-archive-recovery",
+      "title": "任务归档与协议错误自愈",
+      "behaviors": [
+        {
+          "id": "B-STAFF-ARCHIVE-01",
+          "title": "归档进行中任务更新筛选计数并支持撤销，进入已归档发送新消息自动取消归档（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["归档", "archive", "撤销", "已归档", "取消归档", "计数"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-12-norma-staff-tasks.md",
+              "section": "任务归档与恢复",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-archive", "staff-archive-en"]
+        },
+        {
+          "id": "B-STAFF-RECOVERY-01",
+          "title": "幕僚命令协议格式错误或拒绝后给出双语反馈并在同会话纠正且保持提议唯一（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["协议恢复", "protocol recovery", "OpenCode 问答", "格式纠错", "提议唯一"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-14-staff-protocol-recovery.md",
+              "section": "协议错误恢复",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-14-staff-cli-skill.md",
+              "section": "幕僚 CLI 契约",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-protocol-recovery", "staff-protocol-recovery-en"]
+        }
+      ]
+    }
+  ]
+}

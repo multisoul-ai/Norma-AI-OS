@@ -1,0 +1,107 @@
+{
+  "module": "agent",
+  "title": "Agent 卡片运行时与 CLI 生命周期",
+  "summary": "Agent 启动看门狗、Codex 握手菜单与会话恢复/分叉、后台任务完成判定、Ctrl+C 续发及 OpenCode 原生回合状态",
+  "code_paths": [
+    "crates/agent/",
+    "crates/runtime/",
+    "crates/terminal/",
+    "crates/app/src/cards/agent/",
+    "crates/app/src/app/agent_actions.rs",
+    "crates/app/src/app/agent_close.rs",
+    "crates/app/src/app/agent_queue.rs",
+    "crates/app/src/app/agent_runtime/"
+  ],
+  "domains": [
+    {
+      "id": "agent-lifecycle-startup",
+      "title": "卡片启动、握手与首次派发就绪",
+      "behaviors": [
+        {
+          "id": "B-AGENT-WATCHDOG-01",
+          "title": "Agent 卡片启动 15 秒未收 SessionStart 显示警告徽标，收到 Hook 即消除",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["看门狗", "watchdog", "SessionStart", "启动超时", "警告徽标"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "Agent 任务队列",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["agent-startup-watchdog"]
+        },
+        {
+          "id": "B-AGENT-HANDSHAKE-01",
+          "title": "Codex 握手期交互菜单键盘可达且真正卡死 60 秒超时退出；即时 SessionStart 下 ask 仅送达一次",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["Codex 握手", "Update available", "ask claude", "恰好送达一次", "超时"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-07-16-agent-delegation-precision-and-submit.md",
+              "section": "启动就绪与提交",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["agent-codex-update-menu", "agent-ask-ready"]
+        }
+      ]
+    },
+    {
+      "id": "agent-session-completion",
+      "title": "会话恢复、中断续发与终态完成判定",
+      "behaviors": [
+        {
+          "id": "B-AGENT-RESUME-01",
+          "title": "Codex YOLO 卡片 /resume 与 /fork 保持 Full Access；手动 Ctrl+C 后语音续发原样执行",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["resume", "fork", "YOLO", "Ctrl+C", "中断续发", "agent_reply"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-07-25-SPEC-agent-conversation-context-and-continuation.md",
+              "section": "会话恢复与续发",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["agent-codex-resume-fork", "agent-voice-resume"]
+        },
+        {
+          "id": "B-AGENT-COMPLETE-01",
+          "title": "Claude 后台 Bash 未结清及 Codex 等待/思考期间均不得提前标记 Done 或触发完成通知",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["完成判定", "background_tasks", "Done", "Codex 等待", "假完成"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-30-agent-completion-judgement.md",
+              "section": "完成态判定边界",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "agent-background-completion",
+            "agent-codex-wait-completion"
+          ]
+        },
+        {
+          "id": "B-AGENT-OPENCODE-01",
+          "title": "OpenCode 原生 Build 卡片完整覆盖待开始、生成中、工具提问作答与完成状态",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["OpenCode", "Build", "待开始", "工具提问", "idle status"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-18-new-cli-agent-cards-goal.md",
+              "section": "OpenCode 原生卡片",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["agent-opencode-idle-status"]
+        }
+      ]
+    }
+  ]
+}

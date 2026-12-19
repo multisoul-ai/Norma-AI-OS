@@ -5,6 +5,7 @@
 | 需要了解 | 入口 | 用法 |
 | --- | --- | --- |
 | 产品边界与当前方向 | [项目上下文](../CONTEXT.md)、[产品规格](product-specs/) | 先核对状态与替代关系；桌面统一场景仍在实施中 |
+| 行为与 E2E 思维导图 | [行为映射总览](behavior-map/README.md)、[交互脑图](behavior-map/mindmap.html) | 产品一期行为、行为文档、E2E 三层映射与按占比分层回归定位 |
 | 系统结构 | [架构](../ARCHITECTURE.md)、[ADR](adr/) | ADR 保留当时决策及演进原因 |
 | 界面规范 | [iOS 样式](design-docs/norma-ios-style-guide.md)、[菜单](design-docs/material-menus.md)、[交互反馈](quality/ui-interaction-feedback.md) | 现行规范优先于旧概念图 |
 | 正在实施的工作 | [执行计划](exec-plans/) | 根据状态和关联 Issue 判断是否仍在执行 |
