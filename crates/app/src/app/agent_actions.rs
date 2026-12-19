@@ -204,8 +204,19 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.spawn_agent_card_with_split(profile, None, window, cx);
+    }
+
+    pub(crate) fn spawn_agent_card_with_split(
+        &mut self,
+        profile: AgentProfile,
+        split: Option<runtime::SplitRequest>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         tracing::info!(
             ?profile,
+            ?split,
             has_host = self.desktop_host.is_some(),
             nodes = self.runtime.document.nodes().len(),
             "[DEBUG-a7c3] spawn_agent_card"
@@ -213,14 +224,20 @@ impl MultisoulApp {
         if let Some(host) = self.desktop_host.as_ref().and_then(|host| host.upgrade()) {
             let source = cx.entity().entity_id();
             host.update(cx, |host, cx| {
-                host.begin_desktop_agent_creation(source, profile, None, window, cx)
+                host.begin_desktop_agent_creation_with_split(
+                    source, profile, None, split, window, cx,
+                )
             });
             return;
         }
         match self.agent_definitions.create_quick_definition(profile) {
-            Ok(definition) => {
-                self.spawn_agent_card_from_spec(agent_spec_from_definition(&definition), window, cx)
-            }
+            Ok(definition) => self.spawn_agent_card_from_spec_at(
+                agent_spec_from_definition(&definition),
+                None,
+                split,
+                window,
+                cx,
+            ),
             Err(message) => {
                 self.workspace_state.error = Some(
                     ui::i18n::LocalizedText::new("common.operation_failed")
@@ -278,14 +295,15 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.spawn_agent_card_from_spec_at(spec, None, window, cx);
+        self.spawn_agent_card_from_spec_at(spec, None, None, window, cx);
     }
 
-    pub(crate) fn spawn_desktop_agent_at(
+    pub(crate) fn spawn_desktop_agent_with_split_at(
         &mut self,
         profile: AgentProfile,
         definition_id: Option<i64>,
         worktree: &Path,
+        split: Option<runtime::SplitRequest>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -305,6 +323,7 @@ impl MultisoulApp {
             Ok(definition) => self.spawn_agent_card_from_spec_at(
                 agent_spec_from_definition(&definition),
                 Some(worktree),
+                split,
                 window,
                 cx,
             ),
@@ -323,16 +342,38 @@ impl MultisoulApp {
         &mut self,
         spec: AgentSpec,
         worktree: Option<&Path>,
+        split: Option<runtime::SplitRequest>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let bounds = self.next_tiled_node_bounds(window);
+        let resolved_split = split.and_then(|req| {
+            let visible = self.runtime.document.node(req.target).is_some_and(|node| {
+                crate::canvas::visibility::embedded_node_visible(
+                    node.kind.node_type(),
+                    self.desktop_host.is_some(),
+                )
+            });
+            visible
+                .then(|| self.split_bounds(req.target, req.direction))
+                .flatten()
+                .map(|bounds| (req, bounds))
+        });
+        if split.is_some() && resolved_split.is_none() {
+            tracing::warn!(
+                ?split,
+                "split target unavailable at agent spawn time; falling back to tiled grid"
+            );
+        }
+        let bounds = resolved_split
+            .map(|(_, bounds)| bounds)
+            .unwrap_or_else(|| self.next_tiled_node_bounds(window));
         let (cols, rows) =
             term_grid_size_for_card(NodeType::Agent, bounds, self.runtime.document.viewport.zoom);
         let profile = spec.profile;
         tracing::info!(
             ?profile,
             ?bounds,
+            ?resolved_split,
             cols,
             rows,
             ?worktree,
@@ -362,6 +403,13 @@ impl MultisoulApp {
             Ok(node_id) => {
                 tracing::info!(?node_id, ?profile, "spawned agent node");
                 crate::telemetry::agent_card_created(profile);
+                if let Some((req, _)) = resolved_split {
+                    self.master_layout.clear();
+                    self.runtime
+                        .document
+                        .layout
+                        .split(req.target, node_id, req.direction);
+                }
                 spawn_focus::activate_spawned_node(&mut self.runtime, node_id);
                 self.motion.spawn_node(node_id, bounds);
                 self.motion.start_initialization(

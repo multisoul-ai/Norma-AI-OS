@@ -102,3 +102,30 @@ fn ctrl_shift_digit_is_recorded_in_canonical_form() {
     let untouched = canonical_source(&Keystroke::parse("ctrl-cmd-#").expect("有效按键"));
     assert_eq!(untouched, "ctrl-cmd-#", "带 ⌘ 的组合不得被改写");
 }
+
+/// macOS US 键盘上 ⌘⇧\ 可能以 `cmd-|` 或 `cmd-shift-|` 上报：规范化后均应还原为 `cmd-shift-\`，
+/// 与 `SplitDown` 默认键一致；不带 ⌘ 的 `|` 或叠加 ⌥/⌃ 的组合保持原样。
+///
+/// 数据构造：`cmd-|`、`cmd-shift-|`、`cmd-shift-\` 与 `alt-cmd-|`。
+/// 执行过程：分别调用 `canonical_source`。
+/// 预期结果：
+///   - 正断言：`cmd-|`、`cmd-shift-|`、`cmd-shift-\` 均返回 `cmd-shift-\`。
+///   - 负断言：`alt-cmd-|` 不被改写为 `cmd-shift-\`。
+#[test]
+fn cmd_shift_backslash_pipe_is_recorded_in_canonical_form() {
+    for raw in ["cmd-|", "cmd-shift-|", "cmd-shift-\\"] {
+        let parsed = Keystroke::parse_with_os(raw, gpui::OperatingSystem::Mac).expect("有效按键");
+        assert_eq!(
+            canonical_source(&parsed),
+            "cmd-shift-\\",
+            "{raw} 应规范化为 cmd-shift-\\"
+        );
+    }
+    let alt_pipe =
+        Keystroke::parse_with_os("alt-cmd-|", gpui::OperatingSystem::Mac).expect("有效按键");
+    assert_ne!(
+        canonical_source(&alt_pipe),
+        "cmd-shift-\\",
+        "带 Option 的组合不应被改写为 cmd-shift-\\"
+    );
+}

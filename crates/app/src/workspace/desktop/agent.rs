@@ -26,6 +26,25 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.begin_desktop_agent_creation_with_split(
+            source,
+            profile,
+            definition_id,
+            None,
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn begin_desktop_agent_creation_with_split(
+        &mut self,
+        source: EntityId,
+        profile: canvas::AgentProfile,
+        definition_id: Option<i64>,
+        split: Option<runtime::SplitRequest>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(area_id) = self
             .desktop_workspace
             .sessions
@@ -39,7 +58,14 @@ impl MultisoulApp {
             tracing::warn!(active = ?self.desktop_workspace.active_id, sessions = self.desktop_workspace.sessions.len(), "[DEBUG-a7c3] agent creation: source session not found");
             return;
         };
-        self.begin_desktop_agent_creation_for_area(area_id, profile, definition_id, window, cx);
+        self.begin_desktop_agent_creation_for_area_with_split(
+            area_id,
+            profile,
+            definition_id,
+            split,
+            window,
+            cx,
+        );
     }
 
     pub(super) fn begin_desktop_agent_creation_for_area(
@@ -47,6 +73,25 @@ impl MultisoulApp {
         area_id: String,
         profile: canvas::AgentProfile,
         definition_id: Option<i64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_desktop_agent_creation_for_area_with_split(
+            area_id,
+            profile,
+            definition_id,
+            None,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn begin_desktop_agent_creation_for_area_with_split(
+        &mut self,
+        area_id: String,
+        profile: canvas::AgentProfile,
+        definition_id: Option<i64>,
+        split: Option<runtime::SplitRequest>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -123,10 +168,11 @@ impl MultisoulApp {
                     ));
                 } else {
                     session.update(cx, |session, cx| {
-                        session.spawn_desktop_agent_at(
+                        session.spawn_desktop_agent_with_split_at(
                             profile,
                             definition_id,
                             &area.root,
+                            split,
                             window,
                             cx,
                         )

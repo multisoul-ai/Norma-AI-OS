@@ -135,6 +135,26 @@ fn test_shortcut_registry_contains_defaults_and_read_only_behaviors() {
         "Delete Card 默认应使用 Cmd+D"
     );
     assert_eq!(
+        shortcut_for(&effective, ShortcutCommandId::SplitRight),
+        Some("cmd-\\"),
+        "Split Right 默认应使用 Cmd+\\，避开已占用的 Cmd+D"
+    );
+    assert_eq!(
+        shortcut_for(&effective, ShortcutCommandId::SplitDown),
+        Some("cmd-shift-\\"),
+        "Split Down 默认应使用 Cmd+Shift+\\"
+    );
+    assert_eq!(
+        entry_for(&effective, ShortcutCommandId::SplitRight).category,
+        "settings.layout",
+        "Split Right 应归类在 Layout 分组"
+    );
+    assert_eq!(
+        entry_for(&effective, ShortcutCommandId::SplitDown).category,
+        "settings.layout",
+        "Split Down 应归类在 Layout 分组"
+    );
+    assert_eq!(
         shortcut_for(&effective, ShortcutCommandId::ToggleSettings),
         Some("cmd-,"),
         "Settings 默认入口应使用 macOS 习惯的 Cmd+,"
