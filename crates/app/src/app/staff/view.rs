@@ -13,6 +13,100 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        if self.desktop_workspace.active_id.is_none() {
+            return self.render_legacy_project_staff_workspace(window, cx);
+        }
+        self.ensure_workspace_staff_loaded(cx);
+        self.ensure_staff_inputs(window, cx);
+        let theme = self.staff_theme();
+        let viewport_w = f32::from(window.viewport_size().width);
+        let show_left = super::sidebar_width(window) > 0. && !self.staff.fullscreen;
+        let in_content_drawer =
+            self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer;
+        let show_wide_right =
+            viewport_w >= 1180.0 && !in_content_drawer && self.staff.ws.right_pane_open;
+        let show_narrow_right =
+            viewport_w < 1180.0 && !in_content_drawer && self.staff.ws.narrow_drawer_open;
+        let content_drawer_space = if in_content_drawer {
+            self.desktop_assistant_layout(window).right_space
+        } else {
+            0.0
+        };
+        let right_w = if show_wide_right {
+            let reserved = if show_left { 276.0 + 48.0 } else { 36.0 };
+            (viewport_w - reserved - 360.0).clamp(340.0, 428.0)
+        } else {
+            0.0
+        };
+
+        div()
+            .id("staff-workspace")
+            .debug_selector(|| "staff-workspace".into())
+            .absolute()
+            .top(px(self.staff_panel_top()))
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .border_t_1()
+            .border_color(rgba(self.staff_line()))
+            .bg(rgba(theme.graphite))
+            .text_color(rgba(theme.text_primary))
+            .text_size(px(14.))
+            .flex()
+            .flex_col()
+            .child(self.render_staff_pulse_bar(window, cx))
+            .child(
+                div()
+                    .id("staff-task-body")
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .mr(px(content_drawer_space))
+                    .p(px(12.))
+                    .gap(px(12.))
+                    .when(show_left, |body| {
+                        body.child(self.render_staff_wish_list(window, cx))
+                    })
+                    .child(self.render_workspace_staff_chat(window, cx))
+                    .when(show_wide_right, |body| {
+                        body.child(self.render_staff_right_pane(right_w, window, cx))
+                    }),
+            )
+            .when(
+                super::sidebar_width(window) == 0. && self.staff.sidebar_open,
+                |panel| {
+                    panel.child(
+                        div()
+                            .absolute()
+                            .top(px(48.))
+                            .bottom(px(12.))
+                            .left(px(8.))
+                            .w(px(280.))
+                            .rounded(px(16.))
+                            .bg(rgba(theme.graphite))
+                            .border_1()
+                            .border_color(rgba(self.staff_line()))
+                            .occlude()
+                            .child(self.render_staff_wish_list(window, cx)),
+                    )
+                },
+            )
+            .when(show_narrow_right, |panel| {
+                panel.child(self.render_narrow_staff_right_drawer(window, cx))
+            })
+            .children(self.render_knowledge_map_expanded(window, cx))
+            .children(self.render_wish_complete_modal(cx))
+            .children(self.render_node_dispatch_modal(cx))
+            .children(self.render_present_toast(cx))
+            .child(self.staff_archive_toast(cx))
+            .child(self.staff_worker_remove_confirm(cx))
+    }
+
+    fn render_legacy_project_staff_workspace(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let layout = self.desktop_assistant_layout(window);
         self.sync_staff_workspace(window, cx);
         self.ensure_staff_inputs(window, cx);
@@ -46,25 +140,6 @@ impl MultisoulApp {
                         |body| body.child(self.staff_task_list("", window, cx)),
                     )
                     .child(self.staff_conversation_area(window, cx)),
-            )
-            .when(
-                super::sidebar_width(window) == 0. && self.staff.sidebar_open,
-                |panel| {
-                    panel.child(
-                        div()
-                            .absolute()
-                            .top(px(8.))
-                            .bottom(px(12.))
-                            .left(px(8.))
-                            .w(px(280.))
-                            .rounded(px(16.))
-                            .bg(rgba(theme.graphite))
-                            .border_1()
-                            .border_color(rgba(self.staff_line()))
-                            .occlude()
-                            .child(self.staff_task_list("", window, cx)),
-                    )
-                },
             )
             .child(self.staff_archive_toast(cx))
             .child(self.staff_worker_remove_confirm(cx))

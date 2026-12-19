@@ -104,6 +104,11 @@ pub fn fresh_user_image_paths(records: &[SessionMessageRecord], after_seq: u64) 
     out
 }
 
+/// 读取并校验新鲜用户消息里的图片字节（含 SHA-256 与 2MiB 上限），供后台 ACP 线程发送。
+pub fn load_fresh_images(paths: &[String]) -> Vec<crate::acp::PromptImage> {
+    super::staff_images::load_valid(paths)
+}
+
 /// 合并唤醒队列：回合运行中只保留单个 `pending_wake`，只要存在未消费用户消息即强制升级为 `ReplyTrigger::User`。
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PendingWakeQueue {

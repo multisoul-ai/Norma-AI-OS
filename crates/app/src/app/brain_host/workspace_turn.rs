@@ -7,7 +7,9 @@ use brain::acp::trace::TraceKind;
 use brain::lane::summarizer::{
     run_incremental_summary, should_summarize, summarizer_session_options, DEFAULT_SUMMARY_STRIDE,
 };
-use brain::lane::workspace_prompt::{build_workspace_prompt, WorkspacePromptInput};
+use brain::lane::workspace_prompt::{
+    build_workspace_prompt, fresh_user_image_paths, load_fresh_images, WorkspacePromptInput,
+};
 use brain::session_store::segments;
 use norma::protocol::{MessageIntent, ReplyStatus, ReplyTrigger, StaffReply, TaskMessage};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -144,11 +146,15 @@ impl MultisoulApp {
             },
             previous_cursor.as_ref(),
         );
+        let fresh_image_paths = fresh_user_image_paths(
+            &recent_records,
+            previous_cursor.as_ref().map_or(0, |c| c.last_seq),
+        );
         let staff_token = owner::shared(cx)
             .mint_workspace_staff_token(&ws_id, &meta.session_id)
             .unwrap_or_default();
         let models = settings.models_for(backend.kind);
-        let base_env = config::adapter_env(&staff_token, "", "");
+        let base_env = config::adapter_env(&staff_token, &ws_id, "");
         let policy = StaffSandboxPolicy {
             norma_bin: norma_bin.clone(),
             sandbox_dir: sandbox_dir.clone(),
@@ -192,10 +198,11 @@ impl MultisoulApp {
         let started = Instant::now();
         let (bg_cancel, bg_backend, bg_sandbox, bg_env) = (cancel, backend, sandbox_dir, base_env);
         let work = cx.background_executor().spawn(async move {
+            let images = load_fresh_images(&fresh_image_paths);
             let mut session = AcpSession::start_staff_cancellable(&options, &bg_cancel)?;
             session.prompt_observed(
                 &prompt_text,
-                &[],
+                &images,
                 &bg_cancel,
                 None,
                 &mut |_| {},

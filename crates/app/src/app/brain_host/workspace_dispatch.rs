@@ -156,7 +156,7 @@ impl MultisoulApp {
             if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
                 let d = dispatch_id.to_owned();
                 let r = reason.to_owned();
-                let _ = host.update(cx, |host, cx| {
+                host.update(cx, |host, cx| {
                     host.sync_workspace_worker_outcome(&d, outcome, &r, cx);
                 });
             }
@@ -219,7 +219,7 @@ impl MultisoulApp {
                 let d = dispatch_id.map(str::to_owned);
                 let q = question_id.to_owned();
                 let s = answered_summary.clone();
-                let _ = host.update(cx, |host, cx| {
+                host.update(cx, |host, cx| {
                     host.sync_workspace_worker_question(d.as_deref(), &q, s, cx);
                 });
             }
@@ -269,7 +269,7 @@ impl MultisoulApp {
         if self.desktop_host.is_some() {
             if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
                 let rec = record.clone();
-                let _ = host.update(cx, |host, cx| host.mirror_workspace_decision(rec, cx));
+                host.update(cx, |host, cx| host.mirror_workspace_decision(rec, cx));
             }
             return;
         }

@@ -17,4 +17,4 @@ pub mod staff_shell;
 pub mod trace;
 pub mod wire;
 
-pub(crate) use content::PromptImage;
+pub use content::PromptImage;

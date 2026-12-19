@@ -109,6 +109,8 @@ fn staff_history_is_task_scoped_and_reports_are_rate_limited() {
             agent: agent.into(),
             last: None,
             grep: None,
+            area_id: None,
+            worker: None,
         };
         assert_eq!(
             app.authorize_brain("staff-token", &history("Simon")),

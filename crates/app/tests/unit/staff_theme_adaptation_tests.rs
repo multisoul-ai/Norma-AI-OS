@@ -1,0 +1,109 @@
+use super::appearance::{derive_staff_theme, map_node_palette};
+use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
+use std::collections::HashSet;
+use ui::ThemeId;
+
+/// 场景：验证幕僚表面色动态映射 `ThemeId::ALL` 全部 6 套深色主题，不再回退硬编码单色板。
+/// 数据构造：遍历 `ThemeId::ALL`（InkBlack/Graphite/WarmObsidian/SapphireNight/Moonstone/DeepPetrol）。
+/// 执行过程：逐一调用 `derive_staff_theme` 与 `map_node_palette` 检查不透明表面阶梯与语义色区分度。
+/// 预期结果：6 套深色主题底色互不相同、全不透明（alpha=0xff），各节点状态色组互相区分。
+#[test]
+fn staff_theme_adapts_to_all_six_dark_themes_with_distinct_surfaces() {
+    let mut graphites = HashSet::new();
+    let mut panels = HashSet::new();
+    for id in ThemeId::ALL {
+        assert!(id.is_dark(), "现行目录应仅含深色主题：{id:?}");
+        let derived = derive_staff_theme(ui::Theme::for_id(id));
+        assert_eq!(
+            derived.graphite & 0xff,
+            0xff,
+            "主题 {id:?} 的幕僚背景底色必须完全不透明"
+        );
+        assert_eq!(
+            derived.panel & 0xff,
+            0xff,
+            "主题 {id:?} 的幕僚主表面必须完全不透明"
+        );
+        assert_eq!(
+            derived.panel_high & 0xff,
+            0xff,
+            "主题 {id:?} 的幕僚高表面必须完全不透明"
+        );
+        assert_ne!(
+            derived.graphite, derived.panel,
+            "主题 {id:?} 的底色与卡片面板必须存在层次区分"
+        );
+        assert_ne!(
+            derived.panel, derived.panel_high,
+            "主题 {id:?} 的主表面与抬升表面必须存在层次区分"
+        );
+        graphites.insert(derived.graphite);
+        panels.insert(derived.panel);
+
+        let done = map_node_palette(derived, MapNodeCategory::Execution, NodeStatus::Done, None);
+        let running = map_node_palette(
+            derived,
+            MapNodeCategory::Execution,
+            NodeStatus::Running,
+            None,
+        );
+        let review = map_node_palette(
+            derived,
+            MapNodeCategory::Execution,
+            NodeStatus::Running,
+            Some(NodeWorkerState::FinishedPendingReview),
+        );
+        let hitl = map_node_palette(
+            derived,
+            MapNodeCategory::Grilling,
+            NodeStatus::WaitingHitl,
+            None,
+        );
+        let failed = map_node_palette(
+            derived,
+            MapNodeCategory::Execution,
+            NodeStatus::Failed,
+            None,
+        );
+        let fog = map_node_palette(derived, MapNodeCategory::Fog, NodeStatus::Ready, None);
+        let dest = map_node_palette(
+            derived,
+            MapNodeCategory::Destination,
+            NodeStatus::Pending,
+            None,
+        );
+        assert_ne!(
+            done.bar, running.bar,
+            "{id:?}: Done 与 Running 色条必须区分"
+        );
+        assert_ne!(
+            running.bar, review.bar,
+            "{id:?}: Running 与待验收色条必须区分"
+        );
+        assert_ne!(
+            hitl.bar, failed.bar,
+            "{id:?}: WaitingHitl 与 Failed 色条必须区分"
+        );
+        assert_ne!(fog.bar, dest.bar, "{id:?}: Fog 与 Destination 色条必须区分");
+        assert_eq!(
+            done.fill & 0xff,
+            0xff,
+            "{id:?}: 实体节点填充必须不透明不透线"
+        );
+        assert_eq!(
+            fog.fill & 0xff,
+            0xff,
+            "{id:?}: 迷雾节点填充必须不透明不透线"
+        );
+    }
+    assert_eq!(
+        graphites.len(),
+        ThemeId::ALL.len(),
+        "6 套深色主题的幕僚底色不得硬编码为同一颜色"
+    );
+    assert_eq!(
+        panels.len(),
+        ThemeId::ALL.len(),
+        "6 套深色主题的幕僚面板色不得硬编码为同一颜色"
+    );
+}

@@ -14,20 +14,35 @@ pub(crate) use delivery::{output_is_quiet, quiet_allows_typing, startup_can_type
 mod activity;
 mod appearance;
 mod composer;
+mod decisions_panel;
 mod detail;
 mod images;
+mod knowledge_map_canvas;
+mod knowledge_map_detail;
+mod knowledge_map_expanded;
+mod knowledge_map_layout;
+mod knowledge_map_view;
+mod legacy_archive;
 mod messages;
+mod modals;
 mod open_link;
 pub(crate) use open_link::{handle_link_click, register_link_target};
 mod list_type;
 mod proposal_choice;
+mod pulse_bar;
 mod questions;
+mod radar_panel;
+mod right_pane;
 mod task_list;
 mod task_row;
 mod task_time;
 mod view;
+mod wish_controls;
+mod wish_list;
 mod worker_remove;
 mod workspace;
+mod workspace_chat;
+mod workspace_composer;
 pub(crate) mod workspace_state;
 
 /// 与原型相同：窄桌面压缩列表，保留对话宽度。
@@ -123,6 +138,10 @@ pub(crate) struct DeliveryClock {
 }
 
 impl MultisoulApp {
+    pub(crate) fn staff_owns_right_pane(&self) -> bool {
+        self.staff.enabled && self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::Staff
+    }
+
     pub(crate) fn receive_staff_tasks(&mut self, tasks: Vec<Task>, cx: &mut Context<Self>) {
         for task in tasks {
             if self
@@ -242,6 +261,20 @@ pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
         "staff.denied.other_task" => "staff.denied.other_task",
         "staff.denied.history_scope" => "staff.denied.history_scope",
         "staff.denied.report_rate" => "staff.denied.report_rate",
+        "staff.denied.session_permanent" => "staff.denied.session_permanent",
+        "staff.denied.other_workspace" => "staff.denied.other_workspace",
+        "staff.denied.inactive_turn" => "staff.denied.inactive_turn",
+        "staff.denied.wish_me_mutation" => "staff.denied.wish_me_mutation",
+        "staff.denied.map_me_mutation" => "staff.denied.map_me_mutation",
+        "staff.denied.map_hitl_resolve" => "staff.denied.map_hitl_resolve",
+        "staff.denied.map_exclude" => "staff.denied.map_exclude",
+        "staff.denied.map_running_worker_override" => "staff.denied.map_running_worker_override",
+        "map.pending_question_blocks_complete" => "map.pending_question_blocks_complete",
+        "map.conflict_revision" => "map.conflict_revision",
+        "map.cycle_detected" => "map.cycle_detected",
+        "map.invalid_area" => "map.invalid_area",
+        "map.not_dispatchable" => "map.not_dispatchable",
+        "map.not_found" => "map.not_found",
         "staff.agent_unavailable" => "staff.agent_unavailable",
         "staff.owner_unresolved" => "staff.owner_unresolved",
         "staff.owner_assignment_not_requested" => "staff.owner_assignment_not_requested",
@@ -316,3 +349,11 @@ mod timeline_flow_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/staff_wide_column_tests.rs"]
 mod wide_column_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_theme_adaptation_tests.rs"]
+mod theme_adaptation_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_knowledge_map_ui_tests.rs"]
+mod knowledge_map_ui_tests;

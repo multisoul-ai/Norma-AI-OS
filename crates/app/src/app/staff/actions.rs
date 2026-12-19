@@ -27,6 +27,10 @@ impl MultisoulApp {
         }
         self.staff.enabled = enabled;
         self.staff.sidebar_open = false;
+        if enabled {
+            self.staff.ws.right_mode = workspace_state::StaffRightPaneMode::Staff;
+            self.ensure_workspace_staff_loaded(cx);
+        }
         self.focus_handle.focus(window, cx);
         if let Some(project) = self
             .staff_project()
@@ -57,17 +61,41 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.staff.enabled && self.staff.sidebar_open && event.keystroke.key == "escape" {
+        if !self.staff.enabled
+            || event.keystroke.key != "escape"
+            || event.keystroke.modifiers.modified()
+        {
+            return;
+        }
+        if self.staff.ws.wish_complete_confirm.is_some()
+            || self.staff.ws.node_dispatch_confirm.is_some()
+        {
+            self.staff.ws.wish_complete_confirm = None;
+            self.staff.ws.node_dispatch_confirm = None;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.staff.ws.map_expanded {
+            self.staff.ws.map_expanded = false;
+            self.staff.ws.map_drag_anchor = None;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.staff.ws.narrow_drawer_open {
+            self.staff.ws.narrow_drawer_open = false;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.staff.sidebar_open {
             self.staff.sidebar_open = false;
             cx.notify();
             cx.stop_propagation();
             return;
         }
-        if self.staff.enabled
-            && self.staff.fullscreen
-            && event.keystroke.key == "escape"
-            && !event.keystroke.modifiers.modified()
-        {
+        if self.staff.fullscreen {
             self.toggle_staff_fullscreen(window, cx);
             cx.stop_propagation();
         }
