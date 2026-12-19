@@ -146,7 +146,7 @@ pub(crate) fn ensure(
         });
         cx.spawn(async move |cx| {
             let prepared = work.await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 if cx.global::<Sessions>().loading.get(&key).is_none_or(|(current, _)| *current != generation) { return; }
                 if std::time::Instant::now() < deadline && find(&key.0, &key.1, cx).is_none() {
                     match prepared {

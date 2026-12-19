@@ -45,6 +45,7 @@ pub(crate) fn home_theme(id: ui::ThemeId) -> ui::Theme {
 
 pub(crate) fn ring(color: u32) -> Vec<BoxShadow> {
     vec![BoxShadow {
+        inset: false,
         color: rgba(color).into(),
         offset: gpui::point(px(0.0), px(0.0)),
         blur_radius: px(0.0),
@@ -56,7 +57,6 @@ pub(crate) fn secondary(theme: ui::Theme, cx: &gpui::App) -> ButtonCustomVariant
     ButtonCustomVariant::new(cx)
         .color(rgba(0x00000000).into())
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba(0x00000000).into())
         .hover(rgba(with_alpha(theme.text_primary, 20)).into())
         .active(rgba(with_alpha(theme.text_primary, 31)).into())
 }

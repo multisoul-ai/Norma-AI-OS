@@ -146,7 +146,7 @@ impl MultisoulApp {
         if let Some(target) = self.split_target() {
             if self.create_terminal(Some((target, direction)), window) {
                 self.interaction.close_layout_menu();
-                self.focus_handle.focus(window);
+                self.focus_handle.focus(window, cx);
                 self.wake_animation_frame_loop();
             }
             cx.notify();
@@ -181,6 +181,7 @@ impl MultisoulApp {
                             .debug_selector(|| "layout-gap-decrease".into())
                             .small()
                             .w(px(26.0))
+                            .p_0()
                             .label("−")
                             .disabled(gap == 0)
                             .on_click(cx.listener(|app, _, window, cx| {
@@ -202,6 +203,7 @@ impl MultisoulApp {
                         Button::new("layout-gap-increase")
                             .small()
                             .w(px(26.0))
+                            .p_0()
                             .label("+")
                             .disabled(gap >= CardLayout::MAX_GAP)
                             .on_click(cx.listener(|app, _, window, cx| {

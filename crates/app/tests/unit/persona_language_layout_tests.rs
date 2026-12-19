@@ -28,9 +28,9 @@ fn english_persona_descriptions_wrap_inside_cards() {
     });
     // 780px 与生产页面 max_w 相同；800px 高度给卡片和输入区域足够绘制空间。
     cx.simulate_resize(size(px(780.0), px(800.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let description = cx
         .debug_bounds("persona-tone-description-Warm")
         .expect("应绘制英文说明");

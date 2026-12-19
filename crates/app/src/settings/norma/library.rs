@@ -53,7 +53,6 @@ impl MemoryView {
                     .into(),
                 )
                 .foreground(rgba(theme.text_primary).into())
-                .border(rgba(with_alpha(theme.accent, 0)).into())
                 .hover(rgba(with_alpha(theme.accent, 0x20)).into())
                 .active(rgba(with_alpha(theme.accent, 0x30)).into());
             list = list.child(
@@ -65,6 +64,7 @@ impl MemoryView {
                     .disabled(self.busy)
                     .child(
                         div()
+                            .w_full()
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()

@@ -141,7 +141,7 @@ impl MultisoulApp {
                 if let Some(node) = worker.card_id.filter(|_| close) {
                     app.staff.clocks.remove(&node);
                     if app.runtime.document.node(node).is_some() {
-                        app.remove_node_and_reflow(node, window);
+                        app.remove_node_and_reflow(node, window, cx);
                         app.mark_session_dirty();
                     }
                 }

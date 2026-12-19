@@ -96,7 +96,7 @@ pub(crate) fn install(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let prepared = load.await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             install_prepared(prepared, cx);
             super::windows::install(cx);
         });
@@ -167,7 +167,7 @@ pub(crate) fn clear_remembered(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let result = work.await;
-        let _ = entity.update(cx, |state, cx| {
+        entity.update(cx, |state, cx| {
             state.notice = Some(match result {
                 Ok(count) => LocalizedText::new("island.remembered_cleared")
                     .with_arg("count", count.to_string()),
@@ -233,14 +233,14 @@ pub(crate) async fn flush(cx: &mut gpui::AsyncApp) -> anyhow::Result<()> {
                 let state = entity.read(cx);
                 state.writer.clone().map(|writer| (writer, state.revision))
             })
-        })?;
+        });
         let Some((writer, revision)) = pending else {
             return Ok(());
         };
         if let Err(error) = writer.flush().await {
             tracing::warn!(%error, "island preferences could not be saved before quit");
         }
-        if cx.update(|cx| state(cx).is_none_or(|entity| entity.read(cx).revision == revision))? {
+        if cx.update(|cx| state(cx).is_none_or(|entity| entity.read(cx).revision == revision)) {
             return Ok(());
         }
     }

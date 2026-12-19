@@ -57,6 +57,8 @@ pub(crate) fn clipboard_image_extension(format: ImageFormat) -> &'static str {
         ImageFormat::Svg => "svg",
         ImageFormat::Bmp => "bmp",
         ImageFormat::Tiff => "tiff",
+        ImageFormat::Ico => "ico",
+        ImageFormat::Pnm => "pnm",
     }
 }
 
@@ -67,7 +69,7 @@ pub(crate) fn image_from_clipboard_item(item: &ClipboardItem) -> Option<Image> {
 pub(crate) fn image_from_clipboard_entries(entries: &[ClipboardEntry]) -> Option<Image> {
     entries.iter().find_map(|entry| match entry {
         ClipboardEntry::Image(image) => Some(image.clone()),
-        ClipboardEntry::String(_) => None,
+        ClipboardEntry::String(_) | ClipboardEntry::ExternalPaths(_) => None,
     })
 }
 
@@ -183,6 +185,7 @@ fn read_system_clipboard_image() -> Option<Image> {
             ImageFormat::Gif => pasteboard.dataForType(&NSString::from_str("com.compuserve.gif")),
             ImageFormat::Svg => pasteboard.dataForType(&NSString::from_str("public.svg-image")),
             ImageFormat::Bmp => pasteboard.dataForType(&NSString::from_str("com.microsoft.bmp")),
+            ImageFormat::Ico | ImageFormat::Pnm => None,
         };
         if let Some(data) = data {
             return Some(Image::from_bytes(*format, data.to_vec()));

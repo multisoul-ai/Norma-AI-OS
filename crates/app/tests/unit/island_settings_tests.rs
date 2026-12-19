@@ -161,7 +161,7 @@ fn clear_remembered_removes_grants_from_every_island_database() {
         store.set_string(key, "true").expect("构造已记住授权");
     }
     store.set_string(KEY, "{}").expect("构造偏好");
-    let mut cx = gpui::TestAppContext::single();
+    let cx = gpui::TestAppContext::single();
     cx.update(|cx| {
         install_prepared(
             Prepared {

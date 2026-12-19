@@ -176,7 +176,7 @@ impl MultisoulApp {
         self.interaction.close_new_menu();
         if let Some(state) = &mut self.command_dock {
             state.set_visible(true);
-            state.input.focus_handle(cx).focus(window);
+            state.input.focus_handle(cx).focus(window, cx);
         }
         self.trace_command_dock("focus_applied", window, cx);
         cx.notify();
@@ -307,7 +307,7 @@ impl MultisoulApp {
             DockCommand::AddProject(path) => {
                 self.add_project_from_dock(path, window, cx);
                 self.set_command_query(String::new(), false, window, cx);
-                self.focus_handle.focus(window);
+                self.focus_handle.focus(window, cx);
             }
             DockCommand::BrowseProject => {
                 self.set_command_query(String::new(), false, window, cx);
@@ -345,7 +345,7 @@ impl MultisoulApp {
         // Validation/spawn failures are reported by the desktop host.
         if desktop_agent_pending || self.runtime.document.nodes().len() > before {
             self.set_command_query(String::new(), false, window, cx);
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         } else if let Some(state) = &mut self.command_dock {
             state.error = Some(self.workspace_state.error.clone().unwrap_or_else(|| {
                 ui::i18n::LocalizedText::new(
@@ -374,9 +374,9 @@ impl MultisoulApp {
         }
         if success {
             self.set_command_query(String::new(), false, window, cx);
-            self.focus_handle.focus(window);
+            self.focus_handle.focus(window, cx);
         } else if let Some(state) = &self.command_dock {
-            state.input.focus_handle(cx).focus(window);
+            state.input.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }

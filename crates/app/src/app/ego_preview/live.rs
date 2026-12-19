@@ -6,9 +6,11 @@ use std::sync::Mutex;
 #[cfg(not(feature = "e2e-test-support"))]
 use {
     super::snapshot::{select_ego_window_id, EgoWindowCandidate},
-    core_foundation::base::TCFType,
-    core_video::pixel_buffer::{kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CVPixelBuffer},
-    core_video::pixel_buffer_io_surface::CVPixelBufferGetIOSurface,
+    objc2_core_foundation::CFRetained,
+    objc2_core_video::{
+        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CVPixelBuffer,
+        CVPixelBufferGetPixelFormatType, CVPixelBufferGetPlaneCount,
+    },
     screencapturekit::cm_sample_buffer::CMSampleBuffer,
     screencapturekit::sc_content_filter::{InitParams, SCContentFilter},
     screencapturekit::sc_error_handler::StreamErrorHandler,
@@ -114,31 +116,31 @@ impl<T> LatestSequenceMailbox<T> {
 
 #[cfg(not(feature = "e2e-test-support"))]
 pub(super) struct EgoSurfaceFrame {
-    buffer: CVPixelBuffer,
+    buffer: CFRetained<CVPixelBuffer>,
 }
 
 #[cfg(not(feature = "e2e-test-support"))]
 impl EgoSurfaceFrame {
-    fn new(buffer: CVPixelBuffer) -> Result<Self, String> {
-        let pixel_format = buffer.get_pixel_format();
+    fn new(buffer: CFRetained<CVPixelBuffer>) -> Result<Self, String> {
+        let pixel_format = CVPixelBufferGetPixelFormatType(&buffer);
         if pixel_format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange {
             return Err(format!(
                 "Ego 实时帧必须是 420f，实际像素格式为 {pixel_format}"
             ));
         }
-        if buffer.get_plane_count() != 2 {
+        if CVPixelBufferGetPlaneCount(&buffer) != 2 {
             return Err(format!(
                 "Ego 实时帧必须是双平面 420f，实际平面数为 {}",
-                buffer.get_plane_count()
+                CVPixelBufferGetPlaneCount(&buffer)
             ));
         }
-        if unsafe { CVPixelBufferGetIOSurface(buffer.as_concrete_TypeRef()).is_null() } {
+        if unsafe { CVPixelBufferGetIOSurface(std::ptr::from_ref(&*buffer).cast()).is_null() } {
             return Err("Ego 实时帧必须由 IOSurface 支撑".to_string());
         }
         Ok(Self { buffer })
     }
 
-    pub(super) fn buffer(&self) -> &CVPixelBuffer {
+    pub(super) fn buffer(&self) -> &CFRetained<CVPixelBuffer> {
         &self.buffer
     }
 }
@@ -253,7 +255,7 @@ pub(super) struct EgoLivePollReport {
 
 #[cfg(not(feature = "e2e-test-support"))]
 impl EgoLivePreviewStore {
-    pub(super) fn frame_for(&self, node_id: NodeId) -> Option<CVPixelBuffer> {
+    pub(super) fn frame_for(&self, node_id: NodeId) -> Option<CFRetained<CVPixelBuffer>> {
         self.frames
             .get(&node_id)
             .map(|frame| frame.buffer().clone())
@@ -484,14 +486,15 @@ fn surface_frame_from_sample(sample: &CMSampleBuffer) -> Result<EgoSurfaceFrame,
         .cast_mut()
         .cast::<c_void>();
     let image_buffer = unsafe { CMSampleBufferGetImageBuffer(sample_ptr) };
-    if image_buffer.is_null() {
+    let Some(image_buffer) = std::ptr::NonNull::new(image_buffer.cast::<CVPixelBuffer>()) else {
         return Err("ScreenCaptureKit 返回的 Ego 帧没有像素缓冲区".to_string());
-    }
-    let buffer = unsafe { CVPixelBuffer::wrap_under_get_rule(image_buffer.cast()) };
+    };
+    let buffer = unsafe { CFRetained::retain(image_buffer) };
     EgoSurfaceFrame::new(buffer)
 }
 
 #[cfg(not(feature = "e2e-test-support"))]
 extern "C-unwind" {
     fn CMSampleBufferGetImageBuffer(sample_buffer: *mut c_void) -> *mut c_void;
+    fn CVPixelBufferGetIOSurface(pixel_buffer: *const c_void) -> *mut c_void;
 }

@@ -16,9 +16,9 @@ impl MultisoulApp {
             self.brain.activity.unseen = 0;
             self.refresh_brain_activity(true, cx);
             let handle = self.brain_trace_focus(cx);
-            window.focus(&handle);
+            window.focus(&handle, cx);
         } else {
-            window.focus(&self.focus_handle);
+            window.focus(&self.focus_handle, cx);
         }
         cx.notify();
     }

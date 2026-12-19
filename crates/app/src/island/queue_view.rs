@@ -57,14 +57,11 @@ impl IslandView {
                                 rgba(0).into()
                             })
                             .foreground(rgb(style::FG).into())
-                            .border(if on {
-                                rgb(0x3a3a3a).into()
-                            } else {
-                                rgba(0).into()
-                            })
                             .hover(rgb(0x161616).into())
                             .active(rgb(0x303030).into()),
                     )
+                    .border_1()
+                    .border_color(if on { rgb(0x3a3a3a) } else { rgba(0) })
                     .on_click(cx.listener(move |view, _, _, cx| {
                         cx.stop_propagation();
                         let id = id.clone();

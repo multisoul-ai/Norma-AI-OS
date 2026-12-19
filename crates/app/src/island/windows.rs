@@ -113,7 +113,7 @@ impl WindowManager {
             .into_iter()
             .filter(|(id, _)| {
                 crate::e2e_control::target_display(cx)
-                    .is_none_or(|display| u32::from(display) == *id)
+                    .is_none_or(|display| u64::from(display) == u64::from(*id))
             })
             .collect();
         let ids: Vec<_> = screens.iter().map(|(id, _)| *id).collect();
@@ -169,7 +169,7 @@ impl WindowManager {
         let display_id = cx
             .displays()
             .into_iter()
-            .find(|d| u32::from(d.id()) == id)
+            .find(|d| u64::from(d.id()) == u64::from(id))
             .map(|d| d.id());
         let mut view = None;
         let bounds = Bounds::centered(
@@ -180,7 +180,7 @@ impl WindowManager {
             ),
             cx,
         );
-        let handle = cx.open_window(
+        let handle = cx.open_window_sync(
             WindowOptions {
                 kind: WindowKind::PopUp,
                 focus: false,

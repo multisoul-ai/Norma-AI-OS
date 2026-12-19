@@ -20,7 +20,8 @@ pub(crate) enum ChordError {
 
 impl Chord {
     pub fn parse(source: &str) -> Result<Self, ChordError> {
-        let keystroke = Keystroke::parse(source).map_err(|_| ChordError::Unsupported)?;
+        let keystroke = Keystroke::parse_with_os(source, gpui::OperatingSystem::Mac)
+            .map_err(|_| ChordError::Unsupported)?;
         let m = keystroke.modifiers;
         if m.function {
             return Err(ChordError::Unsupported);

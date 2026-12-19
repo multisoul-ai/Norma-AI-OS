@@ -85,9 +85,9 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     let host = host.expect("应有宿主");
     host.update(cx, |app, _| app.settings_panel.open());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("norma-persona").is_some(),
         "默认必须直接展示排在最前的人设页面"
@@ -105,7 +105,7 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
         .expect("应显示独立记忆子菜单");
     cx.simulate_click(memory_destination.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("norma-memory").is_some(),
         "点击 Memory 后应直接展示记忆内容"
@@ -115,7 +115,7 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
         .expect("应显示独立人设子菜单");
     cx.simulate_click(destination.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         host.read_with(cx, |app, _| app.settings_panel.active_section),
         SettingsSection::NormaPersona,
@@ -137,13 +137,14 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
         .debug_bounds("persona-content-scroll")
         .expect("缩小后的面板必须提供独立表单滚动区域");
     let example_before = cx.debug_bounds("persona-example").expect("应有示例");
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
+        source: gpui::ScrollSource::default(),
         position: body.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-300.0))),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let example_after = cx.debug_bounds("persona-example").expect("滚动后仍有示例");
     let actions_after = cx
         .debug_bounds("persona-actions")
@@ -192,7 +193,7 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
         persona.read_with(cx, |view, _| view.close_prompt),
         "必须给出明确的草稿操作提示"
     );
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let prompt = cx
         .debug_bounds("persona-unsaved-prompt")
         .expect("应渲染草稿关闭提示");
@@ -216,4 +217,53 @@ fn persona_navigation_preserves_draft_and_close_requires_resolution() {
         !host.read_with(cx, |app, _| app.settings_panel.open),
         "草稿已保存后应可以关闭设置"
     );
+}
+
+/// 场景：升级 `TextareaState` 后，Norma 人设补充说明输入框保留多行文本并正确标记 dirty。
+///
+/// 数据构造：隔离 SQLite 与 `PersonaView`；输入 `"第一行\n第二行"`（2 行、1 个 `\n`）。
+///
+/// 执行过程：打开人设页等待加载 → 调用 `instructions.replace_all("第一行\n第二行")` → 渲染并检查草稿与 dirty 状态。
+///
+/// 预期结果：
+///   - 正断言：`draft().instructions == "第一行\n第二行"` 且 `is_dirty() == true`。
+///   - 负断言：换行不得被去除成 `"第一行第二行"`。
+#[test]
+fn persona_instructions_textarea_accepts_multiline_text() {
+    use crate::app::MultisoulApp;
+    use gpui::{px, size, AppContext, TestAppContext};
+    let temp = tempfile::tempdir().expect("隔离目录");
+    let paths = storage::DatabasePaths::isolated_test(temp.path());
+    let store = storage::AppStore::initialize(&paths).expect("初始化存储");
+    let mut test = TestAppContext::single();
+    let mut host = None;
+    let (_, cx) = test.add_window_view(|window, cx| {
+        let entity = cx.new(|cx| MultisoulApp::new_with_database_context(cx, paths, store));
+        host = Some(entity.clone());
+        ui::component::Root::new(entity, window, cx)
+    });
+    cx.simulate_resize(size(px(1280.0), px(800.0)));
+    let host = host.expect("应有宿主");
+    let persona = host.update_in(cx, |app, window, cx| {
+        app.ensure_norma_persona(window, cx);
+        app.norma_persona.clone().expect("应初始化 PersonaView")
+    });
+    cx.run_until_parked();
+    let multiline = "第一行\n第二行";
+    persona.update_in(cx, |view, window, cx| {
+        view.instructions
+            .update(cx, |input, cx| input.replace_all(multiline, window, cx));
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let (draft, dirty) = persona.read_with(cx, |view, cx| (view.draft(cx), view.is_dirty(cx)));
+    assert_eq!(
+        draft.instructions, multiline,
+        "人设补充说明 TextareaState 必须保留多行文本"
+    );
+    assert_ne!(
+        draft.instructions, "第一行第二行",
+        "人设补充说明不得把换行压成单行"
+    );
+    assert!(dirty, "写入多行说明后 PersonaView 必须标记为 dirty");
 }

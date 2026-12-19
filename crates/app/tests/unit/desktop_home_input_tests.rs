@@ -37,7 +37,7 @@ pub(super) fn with_home(run: impl FnOnce(Entity<MultisoulApp>, &mut VisualTestCo
         app.motion.reduce_motion = true;
         app.show_desktop_launchpad(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     run(host, cx);
 }
 
@@ -49,7 +49,7 @@ pub(super) fn with_home(run: impl FnOnce(Entity<MultisoulApp>, &mut VisualTestCo
 fn desktop_home_typing_from_root_opens_search() {
     with_home(|host, cx| {
         cx.simulate_keystrokes("a");
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.update_in(cx, |app, window, cx| {
             assert_eq!(
                 app.desktop_workspace.search_query, "a",
@@ -87,10 +87,10 @@ fn desktop_home_search_mouse_does_not_click_through_panel() {
                 .expect("搜索框");
             app.open_home_search(&input, window, cx);
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let button = cx.debug_bounds("desktop-home-older").expect("更早展开按钮");
         cx.simulate_click(button.center(), gpui::Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.read_with(cx, |app, cx| {
             assert!(
                 app.desktop_workspace.home.search_open,
@@ -143,6 +143,7 @@ fn desktop_home_composition_keeps_navigation_keys_for_ime() {
                 app.capture_home_search_key(
                     &input,
                     &gpui::KeyDownEvent {
+                        prefer_character_input: false,
                         keystroke: gpui::Keystroke::parse(key).expect("合法按键"),
                         is_held: false,
                     },
@@ -189,7 +190,7 @@ fn desktop_home_ime_escape_through_root_keeps_search_open() {
             });
             input
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.update_in(cx, |_, window, cx| {
             assert_eq!(
                 input.read(cx).value().as_ref(),
@@ -250,7 +251,7 @@ fn desktop_home_tab_keeps_panel_controls_accessible() {
                 .expect("搜索框");
             app.open_home_search(&input, window, cx);
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_keystrokes("tab");
         host.read_with(cx, |app, cx| {
             assert!(
@@ -268,7 +269,7 @@ fn desktop_home_tab_keeps_panel_controls_accessible() {
             assert_eq!(groups[0].entries.len(), 2, "展开前只能显示2条");
         });
         cx.simulate_keystrokes("tab");
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_keystrokes("enter");
         cx.simulate_event(gpui::KeyUpEvent {
             keystroke: gpui::Keystroke::parse("enter").expect("合法按键"),
@@ -293,7 +294,7 @@ fn desktop_home_tab_keeps_panel_controls_accessible() {
             );
         });
         cx.simulate_keystrokes("shift-tab");
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_keystrokes("enter");
         cx.simulate_event(gpui::KeyUpEvent {
             keystroke: gpui::Keystroke::parse("enter").expect("合法按键"),
@@ -309,9 +310,9 @@ fn desktop_home_tab_keeps_panel_controls_accessible() {
             );
         });
         cx.simulate_keystrokes("escape");
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.read_with(cx, |app, _| {
             assert!(!app.desktop_workspace.home.search_open, "Esc关闭面板")
         });
@@ -335,10 +336,10 @@ fn desktop_home_menu_tab_enter_activates_focused_item() {
                 .expect("更多按钮");
             cx.simulate_click(trigger.center(), gpui::Modifiers::none());
             for key in keys.split(' ') {
-                cx.update(|window, cx| window.draw(cx).clear());
+                cx.update(|window, cx| window.draw(cx).clear(cx));
                 cx.simulate_keystrokes(key);
             }
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.simulate_keystrokes("enter");
             if on_release {
                 host.read_with(cx, |app, _| {
@@ -349,7 +350,7 @@ fn desktop_home_menu_tab_enter_activates_focused_item() {
                     );
                 });
             }
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.simulate_event(gpui::KeyUpEvent {
                 keystroke: gpui::Keystroke::parse("enter").expect("合法按键"),
             });
@@ -382,7 +383,7 @@ fn desktop_home_menu_stays_inside_narrow_viewport() {
     with_home(|host, cx| {
         cx.simulate_resize(size(px(600.0), px(1000.0)));
         for index in [0, 3] {
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let trigger = cx
                 .debug_bounds(if index == 0 {
                     "desktop-workspace-actions-0"
@@ -391,7 +392,7 @@ fn desktop_home_menu_stays_inside_narrow_viewport() {
                 })
                 .expect("菜单触发器");
             cx.simulate_click(trigger.center(), gpui::Modifiers::none());
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let menu = cx
                 .debug_bounds("desktop-home-actions-menu")
                 .expect("菜单应打开");
@@ -421,7 +422,7 @@ fn desktop_home_menu_stays_inside_narrow_viewport() {
                 );
                 assert_eq!(app.screen, AppScreen::Launchpad, "菜单不能打开后方卡片");
             });
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             let cancel = cx
                 .debug_bounds("desktop-workspace-rename-cancel")
                 .expect("取消重命名");
@@ -439,13 +440,13 @@ fn desktop_home_menu_stays_inside_narrow_viewport() {
 fn desktop_home_motion_freezes_scrolled_card_after_touch() {
     with_home(|host, cx| {
         cx.simulate_resize(size(px(600.0), px(840.0)));
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.update(cx, |app, cx| {
             app.desktop_directory_scroll
                 .set_offset(gpui::point(px(0.0), px(-50.0)));
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let before = cx
             .debug_bounds("desktop-home-preview-panel-3")
             .expect("第四卡预览");
@@ -473,7 +474,7 @@ fn desktop_home_motion_freezes_scrolled_card_after_touch() {
                 .last_opened_at_unix_ms = search_input::now_ms();
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let actual = cx
             .debug_bounds("desktop-home-preview-panel-3")
             .expect("放大中仍保留第四槽");

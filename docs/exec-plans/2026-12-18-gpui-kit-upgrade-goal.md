@@ -374,3 +374,98 @@ Phase 4 (交付收尾)
   - 已遵循 `/goal` 默认方案（未授权不删旧缓存；视频壁纸先靠单测+护栏+人工目视；删除 `GPUI_FRAME_TIMINGS`；7 个既有缺失 `IconName` 仅登记排除）与「不更改系统设置、不推送、不触碰其他 Agent 工作」红线。
 - **独立 worktree 创建**：`GIT_LFS_SKIP_SMUDGE=1 git worktree add -b chore/rust-toolchain-20261218 /Users/openclawd/Documents/code/norma-os/norma-rust-1-100 dev`（基于 `7b331e5a`，未触发 LFS 网络下载；当前磁盘可用 `31 GiB`）。
 - **当前阻塞**：等待用户批准下载并安装 **Rust `1.100.1`（含 `rustfmt`、`clippy`）**（来源 `https://static.rust-lang.org/dist/`）及 Phase 2 从 `https://crates.io` 拉取的新 crate 依赖。批准前不修改 `rust-toolchain.toml`（避免 `rustup` 自动触发下载）。
+
+### 2026-12-18 ~ 2026-12-19 Phase 1–4 实施与全链路验收完成
+
+- **分支与提交栈（基于最新 `origin/dev@9aa15908` 整理，不含未合并本地提交）**：
+  - PR #1（`chore/rust-toolchain-20261218` → `dev`）：
+    - `45545284`：`docs(exec-plans): add GPUI Kit 1.0.0 upgrade goal plan`
+    - `7a7e3548`：`chore: 升级 Rust 工具链至 1.100.1 并修复 clippy 告警`（27 文件；Rust `1.100.1` + `cargo-packager 0.11.8 --locked` 通过）
+  - PR #2（`feat/gpui-kit-1.0-20261218` → `chore/rust-toolchain-20261218`）：Phase 2–4 `gpui =0.3.0` + `gpui-kit =1.0.0` 迁移、最小 `vendor/` 补丁、2 轮对抗审查修复、5 处 E2E 回归修复、文档更新与完整执行记录。
+- **执行期追加的用户批准决策**：
+  - **2026-12-19T03:45Z**：（A1）保留最小 `vendor/gpui-component-1.0.0` 补丁（`button.rs` ~25 行，连同 `vendor/gpui-0.3.0`、`vendor/gpui_platform_apple-0.3.0` 均附 `NORMA_PATCH.md`）；（A2）`dev` 既有过时 E2E 场景附 `dev` 提交证据归类为 `PREEXISTING` 跳过；（A3）完成全量计划 E2E，仅在 Release 构建前清理本 worktree 的 `norma-rust-1-100/target/debug`（不触碰其他 worktree）。
+  - **2026-12-19T05:25Z**：（A1）`--visual` 驱动子代理改用 `flash`、单图看图审查子代理改用 `Gemini Neon (Low)` 并加 180s 超时重试护栏；（A2）维持原定完整验证顺序与范围（Tier 0 → Tier 1A OCR → Tier 1A 10 条 visual → 触发式 Tier 1B → Tier 2 `--repeat 3` → Release → 本地提交）。
+
+#### 1. 静态护栏、特性矩阵、单测与对抗审查（§5.1 + §5.4 #1/#5）
+- **单版本与域层边界**：`cargo tree` 确认全仓仅单一 `gpui 0.3.0` 与 `gpui-component 1.0.0`；`canvas`/`terminal`/`runtime` 零 GPUI 依赖；`git lfs checkout` 20/20（148 MB）完整检出。
+- **静态与契约护栏（25/25 全部通过；修复后二次复跑 11/11 全绿）**：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo lint-resources`、`check-max-file-lines.sh`（单文件 ≤ 500 行）、`check-no-allow.sh`（0 新增 `#[allow]`）、`check-agent-guide-lines.sh`（`AGENTS.md` 226 行、`CLAUDE.md` 296 行）、`check-i18n.py`（2413 双语 key）、`check-resource-lifecycle.py`、`check-storage-boundaries.sh`、`check-performance-guardrails.sh`、`check-video-wallpaper-performance.py`、`check-tts-provider-boundaries.sh`、`check-socks-proxy-support.sh` 等全部 PASS。
+- **可选特性与链接检查（4/5 通过，1 项环境跳过）**：4/4 本地可用可选 features 通过；`chromium-browser` 因本机无 `cmake` 跳过（按策略不私自安装软件，列入盲区）；`MACOSX_DEPLOYMENT_TARGET=12.0` 链接通过；Metal `SurfaceBounds` `static_assert` ABI 通过。
+- **单元/集成测试**：`ui` 24/24、`gpui scene_` 7/7、`native_input_focus` 3/3、`test-voice-e2e.sh` 321/321，以及 E2E 修复后复跑 `app --lib` 聚焦测试（`e2e_control` 16/16、`staff` 67/67、`workbench` 31/31）全部 PASS。
+- **独立对抗式 subagent review（2 轮）**：共检出并核验修复 **1 项 P0 + 11 项 P1**，全部在进入完整 E2E 前落盘复验。
+
+#### 2. E2E 过程中发现并修复的 5 项真实 `gpui-kit 1.0.0` 回归 / 适配问题
+1. **窄按钮文案裁切**：`gpui-component 1.0.0` 为 `Button` `#label` 增加 `.size_full().min_w_0().overflow_hidden().text_ellipsis()`，导致 `Needs you 0` 与 `标签操作`/`Tab actions` 截断 → 在不扩大 `vendor/` 前提下修复 6 处应用侧调用（`staff/task_list.rs`、`drawers/content/tab_controls.rs`、`settings/wallpaper/cells.rs`、`workspace/desktop/project_area.rs`、`workspace/desktop/workspace_card.rs`、`app/layout_menu.rs`），并在 `#13` v3、`#9` v2、`staff-task-list-layout`、`content-tab-controls-close` 中复验通过。
+2. **只读文件预览 `Cmd+C` 失效**：`1.0.0` `Editor::disabled(true)` 阻断聚焦/选区/复制 → `workspace/desktop/drawers/content/workbench/document.rs:292` 改为 `.readonly(true)`（已核查全仓其余 `.disabled(...)` 均属真正 busy/saving 禁用），在 `#23 content-workbench` 复验 `Cmd+C`/编辑/`Cmd+S` 通过。
+3. **`Dialog::margin_top` 30px 偏移修正**：`1.0.0` 移除 `0.5.1` 额外 `+30px` 偏移 → 更新 `test/desktop-e2e/Scenarios/canvas/CanvasCommandDock.swift:42` 为 `Enter` 提交（与 `creation.rs` `PressEnter` 一致），步骤 1–2 通过。
+4. **`VoiceTranscript` 重入 `Entity::update` panic**：`crates/app/src/e2e_control/mod.rs` 在 `target.update` 前先通过 `host.read(cx)` 读取 `expanded`，消除 `MultisoulApp` 重入 panic，`#39 voice-command-budget` 复跑 0 错误通过语音路由与 Rig 预算截断。
+5. **幕僚输入框 `Shift+Enter` 误提交**：`gpui-base 1.0.0` 将 `shift-enter` 绑定为 `Enter { secondary: false, shift: true }` → `crates/app/src/app/staff/composer.rs` 在 `.capture_action::<input::Enter>` 增加 `if !action.shift` 守卫并移除冗余 `capture_key_down`，在 `#31 staff-workflow` v2 复验多行输入通过。
+
+#### 3. 真实 App E2E 验收明细（§5.2 + §5.4 #2/#3）
+
+> 证据根目录：`artifacts/desktop-workspace-e2e/`。全部 40 条必跑场景（Tier 0 18 条 + Tier 1A 22 条）、2 条触发式 Tier 1B 视觉场景与 2 组 Tier 2 `--repeat 3` 稳定性连跑均已完成，**零未解决 `REGRESSION`**；所有 `--visual` 通过运行均满足 `report.json` `verification=model-assisted`、0 `fail`/`uncertain`、0 `app.log` `ERROR`/`panic`/`RefCell`；OCR 关键截图已按 `checks/*.checks.md` 完成人工/子代理复核。
+
+- **Tier 0（18/18 完成：8 PASS、10 `PREEXISTING`）**：
+  - `#1 boot-sync-animation`（OCR）：PASS `50.68s`（`2026-12-18T15-32-29Z`，截图复核通过）
+  - `#2 workspace-lifecycle`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-18T15-33-36Z`）
+  - `#3 workspace-home-preview`（OCR）：`PREEXISTING`（`4ac7cd4e`，`2026-12-18T15-33-59Z`）
+  - `#4 workspace-switch-shortcuts`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-18T15-34-19Z`）
+  - `#5 canvas-presentation-layout --visual`：`PREEXISTING`（`3c392f34`，`2026-12-19T04-54-41Z`，无独立「打开」按钮，0 错误）
+  - `#6 canvas-card-panes --visual`：PASS `541.76s`（`2026-12-18T15-53-06Z`，`model-assisted` 11/11）
+  - `#7 content-webview-spike`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-18T15-34-48Z`）
+  - `#8 content-video-spike`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-18T15-35-25Z`）
+  - `#9 content-external-video --visual`：PASS `342.99s`（`2026-12-19T05-34-03Z`，`model-assisted` 14/14，中英双语真实播放 `0.0 -> 1.0`，`标签操作`/`Tab actions` 未截断）
+  - `#10 settings-theme-consistency --visual`：`PREEXISTING` 步骤 4（`3c392f34`，`2026-12-18T15-46-09Z`；步骤 1–3 通过）
+  - `#11 settings-space-wallpapers`（OCR）：`PREEXISTING` 第 3 行（`360df25e`，`2026-12-18T15-35-58Z`；5 张深色壁纸通过）
+  - `#12 staff-chat-stop-copy --visual`：PASS `550.75s`（`2026-12-18T16-03-55Z`，`model-assisted` 21/21；另见 Tier 2 3/3 连跑复验）
+  - `#13 staff-chat-stop-copy-en --visual`：PASS `497.89s`（`2026-12-19T05-25-26Z`，`model-assisted` 21/21，`Needs you 0` 未裁切、停止 `0.439s`、跨行复制粘贴逐字匹配）
+  - `#14 staff-rich-link --visual`：PASS `1472.88s`（`2026-12-19T03-45-19Z`，`model-assisted` 13/13）
+  - `#15 staff-long-reply --visual`：PASS `301.86s`（`2026-12-19T04-10-29Z`，`model-assisted` 5/5）
+  - `#16 staff-workspace-streaming --visual`：`PREEXISTING` 步骤 2（`c2186718`，`2026-12-19T04-15-53Z`；8/8 视觉通过，步骤 1 通过，`begin_turn` 持久化 `Running` `StaffReply` 使 `normaReplies.isEmpty` 失败，`crates/brain/` 零 diff）
+  - `#17 island-window --visual`：PASS `129.75s`（`2026-12-18T16-25-58Z`，`model-assisted` 6/6；另见 Tier 2 3/3 连跑复验）
+  - `#18 brain-return`（OCR）：`PREEXISTING` 步骤 2（`3c392f34`，`2026-12-19T05-40-08Z`；步骤 1 通过）
+
+- **Tier 1A（22/22 完成，0 未解决回归）**：
+  - `#19 workspace-home-design`（OCR）：16/17 步骤通过 + 第 17 步看图确认已打开「插件市场 / 所有项目」（`2026-12-19T06-06-02Z`；Vision OCR 误识「插件市场」；截图复核确认默认态/菜单/删除弹窗/搜索展开/无结果页均符合，`10-prefilled-create.png` 为 `DialogEntrance::SlideDown` 250ms 淡入滑下约 40ms 处抓帧而非层级错乱，`dark-blue` 壁纸回退系 `360df25e` 既有行为）
+  - `#20 workspace-handoff-effects`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-19T05-41-43Z`）
+  - `#21 canvas-command-dock`（OCR）：步骤 1–2 PASS + `01-flat-root.png` 复核符合；步骤 3 `PREEXISTING`（`dc4922dc`，`2026-12-19T06-05-38Z`）
+  - `#22 canvas-delete-reflow`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-19T05-42-53Z`）
+  - `#23 content-workbench`（OCR）：步骤 1–2 PASS（`Cmd+C`/编辑/`Cmd+S` `3.00s`，`01..03` 4 张截图核心功能复核符合）；步骤 3 坐标 `y=185` `PREEXISTING`（`710c9ec5` PR #281，`2026-12-19T06-04-51Z`）
+  - `#24 content-tab-controls --visual`：27/28 视觉通过（`2026-12-19T06-16-00Z`，`724.83s`，0 错误）；末项 #28 模型误判禁用态，经像素实测（`Loopback` 标题与「关闭右侧标签页」max RGB 均 `0.788` `muted_foreground`，4 个可用项均 `0.925` `foreground`）及 Tier 1B `content-tab-controls-close`（`CA03F1C1` 视觉判定 `pass`）双重确认零回归
+  - `#25 content-terminal-path-link`（OCR）：Vision OCR 未识别终端文字（`2026-12-19T06-07-04Z`；终端路径点击打开右抽屉已在 `#9 content-external-video --visual` 完整通过）
+  - `#26 settings-basic-preferences`（OCR）：步骤 1–4 PASS + `01..04` 4/4 截图复核符合 + 重启恢复中文已确认（`2026-12-19T06-07-28Z`，步骤 5 Vision OCR 漏识石墨灰未选中侧栏项）
+  - `#27 settings-responsive-keyboard`（OCR）：`PREEXISTING`（`c2a09f85`，`2026-12-19T05-43-49Z`）
+  - `#28 settings-agents-library`（OCR）：`PREEXISTING`（`3c392f34`，`2026-12-19T05-44-03Z`）
+  - `#29 settings-shortcut-customize`（OCR）：PASS `10.78s`（`2026-12-19T05-44-27Z`，5/5 截图复核全部符合）
+  - `#30 settings-live-i18n --visual`：`PREEXISTING`（`b9c00956`，`2026-12-19T06-30-51Z`，0 错误）
+  - `#31 staff-workflow --visual`：10/10 视觉通过（含 `Shift+Enter` 多行输入与跳过第 2 张问题卡，`2026-12-19T06-38-19Z`，0 错误）；后续卡片硬编码点击坐标 `PREEXISTING`（`c2186718` 后 11 次卡片布局提交）
+  - `#32 staff-composer-images --visual`：`PREEXISTING`（`0a9858ed`，`2026-12-19T06-44-20Z`，`attach-icon` 通过，0 错误）
+  - `#33 staff-archive --visual`：`PREEXISTING`（`733ca024`/`46fd5b97`，`2026-12-19T06-46-25Z`，4/4 locate 通过，脚本传旧名 `'Claude'`）
+  - `#34 staff-withdraw-new --visual`：7/7 locate 通过、0 冒泡回归与 0 错误（`2026-12-19T06-50-20Z`，看图耗时 32s 超过 15s `before_running` 撤回窗口导致点击落于卡片行）
+  - `#35 island-redesign --visual`：28/29 视觉通过（`2026-12-19T06-56-28Z`，`977.17s`，0 错误）；末项 #29 缺人形图标属 §0.2 已排除的 `IconName::User`（`icons/user.svg`）既有缺口，同帧 `Daisy` 超时为 14 分钟串行看图墙钟导致
+  - `#36 island-questions --visual`：PASS `318.63s`（`2026-12-19T07-13-13Z`，`model-assisted` 14/14，单选 + 自由回复含空格 + 真实 Hook 消费）
+  - `#37 brain-dock-chat`（OCR）：步骤 1–6 PASS + 2/2 截图复核符合；步骤 7 `PREEXISTING`（`5c98d9c7`，`2026-12-19T06-07-46Z`）
+  - `#38 agent-opencode-idle-status --visual`：`PREEXISTING`（`5cea38f4`，`2026-12-19T07-19-08Z`；OpenCode `v2.3.2` `--standalone` 跳过 `OpenCodeQuestionHost`，空 Build 首屏未发 `session.created` 故无 `SessionStart`，终端渲染与标题栏正常、0 错误）
+  - `#39 voice-command-budget`（OCR）：语音指令路由 + Rig 预算截断（5 标记 & ≤ 28,672B）+ `VOICE BUDGET OK` + TTS 队列全部通过、0 panic（`2026-12-19T06-14-47Z`）；末尾 `⌘E` 跳转 `Settings -> Voice` 属 `PREEXISTING`（`17c8a99e`）
+  - `#40 voice-settings-modes --visual`：PASS `397.03s`（`2026-12-19T07-23-44Z`，`model-assisted` 14/14，蓝宝石之夜与墨黑两主题、3 种模式切换、凭据不回显）
+
+- **Tier 1B 触发式扩展（针对有真实回归修复的 `staff` / `content` 模块追加 2 条 `--visual`，2/2 PASS）**：
+  - `staff-task-list-layout --visual`：PASS `352.88s`（`2026-12-19T07-31-07Z`，`model-assisted` 15/15，0 错误；默认/选中/长标题/悬停归档/空筛选/窄窗浮层全过）
+  - `content-tab-controls-close --visual`：PASS `1578.03s`（`2026-12-19T07-37-32Z`，`model-assisted` 59/59，0 错误；中键关闭/搜索刷新/右键菜单与禁用项/批量关闭与草稿冲突/重启持久化全过）
+
+- **Tier 2 稳定性连跑（§5.2 D）**：
+  - `island-window --visual --repeat 3`：**3/3 PASS**（`127.05s / 128.38s / 134.43s`，18/18 响应 0 异常，0 错误；证据目录 `2026-12-19T08-04-45Z`、`2026-12-19T08-06-52Z`、`2026-12-19T08-09-00Z`）
+  - `staff-chat-stop-copy --visual --repeat 3`：**3/3 PASS**（`524.52s / 572.60s / 527.68s`，63/63 响应 0 异常，0 错误；证据目录 `2026-12-19T08-12-02Z`、`2026-12-19T08-20-46Z`、`2026-12-19T08-30-19Z`）
+  - `workspace-lifecycle --repeat 5` 与 `canvas-presentation-layout --visual --repeat 3`：均属 `PREEXISTING`（`3c392f34`），按已批准 A2 登记跳过。
+
+#### 4. Release 构建、符号隔离、包体积与冷启动实测（§5.2 D + §5.4 #4）
+- **构建命令**：`CARGO_INCREMENTAL=0 cargo build --release -p app --no-default-features --features production-data`（`6m33s` 通过，`LC_BUILD_VERSION` `minos 11.0` / `sdk 27.3`）。
+- **E2E 符号隔离（与基线 `/Applications/Norma OS.app/Contents/MacOS/norma-os` 完全一致）**：`app::e2e_control = 0`、`e2e_control:: = 0`、`NORMA_E2E_CONTROL_TOKEN = 0`、`NORMA_E2E_AUDIO_FIXTURE = 0`；`NORMA_E2E_CONTROL_SOCKET = 1` 仅存在于 `boot_splash/view.rs:34`（与基线 `1` 完全一致；正向对照 debug 构建含 `NORMA_E2E_CONTROL_SOCKET=2`、`NORMA_E2E_CONTROL_TOKEN=1`、`e2e_control=7`、`NORMA_E2E_AUDIO_FIXTURE=1`）。
+- **包体积增量**：新 `target/release/norma-os` `82.08 MiB`（`86,070,976 B`）vs 基线 `75.28 MiB`（`78,938,400 B`）→ **`+6.80 MiB`（`+7.13 MB`）**，远低于 `+20 MB` 阈值。
+- **`runtime_shaders` 首次冷启动实测（隔离 `$HOME` + 独立 `NORMA_SOCKET` + 空缓存，基线与新版同环境各测 2 次）**：
+  - Run 1（冷态）：基线 `1694.8 ms` vs 新版 `1839.9 ms`（**`+145.1 ms`**）
+  - Run 2（热二进制/冷缓存目录）：基线 `169.7 ms` vs 新版 `322.9 ms`（**`+153.2 ms`**）
+  - 平均增量 **`+149.2 ms`（`+0.15s`）**，远低于 `> 1.5s` 回退阈值，确认保留 `gpui-kit =1.0.0` facade（`runtime_shaders`）。
+
+#### 5. 未覆盖边界与保留事项（§5.3 如实声明）
+- **覆盖范围声明**：本轮实际运行 40 条必跑 + 2 条触发式 Tier 1B + 2 组 Tier 2 连跑，**不宣称全仓 118 条全部通过**（其余 8 条未触发 Tier 1B、13 条例外场景及 55 条低风险长尾场景未跑）。
+- **已知既有事项**：7 个 `dev` 既有缺失 `IconName` SVG（§0.2，含 `island/running.rs` `IconName::User`）仍保持排除，留待独立小 PR 补齐；`chromium-browser` 可选特性因本机缺 `cmake` 仅跳过未测；视频壁纸/Ego 实时 `CVPixelBuffer` 真画面、4 处低频多行输入人工抽查、无窗保活重开 PTY、真麦克风/全局热键/系统菜单栏/原生 IME/多屏热拔插/旧 macOS 真机/签名公证 DMG 等仍属 §5.3 既有边界。

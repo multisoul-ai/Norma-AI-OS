@@ -90,6 +90,8 @@ impl MultisoulApp {
                     .h(px(14.0)),
             )
             .custom(self.reader_control_variant(colors, cx))
+            .border_1()
+            .border_color(rgba(colors.control_border))
             .tooltip(ui::i18n::text("drawers.new_webpage"))
             .on_click(cx.listener(|app, _, _, cx| {
                 app.hide_desktop_content_browsers();
@@ -175,6 +177,8 @@ impl MultisoulApp {
                     .h(px(16.0)),
             )
             .custom(self.reader_control_variant(colors, cx))
+            .border_1()
+            .border_color(rgba(colors.control_border))
             .tooltip(ui::i18n::text("drawers.collapse_content"))
             .on_click(cx.listener(|app, _, _, cx| {
                 app.toggle_desktop_drawer(

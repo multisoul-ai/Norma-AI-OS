@@ -49,7 +49,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
     });
     cx.run_until_parked();
     host.update_in(cx, |app, window, cx| app.finish_desktop_zoom(window, cx));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let bar = cx
         .debug_bounds("desktop-workspace-top-bar")
         .expect("总览必须有顶部栏");
@@ -104,7 +104,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.workspaces[0].name = "Studio with a very long workspace name".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let default_long_title = cx
         .debug_bounds("workspace-topbar-title")
         .expect("默认态长面包屑应显示");
@@ -126,7 +126,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.workspaces[0].name = "Studio".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     // 场景：左抽屉已移除，打开右抽屉后顶栏缩窄，面包屑仍紧贴 logo 右侧左对齐。
     // 数据构造：1280px 窗口；标题起点 = logo 右边 146 + 12 = 158px（与右栏是否打开无关）。
     // 执行过程：打开右侧内容抽屉，绘制后读取标题与顶栏边界，再关闭右栏。
@@ -135,7 +135,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.drawers.right_open = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let dual_bar = cx
         .debug_bounds("desktop-workspace-top-bar")
         .expect("双抽屉下中央应保留顶栏");
@@ -151,7 +151,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.workspaces[0].name = "Studio with a very long workspace name".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let long_title = cx
         .debug_bounds("workspace-topbar-title")
         .expect("长标题应保留");
@@ -174,12 +174,12 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.workspaces[0].name = "Studio".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update_in(cx, |app, window, cx| {
         app.expand_desktop_project_area(alpha.id.clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let project_bar = cx
         .debug_bounds("desktop-workspace-top-bar")
         .expect("alpha 项目画布必须保留顶部栏");
@@ -214,7 +214,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
             "Project alpha repeated many times to fill the title".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let project_long_title = cx
         .debug_bounds("workspace-topbar-title")
         .expect("项目长面包屑应显示");
@@ -229,7 +229,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.drawers.right_open = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let narrow_project_title = cx
         .debug_bounds("workspace-topbar-title")
         .expect("双抽屉项目仍应显示长面包屑");
@@ -246,12 +246,12 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.desktop_workspace.areas[0].display_name = "project-alpha".into();
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update_in(cx, |app, window, cx| {
         app.expand_desktop_project_area(beta.id.clone(), window, cx);
         app.finish_desktop_zoom(window, cx);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         cx.debug_bounds("desktop-workspace-top-bar"),
         Some(project_bar),
@@ -268,7 +268,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         "切换后不能残留 alpha 名称"
     );
     cx.simulate_resize(size(px(640.0), px(800.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let title = cx
         .debug_bounds("workspace-topbar-title")
         .expect("窄窗应保留标题");
@@ -294,7 +294,7 @@ fn desktop_top_bar_tracks_workspace_and_project_with_drawer_alignment() {
         app.finish_desktop_zoom(window, cx);
         assert_eq!(app.screen, AppScreen::Launchpad, "返回目录必须留在同一窗口");
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-workspace-top-bar").is_none(),
         "目录不能叠加项目顶部栏"

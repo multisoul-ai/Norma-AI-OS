@@ -392,7 +392,6 @@ fn navigation_item(
             })
             .into(),
         )
-        .border(rgba(0x00000000).into())
         .hover(rgba(with_alpha(theme.accent, 0x16)).into())
         .active(rgba(with_alpha(theme.accent, 0x32)).into());
     div()
@@ -410,7 +409,12 @@ fn navigation_item(
                 .rounded(px(10.0))
                 .px(px(12.0))
                 .icon(section_icon(theme, section, selected))
-                .child(control_label(section.title()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(control_label(section.title())),
+                )
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.select_settings_section(section, window, cx);
                 })),

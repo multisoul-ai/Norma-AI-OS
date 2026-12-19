@@ -5,7 +5,7 @@ mod view;
 use agent::{NormaPersona, PersonaTone};
 use gpui::{App, AppContext, Context, Entity, Subscription, Window};
 use storage::SettingsStore;
-use ui::component::input::{InputEvent, InputState};
+use ui::component::input::{InputEvent, TextareaState};
 
 pub(crate) const PERSONA_SETTING_KEY: &str = "norma.persona.profile";
 
@@ -39,7 +39,7 @@ pub(crate) struct PersonaView {
     store: SettingsStore,
     saved: NormaPersona,
     tone: PersonaTone,
-    instructions: Entity<InputState>,
+    instructions: Entity<TextareaState>,
     busy: bool,
     loaded: bool,
     error: bool,
@@ -56,13 +56,11 @@ impl PersonaView {
         cx: &mut Context<Self>,
     ) -> Self {
         let instructions = cx.new(|cx| {
-            InputState::new(window, cx)
-                .multi_line(true)
-                .placeholder(ui::i18n::input_placeholder(
-                    "norma.e_g_use_chinese_start_with_the_conclusion_when_discussing_technical",
-                    window,
-                    cx,
-                ))
+            TextareaState::new(window, cx).placeholder(ui::i18n::input_placeholder(
+                "norma.e_g_use_chinese_start_with_the_conclusion_when_discussing_technical",
+                window,
+                cx,
+            ))
         });
         let subscription = cx.subscribe(&instructions, |view, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {

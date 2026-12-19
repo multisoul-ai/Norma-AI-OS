@@ -197,7 +197,7 @@ pub(super) fn refresh_activity(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let result = work.await;
-        let _ = shared.update(cx, |staff, cx| {
+        shared.update(cx, |staff, cx| {
             staff.activity_loading = false;
             match result {
                 Ok(lines) if lines != staff.activity => {

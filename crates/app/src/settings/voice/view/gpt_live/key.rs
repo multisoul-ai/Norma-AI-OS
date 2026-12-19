@@ -32,7 +32,7 @@ pub(super) fn key_card(
             inputs,
             cx,
             |app, window, cx| {
-                app.focus_handle.focus(window);
+                app.focus_handle.focus(window, cx);
                 app.cancel_voice_text_input(VoiceSettingsField::GptLiveApiKey, cx);
                 app.stop_gpt_live_voice(cx);
                 app.voice_settings.clear_gpt_live_credential();

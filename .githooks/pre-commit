@@ -19,7 +19,7 @@ python3 scripts/check-staff-list-type.py
 
 staged_rust=$(
   git diff --cached --name-only --diff-filter=ACMR |
-    grep -E '(^crates/.*\.rs$|^src/.*\.rs$|^vendor/gpui-0.2.2/.*\.rs$|^Cargo\.toml$|^Cargo\.lock$|^rust-toolchain\.toml$|^\.cargo/config\.toml$)' ||
+    grep -E '(^crates/.*\.rs$|^src/.*\.rs$|^vendor/gpui-0\.3\.0/.*\.rs$|^vendor/gpui_platform_apple-0\.3\.0/.*\.rs$|^vendor/gpui-component-1\.0\.0/.*\.rs$|^Cargo\.toml$|^Cargo\.lock$|^rust-toolchain\.toml$|^\.cargo/config\.toml$)' ||
     true
 )
 

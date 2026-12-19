@@ -42,10 +42,10 @@ fn desktop_workspace_card_first_tab_opens_home_card() {
     let host = view.update(cx, |view, _| view.0.clone());
     cx.run_until_parked();
     cx.update(|window, cx| {
-        window.draw(cx).clear();
-        window.blur();
-        window.focus_next();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
+        window.blur(cx);
+        window.focus_next(cx);
+        window.draw(cx).clear(cx);
     });
     cx.simulate_keystrokes("enter");
     cx.simulate_event(gpui::KeyUpEvent {
@@ -127,16 +127,17 @@ fn desktop_workspace_card_keyboard_does_not_open_from_child_buttons() {
             app.motion.reduce_motion = true;
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| {
-            window.blur();
-            window.focus_next(); // 父卡片。
-            window.focus_next(); // 子菜单按钮。
-            window.draw(cx).clear();
+            window.blur(cx);
+            window.focus_next(cx); // 父卡片。
+            window.focus_next(cx); // 子菜单按钮。
+            window.draw(cx).clear(cx);
         });
         view.update(cx, |_, cx| cx.notify());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_event(gpui::KeyDownEvent {
+            prefer_character_input: false,
             keystroke: gpui::Keystroke::parse("enter").expect("合法按键"),
             is_held: false,
         });
@@ -161,8 +162,9 @@ fn desktop_workspace_card_keyboard_does_not_open_from_child_buttons() {
             );
         });
         view.update(cx, |_, cx| cx.notify());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_event(gpui::KeyDownEvent {
+            prefer_character_input: false,
             keystroke: gpui::Keystroke::parse(if home { "escape" } else { "space" })
                 .expect("合法按键"),
             is_held: false,
@@ -171,7 +173,7 @@ fn desktop_workspace_card_keyboard_does_not_open_from_child_buttons() {
             keystroke: gpui::Keystroke::parse(if home { "escape" } else { "space" })
                 .expect("合法按键"),
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         host.read_with(cx, |app, _| {
             assert!(
                 app.desktop_workspace.actions_workspace_id.is_none(),
@@ -186,13 +188,14 @@ fn desktop_workspace_card_keyboard_does_not_open_from_child_buttons() {
         // 菜单按钮前一个可聚焦元素就是其父卡片，复用 GPUI 的 Tab 顺序。
         cx.update(|window, cx| {
             if !home {
-                window.focus_prev();
+                window.focus_prev(cx);
             }
-            window.draw(cx).clear();
+            window.draw(cx).clear(cx);
         });
         view.update(cx, |_, cx| cx.notify());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_event(gpui::KeyDownEvent {
+            prefer_character_input: false,
             keystroke: gpui::Keystroke::parse("enter").expect("合法按键"),
             is_held: false,
         });
@@ -388,7 +391,7 @@ fn desktop_workspace_empty_preview_fits_narrow_window() {
         app.desktop_workspace.workspaces = workspaces;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let content = cx
         .debug_bounds("desktop-workspace-content-0")
         .expect("窄窗应绘制内容区");
@@ -417,7 +420,7 @@ fn desktop_workspace_empty_preview_fits_narrow_window() {
         "窄窗应省略放不下的次要说明"
     );
     cx.simulate_resize(size(px(1280.0), px(800.0)));
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-workspace-empty-description-0")
             .is_some(),

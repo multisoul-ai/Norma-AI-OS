@@ -157,9 +157,12 @@ fn desktop_agent_creation_works_on_emptied_canvas() {
         app.spawn_agent_card(canvas::AgentProfile::Codex, window, cx);
     });
     cx.run_until_parked();
-    session.update_in(cx, |app, window, _| {
+    session.update_in(cx, |app, window, cx| {
         let id = app.runtime.document.nodes()[0].id;
-        assert!(app.close_node_through_route(id, window), "应能关闭唯一卡片");
+        assert!(
+            app.close_node_through_route(id, window, cx),
+            "应能关闭唯一卡片"
+        );
     });
     cx.run_until_parked();
     session.read_with(cx, |app, _| {

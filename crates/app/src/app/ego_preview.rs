@@ -66,7 +66,7 @@ impl EgoPreviewStore {
     pub(crate) fn live_frame_for(
         &self,
         node_id: NodeId,
-    ) -> Option<core_video::pixel_buffer::CVPixelBuffer> {
+    ) -> Option<objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>> {
         self.live.frame_for(node_id)
     }
 

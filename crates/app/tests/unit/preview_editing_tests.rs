@@ -231,7 +231,7 @@ fn preview_editing_actions_preserve_drafts_and_save_then_cancel() {
                 .clone()
         })
     });
-    cx.update(|window, cx| input.update(cx, |input, cx| input.set_value("saved", window, cx)));
+    cx.update(|window, cx| input.update(cx, |input, cx| input.replace_all("saved", window, cx)));
     cx.run_until_parked();
     cx.update(|window, cx| {
         app.update(cx, |app, cx| {
@@ -249,7 +249,7 @@ fn preview_editing_actions_preserve_drafts_and_save_then_cancel() {
                 "刷新不能覆盖草稿"
             );
             assert!(
-                !app.close_node_through_route(id, window),
+                !app.close_node_through_route(id, window, cx),
                 "未保存时不能关闭卡片"
             );
             assert!(
@@ -290,7 +290,9 @@ fn preview_editing_actions_preserve_drafts_and_save_then_cancel() {
         "saved",
         "Save action 必须真实写入文件"
     );
-    cx.update(|window, cx| input.update(cx, |input, cx| input.set_value("discarded", window, cx)));
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| input.replace_all("discarded", window, cx))
+    });
     cx.run_until_parked();
     cx.update(|window, cx| {
         app.update(cx, |app, cx| {
@@ -308,7 +310,7 @@ fn preview_editing_actions_preserve_drafts_and_save_then_cancel() {
                 "取消不应遗留 dirty 状态"
             );
             assert!(
-                app.close_node_through_route(id, window),
+                app.close_node_through_route(id, window, cx),
                 "取消后应允许关闭卡片"
             );
             assert!(app.runtime.document.node(id).is_none(), "关闭后卡片应移除");
@@ -318,5 +320,74 @@ fn preview_editing_actions_preserve_drafts_and_save_then_cancel() {
         std::fs::read_to_string(path).expect("读取磁盘"),
         "discarded",
         "取消的修改不能写入磁盘"
+    );
+}
+
+/// 场景：升级 `TextareaState` 后，预览卡片编辑区仍保留多行换行文本并在修改后标记 dirty。
+///
+/// 数据构造：临时文件 `multi.txt` 初始内容 `"alpha"`；目标写入 `"alpha\nbeta\ngamma"`（3 行、2 个 `\n`）。
+///
+/// 执行过程：进入编辑 → 对 `TextareaState` 调用 `replace_all("alpha\nbeta\ngamma")` → 推进事件循环 → 校验值与 dirty 状态。
+///
+/// 预期结果：
+///   - 正断言：控件值等于 `"alpha\nbeta\ngamma"`（保留 2 个换行符）且 `has_pending_edits` 为 `true`。
+///   - 负断言：换行符不得被剥离为单行 `"alphabetagamma"`。
+#[test]
+fn preview_editing_textarea_preserves_multiline_text() {
+    use crate::app::MultisoulApp;
+    use gpui::{AppContext, TestAppContext};
+    let dir = tempfile::tempdir().expect("创建临时目录");
+    let path = dir.path().join("multi.txt");
+    std::fs::write(&path, "alpha").expect("创建原文件");
+    let mut gpui = TestAppContext::single();
+    let mut app = None;
+    let (_, cx) = gpui.add_window_view(|window, cx| {
+        let entity = cx.new(|cx| {
+            MultisoulApp::new_with_pty_factory(
+                cx,
+                Box::new(|_, _, _, _| panic!("预览不应创建 PTY")),
+            )
+        });
+        app = Some(entity.clone());
+        ui::component::Root::new(entity, window, cx)
+    });
+    let app = app.expect("创建 App entity");
+    let id = app.update(cx, |app, cx| {
+        app.enter_canvas_for_test(dir.path(), cx);
+        let id = app.runtime.spawn_preview_from_path(
+            path,
+            None,
+            canvas::CanvasRect::new(0.0, 0.0, 640.0, 480.0),
+        );
+        app.refresh_preview_node(id, cx);
+        id
+    });
+    cx.run_until_parked();
+    let input = app.update_in(cx, |app, window, cx| {
+        app.on_preview_edit_command(
+            &PreviewEditCommand {
+                node_id: id,
+                command: PreviewEditCommandKind::Edit,
+            },
+            window,
+            cx,
+        );
+        app.previews
+            .editor_for(id)
+            .expect("应进入预览编辑态")
+            .input
+            .clone()
+    });
+    let multiline = "alpha\nbeta\ngamma";
+    input.update_in(cx, |input, window, cx| {
+        input.replace_all(multiline, window, cx);
+    });
+    cx.run_until_parked();
+    let value = input.read_with(cx, |input, _| input.value().to_string());
+    assert_eq!(value, multiline, "TextareaState 必须完整保留多行换行符");
+    assert_ne!(value, "alphabetagamma", "多行编辑区不得把换行折叠成单行");
+    assert!(
+        app.read_with(cx, |app, _| app.previews.has_pending_edits(id)),
+        "多行修改必须触发 InputEvent::Change 并标记 dirty"
     );
 }

@@ -42,7 +42,6 @@ pub(super) fn setup_action_button(
             })
             .into(),
         )
-        .border(rgba((accent & 0xffffff00) | 0x70).into())
         .hover(rgba((accent & 0xffffff00) | 0x28).into())
         .active(rgba((accent & 0xffffff00) | 0x38).into());
     let button = Button::new(selector)
@@ -50,6 +49,8 @@ pub(super) fn setup_action_button(
         .child(control_label(label))
         .compact()
         .custom(variant)
+        .border_1()
+        .border_color(rgba((accent & 0xffffff00) | 0x70))
         .on_activate(handler);
     div().flex_none().child(button)
 }

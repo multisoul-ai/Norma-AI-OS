@@ -327,7 +327,8 @@ fn command_dock_input_ime_execution_and_cancel() {
         app.enter_canvas_for_test(workspace.path(), cx)
     });
     let baseline = app.read_with(cx, |app, _| app.runtime.document.nodes().len());
-    let key = |name: &str| KeyDownEvent {
+    let key = |name: &'static str| KeyDownEvent {
+        prefer_character_input: false,
         keystroke: Keystroke::parse(name).expect("测试键应可解析"),
         is_held: false,
     };
@@ -337,7 +338,9 @@ fn command_dock_input_ime_execution_and_cancel() {
             app.command_dock.as_ref().unwrap().input.clone()
         })
     });
-    cx.update(|window, cx| input.update(cx, |input, cx| input.set_value("/terminal", window, cx)));
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| input.replace_all("/terminal", window, cx))
+    });
     cx.run_until_parked();
     app.read_with(cx, |app, _| {
         assert_eq!(
@@ -466,7 +469,7 @@ fn command_panel_grows_flush_from_the_dock_top() {
             app.advance_animation_frame(Duration::from_millis(220), cx);
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let dock = cx
         .debug_bounds("workspace-command-dock")
         .expect("应显示底栏");

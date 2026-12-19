@@ -377,6 +377,7 @@ fn delete_button(
                 .disabled(busy)
                 .w(px(24.0))
                 .h(px(24.0))
+                .p_0()
                 .text_color(rgba(theme.text_primary))
                 .on_wallpaper_activate(
                     !busy,

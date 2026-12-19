@@ -52,13 +52,7 @@ pub(super) fn prepare(
                 return;
             }
         }
-        let reply = call.reply.clone();
-        if cx
-            .update(|cx| super::mobile_command::execute_now(database, call, cx))
-            .is_err()
-        {
-            let _ = reply.try_send(Err("route_expired"));
-        }
+        cx.update(|cx| super::mobile_command::execute_now(database, call, cx));
     })
     .detach();
 }

@@ -259,7 +259,7 @@ fn desktop_delete_first_card_fills_leading_grid_slots() {
     let temp = tempfile::tempdir().expect("应创建隔离目录");
     let mut test = TestAppContext::single();
     let (project, cx) = open_wide_embedded_project(&mut test, temp.path(), "Delete Reflow");
-    project.update_in(cx, |app, window, _| {
+    project.update_in(cx, |app, window, cx| {
         let ids = place_tiled_terminals(app, window, 3);
         let before: Vec<_> = ids
             .iter()
@@ -271,7 +271,7 @@ fn desktop_delete_first_card_fills_leading_grid_slots() {
         );
 
         assert!(
-            app.remove_node_and_reflow(ids[0], window),
+            app.remove_node_and_reflow(ids[0], window, cx),
             "应删除第 1 张卡片"
         );
 
@@ -327,7 +327,7 @@ fn desktop_delete_master_falls_back_to_tiled_reflow() {
     let temp = tempfile::tempdir().expect("应创建隔离目录");
     let mut test = TestAppContext::single();
     let (project, cx) = open_wide_embedded_project(&mut test, temp.path(), "Delete Master");
-    project.update_in(cx, |app, window, _| {
+    project.update_in(cx, |app, window, cx| {
         let ids = place_tiled_terminals(app, window, 3);
         let tiled: Vec<_> = ids
             .iter()
@@ -354,7 +354,10 @@ fn desktop_delete_master_falls_back_to_tiled_reflow() {
             .bounds;
         assert_ne!(master_bounds, tiled[0], "夹具必须已经离开平铺格子");
 
-        assert!(app.remove_node_and_reflow(ids[0], window), "应删除 master");
+        assert!(
+            app.remove_node_and_reflow(ids[0], window, cx),
+            "应删除 master"
+        );
 
         assert!(
             app.runtime.document.node(ids[0]).is_none(),
@@ -404,7 +407,7 @@ fn desktop_delete_non_master_reapplies_master_layout() {
     let temp = tempfile::tempdir().expect("应创建隔离目录");
     let mut test = TestAppContext::single();
     let (project, cx) = open_wide_embedded_project(&mut test, temp.path(), "Delete Detail");
-    project.update_in(cx, |app, window, _| {
+    project.update_in(cx, |app, window, cx| {
         let ids = place_tiled_terminals(app, window, 3);
         let viewport = app.visible_canvas_rect(window);
         let zoom = app.runtime.document.viewport.zoom;
@@ -427,7 +430,7 @@ fn desktop_delete_non_master_reapplies_master_layout() {
             .bounds;
 
         assert!(
-            app.remove_node_and_reflow(ids[1], window),
+            app.remove_node_and_reflow(ids[1], window, cx),
             "应删除非 master 卡片"
         );
 

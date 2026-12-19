@@ -74,18 +74,14 @@ impl MultisoulApp {
             return;
         }
         let remote_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("https://github.com/owner/repository.git")
-                .multi_line(false)
+            InputState::new(window, cx).placeholder("https://github.com/owner/repository.git")
         });
         let folder_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(ui::i18n::input_placeholder(
-                    "workspace.use_repository_name",
-                    window,
-                    cx,
-                ))
-                .multi_line(false)
+            InputState::new(window, cx).placeholder(ui::i18n::input_placeholder(
+                "workspace.use_repository_name",
+                window,
+                cx,
+            ))
         });
         let remote_subscription =
             cx.subscribe(&remote_input, |app, input, event: &InputEvent, cx| {
@@ -122,7 +118,7 @@ impl MultisoulApp {
             vec![remote_subscription, folder_subscription],
         );
         let focus = remote_input.focus_handle(cx);
-        window.defer(cx, move |window, _cx| focus.focus(window));
+        window.defer(cx, move |window, cx| focus.focus(window, cx));
         cx.notify();
     }
 

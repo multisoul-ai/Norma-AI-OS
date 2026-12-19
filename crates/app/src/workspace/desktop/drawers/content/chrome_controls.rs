@@ -16,7 +16,6 @@ impl MultisoulApp {
         ButtonCustomVariant::new(cx)
             .color(rgba(colors.control_rest).into())
             .foreground(rgba(theme.text_primary).into())
-            .border(rgba(colors.control_border).into())
             .hover(rgba(colors.control_hover).into())
             .active(rgba(colors.control_pressed).into())
     }

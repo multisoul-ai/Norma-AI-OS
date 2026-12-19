@@ -48,7 +48,7 @@ impl MultisoulApp {
                 .keyboard(false)
                 .child(view.clone())
         });
-        focus.focus(window);
+        focus.focus(window, cx);
         cx.notify();
     }
 
@@ -67,7 +67,6 @@ impl MultisoulApp {
             .map_or(0, |input| input.read(cx).value().trim().chars().count());
         div()
             .id("desktop-workspace-create-form")
-            .key_context("Dialog")
             .flex()
             .flex_col()
             .gap(px(18.0))

@@ -391,7 +391,7 @@ impl MultisoulApp {
 
     fn on_exit_focus(&mut self, _: &ExitFocus, window: &mut Window, cx: &mut Context<Self>) {
         self.release_all_browser_input();
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         self.runtime.focus.exit_to_canvas();
         cx.notify();
     }
@@ -435,6 +435,7 @@ impl MultisoulApp {
         &mut self,
         node_id: NodeId,
         window: &mut Window,
+        cx: &mut gpui::App,
     ) -> bool {
         if self.previews.has_pending_edits(node_id) {
             self.workspace_state.error =
@@ -456,7 +457,7 @@ impl MultisoulApp {
         let Route::RemoveNode(node_id) = route(&self.runtime.focus.mode(), &event) else {
             return false;
         };
-        if !self.remove_node_and_reflow(node_id, window) {
+        if !self.remove_node_and_reflow(node_id, window, cx) {
             return false;
         }
         self.interaction.drag = None;

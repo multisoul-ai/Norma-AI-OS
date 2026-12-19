@@ -48,7 +48,7 @@ fn staff_pinned_view_catches_up_when_content_grows() {
     });
     cx.simulate_resize(size(px(1000.), px(700.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let near_bottom = |host: &gpui::Entity<ConversationColumnHost>,
                        cx: &mut gpui::VisualTestContext| {
         host.update(cx, |host, cx| {
@@ -64,7 +64,7 @@ fn staff_pinned_view_catches_up_when_content_grows() {
             task.messages.push(done_reply(&rich_markdown()));
         })
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         near_bottom(&host, cx),
         "内容变高的这一帧就要补滚到底；只靠下一帧的话，没有人通知时最后几行会停在视口下面"
@@ -77,7 +77,7 @@ fn staff_pinned_view_catches_up_when_content_grows() {
         })
     });
     for _ in 0..4 {
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
     }
     assert!(!near_bottom(&host, cx), "用户上翻后不应再被拉回底部");
 }
@@ -103,10 +103,10 @@ fn staff_streaming_chunk_does_not_yank_after_small_scroll_up() {
     let (_dir, host, cx) = open_staff(&mut test, &rich_markdown(), false);
     cx.simulate_resize(size(px(1000.), px(700.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let max_h = host.update(cx, |host, cx| {
         host.app
-            .update(cx, |app, _| app.staff.scroll.max_offset().height)
+            .update(cx, |app, _| app.staff.scroll.max_offset().y)
     });
     assert!(
         f32::from(max_h) > 80.0,
@@ -126,10 +126,10 @@ fn staff_streaming_chunk_does_not_yank_after_small_scroll_up() {
         })
     });
     replace_reply(&host, cx, &rich_markdown());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let gap = host.update(cx, |host, cx| {
         host.app.update(cx, |app, _| {
-            f32::from(app.staff.scroll.max_offset().height) + f32::from(app.staff.scroll.offset().y)
+            f32::from(app.staff.scroll.max_offset().y) + f32::from(app.staff.scroll.offset().y)
         })
     });
     assert!(
@@ -141,7 +141,7 @@ fn staff_streaming_chunk_does_not_yank_after_small_scroll_up() {
         host.app.update(cx, |app, _| app.staff.pinned = true)
     });
     replace_reply(&host, cx, &rich_markdown());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(is_near_bottom(&host, cx), "恢复跟随后再来一块，应补滚到底");
 }
 
@@ -168,10 +168,10 @@ fn staff_wheel_pins_from_position_after_delta() {
     let (_dir, host, cx) = open_staff(&mut test, &rich_markdown(), true);
     cx.simulate_resize(size(px(1000.), px(700.)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     host.update(cx, |host, cx| {
         host.app.update(cx, |app, _| {
-            let max_h = app.staff.scroll.max_offset().height;
+            let max_h = app.staff.scroll.max_offset().y;
             assert!(
                 f32::from(max_h) > 80.0,
                 "长回复滚动范围应大于 80px，实际 {max_h:?}"
@@ -232,11 +232,11 @@ fn staff_e2e_long_reply_ends_inside_viewport() {
         let (_dir, host, cx) = open_staff(&mut test, &e2e_long_reply(), true);
         cx.simulate_resize(size(px(width), px(height)));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let (max_h, offset) = host.update(cx, |host, cx| {
             host.app.update(cx, |app, _| {
                 (
-                    f32::from(app.staff.scroll.max_offset().height),
+                    f32::from(app.staff.scroll.max_offset().y),
                     f32::from(app.staff.scroll.offset().y),
                 )
             })

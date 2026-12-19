@@ -198,7 +198,7 @@ fn assert_doubao_menu_tab_cancels(exit_key: &str) {
     });
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let menu = menu.expect("应建立音色菜单");
     let app = app_entity.expect("应保留真实 App 状态，避免弱引用失效掩盖保存问题");
     menu.update_in(cx, |menu, window, cx| {

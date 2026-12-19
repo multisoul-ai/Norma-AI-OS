@@ -33,7 +33,7 @@ fn open_browser_tab_uses_prototype_reader_chrome() {
         app.toggle_desktop_drawer(DesktopDrawerEvent::ToggleRight, cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("desktop-content-context").is_none(),
         "没有标签时不应出现页面上下文条"
@@ -61,7 +61,7 @@ fn open_browser_tab_uses_prototype_reader_chrome() {
         }];
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let drawer = cx
         .debug_bounds("desktop-assistant-right")
         .expect("应找到右栏");
@@ -132,7 +132,7 @@ fn open_browser_tab_uses_prototype_reader_chrome() {
             app.desktop_workspace.drawer_widths.right = Some(width);
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let drawer = cx
             .debug_bounds("desktop-assistant-right")
             .expect("应找到右栏");

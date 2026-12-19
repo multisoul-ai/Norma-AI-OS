@@ -163,7 +163,7 @@ impl Render for JevPanel {
                                     }
                                     if let Some(key) = view.environment_key.clone() {
                                         view.input.update(cx, |input, cx| {
-                                            input.set_value(key, window, cx)
+                                            input.replace_all(key, window, cx)
                                         });
                                     }
                                 })),

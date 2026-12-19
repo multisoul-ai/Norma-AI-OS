@@ -4,7 +4,12 @@ use canvas::{CanvasNodeKind, NodeId};
 use gpui::Window;
 
 impl MultisoulApp {
-    pub(crate) fn remove_node_and_reflow(&mut self, node_id: NodeId, window: &mut Window) -> bool {
+    pub(crate) fn remove_node_and_reflow(
+        &mut self,
+        node_id: NodeId,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) -> bool {
         let area = self.visible_canvas_rect(window);
         let zoom = self.runtime.document.viewport.zoom;
         let removed_agent_definition_id = self.runtime.document.node(node_id).and_then(|node| {
@@ -74,7 +79,7 @@ impl MultisoulApp {
             self.previews.remove(node_id);
             if removed_node_was_browser {
                 self.release_browser_input(node_id);
-                self.focus_handle.focus(window);
+                self.focus_handle.focus(window, cx);
             }
             self.remove_browser_view(node_id);
             if removed_agent_definition_id.is_some() {

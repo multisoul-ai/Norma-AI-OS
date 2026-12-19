@@ -36,7 +36,7 @@ impl MultisoulApp {
             return;
         }
         if self.feature_guide.is_visible() {
-            window.focus_next();
+            window.focus_next(cx);
             cx.stop_propagation();
             return;
         }

@@ -52,7 +52,9 @@ fn test_cef_subprocess_handoff_runs_before_app_startup() {
         "CEF subprocesses must exit after execute_process handles them instead of launching Norma UI"
     );
     assert!(
-        !implementation.contains("Application::new"),
+        !implementation.contains("Application::new")
+            && !implementation.contains("ui::application")
+            && !implementation.contains("gpui_kit::application"),
         "CEF subprocess handoff module must not start the GPUI application"
     );
 }

@@ -125,7 +125,7 @@ impl Render for PersonaView {
                                         theme,
                                         ui::i18n::text("norma.tell_norma_how_you_prefer_to_communicate_such_as_language_detail"),
                                     ))
-                                    .child(crate::settings::norma::view::editor(
+                                    .child(crate::settings::norma::view::textarea(
                                         "persona-instructions",
                                         &self.instructions,
                                         disabled,
@@ -308,14 +308,6 @@ impl PersonaView {
                 .into(),
             )
             .foreground(rgba(theme.text_primary).into())
-            .border(
-                rgba(if selected {
-                    with_alpha(theme.accent, 0xa0)
-                } else {
-                    with_alpha(theme.text_secondary, 0x25)
-                })
-                .into(),
-            )
             .hover(rgba(with_alpha(theme.accent, 0x22)).into())
             .active(rgba(with_alpha(theme.accent, 0x35)).into());
         div()
@@ -335,6 +327,12 @@ impl PersonaView {
                 .inset_0()
                 .size_full()
                 .custom(variant)
+                .border_1()
+                .border_color(rgba(if selected {
+                    with_alpha(theme.accent, 0xa0)
+                } else {
+                    with_alpha(theme.text_secondary, 0x25)
+                }))
                 .disabled(disabled)
                 .tooltip(tone_text(tone, "label"))
                 .on_click(cx.listener(move |view, _, _, cx| {

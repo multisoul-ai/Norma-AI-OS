@@ -267,7 +267,7 @@ fn staff_composer_shows_the_attach_control_and_selected_image() {
         app.staff.images = vec![saved];
         app.staff.tasks.insert(task.id.clone(), task);
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("staff-attach-image").is_some(),
         "幕僚输入区必须有添加图片按钮"

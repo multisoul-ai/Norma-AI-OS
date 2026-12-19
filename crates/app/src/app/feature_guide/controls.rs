@@ -94,7 +94,6 @@ pub(super) fn guide_button(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(interaction.background).into())
         .foreground(rgba(interaction.foreground).into())
-        .border(rgba(with_alpha(theme.accent_blue, 0x58)).into())
         .hover(rgba(interaction.hover).into())
         .active(rgba(interaction.active).into());
     Button::new(selector)
@@ -106,6 +105,7 @@ pub(super) fn guide_button(
         .h(px(36.0))
         .px(px(14.0))
         .rounded(px(10.0))
+        .border_1()
         .border_color(rgba(guide_stroke(theme, 0x78)))
         .on_click(cx.listener(move |app, _, _, cx| {
             cx.stop_propagation();

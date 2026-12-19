@@ -19,12 +19,13 @@ pub(crate) fn reopen_desktop_host(
     }
     let display = super::initial_display(cx);
     let bounds = Bounds::centered(display, size(px(1280.), px(800.)), cx);
-    let handle = cx.open_window(
+    let handle = cx.open_window_sync(
         super::window_options("Norma OS".into(), bounds, display),
         |window, cx| {
             app.update(cx, |app, cx| app.attach_desktop_host_window(window, cx));
             MultisoulApp::guard_preview_window_close(app, window, cx);
-            app.read(cx).focus_handle.focus(window);
+            let focus = app.read(cx).focus_handle.clone();
+            focus.focus(window, cx);
             window.activate_window();
             cx.new(|cx| Root::new(app.clone(), window, cx))
         },

@@ -33,7 +33,7 @@ fn gpt_live_material_settings_progressively_disclose_key_and_diagnostics() {
     let host = host.expect("创建宿主");
     host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("settings-live-reconcile").is_none(),
         "诊断操作默认收起"
@@ -85,18 +85,18 @@ fn gpt_live_material_settings_progressively_disclose_key_and_diagnostics() {
         "保留系统输入状态与恢复入口"
     );
     host.update(cx, |app, cx| {
-        let height = app.settings_viewport.content_scroll.max_offset().height;
+        let height = app.settings_viewport.content_scroll.max_offset().y;
         app.settings_viewport
             .content_scroll
             .set_offset(gpui::point(px(0.0), -height));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let diagnostics = cx
         .debug_bounds("settings-live-diagnostics-toggle")
         .expect("保留低频诊断入口");
     cx.simulate_click(diagnostics.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("settings-live-reconcile").is_some(),
         "显式展开后保留真实任务核对能力"
@@ -148,12 +148,12 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
         let host = host.expect("宿主");
         host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         let field = cx
             .debug_bounds("settings-voice-field-gpt-live-api-key")
             .expect("首次直接展示 Key 编辑器");
         cx.simulate_click(field.center(), Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
         let input = host.read_with(cx, |app, _| {
             app.voice_settings_inputs
@@ -175,7 +175,7 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {
             cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             if !host.read_with(cx, |app, _| {
                 app.voice_settings.credential_persistence_pending()
             }) {
@@ -187,7 +187,7 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
             );
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             cx.debug_bounds("settings-voice-field-gpt-live-api-key")
                 .is_some(),
@@ -198,7 +198,7 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
                 input.replace_text_in_range(None, "ixture-only-live-layout-key", window, cx)
             })
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             cx.debug_bounds("settings-voice-field-gpt-live-api-key")
                 .is_some(),
@@ -215,7 +215,7 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
             loop {
                 cx.run_until_parked();
-                cx.update(|window, cx| window.draw(cx).clear());
+                cx.update(|window, cx| window.draw(cx).clear(cx));
                 if !host.read_with(cx, |app, _| {
                     app.voice_settings.credential_persistence_pending()
                 }) {
@@ -246,17 +246,17 @@ fn gpt_live_material_first_key_stays_visible_until_editing_finishes() {
                 .expect("设置视口");
             assert!(viewport.contains(&hide.center()), "结束编辑按钮必须在可点击视口内，finish={finish}, button={hide:?}, viewport={viewport:?}");
             cx.simulate_mouse_move(hide.center(), None, Modifiers::none());
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.simulate_mouse_down(hide.center(), gpui::MouseButton::Left, Modifiers::none());
-            cx.update(|window, cx| window.draw(cx).clear());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.simulate_mouse_up(hide.center(), gpui::MouseButton::Left, Modifiers::none());
         } else {
             cx.simulate_keystrokes("enter");
         }
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         if finish == "remove" {
             let empty = cx
                 .debug_bounds("settings-voice-field-gpt-live-api-key")
@@ -340,16 +340,17 @@ fn gpt_live_material_actions_activate_once_per_complete_key_press() {
         let fixture = cx.new(|_| Fixture(app, count.clone()));
         ui::component::Root::new(fixture, window, cx)
     });
-    cx.update(|window, cx| window.draw(cx).clear());
-    cx.update(|window, _| window.focus_next());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.focus_next(cx));
     cx.simulate_keystrokes("tab escape");
     for (key, expected) in [("enter", 1), ("space", 2)] {
         let stroke = Keystroke::parse(key).expect("合法按键");
         cx.simulate_event(KeyDownEvent {
+            prefer_character_input: false,
             keystroke: stroke.clone(),
             is_held: false,
         });
-        cx.update(|window, cx| window.draw(cx).clear());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_event(KeyUpEvent { keystroke: stroke });
         assert_eq!(count.get(), expected, "每次完整键盘操作必须且只能激活一次");
     }
@@ -382,7 +383,7 @@ fn gpt_live_material_failed_call_alert_opens_diagnostics() {
     let host = host.expect("创建宿主");
     host.update_in(cx, |app, window, cx| app.open_voice_settings(window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         cx.debug_bounds("settings-live-connect-button").is_none(),
         "通话由快捷键开启，设置页不放连接按钮"
@@ -396,7 +397,7 @@ fn gpt_live_material_failed_call_alert_opens_diagnostics() {
             .fail("Microphone audio exceeded the 200ms buffer".into());
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let details = cx
         .debug_bounds("settings-live-alert-details")
         .expect("失败后出现提醒与查看详情");
@@ -405,7 +406,7 @@ fn gpt_live_material_failed_call_alert_opens_diagnostics() {
         "诊断默认收起"
     );
     cx.simulate_click(details.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         host.read_with(cx, |app, _| app
             .voice_settings
@@ -417,18 +418,18 @@ fn gpt_live_material_failed_call_alert_opens_diagnostics() {
         "诊断中显示原始报错"
     );
     host.update(cx, |app, cx| {
-        let height = app.settings_viewport.content_scroll.max_offset().height;
+        let height = app.settings_viewport.content_scroll.max_offset().y;
         app.settings_viewport
             .content_scroll
             .set_offset(gpui::point(px(0.0), -height));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let chevron = cx
         .debug_bounds("settings-live-diagnostics-chevron")
         .expect("键盘可聚焦的展开按钮");
     cx.simulate_click(chevron.center(), Modifiers::none());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(
         !host.read_with(cx, |app, _| app
             .voice_settings

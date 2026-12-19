@@ -14,11 +14,15 @@ from pathlib import Path
 from rust_tokens import rust_tokens
 
 
-DISPLAY_LINK = "vendor/gpui-0.2.2/src/platform/mac/display_link.rs"
+DISPLAY_LINK = "vendor/gpui_platform_apple-0.3.0/src/display_link.rs"
 
 
+def is_display_link_path(path):
+    return path.startswith(DISPLAY_LINK[:-3]) or (
+        path.startswith("vendor/gpui") and "/display_link" in path
+    )
 def check_source(path, source):
-    display_link = path.startswith("vendor/gpui-0.2.2/src/platform/mac/display_link")
+    display_link = is_display_link_path(path)
     if not display_link and not ("Command" in source and "open" in source):
         return []
     code = [token for _, token in rust_tokens(source) if not token.startswith("//")]
@@ -91,9 +95,12 @@ def main():
     root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
     options = ["--cached"] if args.staged else ["--cached", "--others", "--exclude-standard"]
     paths = set(subprocess.check_output(["git", "ls-files", "-z", *options], cwd=root).decode().split("\0"))
+    if not args.staged and (root / "vendor").is_dir() and not (root / DISPLAY_LINK).is_file():
+        print(f"ERROR: expected vendored DisplayLink source missing: {DISPLAY_LINK}")
+        return True
     failures = []
     for path in sorted(paths):
-        if not path.endswith(".rs") or not (path.startswith("crates/") or path.startswith(DISPLAY_LINK[:-3])):
+        if not path.endswith(".rs") or not (path.startswith("crates/") or is_display_link_path(path)):
             continue
         if args.staged:
             source = subprocess.check_output(["git", "show", f":{path}"], cwd=root).decode()

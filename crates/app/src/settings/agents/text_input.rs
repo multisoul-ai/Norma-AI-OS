@@ -6,11 +6,26 @@ use gpui::{
     div, prelude::*, px, rgba, AppContext, Context, CursorStyle, Entity, FocusHandle, Focusable,
     KeyDownEvent, MouseButton, Subscription, Window,
 };
-use ui::component::input::{Input, InputEvent, InputState};
+use ui::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use ui::Theme;
 
+#[derive(Clone)]
+enum FieldInput {
+    Single(Entity<InputState>),
+    Multi(Entity<TextareaState>),
+}
+
+impl FieldInput {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+        match self {
+            Self::Single(input) => input.focus_handle(cx),
+            Self::Multi(input) => input.focus_handle(cx),
+        }
+    }
+}
+
 struct AgentFieldInputState {
-    input: Entity<InputState>,
+    input: FieldInput,
     _subscription: Subscription,
 }
 
@@ -56,7 +71,7 @@ pub(super) fn editable_field(
         surface = surface
             .cursor(CursorStyle::IBeam)
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                input_focus.focus(window);
+                input_focus.focus(window, cx);
                 cx.stop_propagation();
             })
             .child(input);
@@ -107,7 +122,7 @@ fn native_input(
     min_height: f32,
     window: &mut Window,
     cx: &mut Context<MultisoulApp>,
-) -> (Input, FocusHandle) {
+) -> (gpui::AnyElement, FocusHandle) {
     let app = cx.weak_entity();
     let initial_value = state.edit_buffer().to_string();
     let placeholder_key = match field {
@@ -120,44 +135,31 @@ fn native_input(
         ("settings-agent-native-input", field_index(field)),
         cx,
         move |window, cx| {
-            let input = cx.new(|cx| {
-                let input = InputState::new(window, cx)
-                    .placeholder(ui::i18n::input_placeholder(placeholder_key, window, cx))
-                    .default_value(initial_value);
-                if field == AgentDefinitionField::WorkflowDescription {
-                    input.multi_line(true)
-                } else {
-                    input
-                }
-            });
-            let subscription = cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {
-                let Some(app) = app.upgrade() else {
-                    return;
-                };
-                let value = input.read(cx).value().to_string();
-                app.update(cx, |app, cx| match event {
-                    InputEvent::Change => {
-                        if app.agent_definitions.replace_edit_buffer(field, value) {
-                            cx.notify();
-                        }
-                    }
-                    InputEvent::PressEnter { .. } if field == AgentDefinitionField::Name => {
-                        app.agent_definitions.replace_edit_buffer(field, value);
-                        if app.agent_definitions.commit_active_edit(field) {
-                            cx.notify();
-                        }
-                    }
-                    InputEvent::Blur => {
-                        app.agent_definitions.replace_edit_buffer(field, value);
-                        if app.agent_definitions.commit_active_edit(field) {
-                            cx.notify();
-                        }
-                    }
-                    InputEvent::Focus | InputEvent::PressEnter { .. } => {}
+            let (input, subscription) = if field == AgentDefinitionField::WorkflowDescription {
+                let entity = cx.new(|cx| {
+                    TextareaState::new(window, cx)
+                        .placeholder(ui::i18n::input_placeholder(placeholder_key, window, cx))
+                        .default_value(initial_value)
                 });
-            });
+                let sub = cx.subscribe(&entity, move |_, input, event: &InputEvent, cx| {
+                    let value = input.read(cx).value().to_string();
+                    apply_agent_field_event(&app, field, value, event, cx);
+                });
+                (FieldInput::Multi(entity), sub)
+            } else {
+                let entity = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder(ui::i18n::input_placeholder(placeholder_key, window, cx))
+                        .default_value(initial_value)
+                });
+                let sub = cx.subscribe(&entity, move |_, input, event: &InputEvent, cx| {
+                    let value = input.read(cx).value().to_string();
+                    apply_agent_field_event(&app, field, value, event, cx);
+                });
+                (FieldInput::Single(entity), sub)
+            };
             let focus = input.focus_handle(cx);
-            window.defer(cx, move |window, _cx| focus.focus(window));
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
             AgentFieldInputState {
                 input,
                 _subscription: subscription,
@@ -166,15 +168,50 @@ fn native_input(
     );
     let input = field_state.read(cx).input.clone();
     let focus = input.focus_handle(cx);
-    let editor = Input::new(&input)
-        .settings_font(TextRole::Body)
-        .appearance(false);
-    let editor = if field == AgentDefinitionField::WorkflowDescription {
-        editor.h(px((min_height - 20.0 - 15.0 - 4.0).max(20.0)))
-    } else {
-        editor
+    let editor = match &input {
+        FieldInput::Multi(entity) => Textarea::new(entity)
+            .settings_font(TextRole::Body)
+            .appearance(false)
+            .h(px((min_height - 20.0 - 15.0 - 4.0).max(20.0)))
+            .into_any_element(),
+        FieldInput::Single(entity) => Input::new(entity)
+            .settings_font(TextRole::Body)
+            .appearance(false)
+            .into_any_element(),
     };
     (editor, focus)
+}
+
+fn apply_agent_field_event(
+    app: &gpui::WeakEntity<MultisoulApp>,
+    field: AgentDefinitionField,
+    value: String,
+    event: &InputEvent,
+    cx: &mut gpui::App,
+) {
+    let Some(app) = app.upgrade() else {
+        return;
+    };
+    app.update(cx, |app, cx| match event {
+        InputEvent::Change => {
+            if app.agent_definitions.replace_edit_buffer(field, value) {
+                cx.notify();
+            }
+        }
+        InputEvent::PressEnter { .. } if field == AgentDefinitionField::Name => {
+            app.agent_definitions.replace_edit_buffer(field, value);
+            if app.agent_definitions.commit_active_edit(field) {
+                cx.notify();
+            }
+        }
+        InputEvent::Blur => {
+            app.agent_definitions.replace_edit_buffer(field, value);
+            if app.agent_definitions.commit_active_edit(field) {
+                cx.notify();
+            }
+        }
+        InputEvent::Focus | InputEvent::PressEnter { .. } => {}
+    });
 }
 
 fn field_layout(field: AgentDefinitionField) -> (&'static str, f32) {
@@ -190,3 +227,7 @@ fn field_index(field: AgentDefinitionField) -> u64 {
         AgentDefinitionField::WorkflowDescription => 1,
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/agent_text_input_tests.rs"]
+mod tests;

@@ -76,7 +76,7 @@ fn desktop_project_return_keeps_one_continuous_live_canvas() {
         node
     });
     host.update(cx, |_, cx| cx.notify());
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let overview_title = cx
         .debug_bounds("card-titlebar")
         .expect("总览应呈现A真实标题");
@@ -92,7 +92,7 @@ fn desktop_project_return_keeps_one_continuous_live_canvas() {
             .tick(Duration::from_millis(32));
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let before = cx
         .debug_bounds("card-titlebar")
         .expect("切换中A仍有真实标题");
@@ -125,7 +125,7 @@ fn desktop_project_return_keeps_one_continuous_live_canvas() {
             "不能排队二次返回"
         );
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let after = cx
         .debug_bounds("card-titlebar")
         .expect("返回中不能丢失A真实标题");
@@ -170,7 +170,7 @@ fn desktop_project_return_keeps_one_continuous_live_canvas() {
         assert_eq!(layers[1].opacity, 1.0, "总览中的B也应可见");
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     let last = cx.debug_bounds("card-titlebar").expect("返回末帧应呈现A");
     assert!(
         (f32::from(last.origin.x - overview_title.origin.x)).abs() <= pixel
@@ -182,7 +182,7 @@ fn desktop_project_return_keeps_one_continuous_live_canvas() {
         app.finish_desktop_zoom(window, cx);
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         cx.debug_bounds("card-titlebar"),
         Some(overview_title),

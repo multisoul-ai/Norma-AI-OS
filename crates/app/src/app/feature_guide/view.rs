@@ -58,12 +58,12 @@ impl MultisoulApp {
                 .on_mouse_down(MouseButton::Left, {
                     let focus = self.focus_handle.clone();
                     move |_, window, cx| {
-                        focus.focus(window);
+                        focus.focus(window, cx);
                         cx.stop_propagation();
                     }
                 })
                 .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
@@ -186,7 +186,6 @@ impl MultisoulApp {
                     .into(),
                 )
                 .foreground(rgba(tone).into())
-                .border(rgba(0x00000000).into())
                 .hover(rgba(with_alpha(theme.accent_blue, 0x0e)).into())
                 .active(rgba(with_alpha(theme.accent_blue, 0x20)).into());
             let label = if compact {

@@ -64,7 +64,7 @@ fn build_unified_inset_paths(
     bounds: Bounds<Pixels>,
     visual: VoiceWindowInsetVisual,
     scale_factor: f32,
-) -> Vec<(Path<Pixels>, Background)> {
+) -> Vec<(Path, Background)> {
     let alpha = (visual.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
     let white = rgba(0xffffff00 | u32::from(alpha));
     let transparent = rgba(0xffffff00);
@@ -211,7 +211,7 @@ impl InsetRegion {
         }
     }
 
-    fn path(self, origin: gpui::Point<Pixels>) -> Option<Path<Pixels>> {
+    fn path(self, origin: gpui::Point<Pixels>) -> Option<Path> {
         let offset_x = f32::from(origin.x);
         let offset_y = f32::from(origin.y);
         let to_point = |(x, y): (f32, f32)| point(px(offset_x + x), px(offset_y + y));

@@ -37,10 +37,10 @@ impl MultisoulApp {
             .gap(px(6.0))
             .overflow_x_scroll()
             .track_scroll(strip)
-            .on_scroll_wheel(move |event, window, cx| {
+            .on_scroll(move |event, window, cx| {
                 let mut offset = scroll.offset();
                 let delta = event.delta.pixel_delta(px(20.0));
-                let max = scroll.max_offset().width;
+                let max = scroll.max_offset().x;
                 if !event.modifiers.control && max > px(0.0) && delta.y.abs() > delta.x.abs() {
                     offset.x = (offset.x + delta.y).clamp(-max, px(0.0));
                     scroll.set_offset(offset);
@@ -139,7 +139,7 @@ impl MultisoulApp {
             .active(move |style| style.bg(rgba(pressed)))
             .focus(move |style| style.border_color(rgba(theme.focused_stroke)))
             .on_click(cx.listener(move |app, _, window, cx| {
-                select_focus.focus(window);
+                select_focus.focus(window, cx);
                 app.request_content_tab_reveal(&select_id);
                 app.select_desktop_content_tab(&select_id, cx);
             }))
@@ -222,7 +222,7 @@ impl MultisoulApp {
                         )
                         .read(cx)
                         .clone()
-                        .focus(window);
+                        .focus(window, cx);
                     app.request_content_tab_reveal(&target);
                     app.select_desktop_content_tab(&target, cx);
                 }

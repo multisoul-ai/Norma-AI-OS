@@ -7,7 +7,7 @@ use crate::app::effects_actions::{style_line, style_name};
 use crate::app::MultisoulApp;
 use crate::settings::typography::{SettingsText, TextRole};
 use gpui::{
-    div, prelude::*, px, rgba, App, Context, Corner, Div, KeyDownEvent, RenderOnce, Window,
+    div, prelude::*, px, rgba, Anchor, App, Context, Div, KeyDownEvent, RenderOnce, Window,
 };
 use ui::component::{
     button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -147,7 +147,6 @@ fn picker(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba((theme.accent & 0xffffff00) | if open { 0x20 } else { 0x0d }).into())
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba((theme.text_primary & 0xffffff00) | 0x20).into())
         .hover(rgba((theme.accent & 0xffffff00) | 0x24).into())
         .active(rgba((theme.accent & 0xffffff00) | 0x38).into());
     let surface = (theme.panel_high & 0xffffff00) | 0xff;
@@ -199,7 +198,7 @@ fn picker(
         })
         .child(
             Popover::new(("effects-source-popover", source as usize))
-                .anchor(Corner::BottomRight)
+                .anchor(Anchor::BottomRight)
                 .open(open)
                 .appearance(false)
                 .w(menu_width)
@@ -216,6 +215,8 @@ fn picker(
                 .trigger(Trigger {
                     button: Button::new(("effects-source-trigger", source as usize))
                         .custom(variant)
+                        .border_1()
+                        .border_color(rgba((theme.text_primary & 0xffffff00) | 0x20))
                         .tab_stop(false)
                         .w_full()
                         .h(px(40.0))
@@ -223,11 +224,13 @@ fn picker(
                         .justify_start()
                         .px(px(12.0))
                         .child(
-                            div()
-                                .max_w(px(176.0))
-                                .settings_font(TextRole::Body)
-                                .truncate()
-                                .child(label),
+                            div().w_full().min_w_0().flex().justify_start().child(
+                                div()
+                                    .max_w(px(176.0))
+                                    .settings_font(TextRole::Body)
+                                    .truncate()
+                                    .child(label),
+                            ),
                         ),
                     icon: Icon::new(if open {
                         IconName::ChevronUp

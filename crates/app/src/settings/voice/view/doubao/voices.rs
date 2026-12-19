@@ -4,7 +4,7 @@ use crate::app::MultisoulApp;
 use crate::settings::typography::{SettingsText, TextRole};
 use crate::settings::voice::VoiceSettingsState;
 use gpui::{
-    div, prelude::*, px, rgba, App, Context, Corner, Div, KeyDownEvent, RenderOnce, Window,
+    div, prelude::*, px, rgba, Anchor, App, Context, Div, KeyDownEvent, RenderOnce, Window,
 };
 use ui::component::{
     button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -34,7 +34,6 @@ pub(super) fn voice_picker(
     let variant = ButtonCustomVariant::new(cx)
         .color(rgba(with_alpha(theme.accent, if open { 0x20 } else { 0x0d })).into())
         .foreground(rgba(theme.text_primary).into())
-        .border(rgba(with_alpha(theme.text_primary, 0x20)).into())
         .hover(rgba(with_alpha(theme.accent, 0x24)).into())
         .active(rgba(with_alpha(theme.accent, 0x38)).into());
     // Leave 20px on each side of a narrow window for the anchored menu.
@@ -89,7 +88,7 @@ pub(super) fn voice_picker(
                         })
                         .child(
                             Popover::new("settings-doubao-voice-popover")
-                                .anchor(Corner::BottomRight)
+                                .anchor(Anchor::BottomRight)
                                 .open(open)
                                 .appearance(false)
                                 .w(menu_width)
@@ -112,6 +111,8 @@ pub(super) fn voice_picker(
                                 .trigger(VoiceTrigger {
                                     button: Button::new("settings-doubao-voice-trigger")
                                         .custom(variant)
+                                        .border_1()
+                                        .border_color(rgba(with_alpha(theme.text_primary, 0x20)))
                                         .tab_stop(false)
                                         .w_full()
                                         .h(px(48.0))
@@ -119,33 +120,41 @@ pub(super) fn voice_picker(
                                         .justify_start()
                                         .px(px(16.0))
                                         .child(
-                                            div()
-                                                .max_w(px(260.0))
-                                                .flex()
-                                                .items_center()
-                                                .gap(px(12.0))
-                                                .child(
-                                                    div()
-                                                        .flex_1()
-                                                        .min_w(px(0.0))
-                                                        .flex()
-                                                        .flex_col()
-                                                        .child(
-                                                            div()
-                                                                .settings_font(TextRole::RowTitle)
-                                                                .text_ellipsis()
-                                                                .child(selected.name.clone()),
-                                                        )
-                                                        .child(
-                                                            div()
-                                                                .settings_font(TextRole::Caption)
-                                                                .text_color(rgba(
-                                                                    theme.text_secondary,
-                                                                ))
-                                                                .text_ellipsis()
-                                                                .child(selected.language.clone()),
-                                                        ),
-                                                ),
+                                            div().w_full().min_w_0().flex().justify_start().child(
+                                                div()
+                                                    .max_w(px(260.0))
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(12.0))
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w(px(0.0))
+                                                            .flex()
+                                                            .flex_col()
+                                                            .child(
+                                                                div()
+                                                                    .settings_font(
+                                                                        TextRole::RowTitle,
+                                                                    )
+                                                                    .text_ellipsis()
+                                                                    .child(selected.name.clone()),
+                                                            )
+                                                            .child(
+                                                                div()
+                                                                    .settings_font(
+                                                                        TextRole::Caption,
+                                                                    )
+                                                                    .text_color(rgba(
+                                                                        theme.text_secondary,
+                                                                    ))
+                                                                    .text_ellipsis()
+                                                                    .child(
+                                                                        selected.language.clone(),
+                                                                    ),
+                                                            ),
+                                                    ),
+                                            ),
                                         ),
                                     icon: Icon::new(if open {
                                         IconName::ChevronUp

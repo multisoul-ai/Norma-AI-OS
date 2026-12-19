@@ -52,10 +52,7 @@ pub(super) fn start(database: PathBuf, call: LiveWorkspaceRequest, cx: &mut App)
         for bound in &call.areas {
             let area = bound.area.clone();
             let task = cx.update(|cx|crate::workspace::desktop::mobile::ensure(&database,area,cx));
-            let loaded = match task {
-                Ok(task)=>task.await,
-                Err(error)=>Err(error.to_string())
-            };
+            let loaded = task.await;
             if let Err(error) = loaded {
                 tracing::warn!(%error,area_id=%bound.area.id,"mobile workspace project could not load");
                 let code = if error == "desktop_host_unavailable" { "desktop_host_unavailable" } else { "project_unavailable" };
@@ -76,7 +73,7 @@ pub(super) fn start(database: PathBuf, call: LiveWorkspaceRequest, cx: &mut App)
             LiveWorkspaceAction::Terminal { .. } => unreachable!("terminal reads have a separate read-only lifecycle"),
             LiveWorkspaceAction::CreateAgent { .. } => unreachable!("creation has its own background lifecycle"),
             LiveWorkspaceAction::Catalog => {
-                let result = cx.update(|cx|catalog(&database,&call.areas,cx)).map_err(|e|e.to_string()).and_then(|r|r);
+                let result = cx.update(|cx|catalog(&database,&call.areas,cx));
                 let _ = call.reply.try_send(result);
             }
             LiveWorkspaceAction::Refresh => {
@@ -89,7 +86,7 @@ pub(super) fn start(database: PathBuf, call: LiveWorkspaceRequest, cx: &mut App)
                     Ok::<_,storage::StorageError>((spaces,areas))
                 }).await;
                 if let Ok((spaces,areas)) = refreshed {
-                    let _ = cx.update(|cx| {
+                    cx.update(|cx| {
                         for host in crate::workspace::desktop::sessions::hosts(&database,cx) {
                             host.update(cx, |app,cx| {
                                 app.desktop_workspace.workspaces = spaces.clone();
@@ -106,19 +103,19 @@ pub(super) fn start(database: PathBuf, call: LiveWorkspaceRequest, cx: &mut App)
                 } else {let _=call.reply.try_send(Err("configuration_changed".into()));}
             }
             LiveWorkspaceAction::Agents {workspace,revision,change} => {
-                let facts=cx.update(|cx|catalog(&database,&call.areas,cx)).ok().and_then(Result::ok);
+                let facts=cx.update(|cx|catalog(&database,&call.areas,cx)).ok();
                 let Some(facts)=facts else {let _=call.reply.try_send(Err("project_unavailable".into()));return;};
                 let fingerprint=configuration_fingerprint(&facts);
                 let store = storage::DesktopWorkspaceStore::new(database.clone());
                 let check_space=workspace.clone();let check_store=store.clone();
                 let check = cx.background_executor().spawn(async move {check_store.observe_agent_configuration(&check_space,&fingerprint)}).await;
                 if !matches!(check,Ok(value) if value==revision) {let _=call.reply.try_send(Err("configuration_conflict".into()));return;}
-                let result=cx.update(|cx|configure_agents(&database,&call.areas,change,cx)).map_err(|e|e.to_string()).and_then(|r|r);
+                let result=cx.update(|cx|configure_agents(&database,&call.areas,change,cx));
                 if result.is_err() {let _=call.reply.try_send(result);return;}
                 let snapshots=cx.update(|cx|call.areas.iter().filter_map(|a| {
                     let session=crate::workspace::desktop::mobile::session(&database,&a.area,cx)?;let app=session.read(cx);
                     Some((app.persistence.project_store()?.clone(),app.runtime.collect_canvas_snapshot()))
-                }).collect::<Vec<_>>()).unwrap_or_default();
+                }).collect::<Vec<_>>());
                 let saved=cx.background_executor().spawn(async move {
                     for (project,snapshot) in snapshots {project.canvas_store().save_snapshot(&snapshot)?;}
                     store.bump_configuration_if_revision(&workspace,revision)
@@ -148,7 +145,7 @@ pub(super) fn start(database: PathBuf, call: LiveWorkspaceRequest, cx: &mut App)
                 if !matches!(claimed,Ok(true)) {return;}
                 let result=if !auth.0 {Err("unauthorized".into())} else if let Err(error) = prepared_context {Err(error.to_string())} else {
                     let started=cx.update(|cx|start_message(database.clone(),call.areas.clone(),device.clone(),token,message.clone(),auth.1,cx));
-                    match started {Ok(Ok(receiver))=>receiver.recv().await.unwrap_or(Err("outcome_unknown".into())),Ok(Err(error))=>Err(error),Err(error)=>Err(error.to_string())}
+                    match started {Ok(receiver)=>receiver.recv().await.unwrap_or(Err("outcome_unknown".into())),Err(error)=>Err(error)}
                 };
                 let state=completion_state(&result);
                 let payload=result.unwrap_or_else(|error|json!({"sender":"Norma","error":error,"text":"消息未能完成，请查看错误后重试。"}));

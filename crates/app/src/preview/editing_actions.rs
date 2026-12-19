@@ -5,7 +5,7 @@ use super::{
 use crate::app::MultisoulApp;
 use canvas::NodeId;
 use gpui::{AppContext, Context, Focusable, Window};
-use ui::component::input::{InputEvent, InputState};
+use ui::component::input::{InputEvent, TextareaState};
 
 impl MultisoulApp {
     pub(crate) fn guard_preview_window_close(
@@ -73,7 +73,7 @@ impl MultisoulApp {
                     return;
                 }
                 self.previews.editors.remove(&action.node_id);
-                self.focus_handle.focus(window);
+                self.focus_handle.focus(window, cx);
             }
         }
         cx.notify();
@@ -81,7 +81,7 @@ impl MultisoulApp {
 
     fn begin_preview_edit(&mut self, node_id: NodeId, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = self.previews.editor_for(node_id) {
-            editor.input.focus_handle(cx).focus(window);
+            editor.input.focus_handle(cx).focus(window, cx);
             return;
         }
         let Some(PreviewLoadState::Ready(content)) = self.previews.state_for(node_id) else {
@@ -91,8 +91,7 @@ impl MultisoulApp {
             return;
         };
         let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .multi_line(true)
+            TextareaState::new(window, cx)
                 .soft_wrap(true)
                 .default_value(source.clone())
         });
@@ -114,7 +113,7 @@ impl MultisoulApp {
             }
             cx.notify();
         });
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
         self.runtime.selection.select_only(node_id);
         self.runtime.focus.exit_to_canvas();
         self.interaction.keyboard_selected_node = None;

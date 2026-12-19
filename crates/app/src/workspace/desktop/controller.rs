@@ -154,7 +154,7 @@ impl MultisoulApp {
         {
             return;
         }
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         if let Some(dock) = self.command_dock.as_mut() {
             dock.sidebar_origin = true;
         }
@@ -355,7 +355,7 @@ impl MultisoulApp {
             self.desktop_workspace.search_query.clear();
             self.desktop_workspace.actions_workspace_id = None;
         }
-        self.focus_handle.focus(window);
+        self.focus_handle.focus(window, cx);
         let project = self
             .desktop_workspace
             .transition

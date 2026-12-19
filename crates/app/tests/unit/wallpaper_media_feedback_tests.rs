@@ -51,7 +51,7 @@ fn wallpaper_library_exposes_download_before_selection() {
         library.catalog = Some(Arc::new(MediaCatalog::from_json(&json.to_string()).expect("清单应合法")));
         cx.set_global(library);
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-availability-missing-wallpapers/1403512.mp4")
@@ -72,7 +72,7 @@ fn wallpaper_library_exposes_download_before_selection() {
     });
     cx.update(|window, cx| {
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-pending-selection").is_some(),
@@ -91,7 +91,7 @@ fn wallpaper_library_exposes_download_before_selection() {
     });
     cx.update(|window, cx| {
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-save-feedback").is_some(),
@@ -102,7 +102,7 @@ fn wallpaper_library_exposes_download_before_selection() {
     });
     cx.update(|window, cx| {
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-save-feedback").is_none(),
@@ -135,7 +135,7 @@ fn wallpaper_library_exposes_download_before_selection() {
                 "当前下载进度应被接受"
             );
             cx.refresh_windows();
-            window.draw(cx).clear();
+            window.draw(cx).clear(cx);
         });
         assert!(
             cx.debug_bounds(state).is_some(),
@@ -156,7 +156,7 @@ fn wallpaper_library_exposes_download_before_selection() {
             "下载失败应被接受"
         );
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-availability-failed-wallpapers/1403512.mp4")
@@ -168,7 +168,7 @@ fn wallpaper_library_exposes_download_before_selection() {
         transfers.begin(TIDE, 3, true).expect("失败资源应能重试");
         assert!(transfers.cancel(TIDE), "下载应能取消");
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-availability-cancelled-wallpapers/1403512.mp4")
@@ -183,7 +183,7 @@ fn wallpaper_library_exposes_download_before_selection() {
             "可信安装完成应进入 Ready"
         );
         cx.refresh_windows();
-        window.draw(cx).clear();
+        window.draw(cx).clear(cx);
     });
     assert!(
         cx.debug_bounds("wallpaper-availability-ready-wallpapers/1403512.mp4")

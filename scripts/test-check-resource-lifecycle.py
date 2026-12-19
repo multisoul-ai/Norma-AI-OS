@@ -226,7 +226,7 @@ class ResourceLifecycleTests(unittest.TestCase):
         执行过程：分别检查危险和正常 Drop。
         预期结果：危险 Drop 报 forgotten-resource；正常 Drop 通过。
         """
-        path = "vendor/gpui-0.2.2/src/platform/mac/display_link.rs"
+        path = "vendor/gpui_platform_apple-0.3.0/src/display_link.rs"
         bad = "impl Drop for DisplayLink { fn drop(&mut self) { std::mem::forget(self.link.take()); } }"
         good = "impl Drop for DisplayLink { fn drop(&mut self) { drop(self.link.take()); } }"
         self.assertIn("forgotten-resource", CHECK.check_source(path, bad),

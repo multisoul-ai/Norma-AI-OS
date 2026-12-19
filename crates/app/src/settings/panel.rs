@@ -328,12 +328,12 @@ impl MultisoulApp {
             .on_mouse_down(MouseButton::Left, {
                 let focus = self.focus_handle.clone();
                 move |_, window, cx| {
-                    focus.focus(window);
+                    focus.focus(window, cx);
                     cx.stop_propagation();
                 }
             })
             .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
@@ -363,7 +363,7 @@ impl MultisoulApp {
                     .on_mouse_down(MouseButton::Left, {
                         let focus = self.focus_handle.clone();
                         move |_, window, cx| {
-                            focus.focus(window);
+                            focus.focus(window, cx);
                             cx.stop_propagation();
                         }
                     })

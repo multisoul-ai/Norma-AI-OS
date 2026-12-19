@@ -142,6 +142,8 @@ impl MultisoulApp {
                     ),
                 )
                 .custom(glass_button_variant(theme, cx))
+                .border_1()
+                .border_color(gpui::rgba(theme.dock_line))
                 .rounded(px(9.0))
                 .tooltip(ui::i18n::text("drawers.expand_content"))
                 .on_click(cx.listener(|app, _, _, cx| {

@@ -2,7 +2,7 @@ use super::*;
 use crate::app::MultisoulApp;
 use gpui::{AppContext, Context, Focusable, Window};
 use std::path::Path;
-use ui::component::input::{InputEvent, InputState, Position};
+use ui::component::input::{EditorState, InputEvent, Position};
 
 impl MultisoulApp {
     pub(crate) fn edit_workbench_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -12,8 +12,8 @@ impl MultisoulApp {
         };
         if !s.drafts.contains_key(&key) {
             let input = cx.new(|cx| {
-                InputState::new(window, cx)
-                    .code_editor("text")
+                EditorState::new(window, cx)
+                    .language("text")
                     .line_number(true)
                     .soft_wrap(false)
                     .default_value(original.text.clone())
@@ -43,7 +43,7 @@ impl MultisoulApp {
         }
         s.show_source = true;
         s.diff = None;
-        s.drafts[&key].input.focus_handle(cx).focus(window);
+        s.drafts[&key].input.focus_handle(cx).focus(window, cx);
         self.hide_desktop_content_browsers();
         cx.notify();
     }
@@ -62,8 +62,8 @@ impl MultisoulApp {
         };
         if s.read_input.as_ref().map(|(v, _)| v) != Some(&file.version) {
             let input = cx.new(|cx| {
-                InputState::new(window, cx)
-                    .code_editor("text")
+                EditorState::new(window, cx)
+                    .language("text")
                     .line_number(true)
                     .soft_wrap(false)
                     .default_value(file.text.clone())
