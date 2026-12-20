@@ -41,7 +41,7 @@ if ! [[ "$repeat" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 app_binary="$repo_root/target/debug/norma-os"
-artifact_root="$repo_root/artifacts/desktop-workspace-e2e"
+artifact_root="${NORMA_E2E_ARTIFACT_ROOT:-$repo_root/artifacts/desktop-workspace-e2e}"
 package="$repo_root/test/desktop-e2e"
 build_path="$repo_root/target/desktop-e2e-spm"
 # 驱动经 debug App 的测试控制通道收发键鼠与截图，不需要辅助功能/屏幕录制授权，

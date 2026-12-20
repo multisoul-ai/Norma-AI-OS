@@ -15,6 +15,36 @@
       "title": "任务列表、输入区、流式回复与复制",
       "behaviors": [
         {
+          "id": "B-STAFF-WISH-HISTORY-01",
+          "title": "愿望清单标题旁打开历史会话只读浮层，展开预览、滚动与窄窗分层关闭",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["愿望清单", "历史会话", "只读归档", "窄栏"],
+          "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-wish-history.checks.md",
+              "section": "愿望清单历史归档",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-wish-history", "staff-knowledge-map-showcase"]
+        },
+        {
+          "id": "B-STAFF-WISH-LAYOUT-01",
+          "title": "工作空间幕僚的愿望清单、单会话与推进图三栏布局（双语）",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["愿望清单", "单会话", "推进图"],
+          "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-knowledge-map.checks.md",
+              "section": "幕僚 V2 工作空间单会话与推进图验收清单",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en"]
+        },
+        {
           "id": "B-STAFF-LIST-01",
           "title": "幕僚任务侧栏密度、悬停归档、空筛选、长标题及窄窗折叠浮层（双语）",
           "phase": "phase1",
@@ -259,6 +289,21 @@
             }
           ],
           "scenarios": ["staff-protocol-recovery", "staff-protocol-recovery-en"]
+        },
+        {
+          "id": "B-STAFF-WISH-LIFECYCLE-01",
+          "title": "工作空间愿望行菜单、确认弹窗、我的/Agent 软删除与恢复、运行中保护、重启持久化与空态窄栏",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["愿望菜单", "愿望删除", "愿望恢复", "运行中保护", "确认弹窗", "软删除", "重启持久化"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-12-19-staff-knowledge-map.md",
+              "section": "愿望清单与推进图",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-wish-lifecycle"]
         }
       ]
     }

@@ -174,6 +174,14 @@ impl PendingWakeQueue {
         self.queued_inputs.len()
     }
 
+    pub fn contains_wish(&self, id: &str) -> bool {
+        self.queued_inputs.iter().any(|item| {
+            item.intent
+                .as_ref()
+                .is_some_and(|intent| intent.wish_id() == id)
+        })
+    }
+
     pub fn contains_text(&self, needle: &str) -> bool {
         self.queued_inputs
             .iter()
@@ -182,19 +190,29 @@ impl PendingWakeQueue {
 }
 
 fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
-    if let Some(explicit) = input.focused_map_id {
+    let available = |id: &str| {
+        !input
+            .wishes
+            .iter()
+            .any(|w| w.status == WishStatus::Archived && w.map_id.as_deref() == Some(id))
+    };
+    if let Some(explicit) = input.focused_map_id.filter(|id| available(id)) {
         return Some(explicit.to_owned());
     }
     for rec in input.recent_records.iter().rev() {
         match &rec.intent {
             Some(MessageIntent::ExpandFog { map_id, .. })
-            | Some(MessageIntent::ApproveMap { map_id, .. }) => return Some(map_id.clone()),
+            | Some(MessageIntent::ApproveMap { map_id, .. }) => {
+                if available(map_id) {
+                    return Some(map_id.clone());
+                }
+            }
             Some(MessageIntent::ChartMap { wish_id })
             | Some(MessageIntent::AttachWish { wish_id }) => {
                 if let Some(map_id) = input
                     .wishes
                     .iter()
-                    .find(|w| w.id == *wish_id)
+                    .find(|w| w.id == *wish_id && w.status != WishStatus::Archived)
                     .and_then(|w| w.map_id.clone())
                 {
                     return Some(map_id);
@@ -370,7 +388,15 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
         .iter()
         .rev()
         .find(|r| r.seq > effective_after && r.intent.is_some())?;
-    match rec.intent.as_ref()? {
+    let intent = rec.intent.as_ref()?;
+    if input
+        .wishes
+        .iter()
+        .any(|w| w.id == intent.wish_id() && w.status == WishStatus::Archived)
+    {
+        return None;
+    }
+    match intent {
         MessageIntent::ChartMap { wish_id } => {
             let wish = input.wishes.iter().find(|w| w.id == *wish_id);
             let area = wish

@@ -1,11 +1,11 @@
 //! 知识地图持久化与领域写操作封装。
 
-use super::{now_ms, WorkspaceSessionStore};
+use super::{now_ms, WishListSnapshot, WorkspaceSessionStore};
 use crate::knowledge_map::{
     apply_patch, create_map, expand_fog, set_node_status, user_complete_node, user_exclude_node,
     user_restore_node, MapError, MapReceipt, NodeStatusUpdate, WorkspaceAreaCatalog,
 };
-use norma::protocol::{ChartMapPayload, ExpandFogPayload, KnowledgeMap, MapPatchOp};
+use norma::protocol::{ChartMapPayload, ExpandFogPayload, KnowledgeMap, MapPatchOp, WishStatus};
 use std::fs;
 use std::io;
 
@@ -20,17 +20,30 @@ pub struct ExpandFogRequest<'a> {
 }
 
 impl WorkspaceSessionStore {
+    pub(crate) fn read_map_direct_unlocked(
+        &self,
+        desktop_workspace_id: &str,
+        map_id: &str,
+    ) -> io::Result<Option<KnowledgeMap>> {
+        let Ok(path) = self.map_path(desktop_workspace_id, map_id) else {
+            return Ok(None);
+        };
+        match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn load_map(
         &self,
         desktop_workspace_id: &str,
         map_id_or_wish_id: &str,
     ) -> io::Result<Option<KnowledgeMap>> {
-        if let Ok(direct) = self.map_path(desktop_workspace_id, map_id_or_wish_id) {
-            if let Ok(bytes) = fs::read(&direct) {
-                let map: KnowledgeMap = serde_json::from_slice(&bytes)
-                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-                return Ok(Some(map));
-            }
+        if let Some(map) = self.read_map_direct_unlocked(desktop_workspace_id, map_id_or_wish_id)? {
+            return Ok(Some(map));
         }
         let wishes = self.list_wishes(desktop_workspace_id)?;
         if let Some(map_id) = wishes
@@ -38,13 +51,7 @@ impl WorkspaceSessionStore {
             .find(|w| w.id == map_id_or_wish_id)
             .and_then(|w| w.map_id.as_deref())
         {
-            if let Ok(path) = self.map_path(desktop_workspace_id, map_id) {
-                if let Ok(bytes) = fs::read(&path) {
-                    let map: KnowledgeMap = serde_json::from_slice(&bytes)
-                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-                    return Ok(Some(map));
-                }
-            }
+            return self.read_map_direct_unlocked(desktop_workspace_id, map_id);
         }
         Ok(None)
     }
@@ -86,12 +93,32 @@ impl WorkspaceSessionStore {
         catalog: &WorkspaceAreaCatalog,
         anchor_seq: Option<u64>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
+        let (map, receipt, _) = self.create_knowledge_map_versioned(
+            desktop_workspace_id,
+            wish_id,
+            payload,
+            catalog,
+            anchor_seq,
+        )?;
+        Ok((map, receipt))
+    }
+
+    pub fn create_knowledge_map_versioned(
+        &self,
+        desktop_workspace_id: &str,
+        wish_id: &str,
+        payload: ChartMapPayload,
+        catalog: &WorkspaceAreaCatalog,
+        anchor_seq: Option<u64>,
+    ) -> Result<(KnowledgeMap, MapReceipt, WishListSnapshot), MapError> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut wishes = self
-            .list_wishes(desktop_workspace_id)
+            .read_wishes_unlocked(desktop_workspace_id)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         let wish = wishes
             .iter_mut()
-            .find(|w| w.id == wish_id)
+            .find(|w| w.id == wish_id && w.status != WishStatus::Archived)
             .ok_or_else(|| MapError::new("wish.not_found", wish_id, "Create the wish first"))?;
         if let Some(existing) = &wish.map_id {
             return Err(MapError::new(
@@ -113,9 +140,17 @@ impl WorkspaceSessionStore {
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         wish.map_id = Some(map_id);
         wish.updated_at_ms = map.updated_at_ms;
-        self.save_wishes(desktop_workspace_id, &wishes)
+        self.write_wishes_unlocked(desktop_workspace_id, &wishes)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        *guard = guard.saturating_add(1);
+        Ok((
+            map,
+            receipt,
+            WishListSnapshot {
+                wishes,
+                version: *guard,
+            },
+        ))
     }
 
     pub fn patch_knowledge_map(
@@ -127,37 +162,26 @@ impl WorkspaceSessionStore {
         catalog: &WorkspaceAreaCatalog,
         anchor_seq: Option<u64>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
-        let receipt = apply_patch(
-            &mut map,
-            expected_revision,
-            ops,
-            catalog,
-            now_ms(),
-            anchor_seq,
-        )?;
-        self.save_map(desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(desktop_workspace_id, map_id, |map| {
+            apply_patch(map, expected_revision, ops, catalog, now_ms(), anchor_seq)
+        })
     }
 
     pub fn expand_knowledge_map_fog(
         &self,
         req: ExpandFogRequest<'_>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(req.desktop_workspace_id, req.map_id)?;
-        let receipt = expand_fog(
-            &mut map,
-            req.expected_revision,
-            req.fog_node_id,
-            req.payload,
-            req.catalog,
-            now_ms(),
-            req.anchor_seq,
-        )?;
-        self.save_map(req.desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(req.desktop_workspace_id, req.map_id, |map| {
+            expand_fog(
+                map,
+                req.expected_revision,
+                req.fog_node_id,
+                req.payload,
+                req.catalog,
+                now_ms(),
+                req.anchor_seq,
+            )
+        })
     }
 
     pub fn ai_set_node_status(
@@ -166,11 +190,9 @@ impl WorkspaceSessionStore {
         map_id: &str,
         update: NodeStatusUpdate,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
-        let receipt = set_node_status(&mut map, update)?;
-        self.save_map(desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(desktop_workspace_id, map_id, |map| {
+            set_node_status(map, update)
+        })
     }
 
     pub fn user_complete_map_node(
@@ -180,11 +202,9 @@ impl WorkspaceSessionStore {
         node_id: &str,
         summary: Option<String>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
-        let receipt = user_complete_node(&mut map, node_id, summary, now_ms())?;
-        self.save_map(desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(desktop_workspace_id, map_id, |map| {
+            user_complete_node(map, node_id, summary, now_ms())
+        })
     }
 
     pub fn user_exclude_map_node(
@@ -194,11 +214,9 @@ impl WorkspaceSessionStore {
         node_id: &str,
         reason: Option<String>,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
-        let receipt = user_exclude_node(&mut map, node_id, reason, now_ms())?;
-        self.save_map(desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(desktop_workspace_id, map_id, |map| {
+            user_exclude_node(map, node_id, reason, now_ms())
+        })
     }
 
     pub fn user_restore_map_node(
@@ -207,26 +225,69 @@ impl WorkspaceSessionStore {
         map_id: &str,
         node_id: &str,
     ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-        let mut map = self.require_map(desktop_workspace_id, map_id)?;
-        let receipt = user_restore_node(&mut map, node_id, now_ms())?;
-        self.save_map(desktop_workspace_id, &map)
-            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
-        Ok((map, receipt))
+        self.update_active_map(desktop_workspace_id, map_id, |map| {
+            user_restore_node(map, node_id, now_ms())
+        })
     }
 
-    fn require_map(
+    fn require_active_map_unlocked(
         &self,
         desktop_workspace_id: &str,
         map_id: &str,
     ) -> Result<KnowledgeMap, MapError> {
-        self.load_map(desktop_workspace_id, map_id)
+        let wishes = self
+            .read_wishes_unlocked(desktop_workspace_id)
+            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+        let map = match self
+            .read_map_direct_unlocked(desktop_workspace_id, map_id)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?
-            .ok_or_else(|| {
-                MapError::new(
-                    "map.not_found",
-                    format!("knowledge map `{map_id}` not found"),
-                    "Call `norma brain wish list` or `norma brain map create`",
-                )
-            })
+        {
+            Some(map) => map,
+            None => {
+                let resolved_id = wishes
+                    .iter()
+                    .find(|w| w.id == map_id)
+                    .and_then(|w| w.map_id.as_deref());
+                match resolved_id {
+                    Some(id) => self
+                        .read_map_direct_unlocked(desktop_workspace_id, id)
+                        .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?,
+                    None => None,
+                }
+                .ok_or_else(|| {
+                    MapError::new(
+                        "map.not_found",
+                        format!("knowledge map `{map_id}` not found"),
+                        "Call `norma brain wish list` or `norma brain map create`",
+                    )
+                })?
+            }
+        };
+        if wishes
+            .iter()
+            .any(|w| w.id == map.wish_id && w.status == WishStatus::Archived)
+        {
+            return Err(MapError::new(
+                "wish.not_found",
+                format!("wish `{}` is archived", map.wish_id),
+                "Restore the wish before modifying its map",
+            ));
+        }
+        Ok(map)
+    }
+
+    fn update_active_map(
+        &self,
+        desktop_workspace_id: &str,
+        map_id: &str,
+        update: impl FnOnce(&mut KnowledgeMap) -> Result<MapReceipt, MapError>,
+    ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.require_active_map_unlocked(desktop_workspace_id, map_id)?;
+        let receipt = update(&mut map)?;
+        self.save_map(desktop_workspace_id, &map)
+            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+        Ok((map, receipt))
     }
 }

@@ -46,6 +46,9 @@ impl MultisoulApp {
         window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        if let Some(task) = self.reject_archived_task_op(&op) {
+            return Ok(task);
+        }
         match op {
             StaffOp::Assign {
                 agent,
@@ -106,9 +109,7 @@ impl MultisoulApp {
                     },
                     cx,
                 );
-                Ok(gpui::Task::ready(Ok(
-                    json!({ "ok": true, "status": "proposed", "proposal_id": pid }).to_string(),
-                )))
+                json_task(json!({ "ok": true, "status": "proposed", "proposal_id": pid }))
             }
             _ => Err("staff.denied.session_permanent".to_owned()),
         }
@@ -491,8 +492,6 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
         cx.notify();
-        Ok(gpui::Task::ready(Ok(
-            json!({ "ok": true, "delivered": true }).to_string(),
-        )))
+        json_task(json!({ "ok": true, "delivered": true }))
     }
 }

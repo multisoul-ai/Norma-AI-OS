@@ -28,9 +28,12 @@ impl MultisoulApp {
             .iter()
             .find(|p| p.id == proposal_id)?;
         let theme = self.staff_theme();
-        if proposal.dispatch_id.is_some() || proposal.ignored || proposal.superseded {
+        let archived = self.staff.ws.proposal_wish_archived(proposal_id);
+        if archived || proposal.dispatch_id.is_some() || proposal.ignored || proposal.superseded {
             let (status_text, col) = if proposal.dispatch_id.is_some() {
                 (t("staff.dispatched"), theme.success)
+            } else if archived {
+                (t("staff.wishes.section_deleted"), theme.text_tertiary)
             } else if proposal.superseded {
                 (t("staff.proposal_superseded_note"), theme.text_tertiary)
             } else {
@@ -189,6 +192,7 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let wish_id = summary.wish_id.clone();
         let map_id = summary.map_id.clone();
+        let archived = self.staff.ws.is_map_wish_archived(&map_id);
         let changed = summary.node_ids.clone();
         let cap_id = format!("staff-map-update-capsule-{index}-{pos}");
         let cap_sel = cap_id.clone();
@@ -209,28 +213,35 @@ impl MultisoulApp {
             .bg(rgba(theme.panel_high))
             .border_1()
             .border_color(rgba(self.staff_selected_line()))
-            .hover(move |s| s.border_color(rgba(theme.accent)))
-            .cursor_pointer()
+            .when(!archived, |row| {
+                row.hover(move |s| s.border_color(rgba(theme.accent)))
+                    .cursor_pointer()
+            })
             .flex()
             .items_center()
             .justify_between()
             .gap(px(8.))
-            .on_click(cx.listener(move |app, _, window, cx| {
-                app.staff.ws.focused_wish_id = Some(wish_id.clone());
-                app.staff.ws.focused_map_id = Some(map_id.clone());
-                if let Some(first) = changed.first() {
-                    app.staff.ws.selected_node_id = Some(first.clone());
-                }
-                app.staff.ws.mark_nodes_highlighted(&map_id, &changed);
-                app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
-                app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
-                if f32::from(window.viewport_size().width) < 1180.0 {
-                    app.staff.ws.narrow_drawer_open = true;
-                } else {
-                    app.staff.ws.right_pane_open = true;
-                }
-                cx.notify();
-            }))
+            .when(!archived, |row| {
+                row.on_click(cx.listener(move |app, _, window, cx| {
+                    if app.staff.ws.is_map_wish_archived(&map_id) {
+                        return;
+                    }
+                    app.staff.ws.focused_wish_id = Some(wish_id.clone());
+                    app.staff.ws.focused_map_id = Some(map_id.clone());
+                    if let Some(first) = changed.first() {
+                        app.staff.ws.selected_node_id = Some(first.clone());
+                    }
+                    app.staff.ws.mark_nodes_highlighted(&map_id, &changed);
+                    app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
+                    app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                    if f32::from(window.viewport_size().width) < 1180.0 {
+                        app.staff.ws.narrow_drawer_open = true;
+                    } else {
+                        app.staff.ws.right_pane_open = true;
+                    }
+                    cx.notify();
+                }))
+            })
             .child(
                 div()
                     .flex_1()
@@ -261,13 +272,15 @@ impl MultisoulApp {
                             .child(capsule_text),
                     ),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.5))
-                    .font_medium()
-                    .text_color(rgba(theme.accent))
-                    .child(format!("{} →", t("staff.chat.view_on_map"))),
-            )
+            .when(!archived, |row| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.5))
+                        .font_medium()
+                        .text_color(rgba(theme.accent))
+                        .child(format!("{} →", t("staff.chat.view_on_map"))),
+                )
+            })
     }
 }

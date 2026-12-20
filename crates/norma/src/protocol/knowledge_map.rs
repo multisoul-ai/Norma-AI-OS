@@ -44,6 +44,9 @@ pub struct Wish {
     pub project_name_snapshot: Option<String>,
     #[serde(default)]
     pub status: WishStatus,
+    /// 软删除（`Archived`）前的状态，用于恢复时还原 `Open` 或 `Done`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_status: Option<WishStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map_id: Option<String>,
     pub created_at_ms: i64,
@@ -265,6 +268,24 @@ pub enum MessageIntent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default_agent: Option<String>,
     },
+}
+
+impl MessageIntent {
+    pub fn wish_id(&self) -> &str {
+        match self {
+            Self::ChartMap { wish_id }
+            | Self::ExpandFog { wish_id, .. }
+            | Self::AttachWish { wish_id }
+            | Self::ApproveMap { wish_id, .. } => wish_id,
+        }
+    }
+}
+
+impl MapNode {
+    pub fn protects_wish_from_deletion(&self) -> bool {
+        matches!(self.status, NodeStatus::Running | NodeStatus::WaitingHitl)
+            || self.worker_state == Some(NodeWorkerState::Active)
+    }
 }
 
 /// 附着在 `StaffReply` 内的可点击「知识地图已更新」摘要胶囊。

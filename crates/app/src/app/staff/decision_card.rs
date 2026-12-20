@@ -50,7 +50,11 @@ impl MultisoulApp {
                     })),
             );
         }
-        if let Some(mref) = rec.map_ref.clone() {
+        if let Some(mref) = rec
+            .map_ref
+            .clone()
+            .filter(|r| !self.staff.ws.is_map_wish_archived(&r.map_id))
+        {
             let (map_id, node_id) = (mref.map_id, mref.node_id);
             let btn_id = format!("staff-dec-map-{}", rec.id);
             actions = actions.child(

@@ -96,6 +96,7 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
             area_id: Some("a1".into()),
             project_name_snapshot: Some("OS".into()),
             status: WishStatus::Open,
+            previous_status: None,
             map_id: Some("m1".into()),
             created_at_ms: 1,
             updated_at_ms: 1,
@@ -109,6 +110,7 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
             area_id: Some("a2".into()),
             project_name_snapshot: Some("iOS".into()),
             status: WishStatus::Open,
+            previous_status: None,
             map_id: Some("m2".into()),
             created_at_ms: 1,
             updated_at_ms: 1,
@@ -144,6 +146,26 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
         }),
         area_id: Some("a1".into()),
     }];
+    // 保留聊天记录和图，但已删愿望的上次建图请求不能再驱动自动推进。
+    let mut archived = wishes.clone();
+    archived[0].status = WishStatus::Archived;
+    let hidden = WorkspacePromptInput {
+        meta: &meta,
+        projects: &projects,
+        wishes: &archived,
+        maps: std::slice::from_ref(&map1),
+        focused_map_id: Some("m1"),
+        recent_records: &records,
+        norma_bin: Path::new("/bin/norma"),
+    };
+    assert!(
+        super::resolve_focused_map_id(&hidden).is_none(),
+        "已删图不可自动聚焦"
+    );
+    assert!(
+        super::latest_intent_guidance(&hidden, 0).is_none(),
+        "不能再要求建图"
+    );
     let (full, cursor) = {
         let input = WorkspacePromptInput {
             meta: &meta,

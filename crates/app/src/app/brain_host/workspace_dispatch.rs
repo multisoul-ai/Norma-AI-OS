@@ -55,6 +55,9 @@ impl MultisoulApp {
             .active_id
             .clone()
             .ok_or_else(|| "island.staff_no_workspace".to_owned())?;
+        if self.staff.ws.is_map_wish_archived(&req.map_id) {
+            return Err("map.not_found".into());
+        }
         if !req.map_id.is_empty() && !req.node_id.is_empty() {
             if let Some(map) = self.staff.ws.maps.get(&req.map_id) {
                 validate_dispatchable(map, &req.node_id).map_err(|e| e.code.to_owned())?;

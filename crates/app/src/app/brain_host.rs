@@ -41,6 +41,7 @@ mod workspace_sync;
 mod workspace_task_ops;
 mod workspace_turn;
 pub(crate) mod workspace_user_ops;
+pub(crate) mod workspace_wish_ops;
 
 mod user_actions;
 pub(crate) use config::{BrainSettings, SlowReminder, SummaryEvery};

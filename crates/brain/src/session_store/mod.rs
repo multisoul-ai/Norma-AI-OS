@@ -5,11 +5,13 @@ pub mod decisions;
 pub mod legacy_archive;
 pub mod maps;
 pub mod segments;
+pub mod wishes;
 
-use crate::knowledge_map::{MapError, WorkspaceAreaCatalog};
+pub use wishes::{WishListSnapshot, WishStoreError};
+
 use norma::protocol::{
     DecisionRecord, DecisionState, MessageIntent, PolicyRule, StaffProposal, StaffQuestion,
-    TaskMessage, Wish, WishCreator, WishOwner, WishStatus, Worker,
+    TaskMessage, Worker,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -18,13 +20,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-fn workspace_lock(dir: &Path) -> Arc<Mutex<()>> {
-    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+fn workspace_lock(dir: &Path) -> Arc<Mutex<u64>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<u64>>>>> = OnceLock::new();
     let table = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
     let mut guard = table.lock().unwrap_or_else(|e| e.into_inner());
     guard
         .entry(dir.to_path_buf())
-        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .or_insert_with(|| Arc::new(Mutex::new(0)))
         .clone()
 }
 
@@ -100,12 +102,12 @@ impl WorkspaceSessionStore {
         Ok(dir)
     }
 
-    fn session_path(&self, desktop_workspace_id: &str) -> PathBuf {
+    pub(crate) fn session_path(&self, desktop_workspace_id: &str) -> PathBuf {
         self.workspace_dir(desktop_workspace_id)
             .join("session.json")
     }
 
-    fn wishes_path(&self, desktop_workspace_id: &str) -> PathBuf {
+    pub(crate) fn wishes_path(&self, desktop_workspace_id: &str) -> PathBuf {
         self.workspace_dir(desktop_workspace_id).join("wishes.json")
     }
 
@@ -113,7 +115,7 @@ impl WorkspaceSessionStore {
         self.workspace_dir(desktop_workspace_id).join("maps")
     }
 
-    fn map_path(&self, desktop_workspace_id: &str, map_id: &str) -> io::Result<PathBuf> {
+    pub(crate) fn map_path(&self, desktop_workspace_id: &str, map_id: &str) -> io::Result<PathBuf> {
         if !is_safe_map_id(map_id) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -125,8 +127,21 @@ impl WorkspaceSessionStore {
             .join(format!("{map_id}.json")))
     }
 
-    pub(crate) fn lock_workspace(&self, desktop_workspace_id: &str) -> Arc<Mutex<()>> {
+    pub(crate) fn lock_workspace(&self, desktop_workspace_id: &str) -> Arc<Mutex<u64>> {
         workspace_lock(&self.workspace_dir(desktop_workspace_id))
+    }
+
+    pub(crate) fn read_session_unlocked(
+        &self,
+        desktop_workspace_id: &str,
+    ) -> io::Result<Option<StaffSessionMeta>> {
+        match fs::read(self.session_path(desktop_workspace_id)) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn decisions_path(&self, desktop_workspace_id: &str) -> PathBuf {
@@ -208,103 +223,6 @@ impl WorkspaceSessionStore {
         meta.updated_at_ms = now_ms();
         self.save_session(&meta)?;
         Ok(meta)
-    }
-
-    pub fn list_wishes(&self, desktop_workspace_id: &str) -> io::Result<Vec<Wish>> {
-        let path = self.wishes_path(desktop_workspace_id);
-        match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(error) => Err(error),
-        }
-    }
-
-    pub fn save_wishes(&self, desktop_workspace_id: &str, wishes: &[Wish]) -> io::Result<()> {
-        let bytes = serde_json::to_vec_pretty(wishes)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        crate::persistence::atomic_write(&self.wishes_path(desktop_workspace_id), &bytes)
-    }
-
-    /// 幕僚创建愿望（D10/D27：允许在用户要求时建未勾选 `Me` 愿望，始终以 `WishStatus::Open` 创建）。
-    pub fn staff_create_wish(
-        &self,
-        desktop_workspace_id: &str,
-        owner: WishOwner,
-        title: String,
-        area_id: Option<String>,
-        project_name: Option<String>,
-        note: Option<String>,
-    ) -> io::Result<Wish> {
-        let mut wishes = self.list_wishes(desktop_workspace_id)?;
-        let now = now_ms();
-        let wish = Wish {
-            id: format!("w-{}", uuid::Uuid::new_v4().simple()),
-            title,
-            note,
-            owner,
-            created_by: WishCreator::Staff,
-            area_id,
-            project_name_snapshot: project_name,
-            status: WishStatus::Open,
-            map_id: None,
-            created_at_ms: now,
-            updated_at_ms: now,
-        };
-        wishes.insert(0, wish.clone());
-        self.save_wishes(desktop_workspace_id, &wishes)?;
-        Ok(wish)
-    }
-
-    /// 幕僚更新愿望：Rust 硬拦截任何对 `Me` 愿望的修改。
-    pub fn staff_update_wish(
-        &self,
-        desktop_workspace_id: &str,
-        wish_id: &str,
-        title: Option<String>,
-        note: Option<String>,
-        area_id: Option<Option<String>>,
-        catalog: &WorkspaceAreaCatalog,
-    ) -> Result<Wish, MapError> {
-        let mut wishes = self
-            .list_wishes(desktop_workspace_id)
-            .map_err(|e| MapError::new("wish.io_error", e.to_string(), "Retry later"))?;
-        let wish = wishes.iter_mut().find(|w| w.id == wish_id).ok_or_else(|| {
-            MapError::new("wish.not_found", wish_id, "Call `norma brain wish list`")
-        })?;
-        if wish.owner == WishOwner::Me {
-            return Err(MapError::new(
-                "staff.denied.wish_me_mutation",
-                format!("AI cannot modify personal Me wish `{wish_id}`"),
-                "Only the user can edit or complete personal Me wishes",
-            ));
-        }
-        if let Some(title) = title {
-            wish.title = title;
-        }
-        if let Some(note) = note {
-            wish.note = Some(note);
-        }
-        if let Some(next_area) = area_id {
-            if let Some(id) = next_area.as_deref() {
-                let Some(name) = catalog.name_of(id) else {
-                    return Err(MapError::new(
-                        "map.invalid_area_id",
-                        format!("area `{id}` does not belong to this workspace"),
-                        format!("Use one of: {:?}", catalog.valid_ids()),
-                    ));
-                };
-                wish.project_name_snapshot = Some(name.to_owned());
-            } else {
-                wish.project_name_snapshot = None;
-            }
-            wish.area_id = next_area;
-        }
-        wish.updated_at_ms = now_ms();
-        let updated = wish.clone();
-        self.save_wishes(desktop_workspace_id, &wishes)
-            .map_err(|e| MapError::new("wish.io_error", e.to_string(), "Retry later"))?;
-        Ok(updated)
     }
 
     pub fn append_decision(&self, record: &DecisionRecord) -> io::Result<()> {

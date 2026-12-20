@@ -103,6 +103,7 @@ impl MultisoulApp {
             self.staff.ws.reset_for_workspace(Some(ws_id.clone()));
             self.sync_staff_images_slot();
             self.staff.error = None;
+            self.staff.toast = None;
             crate::norma::endpoint::register_desktop_host(&ws_id, cx.weak_entity(), cx);
         }
         if self.staff.ws.loading || self.staff.ws.session_meta.is_some() {
@@ -118,14 +119,14 @@ impl MultisoulApp {
             let dir = store.workspace_dir(&load_ws);
             let messages = segments::read_page(&dir, None, INITIAL_MESSAGE_PAGE)?;
             let has_more = messages.first().is_some_and(|first| first.seq > 1);
-            let wishes = store.list_wishes(&load_ws)?;
+            let wishes_snap = store.list_wishes_versioned(&load_ws)?;
             let maps: BTreeMap<_, _> = store
                 .list_maps(&load_ws)?
                 .into_iter()
                 .map(|m| (m.id.clone(), m))
                 .collect();
             let decisions = store.read_decisions(&load_ws)?;
-            Ok::<_, std::io::Error>((meta, messages, has_more, wishes, maps, decisions))
+            Ok::<_, std::io::Error>((meta, messages, has_more, wishes_snap, maps, decisions))
         });
         cx.spawn(async move |app, cx| {
             let result = work.await;
@@ -135,11 +136,13 @@ impl MultisoulApp {
                 }
                 app.staff.ws.loading = false;
                 match result {
-                    Ok((meta, messages, has_more, wishes, maps, decisions)) => {
+                    Ok((meta, messages, has_more, wishes_snap, maps, decisions)) => {
                         app.staff.ws.session_meta = Some(meta);
                         app.staff.ws.messages = messages;
                         app.staff.ws.has_more_messages = has_more;
-                        app.staff.ws.wishes = wishes;
+                        app.staff
+                            .ws
+                            .apply_wishes_snapshot(wishes_snap.wishes, wishes_snap.version);
                         app.staff.ws.maps = maps;
                         app.staff.ws.decisions = decisions;
                         if app.staff.ws.focused_wish_id.is_none() {

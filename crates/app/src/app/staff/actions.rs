@@ -25,6 +25,7 @@ impl MultisoulApp {
         if !enabled && self.staff.fullscreen {
             self.toggle_staff_fullscreen(window, cx);
         }
+        self.staff.ws.legacy_archive_trigger = None;
         self.staff.enabled = enabled;
         self.staff.sidebar_open = false;
         if enabled {
@@ -68,10 +69,19 @@ impl MultisoulApp {
         {
             return;
         }
+        if self.staff.ws.legacy_archive_trigger.is_some() {
+            self.close_legacy_archive(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.staff.ws.wish_complete_confirm.is_some()
+            || self.staff.ws.wish_delete_confirm.is_some()
             || self.staff.ws.node_dispatch_confirm.is_some()
         {
             self.staff.ws.wish_complete_confirm = None;
+            if self.staff.ws.wish_delete_confirm.take().is_some() {
+                self.focus_handle.focus(window, cx);
+            }
             self.staff.ws.node_dispatch_confirm = None;
             cx.notify();
             cx.stop_propagation();

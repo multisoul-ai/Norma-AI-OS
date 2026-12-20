@@ -21,6 +21,11 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let viewport_w = f32::from(window.viewport_size().width);
         let show_left = super::sidebar_width(window) > 0. && !self.staff.fullscreen;
+        let show_overlay_left = super::sidebar_width(window) == 0. && self.staff.sidebar_open;
+        let sidebar_visible = show_left || show_overlay_left;
+        if !show_left && !self.staff.sidebar_open {
+            self.staff.ws.legacy_archive_trigger = None;
+        }
         let in_content_drawer =
             self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer;
         let show_wide_right =
@@ -73,28 +78,48 @@ impl MultisoulApp {
                         body.child(self.render_staff_right_pane(right_w, window, cx))
                     }),
             )
+            .when(show_overlay_left, |panel| {
+                panel.child(
+                    div()
+                        .absolute()
+                        .top(px(48.))
+                        .bottom(px(12.))
+                        .left(px(8.))
+                        .occlude()
+                        .child(self.render_staff_wish_list(window, cx)),
+                )
+            })
+            .when(show_narrow_right, |panel| {
+                panel.child(self.render_narrow_staff_right_drawer(window, cx))
+            })
             .when(
-                super::sidebar_width(window) == 0. && self.staff.sidebar_open,
+                !sidebar_visible && self.staff.ws.wish_error.is_some(),
                 |panel| {
                     panel.child(
                         div()
                             .absolute()
-                            .top(px(48.))
-                            .bottom(px(12.))
-                            .left(px(8.))
-                            .occlude()
-                            .child(self.render_staff_wish_list(window, cx)),
+                            .top(px(10.))
+                            .left_0()
+                            .right_0()
+                            .px(px(12.))
+                            .flex()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .max_w(px(420.))
+                                    .occlude()
+                                    .children(self.render_wish_error_banner(cx)),
+                            ),
                     )
                 },
             )
-            .when(show_narrow_right, |panel| {
-                panel.child(self.render_narrow_staff_right_drawer(window, cx))
-            })
-            .children(self.render_knowledge_map_expanded(window, cx))
-            .children(self.render_wish_complete_modal(cx))
-            .children(self.render_node_dispatch_modal(cx))
             .children(self.render_present_toast(cx))
             .child(self.staff_archive_toast(cx))
+            .children(self.render_knowledge_map_expanded(window, cx))
+            .children(self.render_wish_complete_modal(cx))
+            .children(self.render_wish_delete_modal(window, cx))
+            .children(self.render_node_dispatch_modal(cx))
             .child(self.staff_worker_remove_confirm(cx))
     }
 
