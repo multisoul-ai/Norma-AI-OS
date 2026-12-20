@@ -27,8 +27,11 @@ impl MultisoulApp {
             if let Some(project) = self.expanded_desktop_project() {
                 let focus = project.read(cx).focus_handle.clone();
                 window.focus(&focus, cx);
-                project.update(cx, |project, cx| {
-                    project.on_split_direction_shortcut(direction, window, cx);
+                // 宿主仍在 update 借用帧中，延后到当前 effect 周期末尾再转发，避免子项目回写宿主时重入 panic。
+                window.defer(cx, move |window, cx| {
+                    project.update(cx, |project, cx| {
+                        project.on_split_direction_shortcut(direction, window, cx);
+                    });
                 });
             }
             return;
@@ -233,21 +236,26 @@ impl MultisoulApp {
     }
 
     fn set_split_notice(&mut self, message: ui::i18n::LocalizedText, cx: &mut Context<Self>) {
-        self.workspace_state.error = Some(message.clone());
-        if let Some(host) = self.desktop_host.as_ref().and_then(|host| host.upgrade()) {
-            host.update(cx, |host, cx| {
-                host.desktop_workspace.error = Some(message);
-                cx.notify();
-            });
-        }
+        self.sync_split_notice(Some(message), cx);
     }
 
     fn clear_split_notice(&mut self, cx: &mut Context<Self>) {
-        self.workspace_state.error = None;
-        if let Some(host) = self.desktop_host.as_ref().and_then(|host| host.upgrade()) {
-            host.update(cx, |host, cx| {
-                host.desktop_workspace.error = None;
-                cx.notify();
+        self.sync_split_notice(None, cx);
+    }
+
+    fn sync_split_notice(
+        &mut self,
+        message: Option<ui::i18n::LocalizedText>,
+        cx: &mut Context<Self>,
+    ) {
+        self.workspace_state.error = message.clone();
+        if let Some(host) = self.desktop_host.clone() {
+            // 调用方可能正处于宿主 update 帧中，延后回写宿主提示以避免 GPUI 实体重入 lease panic。
+            cx.defer(move |cx| {
+                let _ = host.update(cx, |host, cx| {
+                    host.desktop_workspace.error = message;
+                    cx.notify();
+                });
             });
         }
     }

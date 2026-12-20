@@ -22,8 +22,12 @@ fn dispatch_key(
     cx.run_until_parked();
 }
 
-fn with_desktop_project_fixture(
-    run: impl FnOnce(gpui::Entity<MultisoulApp>, &mut gpui::VisualTestContext),
+fn with_desktop_host_and_project_fixture(
+    run: impl FnOnce(
+        gpui::Entity<MultisoulApp>,
+        gpui::Entity<MultisoulApp>,
+        &mut gpui::VisualTestContext,
+    ),
 ) {
     let temp = tempfile::tempdir().expect("应创建隔离测试目录");
     let root = temp.path().join("split-project");
@@ -55,6 +59,7 @@ fn with_desktop_project_fixture(
         app
     });
     host.update(cx, |app, _| {
+        app.screen = AppScreen::DesktopWorkspace;
         app.desktop_workspace.workspaces = vec![workspace.clone()];
         app.desktop_workspace.active_id = Some(workspace.id.clone());
         app.desktop_workspace.areas = vec![area.clone()];
@@ -66,7 +71,13 @@ fn with_desktop_project_fixture(
     session.update_in(cx, |app, window, _| {
         app.sync_desktop_embedded_canvas_size(Vec2::new(1252.0, 645.0), window);
     });
-    run(session, cx);
+    run(host, session, cx);
+}
+
+fn with_desktop_project_fixture(
+    run: impl FnOnce(gpui::Entity<MultisoulApp>, &mut gpui::VisualTestContext),
+) {
+    with_desktop_host_and_project_fixture(|_, session, cx| run(session, cx));
 }
 
 /// 场景：完整两步分屏快捷键流程与嵌套分屏——先 ⌘1 建 Terminal，再 ⌘R → ⌘2 向右分屏建 Claude，
@@ -411,4 +422,67 @@ fn split_shortcuts_default_to_cmd_r_and_cmd_shift_r_in_layout_category() {
         Some("cmd-d"),
         "Split Right 不得与 DeleteCard 的 Cmd+D 冲突"
     );
+}
+
+/// 场景：桌面工作区已展开项目、焦点在宿主时按 ⌘R，不得触发 GPUI 实体重入 update panic。
+/// 数据构造：宿主（AppScreen::DesktopWorkspace）挂载已展开子项目，建 2 张终端卡使无选中时
+/// split_target() 返回 None（单卡会自动回退为唯一目标）。
+/// 执行过程：清空焦点与选中后从宿主派发 cmd-r（命中 Rejected → set_split_notice）；再选中首卡
+/// 后从宿主派发 cmd-r（命中 Opened → clear_split_notice）。
+/// 预期结果：正断言双端提示先同步为 chrome.split_select，再随浮层打开和焦点切入子项目而清空；
+/// 负断言全程不 panic、拒绝时不打开浮层且两次均保持 2 张卡片。
+#[test]
+fn host_forwarded_split_shortcut_syncs_and_clears_notice_without_reentrant_panic() {
+    with_desktop_host_and_project_fixture(|host, session, cx| {
+        dispatch_key(&session, "cmd-1", cx);
+        dispatch_key(&session, "cmd-1", cx);
+        let t1 = session.update(cx, |app, _| {
+            let id = app.runtime.document.nodes()[0].id;
+            app.runtime.focus.exit_to_canvas();
+            app.runtime.selection.clear();
+            id
+        });
+
+        dispatch_key(&host, "cmd-r", cx);
+        let expected = Some(ui::i18n::LocalizedText::new("chrome.split_select"));
+        session.read_with(cx, |app, _| {
+            assert!(
+                !app.interaction.split_flow.is_open(),
+                "多卡无选中时宿主转发 ⌘R 不应打开分屏浮层"
+            );
+            assert_eq!(app.workspace_state.error, expected, "子项目应记录选卡提示");
+            assert_eq!(app.runtime.document.nodes().len(), 2, "拒绝分屏不得新增卡");
+        });
+        host.read_with(cx, |app, _| {
+            assert_eq!(app.desktop_workspace.error, expected, "宿主应同步选卡提示");
+        });
+
+        session.update(cx, |app, _| app.runtime.selection.select_only(t1));
+        dispatch_key(&host, "cmd-r", cx);
+        session.update_in(cx, |app, window, _| {
+            assert!(
+                app.interaction.split_flow.is_open(),
+                "选中卡片后宿主转发 ⌘R 应打开分屏浮层"
+            );
+            assert!(
+                app.focus_handle.is_focused(window),
+                "宿主转发 ⌘R 后焦点应切到已展开的子项目"
+            );
+            assert!(
+                app.workspace_state.error.is_none(),
+                "打开浮层后应清子项目提示"
+            );
+            assert_eq!(
+                app.runtime.document.nodes().len(),
+                2,
+                "仅开浮层不应提前建卡"
+            );
+        });
+        host.read_with(cx, |app, _| {
+            assert!(
+                app.desktop_workspace.error.is_none(),
+                "打开浮层后应清宿主提示"
+            );
+        });
+    });
 }
