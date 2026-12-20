@@ -14,6 +14,7 @@ pub(crate) use delivery::{output_is_quiet, quiet_allows_typing, startup_can_type
 mod activity;
 mod appearance;
 mod composer;
+mod composer_model_picker;
 mod decision_card;
 mod decisions_panel;
 mod detail;
@@ -30,6 +31,7 @@ mod knowledge_map_view;
 mod legacy_archive;
 mod messages;
 mod modals;
+pub(crate) mod model_settings;
 mod open_link;
 pub(crate) use open_link::{handle_link_click, register_link_target};
 mod list_type;
@@ -133,6 +135,8 @@ pub(crate) struct StaffState {
     >,
     /// 工作空间级常驻幕僚单会话（愿望、知识地图、分页对话与永久决策账本）状态。
     pub ws: workspace_state::WorkspaceStaffState,
+    /// 输入栏底部模型与推理强度上弹菜单状态。
+    pub model_picker: composer_model_picker::state::ComposerModelPickerState,
 }
 
 #[derive(Clone)]
@@ -348,6 +352,9 @@ pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
 }
 
 #[cfg(test)]
+pub(crate) static STAFF_BRAIN_DIR_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
 #[path = "../../tests/unit/staff_task_time_tests.rs"]
 mod task_time_tests;
 
@@ -402,6 +409,18 @@ mod knowledge_map_ui_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/staff_wish_lifecycle_ui_tests.rs"]
 mod wish_lifecycle_ui_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_composer_model_picker_tests.rs"]
+mod composer_model_picker_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_composer_model_picker_layout_tests.rs"]
+mod composer_model_picker_layout_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_composer_model_picker_interaction_tests.rs"]
+mod composer_model_picker_interaction_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/staff_wish_guard_tests.rs"]

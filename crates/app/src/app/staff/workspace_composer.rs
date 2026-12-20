@@ -13,9 +13,32 @@ use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
 
 impl MultisoulApp {
-    pub(super) fn render_workspace_composer(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let input = self.staff.input.as_ref().expect("staff input initialized");
+    pub(super) fn render_workspace_composer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let input = self.staff.input.clone().expect("staff input initialized");
         let theme = self.staff_theme();
+        let viewport_w = f32::from(window.viewport_size().width);
+        let show_left = super::sidebar_width(window) > 0. && !self.staff.fullscreen;
+        let in_content_drawer =
+            self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer;
+        let show_wide_right =
+            viewport_w >= 1180.0 && !in_content_drawer && self.staff.ws.right_pane_open;
+        let right_w = if show_wide_right {
+            let reserved = if show_left { 270.0 + 48.0 } else { 36.0 };
+            (viewport_w - reserved - 360.0).clamp(356.0, 436.0)
+        } else if in_content_drawer {
+            self.desktop_assistant_layout(window).right_space
+        } else {
+            0.0
+        };
+        let left_w = if show_left { 270.0 } else { 0.0 };
+        let chat_col_w = (viewport_w - left_w - right_w - 48.0).max(320.0);
+        let compact_controls = chat_col_w < 460.0;
+        let show_hint = chat_col_w >= 680.0;
+        let model_controls = self.render_staff_model_controls(compact_controls, window, cx);
         let queued = self.staff.ws.pending_wake.queued_count();
         let attached_wish = self
             .staff
@@ -173,19 +196,25 @@ impl MultisoulApp {
                                 ))
                                 .child(
                                     div().w_full().min_h(px(34.)).max_h(px(120.)).child(
-                                        Textarea::new(input).appearance(false).text_size(px(14.)),
+                                        Textarea::new(&input).appearance(false).text_size(px(14.)),
                                     ),
                                 )
                                 .child(
                                     div()
+                                        .w_full()
+                                        .min_w_0()
                                         .flex()
-                                        .items_center()
+                                        .items_end()
                                         .justify_between()
+                                        .gap(px(8.))
                                         .child(
                                             div()
+                                                .flex_1()
+                                                .min_w_0()
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(8.))
+                                                .flex_wrap()
+                                                .gap(px(6.))
                                                 .child(
                                                     Button::new("staff-ws-attach-image")
                                                         .debug_selector(|| {
@@ -203,6 +232,7 @@ impl MultisoulApp {
                                                             app.pick_staff_image(cx)
                                                         })),
                                                 )
+                                                .children(model_controls)
                                                 .when(!projects.is_empty(), |left| {
                                                     left.child(
                                                         Button::new("staff-composer-target-project")
@@ -297,15 +327,18 @@ impl MultisoulApp {
                                         )
                                         .child(
                                             div()
+                                                .flex_none()
                                                 .flex()
                                                 .items_center()
                                                 .gap(px(8.))
-                                                .child(
-                                                    div()
-                                                        .text_size(px(11.))
-                                                        .text_color(rgba(theme.text_tertiary))
-                                                        .child(t("staff.composer.hint")),
-                                                )
+                                                .when(show_hint, |row| {
+                                                    row.child(
+                                                        div()
+                                                            .text_size(px(11.))
+                                                            .text_color(rgba(theme.text_tertiary))
+                                                            .child(t("staff.composer.hint")),
+                                                    )
+                                                })
                                                 .when(self.staff.ws.generating, |row| {
                                                     let input_focus = input.focus_handle(cx);
                                                     row.child(

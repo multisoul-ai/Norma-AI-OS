@@ -34,6 +34,8 @@
 
 `staff-composer-images` / `staff-composer-images-en` 使用 `--visual` 定向验收输入框左侧加号、真实剪贴板图片缩略图及移除后的图标，保留发送箭头和快捷键提示；分别使用中文墨黑与英文蓝宝石之夜。
 
+`staff-composer-model-menu` / `staff-composer-model-menu-en` 使用 `--visual` 验收工作空间幕僚输入栏底部模型与推理强度两个紧凑上弹菜单：默认态、开合、勾选、模型变更联动档位、不支持隐藏强度、超长名称截断与多行折行、窄栏适配、Esc/点外关闭、恢复默认、保留草稿/附件/回复及空能力目录空态；分别使用中文墨黑与英文蓝宝石之夜。
+
 场景：`staff-workflow`、`staff-workflow-en`、`staff-opencode-dispatch`、`staff-archive`、`staff-archive-en`，均通过 `--visual`。`staff-archive` 在墨黑中文下覆盖悬停归档图标、头部归档、仍在进行的撤销提示、已归档入口与返回、新消息取消归档，以及全部/需要你/执行中不含已归档任务。`staff-archive-en` 用蓝宝石之夜覆盖同一流程的英文文案。现行目录没有浅色主题，paper-blue 会迁移成 ink-black。`staff-workflow` 覆盖新建任务、ACP 提议、用户采用、CLI 新建独立 Worker、生产 hook 结果落盘、自动阶段、手动保护、完成重开、右侧文件、全屏/Escape 与画布切换，并核对精简已派发卡、Worker 宠物头像（卡条/结果卡/需要你）、无工具步骤时的两行活动状态与长回复后的 24px 间距。`staff-opencode-dispatch` 覆盖无 SessionStart 的 OpenCode：第一次粘贴不确认，15 秒后需要你，重新投递仍是同一张卡。脚本只替代外部模型与 Agent；不得预写 TaskStore 或注入 App 内部任务状态。
 
 `staff-tool-step-paths` 经 `--visual` 验收工具步骤列表：脚本 adapter 发出带 `locations` 的 Read、只有命令的 cd 与 rg，展开「已处理 3 步」后每行在工具名旁显示文件、目录或查询路径。
