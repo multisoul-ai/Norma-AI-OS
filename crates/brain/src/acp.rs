@@ -6,6 +6,7 @@ mod claude_auth;
 pub mod client;
 mod codex_compat;
 mod content;
+pub mod discover;
 mod handshake;
 pub mod hub;
 mod permission;

@@ -2,27 +2,38 @@
 
 use super::workspace_stream::{apply_stream_delta, trace_to_stream_delta, WorkspaceStreamDelta};
 use super::*;
-use brain::acp::client::{AcpSession, SessionOptions};
-use brain::acp::staff_shell::StaffSandboxPolicy;
-use brain::lane::summarizer::{
-    run_incremental_summary, should_summarize, summarizer_session_options, DEFAULT_SUMMARY_STRIDE,
+use crate::app::staff::model_settings::{
+    build_workspace_staff_session_options, localize_workspace_turn_error, WorkspaceTurnSessionSpec,
 };
+use brain::acp::client::AcpSession;
 use brain::lane::workspace_prompt::{
     build_workspace_prompt, fresh_user_image_paths, load_fresh_images, WorkspacePromptInput,
 };
+use brain::session_store::preferences::WorkspaceStaffPreferences;
 use brain::session_store::{now_ms, segments};
 use norma::protocol::{MessageIntent, ReplyStatus, ReplyTrigger, StaffReply, TaskMessage};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 impl MultisoulApp {
-    /// 向当前桌面工作空间常驻幕僚单会话发送可见用户消息（支持思考中排队并保留意图/项目）。
+    /// 向当前桌面工作空间常驻幕僚单会话发送可见用户消息（发送时快照模型偏好，思考中排队保留意图/项目）。
     pub(crate) fn send_workspace_staff_message(
         &mut self,
         text: String,
         intent: Option<MessageIntent>,
         area_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
+    }
+
+    fn send_workspace_staff_message_with_prefs(
+        &mut self,
+        text: String,
+        intent: Option<MessageIntent>,
+        area_id: Option<String>,
+        prefs_override: Option<WorkspaceStaffPreferences>,
         cx: &mut Context<Self>,
     ) {
         let trimmed = text.trim().to_owned();
@@ -42,11 +53,17 @@ impl MultisoulApp {
             self.staff.ws.wish_turn.next.clear();
             return;
         }
+        let prefs_snapshot =
+            prefs_override.unwrap_or_else(|| self.snapshot_workspace_model_preferences());
         if self.staff.ws.generating {
             self.staff
                 .ws
                 .pending_wake
                 .push_user_request(trimmed, intent, area_id);
+            self.staff
+                .ws
+                .queued_model_snapshots
+                .push_back(prefs_snapshot);
             cx.notify();
             return;
         }
@@ -73,7 +90,11 @@ impl MultisoulApp {
                 app.staff.ws.active_turn_wish_id = target_wish;
                 app.staff.ws.messages.push(record);
                 app.staff.ws.sync_list_count();
-                app.start_workspace_staff_turn(ReplyTrigger::User, cx);
+                app.start_workspace_staff_turn_with_prefs(
+                    ReplyTrigger::User,
+                    Some(prefs_snapshot),
+                    cx,
+                );
                 app.staff
                     .ws
                     .wish_turn
@@ -94,6 +115,7 @@ impl MultisoulApp {
         self.staff.ws.wish_turn.active.clear();
         self.staff.ws.active_turn_round = self.staff.ws.active_turn_round.saturating_add(1);
         let queued = self.staff.ws.pending_wake.drain_queued_inputs();
+        self.staff.ws.queued_model_snapshots.clear();
         if !queued.is_empty() {
             self.staff.drafts.insert(String::new(), queued.join("\n"));
         }
@@ -109,6 +131,15 @@ impl MultisoulApp {
     pub(crate) fn start_workspace_staff_turn(
         &mut self,
         trigger: ReplyTrigger,
+        cx: &mut Context<Self>,
+    ) {
+        self.start_workspace_staff_turn_with_prefs(trigger, None, cx);
+    }
+
+    fn start_workspace_staff_turn_with_prefs(
+        &mut self,
+        trigger: ReplyTrigger,
+        prefs_override: Option<WorkspaceStaffPreferences>,
         cx: &mut Context<Self>,
     ) {
         if self.staff.ws.generating {
@@ -188,6 +219,9 @@ impl MultisoulApp {
         self.staff.ws.sync_list_count();
         cx.notify();
 
+        let prefs_snapshot =
+            prefs_override.unwrap_or_else(|| self.snapshot_workspace_model_preferences());
+        let catalog_snapshots = self.brain_catalog_snapshots();
         let started = Instant::now();
         let (bg_ws, bg_token, bg_cancel) = (ws_id.clone(), staff_token.clone(), cancel);
         let (stream_tx, stream_rx) = async_channel::unbounded::<WorkspaceStreamDelta>();
@@ -195,11 +229,11 @@ impl MultisoulApp {
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
             let backend = config::pick_backend(&settings)
-                .ok_or_else(|| (false, "没有可用的 ACP 后端".to_owned()))?;
+                .ok_or_else(|| (false, ui::i18n::message("staff.model.no_backend", &[])))?;
             let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
             let sandbox_dir = store
                 .sandbox_dir(&bg_ws)
-                .map_err(|e| (false, e.to_string()))?;
+                .map_err(|e| (false, crate::app::staff::error_message(e.to_string())))?;
             // H6：每次新起 ACP 子进程均注入完整 Layer 1 + 长期摘要 + 实时状态 + 最近对话，避免 Turn 2+ 丢提示词。
             let (prompt_text, next_cursor) = build_workspace_prompt(
                 &WorkspacePromptInput {
@@ -213,43 +247,28 @@ impl MultisoulApp {
                 },
                 None,
             );
-            let models = settings.models_for(backend.kind);
             // H1：显式传递非空 route_id，使 `norma brain ...` CLI 进程环境完整通过本地校验。
             let route_id = format!("staff-ws:{bg_ws}");
             let base_env = config::adapter_env(&bg_token, &bg_ws, &route_id);
-            let policy = StaffSandboxPolicy {
-                norma_bin: norma_bin.clone(),
+            let options = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
+                workspace_id: &bg_ws,
+                backend: &backend,
+                settings: &settings,
+                prefs_snapshot: &prefs_snapshot,
+                catalog: catalog_snapshots.get(&backend.kind),
                 sandbox_dir: sandbox_dir.clone(),
-                project_roots: project_roots.clone(),
-                brain_state_root: Some(state_dir),
-                allow_write: true,
-            };
-            let options = SessionOptions {
-                kind: backend.kind,
-                program: backend.program.clone(),
-                args: backend.args.clone(),
-                cwd: sandbox_dir.clone(),
-                env: brain::staff::gate::staff_env(&base_env, Some(&bg_token)),
-                meta: brain::backend::session_meta_with_roots(
-                    backend.kind,
-                    models.main.as_deref(),
-                    true,
-                    Some(&project_roots),
-                ),
-                mode: brain::backend::session_mode(backend.kind).map(str::to_string),
-                model: models.main.clone(),
-                effort: brain::backend::effort_for(backend.kind, settings.strategy, true)
-                    .map(str::to_string),
-                handshake_timeout: Duration::from_secs(60),
-                staff_shell: Some(norma_bin),
-                staff_sandbox: Some(policy),
-                deny_all_permissions: false,
-            };
+                norma_bin,
+                project_roots: &project_roots,
+                state_dir,
+                base_env: &base_env,
+                staff_token: &bg_token,
+            })
+            .map_err(|msg| (false, msg))?;
             let images = load_fresh_images(&fresh_image_paths);
             let map_err = |err: brain::acp::client::AcpError| {
                 (
                     matches!(err, brain::acp::client::AcpError::Cancelled),
-                    err.to_string(),
+                    localize_workspace_turn_error(&err),
                 )
             };
             let mut session =
@@ -271,7 +290,13 @@ impl MultisoulApp {
                 )
                 .map_err(map_err)?;
             drop(stream_tx);
-            Ok::<_, (bool, String)>((text, next_cursor, backend, sandbox_dir, base_env))
+            Ok::<_, (bool, ui::i18n::LocalizedText)>((
+                text,
+                next_cursor,
+                backend,
+                sandbox_dir,
+                base_env,
+            ))
         });
 
         let stream_ws = ws_id.clone();
@@ -347,7 +372,7 @@ impl MultisoulApp {
                     }
                     Err((false, message)) => {
                         reply.finish(ReplyStatus::Failed, elapsed);
-                        app.staff.error = Some(crate::app::staff::error_message(message));
+                        app.staff.error = Some(message);
                     }
                 }
                 app.commit_workspace_reply(reply, cx);
@@ -361,6 +386,7 @@ impl MultisoulApp {
                     );
                 }
                 let queued = app.staff.ws.pending_wake.drain_queued_requests();
+                let queued_prefs = app.staff.ws.queued_model_snapshots.drain(..).next_back();
                 if let Some(first) = queued.first() {
                     let combined = queued
                         .iter()
@@ -373,7 +399,13 @@ impl MultisoulApp {
                         .iter()
                         .filter_map(|q| q.intent.as_ref().map(|i| i.wish_id().to_owned()))
                         .collect();
-                    app.send_workspace_staff_message(combined, intent, area, cx);
+                    app.send_workspace_staff_message_with_prefs(
+                        combined,
+                        intent,
+                        area,
+                        queued_prefs,
+                        cx,
+                    );
                 } else if let Some(next_trigger) = app.staff.ws.pending_wake.take_next(false) {
                     app.start_workspace_staff_turn(next_trigger, cx);
                 }
@@ -437,61 +469,6 @@ impl MultisoulApp {
                     }
                 });
             }
-        })
-        .detach();
-    }
-
-    fn maybe_spawn_workspace_summarizer(
-        &mut self,
-        ws_id: String,
-        backend: brain::Backend,
-        sandbox_dir: std::path::PathBuf,
-        base_env: Vec<(String, String)>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.staff.ws.summarizing {
-            return;
-        }
-        let Some(meta) = self.staff.ws.session_meta.clone() else {
-            return;
-        };
-        if !should_summarize(&meta, DEFAULT_SUMMARY_STRIDE) {
-            return;
-        }
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.staff.ws.summarizing = true;
-        self.staff.ws.summary_cancel = Some(cancel.clone());
-        let opts = summarizer_session_options(&backend, None, sandbox_dir, &base_env);
-        let watermark = meta.summary_watermark_seq;
-        let existing = meta.memory_summary.clone();
-        let bg_ws = ws_id.clone();
-        let work = cx.background_executor().spawn(async move {
-            let dir = store.workspace_dir(&bg_ws);
-            let delta = segments::read_after_seq(&dir, watermark).ok()?;
-            let (summary, new_watermark) =
-                run_incremental_summary(&opts, &existing, &delta, &cancel, Duration::from_secs(45))
-                    .ok()??;
-            let mut latest = store.load_or_init_session(&bg_ws).ok()?;
-            latest.memory_summary = summary;
-            latest.summary_watermark_seq = new_watermark;
-            store.save_session(&latest).ok()?;
-            Some(latest)
-        });
-        cx.spawn(async move |app, cx| {
-            let updated = work.await;
-            let _ = app.update(cx, |app, cx| {
-                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                    app.staff.ws.summarizing = false;
-                    app.staff.ws.summary_cancel = None;
-                    if let Some(meta) = updated {
-                        app.staff.ws.session_meta = Some(meta);
-                    }
-                    cx.notify();
-                }
-            });
         })
         .detach();
     }

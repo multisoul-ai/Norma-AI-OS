@@ -101,10 +101,14 @@ pub(crate) fn handshake(
         }
     }
     let collaboration = codex_staff.then(|| "default".to_owned());
-    let effort_config = match options.kind {
+    let default_effort_config = match options.kind {
         crate::backend::BackendKind::Antigravity => "thought_level",
         _ => "reasoning_effort",
     };
+    let effort_config = options
+        .effort_config_id
+        .as_deref()
+        .unwrap_or(default_effort_config);
     let configs = [
         ("collaboration_mode", &collaboration),
         ("model", &options.model),
@@ -119,14 +123,19 @@ pub(crate) fn handshake(
             deadline,
             cancel,
         ) {
+            let strict = (config_id == "model" && options.strict_model)
+                || (config_id == effort_config && options.strict_effort);
             if codex_staff
                 && (config_id == "collaboration_mode"
+                    || strict
                     || matches!(
                         error,
                         AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
                     ))
             {
                 let _ = conn.send_request("session/close", json!({"sessionId": session_id}));
+            }
+            if codex_staff && config_id == "collaboration_mode" {
                 return Err(error);
             }
             if matches!(
@@ -135,13 +144,20 @@ pub(crate) fn handshake(
             ) {
                 return Err(error);
             }
+            if strict {
+                return Err(AcpError::ConfigRejected {
+                    config_id: config_id.to_owned(),
+                    value: value.clone(),
+                    reason: error.to_string(),
+                });
+            }
             tracing::warn!(%error, config_id, value, "大脑会话设置失败");
         }
     }
     Ok((session_id, created))
 }
 
-fn call(
+pub(crate) fn call(
     conn: &mut dyn Rpc,
     method: &str,
     params: Value,

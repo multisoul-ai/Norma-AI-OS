@@ -38,6 +38,9 @@ pub fn summarizer_session_options(
         model,
         effort: backend::effort_for(backend.kind, backend::Strategy::Speed, false)
             .map(str::to_string),
+        effort_config_id: None,
+        strict_model: false,
+        strict_effort: false,
         handshake_timeout: Duration::from_secs(45),
         staff_shell: None,
         staff_sandbox: None,

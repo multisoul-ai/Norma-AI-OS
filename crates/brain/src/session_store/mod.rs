@@ -4,6 +4,7 @@
 pub mod decisions;
 pub mod legacy_archive;
 pub mod maps;
+pub mod preferences;
 pub mod segments;
 pub mod wishes;
 

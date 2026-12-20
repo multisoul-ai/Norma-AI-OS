@@ -27,6 +27,9 @@ impl LaneEnv {
             mode: backend::session_mode(self.backend.kind).map(str::to_string),
             model: self.model.clone(),
             effort: self.effort.clone(),
+            effort_config_id: None,
+            strict_model: false,
+            strict_effort: false,
             handshake_timeout: Duration::from_secs(60),
         }
     }

@@ -11,6 +11,7 @@ use ui::i18n::text as t;
 impl MultisoulApp {
     pub(super) fn ensure_staff_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_proposal_model_lists(cx);
+        self.ensure_staff_model_picker_focus(cx);
         if self.staff.input.is_none() {
             let input = cx.new(|cx| {
                 TextareaState::new(window, cx).auto_grow(1, 5).placeholder(

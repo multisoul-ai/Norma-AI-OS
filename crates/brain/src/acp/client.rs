@@ -26,6 +26,13 @@ pub enum AcpError {
     /// 后端报告线程处于 systemError（如 429 限流）：这一轮没有真正完成，值得重试。
     #[error("后端临时故障：{0}")]
     Transient(String),
+    /// 显式指定的会话配置（模型或推理强度）被后端拒绝。
+    #[error("配置 {config_id}={value} 被后端拒绝：{reason}")]
+    ConfigRejected {
+        config_id: String,
+        value: String,
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +50,12 @@ pub struct SessionOptions {
     pub model: Option<String>,
     /// Codex（reasoning_effort）与 Antigravity（thought_level）的推理/思考强度。
     pub effort: Option<String>,
+    /// 显式指定强度配置项的 ACP `configId`；为 `None` 时按后端默认推断。
+    pub effort_config_id: Option<String>,
+    /// 为 `true` 时，`session/set_config_option("model", ...)` 失败将中止握手并显式报错。
+    pub strict_model: bool,
+    /// 为 `true` 时，强度配置 `session/set_config_option` 失败将中止握手并显式报错。
+    pub strict_effort: bool,
     pub handshake_timeout: Duration,
     /// 幕僚会话才设置。有值时权限回调只放行这个绝对路径下的 `norma brain`。
     pub staff_shell: Option<PathBuf>,
@@ -194,6 +207,30 @@ impl AcpSession {
     /// 这个会话里可选的模型。
     pub fn model_choices(&self) -> Vec<crate::backend::ModelChoice> {
         crate::backend::model_choices(&self.created)
+    }
+
+    pub(crate) fn created_payload(&self) -> &Value {
+        &self.created
+    }
+
+    pub(crate) fn set_config_option(
+        &mut self,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+    ) -> Result<Value, AcpError> {
+        let cancel = AtomicBool::new(false);
+        super::handshake::call(
+            &mut self.conn,
+            "session/set_config_option",
+            json!({
+                "sessionId": self.session_id,
+                "configId": config_id,
+                "value": value,
+            }),
+            Instant::now() + timeout,
+            &cancel,
+        )
     }
 
     /// 发一条 prompt，返回助手的文字回复。期间的权限请求一律放行。
@@ -412,20 +449,5 @@ pub fn discover_models(
     cwd: PathBuf,
     env: Vec<(String, String)>,
 ) -> Result<Vec<crate::backend::ModelChoice>, AcpError> {
-    let options = SessionOptions {
-        kind: backend.kind,
-        program: backend.program.clone(),
-        args: backend.args.clone(),
-        cwd,
-        env,
-        meta: crate::backend::session_meta(backend.kind, None, false),
-        mode: None,
-        staff_shell: None,
-        staff_sandbox: None,
-        deny_all_permissions: false,
-        model: None,
-        effort: None,
-        handshake_timeout: Duration::from_secs(60),
-    };
-    Ok(AcpSession::start(&options)?.model_choices())
+    Ok(super::discover::discover_backend_catalog(backend, cwd, env)?.model_choices())
 }

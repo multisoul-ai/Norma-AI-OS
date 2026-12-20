@@ -75,6 +75,15 @@
           "scenarios": ["staff-composer-images", "staff-composer-images-en"]
         },
         {
+          "id": "B-STAFF-COMPOSER-02",
+          "title": "幕僚输入栏底部模型与推理强度紧凑上弹菜单、模型联动档位、长名折行、窄栏与空态（双语）",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["模型选择", "推理强度", "上弹菜单", "恢复默认", "长名称折行", "空态", "composer"],
+          "docs": [],
+          "scenarios": ["staff-composer-model-menu", "staff-composer-model-menu-en"]
+        },
+        {
           "id": "B-STAFF-PROPOSAL-01",
           "title": "长中英混排说明后的待采用提议卡片间距、信息与按钮完整性（双语）",
           "phase": "phase1",
