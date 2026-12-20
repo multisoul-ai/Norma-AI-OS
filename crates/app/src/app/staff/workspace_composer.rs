@@ -397,6 +397,15 @@ impl MultisoulApp {
                 return;
             }
         };
+        if self
+            .staff
+            .ws
+            .attached_wish_id
+            .as_deref()
+            .is_some_and(|id| self.staff.ws.wish_unavailable(id))
+        {
+            return;
+        }
         self.staff.images.clear();
         let attached_wish = self.staff.ws.attached_wish_id.take();
         let area_id = self

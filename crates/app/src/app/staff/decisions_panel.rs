@@ -23,6 +23,11 @@ impl MultisoulApp {
         let pulse_area = self.staff.ws.project_pulse_filter.clone();
         let focused_map = self.staff.ws.focused_map().cloned();
         let focused_map_id = focused_map.as_ref().map(|m| m.id.as_str());
+        let effective_filter = if filter == DecisionFilter::ThisGoal && focused_map_id.is_none() {
+            DecisionFilter::All
+        } else {
+            filter
+        };
 
         let base_items: Vec<&DecisionRecord> = self
             .staff
@@ -97,7 +102,7 @@ impl MultisoulApp {
             if kind == DecisionFilter::ThisGoal && focused_map_id.is_none() {
                 continue;
             }
-            let selected = filter == kind;
+            let selected = effective_filter == kind;
             let label = if cnt > 0 {
                 format!("{} {cnt}", t(key))
             } else {
@@ -127,7 +132,7 @@ impl MultisoulApp {
 
         let items: Vec<DecisionRecord> = base_items
             .into_iter()
-            .filter(|d| match filter {
+            .filter(|d| match effective_filter {
                 DecisionFilter::All => true,
                 DecisionFilter::ThisGoal => focused_map_id
                     .is_some_and(|mid| d.map_ref.as_ref().is_some_and(|m| m.map_id == mid)),

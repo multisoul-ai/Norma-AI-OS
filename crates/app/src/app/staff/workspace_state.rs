@@ -8,7 +8,7 @@ use gpui::{Entity, ListAlignment, ListState};
 use norma::protocol::{
     DecisionRecord, KnowledgeMap, MapNode, NodeStatus, StaffReply, Wish, WishOwner, WishStatus,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{atomic::AtomicBool, Arc};
 use std::time::{Duration, Instant};
 use ui::component::input::InputState;
@@ -50,6 +50,8 @@ pub(crate) enum DecisionFilter {
     Manual,
 }
 
+pub(crate) use super::wish_state::PendingWishOp;
+
 /// 勾选含在跑 Worker 愿望时的二选一确认弹窗状态（D12）。
 #[derive(Clone, Debug)]
 pub(crate) struct WishCompleteConfirm {
@@ -88,12 +90,17 @@ pub(crate) struct WorkspaceStaffState {
     pub loading_more_messages: bool,
     pub list_state: ListState,
     pub wishes: Vec<Wish>,
+    pub wishes_store_version: u64,
+    pub wish_turn: super::wish_state::WishTurn,
+    pub deleting_wish_id: Option<String>,
+    pub wish_op_running: Option<Arc<()>>,
+    pub pending_wish_ops: VecDeque<PendingWishOp>,
     pub maps: BTreeMap<String, KnowledgeMap>,
     pub decisions: Vec<DecisionRecord>,
     pub legacy_archive: Vec<LegacyArchiveTask>,
     pub legacy_loaded: bool,
-    pub legacy_expanded: bool,
-    pub selected_legacy_task_id: Option<String>,
+    pub legacy_archive_trigger: Option<gpui::FocusHandle>,
+    pub selected_legacy_task: Option<usize>,
     pub focused_wish_id: Option<String>,
     pub focused_map_id: Option<String>,
     pub selected_node_id: Option<String>,
@@ -110,6 +117,7 @@ pub(crate) struct WorkspaceStaffState {
     pub critical_path_only: bool,
     pub excluded_nodes_open: bool,
     pub wish_completed_open: bool,
+    pub wish_deleted_open: bool,
     pub memory_card_open: bool,
     pub composer_target_area_id: Option<String>,
     pub expanded_decision_why: std::collections::BTreeSet<String>,
@@ -121,6 +129,8 @@ pub(crate) struct WorkspaceStaffState {
     pub wish_draft_area_id: Option<String>,
     pub wish_input: Option<Entity<InputState>>,
     pub wish_complete_confirm: Option<WishCompleteConfirm>,
+    pub wish_delete_confirm: Option<Wish>,
+    pub wish_error: Option<ui::i18n::LocalizedText>,
     pub node_dispatch_confirm: Option<NodeDispatchConfirm>,
     pub attached_wish_id: Option<String>,
     pub pending_wake: PendingWakeQueue,
@@ -151,12 +161,17 @@ impl Default for WorkspaceStaffState {
             loading_more_messages: false,
             list_state: ListState::new(0, ListAlignment::Bottom, gpui::px(600.)),
             wishes: Vec::new(),
+            wishes_store_version: 0,
+            wish_turn: Default::default(),
+            deleting_wish_id: None,
+            wish_op_running: None,
+            pending_wish_ops: VecDeque::new(),
             maps: BTreeMap::new(),
             decisions: Vec::new(),
             legacy_archive: Vec::new(),
             legacy_loaded: false,
-            legacy_expanded: false,
-            selected_legacy_task_id: None,
+            legacy_archive_trigger: None,
+            selected_legacy_task: None,
             focused_wish_id: None,
             focused_map_id: None,
             selected_node_id: None,
@@ -173,6 +188,7 @@ impl Default for WorkspaceStaffState {
             critical_path_only: false,
             excluded_nodes_open: false,
             wish_completed_open: false,
+            wish_deleted_open: false,
             memory_card_open: false,
             composer_target_area_id: None,
             expanded_decision_why: std::collections::BTreeSet::new(),
@@ -184,6 +200,8 @@ impl Default for WorkspaceStaffState {
             wish_draft_area_id: None,
             wish_input: None,
             wish_complete_confirm: None,
+            wish_delete_confirm: None,
+            wish_error: None,
             node_dispatch_confirm: None,
             attached_wish_id: None,
             pending_wake: PendingWakeQueue::default(),
@@ -212,35 +230,52 @@ impl WorkspaceStaffState {
         if let Some(cancel) = self.summary_cancel.take() {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
-        let wish_input = self.wish_input.take();
-        *self = Self::default();
-        self.loaded_workspace_id = workspace_id;
-        self.wish_input = wish_input;
+        // 已确认的写入携带原工作空间 ID，切换视图时继续按顺序落盘。
+        *self = Self {
+            loaded_workspace_id: workspace_id,
+            wish_input: self.wish_input.take(),
+            wish_op_running: self.wish_op_running.take(),
+            pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
+            deleting_wish_id: self.deleting_wish_id.take(),
+            ..Self::default()
+        };
     }
 
     pub fn focused_wish(&self) -> Option<&Wish> {
         self.focused_wish_id
             .as_deref()
-            .and_then(|id| self.wishes.iter().find(|w| w.id == id))
+            .and_then(|id| {
+                self.wishes
+                    .iter()
+                    .find(|w| w.id == id && w.status != WishStatus::Archived)
+            })
             .or_else(|| {
                 self.wishes
                     .iter()
                     .find(|w| w.status == WishStatus::Open && w.map_id.is_some())
             })
             .or_else(|| self.wishes.iter().find(|w| w.status == WishStatus::Open))
-            .or_else(|| self.wishes.first())
+            .or_else(|| {
+                self.wishes
+                    .iter()
+                    .find(|w| w.status != WishStatus::Archived)
+            })
     }
 
     pub fn focused_map(&self) -> Option<&KnowledgeMap> {
-        if let Some(id) = self.focused_map_id.as_deref() {
+        if let Some(id) = self
+            .focused_map_id
+            .as_deref()
+            .filter(|id| !self.is_map_wish_archived(id))
+        {
             if let Some(map) = self.maps.get(id) {
                 return Some(map);
             }
         }
-        if let Some(wish) = self.focused_wish() {
-            return wish.map_id.as_deref().and_then(|id| self.maps.get(id));
-        }
-        self.maps.values().next()
+        self.focused_wish()?
+            .map_id
+            .as_deref()
+            .and_then(|id| self.maps.get(id))
     }
 
     pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {

@@ -42,10 +42,14 @@ mod right_pane;
 mod task_list;
 mod task_row;
 mod task_time;
+mod toast;
 mod view;
 mod wish_controls;
+mod wish_delete_modal;
 mod wish_list;
+mod wish_menu;
 mod wish_row;
+mod wish_state;
 mod worker_remove;
 mod workspace;
 mod workspace_chat;
@@ -137,6 +141,7 @@ pub(crate) struct StaffToast {
     pub undo_task: Option<String>,
     /// 提示条上「撤销」恢复的 Worker：(任务号, dispatch_id)。
     pub undo_worker: Option<(String, String)>,
+    pub undo_wish: Option<String>,
     pub generation: u64,
 }
 
@@ -393,3 +398,11 @@ mod theme_adaptation_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/staff_knowledge_map_ui_tests.rs"]
 mod knowledge_map_ui_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_wish_lifecycle_ui_tests.rs"]
+mod wish_lifecycle_ui_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_wish_guard_tests.rs"]
+mod wish_guard_tests;

@@ -7,7 +7,7 @@ use brain::session_store::maps::ExpandFogRequest;
 use brain::session_store::now_ms;
 use norma::protocol::{
     DecisionActor, DecisionKind, DecisionRecord, DecisionState, KnowledgeMap, MapNodeRef,
-    MapUpdateSummary, StaffMapOp, StaffPart, StaffWishOp,
+    MapUpdateSummary, StaffMapOp, StaffPart, StaffWishOp, WishStatus,
 };
 use serde_json::json;
 
@@ -26,10 +26,18 @@ impl MultisoulApp {
         let work = cx.background_executor().spawn(async move {
             match op {
                 StaffWishOp::List => {
-                    let wishes = store.list_wishes(&bg_ws).map_err(|e| e.to_string())?;
+                    let snap = store
+                        .list_wishes_versioned(&bg_ws)
+                        .map_err(|e| e.to_string())?;
+                    let active: Vec<_> = snap
+                        .wishes
+                        .iter()
+                        .filter(|w| w.status != WishStatus::Archived)
+                        .cloned()
+                        .collect();
                     Ok::<_, String>((
-                        json!({ "ok": true, "wishes": wishes }).to_string(),
-                        Some(wishes),
+                        json!({ "ok": true, "wishes": active }).to_string(),
+                        Some(snap),
                     ))
                 }
                 StaffWishOp::Create {
@@ -41,13 +49,19 @@ impl MultisoulApp {
                     let project_name = area_id
                         .as_deref()
                         .and_then(|id| catalog.name_of(id).map(str::to_owned));
-                    let wish = store
-                        .staff_create_wish(&bg_ws, owner, title, area_id, project_name, note)
+                    let (wish, snap) = store
+                        .staff_create_wish_versioned(
+                            &bg_ws,
+                            owner,
+                            title,
+                            area_id,
+                            project_name,
+                            note,
+                        )
                         .map_err(|e| e.to_string())?;
-                    let wishes = store.list_wishes(&bg_ws).map_err(|e| e.to_string())?;
                     Ok::<_, String>((
                         json!({ "ok": true, "wish_id": wish.id, "wish": wish }).to_string(),
-                        Some(wishes),
+                        Some(snap),
                     ))
                 }
                 StaffWishOp::Update {
@@ -55,27 +69,27 @@ impl MultisoulApp {
                     title,
                     note,
                     area_id,
-                } => {
-                    match store.staff_update_wish(&bg_ws, &wish_id, title, note, area_id, &catalog)
-                    {
-                        Ok(wish) => {
-                            let wishes = store.list_wishes(&bg_ws).map_err(|e| e.to_string())?;
-                            Ok((
-                                json!({ "ok": true, "wish_id": wish.id, "wish": wish }).to_string(),
-                                Some(wishes),
-                            ))
-                        }
-                        Err(err) => Ok((err.to_receipt_json().to_string(), None)),
-                    }
-                }
+                } => match store
+                    .staff_update_wish_versioned(&bg_ws, &wish_id, title, note, area_id, &catalog)
+                {
+                    Ok((wish, snap)) => Ok((
+                        json!({ "ok": true, "wish_id": wish.id, "wish": wish }).to_string(),
+                        Some(snap),
+                    )),
+                    Err(err) => Ok((err.to_receipt_json().to_string(), None)),
+                },
             }
         });
         Ok(cx.spawn(async move |app, cx| {
-            let (out, updated_wishes) = work.await?;
-            if let Some(wishes) = updated_wishes {
+            let (out, updated_snap) = work.await?;
+            if let Some(snap) = updated_snap {
                 let _ = app.update(cx, |app, cx| {
-                    if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                        app.staff.ws.wishes = wishes;
+                    if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
+                        && app
+                            .staff
+                            .ws
+                            .apply_wishes_snapshot(snap.wishes, snap.version)
+                    {
                         cx.notify();
                     }
                 });
@@ -128,11 +142,10 @@ impl MultisoulApp {
                     }
                 }
                 StaffMapOp::Create { wish_id, payload } => {
-                    match store
-                        .create_knowledge_map(&bg_ws, &wish_id, payload, &catalog, anchor_seq)
-                    {
-                        Ok((map, receipt)) => {
-                            let wishes = store.list_wishes(&bg_ws).unwrap_or_default();
+                    match store.create_knowledge_map_versioned(
+                        &bg_ws, &wish_id, payload, &catalog, anchor_seq,
+                    ) {
+                        Ok((map, receipt, wishes_snap)) => {
                             let milestone = build_map_milestone(
                                 &bg_ws,
                                 &map,
@@ -147,7 +160,7 @@ impl MultisoulApp {
                                     map,
                                     receipt,
                                     "create".to_owned(),
-                                    Some(wishes),
+                                    Some(wishes_snap),
                                     Some(milestone),
                                 )),
                             ))
@@ -245,15 +258,21 @@ impl MultisoulApp {
                         reply.push_card(StaffPart::MapUpdate(summary));
                         app.staff.ws.remeasure_last_item();
                     }
-                    if let Some(wishes) = wishes {
-                        app.staff.ws.wishes = wishes;
+                    if let Some(snap) = wishes {
+                        app.staff
+                            .ws
+                            .apply_wishes_snapshot(snap.wishes, snap.version);
                     }
                     if let Some(milestone) = milestone {
                         app.staff.ws.decisions.insert(0, milestone);
                     }
-                    let should_auto_focus = app.staff.ws.focused_map_id.is_none()
+                    let should_auto_focus = app.staff.ws.wishes.iter().any(|wish| {
+                        wish.id == map.wish_id
+                            && wish.status != norma::protocol::WishStatus::Archived
+                            && wish.map_id.as_deref() == Some(map.id.as_str())
+                    }) && (app.staff.ws.focused_map_id.is_none()
                         || app.staff.ws.active_turn_wish_id.as_deref()
-                            == Some(map.wish_id.as_str());
+                            == Some(map.wish_id.as_str()));
                     app.staff
                         .ws
                         .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);

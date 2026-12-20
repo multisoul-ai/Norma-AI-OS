@@ -1,0 +1,316 @@
+//! 工作空间愿望清单 UI 状态与纯函数协调：版本号单调合并、运行中保护、删除后焦点迁移与恢复可见性。
+
+use super::workspace_state::{WishFilter, WorkspaceStaffState};
+use norma::protocol::{Wish, WishOwner, WishStatus};
+
+/// 阻止删除运行中愿望的保护原因（不中断任何任务）。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WishRunningReason {
+    ActiveNodes(usize),
+    ActiveTurn,
+    PendingDispatch,
+}
+
+/// 串行排队执行的愿望写操作，保证同工作空间快速连续操作按用户意图顺序落盘。
+#[derive(Clone, Debug)]
+pub(crate) enum PendingWishOp {
+    Create {
+        ws_id: String,
+        title: String,
+        owner: WishOwner,
+        area_id: Option<String>,
+        project_name: Option<String>,
+    },
+    SetStatus {
+        ws_id: String,
+        wish_id: String,
+        status: WishStatus,
+    },
+    Delete {
+        ws_id: String,
+        confirmed: Wish,
+        prev_visible_order: Vec<String>,
+        was_effectively_focused: bool,
+    },
+    Restore {
+        ws_id: String,
+        wish_id: String,
+    },
+}
+
+/// 合并发送的消息只有一个主意图，关联的每条愿望都要保护到该轮结束。
+#[derive(Default)]
+pub(crate) struct WishTurn {
+    pub next: Vec<String>,
+    pub active: Vec<String>,
+    writing: Vec<std::sync::Arc<Vec<String>>>,
+}
+
+impl WishTurn {
+    pub fn begin(&mut self, target: Option<&str>) -> std::sync::Arc<Vec<String>> {
+        let mut ids = std::mem::take(&mut self.next);
+        if ids.is_empty() {
+            ids.extend(target.map(str::to_owned));
+        }
+        let batch = std::sync::Arc::new(ids);
+        self.writing.push(batch.clone());
+        batch
+    }
+
+    pub fn finish(&mut self, batch: &std::sync::Arc<Vec<String>>, started: bool) {
+        self.writing
+            .retain(|item| !std::sync::Arc::ptr_eq(item, batch));
+        if started {
+            self.active.extend(batch.iter().cloned());
+        }
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.active
+            .iter()
+            .chain(self.writing.iter().flat_map(|batch| batch.iter()))
+            .any(|w| w == id)
+    }
+}
+
+impl WorkspaceStaffState {
+    pub fn apply_wishes_snapshot(&mut self, wishes: Vec<Wish>, version: u64) -> bool {
+        if version < self.wishes_store_version {
+            return false;
+        }
+        self.wishes_store_version = version;
+        self.wishes = wishes;
+        let inactive = |id: &str| {
+            !self
+                .wishes
+                .iter()
+                .any(|w| w.id == id && w.status != WishStatus::Archived)
+        };
+        if self.attached_wish_id.as_deref().is_some_and(inactive) {
+            self.attached_wish_id = None;
+        }
+        if self
+            .wish_complete_confirm
+            .as_ref()
+            .is_some_and(|c| inactive(&c.wish_id))
+        {
+            self.wish_complete_confirm = None;
+        }
+        if self
+            .wish_delete_confirm
+            .as_ref()
+            .is_some_and(|w| !self.wishes.contains(w))
+        {
+            self.wish_delete_confirm = None;
+            self.wish_error = Some(ui::i18n::message("staff.wishes.delete_changed", &[]));
+        }
+        if self.focused_map_id.as_ref().is_some_and(|id| {
+            self.wishes
+                .iter()
+                .any(|w| w.status == WishStatus::Archived && w.map_id.as_ref() == Some(id))
+        }) {
+            self.focused_map_id = None;
+            self.selected_node_id = None;
+        }
+        if self.focused_wish_id.as_deref().is_some_and(inactive) {
+            self.focused_wish_id = None;
+            self.focused_map_id = None;
+            self.selected_node_id = None;
+        }
+        true
+    }
+
+    /// 检查愿望是否处于运行中（活跃/待答节点、未结束 Worker、待派发或当前幕僚回合），用于阻止误删且不中断任务。
+    pub fn wish_running_protection(&self, wish_id: &str) -> Option<WishRunningReason> {
+        if self.wish_turn.contains(wish_id)
+            || (self.generating && self.active_turn_wish_id.as_deref() == Some(wish_id))
+        {
+            return Some(WishRunningReason::ActiveTurn);
+        }
+        if self.pending_wake.contains_wish(wish_id) {
+            return Some(WishRunningReason::PendingDispatch);
+        }
+        let wish = self.wishes.iter().find(|w| w.id == wish_id)?;
+        let map_id = wish.map_id.as_deref()?;
+        if let Some(map) = self.maps.get(map_id) {
+            let active_nodes = map
+                .nodes
+                .iter()
+                .filter(|n| n.protects_wish_from_deletion())
+                .count();
+            if active_nodes > 0 {
+                return Some(WishRunningReason::ActiveNodes(active_nodes));
+            }
+        }
+        if let Some(meta) = self.session_meta.as_ref() {
+            let active_workers = meta
+                .active_workers
+                .iter()
+                .filter(|w| {
+                    w.protects_wish_from_deletion()
+                        && w.map_ref.as_ref().is_some_and(|r| r.map_id == map_id)
+                })
+                .count();
+            if active_workers > 0 {
+                return Some(WishRunningReason::ActiveNodes(active_workers));
+            }
+        }
+        if self
+            .pending_dispatch_after_load
+            .iter()
+            .any(|req| req.map_id == map_id)
+        {
+            return Some(WishRunningReason::PendingDispatch);
+        }
+        None
+    }
+
+    pub fn wish_unavailable(&self, id: &str) -> bool {
+        self.deleting_wish_id.as_deref() == Some(id)
+            || self
+                .wishes
+                .iter()
+                .any(|w| w.id == id && w.status == WishStatus::Archived)
+    }
+
+    pub fn proposal_wish_archived(&self, proposal_id: u64) -> bool {
+        self.session_meta
+            .as_ref()
+            .and_then(|meta| meta.active_proposals.iter().find(|p| p.id == proposal_id))
+            .and_then(|p| p.map_ref.as_ref())
+            .is_some_and(|r| self.is_map_wish_archived(&r.map_id))
+    }
+
+    pub fn is_map_wish_archived(&self, map_id: &str) -> bool {
+        self.wishes.iter().any(|w| {
+            w.map_id.as_deref() == Some(map_id)
+                && (w.status == WishStatus::Archived
+                    || self.deleting_wish_id.as_ref() == Some(&w.id))
+        }) || self
+            .maps
+            .get(map_id)
+            .is_some_and(|map| self.wish_unavailable(&map.wish_id))
+    }
+
+    /// 返回当前筛选与展开状态下愿望清单中活跃条目的视觉顺序，用于删除选中项后自然落到相邻项。
+    pub fn visible_active_wish_ids(&self) -> Vec<String> {
+        let pulse_area = self.project_pulse_filter.as_deref();
+        let filter = self.wish_filter;
+        let visible: Vec<&Wish> = self
+            .wishes
+            .iter()
+            .filter(|w| {
+                w.status != WishStatus::Archived
+                    && pulse_area.is_none_or(|area| w.area_id.as_deref() == Some(area))
+                    && match filter {
+                        WishFilter::All => true,
+                        WishFilter::Me => w.owner == WishOwner::Me,
+                        WishFilter::Agent => w.owner == WishOwner::Agent,
+                        WishFilter::Done => w.status == WishStatus::Done,
+                    }
+            })
+            .collect();
+        let mut order = Vec::with_capacity(visible.len());
+        for w in visible
+            .iter()
+            .filter(|w| w.status != WishStatus::Done && w.map_id.is_some())
+        {
+            order.push(w.id.clone());
+        }
+        for w in visible
+            .iter()
+            .filter(|w| w.status != WishStatus::Done && w.map_id.is_none())
+        {
+            order.push(w.id.clone());
+        }
+        if self.wish_completed_open || filter == WishFilter::Done {
+            for w in visible.iter().filter(|w| w.status == WishStatus::Done) {
+                order.push(w.id.clone());
+            }
+        }
+        order
+    }
+
+    pub fn reconcile_after_wish_deleted(
+        &mut self,
+        deleted_id: &str,
+        deleted_map_id: Option<&str>,
+        prev_visible_order: &[String],
+        was_effectively_focused: bool,
+    ) {
+        if self.attached_wish_id.as_deref() == Some(deleted_id) {
+            self.attached_wish_id = None;
+        }
+        if self
+            .wish_complete_confirm
+            .as_ref()
+            .is_some_and(|c| c.wish_id == deleted_id)
+        {
+            self.wish_complete_confirm = None;
+        }
+        let focus_affected = (was_effectively_focused
+            && self.focused_wish_id.is_none()
+            && self.focused_map_id.is_none())
+            || self.focused_wish_id.as_deref() == Some(deleted_id)
+            || (self.focused_wish_id.is_none()
+                && deleted_map_id.is_some()
+                && self.focused_map_id.as_deref() == deleted_map_id);
+        if !focus_affected {
+            return;
+        }
+        let is_active = |id: &str| {
+            self.wishes
+                .iter()
+                .find(|w| w.id == id && w.status != WishStatus::Archived)
+        };
+        let next = prev_visible_order
+            .iter()
+            .position(|id| id == deleted_id)
+            .and_then(|pos| {
+                prev_visible_order[pos + 1..]
+                    .iter()
+                    .find_map(|id| is_active(id))
+                    .or_else(|| {
+                        prev_visible_order[..pos]
+                            .iter()
+                            .rev()
+                            .find_map(|id| is_active(id))
+                    })
+            })
+            .or_else(|| {
+                self.wishes
+                    .iter()
+                    .find(|w| w.status == WishStatus::Open && w.map_id.is_some())
+            })
+            .or_else(|| self.wishes.iter().find(|w| w.status == WishStatus::Open))
+            .or_else(|| {
+                self.wishes
+                    .iter()
+                    .find(|w| w.status != WishStatus::Archived)
+            });
+        self.focused_wish_id = next.map(|w| w.id.clone());
+        self.focused_map_id = next.and_then(|w| w.map_id.clone());
+        self.selected_node_id = None;
+    }
+
+    pub fn reconcile_after_wish_restored(&mut self, restored: &Wish) {
+        if self.project_pulse_filter.is_some() && self.project_pulse_filter != restored.area_id {
+            self.project_pulse_filter = None;
+        }
+        let hidden_by_filter = match self.wish_filter {
+            WishFilter::All => false,
+            WishFilter::Me => restored.owner != WishOwner::Me,
+            WishFilter::Agent => restored.owner != WishOwner::Agent,
+            WishFilter::Done => restored.status != WishStatus::Done,
+        };
+        if hidden_by_filter {
+            self.wish_filter = WishFilter::All;
+        }
+        if restored.status == WishStatus::Done {
+            self.wish_completed_open = true;
+        }
+        self.focused_wish_id = Some(restored.id.clone());
+        self.focused_map_id = restored.map_id.clone();
+        self.selected_node_id = None;
+    }
+}

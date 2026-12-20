@@ -40,6 +40,7 @@ impl MultisoulApp {
                     && n.worker_state == Some(NodeWorkerState::FinishedPendingReview)
             })
         });
+        let running_protected = self.staff.ws.wish_running_protection(&wish.id).is_some();
         let projects = self.workspace_projects_summary(cx);
         let (project_tag, dot_col) = wish
             .area_id
@@ -58,6 +59,7 @@ impl MultisoulApp {
         let wish_id_hand = wish.id.clone();
         let wish_title_hand = wish.title.clone();
         let map_id = wish.map_id.clone();
+        let map_id_hand = wish.map_id.clone();
         let row_id = format!("staff-wish-row-{}", wish.id);
         let group_name = gpui::SharedString::from(format!("wish-grp-{}", wish.id));
         let check_id = format!("staff-wish-check-{}", wish.id);
@@ -73,9 +75,14 @@ impl MultisoulApp {
             0x00000000
         };
         let hover_bg = if focused {
-            self.staff_selected_bg()
+            with_alpha(theme.accent, 56)
         } else {
-            with_alpha(theme.text_primary, 14)
+            with_alpha(theme.text_primary, 16)
+        };
+        let active_bg = if focused {
+            with_alpha(theme.accent, 74)
+        } else {
+            with_alpha(theme.text_primary, 28)
         };
 
         let ring = {
@@ -156,6 +163,7 @@ impl MultisoulApp {
                 0x00000000
             }))
             .hover(move |s| s.bg(rgba(hover_bg)))
+            .active(move |s| s.bg(rgba(active_bg)))
             .cursor_pointer()
             .flex()
             .items_start()
@@ -179,16 +187,33 @@ impl MultisoulApp {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(12.5))
-                            .font_medium()
-                            .line_height(gpui::relative(1.3))
-                            .text_color(rgba(if done {
-                                theme.text_tertiary
-                            } else {
-                                theme.text_primary
-                            }))
-                            .when(done, |d| d.line_through())
-                            .child(wish.title.clone()),
+                            .min_w_0()
+                            .flex()
+                            .items_start()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .whitespace_normal()
+                                    .text_size(px(12.5))
+                                    .font_medium()
+                                    .line_height(gpui::relative(1.3))
+                                    .text_color(rgba(if done {
+                                        theme.text_tertiary
+                                    } else {
+                                        theme.text_primary
+                                    }))
+                                    .when(done, |d| d.line_through())
+                                    .child(wish.title.clone()),
+                            )
+                            .child(self.render_wish_row_menu_trigger(
+                                wish,
+                                focused,
+                                running_protected,
+                                cx,
+                            )),
                     )
                     .child(
                         div()
@@ -292,6 +317,9 @@ impl MultisoulApp {
                                                             Some(wish_id_hand.clone());
                                                         app.staff.ws.focused_wish_id =
                                                             Some(wish_id_hand.clone());
+                                                        app.staff.ws.focused_map_id =
+                                                            map_id_hand.clone();
+                                                        app.staff.ws.selected_node_id = None;
                                                         if let Some(input) = app.staff.input.clone()
                                                         {
                                                             if input

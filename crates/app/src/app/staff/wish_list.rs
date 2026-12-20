@@ -78,15 +78,29 @@ impl MultisoulApp {
             .wishes
             .iter()
             .filter(|w| {
-                pulse_area
-                    .as_deref()
-                    .is_none_or(|area| w.area_id.as_deref() == Some(area))
+                w.status != WishStatus::Archived
+                    && pulse_area
+                        .as_deref()
+                        .is_none_or(|area| w.area_id.as_deref() == Some(area))
                     && match filter {
                         WishFilter::All => true,
                         WishFilter::Me => w.owner == WishOwner::Me,
                         WishFilter::Agent => w.owner == WishOwner::Agent,
                         WishFilter::Done => w.status == WishStatus::Done,
                     }
+            })
+            .cloned()
+            .collect();
+        let deleted: Vec<Wish> = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .filter(|w| {
+                w.status == WishStatus::Archived
+                    && pulse_area
+                        .as_deref()
+                        .is_none_or(|area| w.area_id.as_deref() == Some(area))
             })
             .cloned()
             .collect();
@@ -124,10 +138,18 @@ impl MultisoulApp {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_semibold()
-                            .text_color(rgba(theme.text_primary))
-                            .child(t("staff.wishes.title")),
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_semibold()
+                                    .text_color(rgba(theme.text_primary))
+                                    .child(t("staff.wishes.title")),
+                            )
+                            .child(self.legacy_archive_button(window, cx)),
                     )
                     .child(self.wish_draft_controls(cx)),
             )
@@ -171,7 +193,8 @@ impl MultisoulApp {
                             })),
                     ),
             )
-            .child(self.wish_filter_chips(cx));
+            .child(self.wish_filter_chips(cx))
+            .children(self.render_wish_error_banner(cx));
 
         let mut list = div()
             .id("staff-wish-scroll")
@@ -246,6 +269,33 @@ impl MultisoulApp {
                 }
             }
         }
+        if !deleted.is_empty() {
+            let deleted_open = self.staff.ws.wish_deleted_open;
+            list = list.child(
+                Button::new("staff-wish-deleted-toggle")
+                    .debug_selector(|| "staff-wish-deleted-toggle".into())
+                    .custom(self.staff_button_style(false, cx))
+                    .xsmall()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .justify_start()
+                    .label(format!(
+                        "{} {} ({})",
+                        if deleted_open { "▾" } else { "▸" },
+                        t("staff.wishes.section_deleted"),
+                        deleted.len()
+                    ))
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.staff.ws.wish_deleted_open = !app.staff.ws.wish_deleted_open;
+                        cx.notify();
+                    })),
+            );
+            if deleted_open {
+                for wish in &deleted {
+                    list = list.child(self.render_deleted_wish_row(wish, cx));
+                }
+            }
+        }
 
         div()
             .id("staff-wish-list")
@@ -258,6 +308,5 @@ impl MultisoulApp {
             .flex_col()
             .child(header)
             .child(list)
-            .child(self.render_legacy_archive_section(cx))
     }
 }

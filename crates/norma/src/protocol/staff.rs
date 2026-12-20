@@ -175,6 +175,14 @@ impl Worker {
         }
     }
 
+    /// Worker 仍在执行或可能收到迟到投递回执时保护愿望不被删除；已结束或重启失效的 Worker 不阻塞删除。
+    pub fn protects_wish_from_deletion(&self) -> bool {
+        !matches!(
+            self.phase,
+            WorkerPhase::Finished(_) | WorkerPhase::Failed(WorkerFailure::Restarted)
+        )
+    }
+
     /// `Running` 及之后都算 prompt 已经进了卡片。`Failed` 不算。
     pub fn delivered(&self) -> bool {
         matches!(

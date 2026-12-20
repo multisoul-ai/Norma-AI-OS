@@ -22,7 +22,11 @@
 
 ## staff
 
+`staff-wish-history --visual` 用英文蓝宝石之夜与中文墨黑验收愿望清单标题历史入口、只读浮层、空态、长文折行、滚动与窄栏分层关闭，核对旧版备份原始字节。
+
 `staff-knowledge-map` / `staff-knowledge-map-en` 用 `--visual` 验收工作空间单会话幕僚 V2 重构：顶部项目脉冲条、左侧愿望清单与只读归档、中栏单会话与地图更新胶囊、右栏知识地图（真实 `map create` 与 `map expand-fog`）、全屏横向放大图、决策记录、全局雷达及 `<1180px` 窄窗浮层抽屉，分别使用中文墨黑与英文蓝宝石之夜。
+
+`staff-wish-lifecycle` 用 `--visual` 验收工作空间愿望行菜单、运行中保护禁用删除、删除确认弹窗（完整长标题折行与保留推进图/记录影响说明、可取消）、我的/Agent 愿望软删除与恢复、选中态迁移、最后一项空态、重启持久化、已删除分组开合、`ink-black`/`sapphire-night`/`graphite` 多深色主题与 920px/720px 窄栏抽屉。
 
 `staff-chat-stop-copy` / `staff-chat-stop-copy-en` 用 `--visual` 验收空态、等待首字、流式回复、停止前后的过程展开/折叠，以及用户消息和幕僚正文跨行拖选后使用 Cmd+C/Cmd+V 与系统剪贴板。夹具尝试发迟到分片，并核对停止后落盘的正文及下一轮结果。现有主题以墨黑中文和蓝宝石之夜英文覆盖。
 

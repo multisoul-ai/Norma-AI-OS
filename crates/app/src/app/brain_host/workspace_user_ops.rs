@@ -1,13 +1,12 @@
-//! 用户主权写操作：新建/勾选愿望（含在跑 Worker 二选一确认）、完成/排除/复原知识地图节点与手动软重置。
+//! 用户主权写操作：完成/排除/复原知识地图节点、手动软重置、目标批准与提案处理。
 
 use super::workspace_map_ops::build_map_milestone;
 use super::*;
-use crate::app::staff::workspace_state::{NodeDispatchConfirm, WishCompleteConfirm};
+use crate::app::staff::workspace_state::NodeDispatchConfirm;
 use brain::knowledge_map::clear_proposal;
 use brain::session_store::now_ms;
 use norma::protocol::{
-    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, MessageIntent, Wish,
-    WishCreator, WishOwner, WishStatus,
+    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, MessageIntent,
 };
 use ui::i18n::format as tf;
 
@@ -18,111 +17,6 @@ pub(crate) enum UserMapNodeAction {
 }
 
 impl MultisoulApp {
-    pub(crate) fn user_create_wish(
-        &mut self,
-        title: String,
-        owner: WishOwner,
-        area_id: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let title = title.trim().to_owned();
-        if title.is_empty() {
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        let project_name = area_id
-            .as_deref()
-            .and_then(|id| self.workspace_area_catalog().name_of(id).map(str::to_owned));
-        let now = now_ms();
-        let wish = Wish {
-            id: format!("w-{}", uuid::Uuid::new_v4().simple()),
-            title,
-            note: None,
-            owner,
-            created_by: WishCreator::User,
-            area_id,
-            project_name_snapshot: project_name,
-            status: WishStatus::Open,
-            map_id: None,
-            created_at_ms: now,
-            updated_at_ms: now,
-        };
-        self.staff.ws.wishes.insert(0, wish.clone());
-        self.staff.ws.focused_wish_id = Some(wish.id.clone());
-        self.staff.ws.focused_map_id = None;
-        let wishes = self.staff.ws.wishes.clone();
-        cx.background_executor()
-            .spawn(async move {
-                let _ = store.save_wishes(&ws_id, &wishes);
-            })
-            .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn user_request_toggle_wish(&mut self, wish_id: String, cx: &mut Context<Self>) {
-        let Some(wish) = self.staff.ws.wishes.iter().find(|w| w.id == wish_id) else {
-            return;
-        };
-        if wish.status == WishStatus::Done {
-            self.user_set_wish_status(&wish_id, WishStatus::Open, false, cx);
-            return;
-        }
-        let active = self.staff.ws.active_workers_for_wish(&wish_id);
-        if !active.is_empty() {
-            self.staff.ws.wish_complete_confirm = Some(WishCompleteConfirm {
-                wish_id,
-                wish_title: wish.title.clone(),
-                running_workers: active.len(),
-            });
-            cx.notify();
-            return;
-        }
-        self.user_set_wish_status(&wish_id, WishStatus::Done, false, cx);
-    }
-
-    pub(crate) fn user_set_wish_status(
-        &mut self,
-        wish_id: &str,
-        status: WishStatus,
-        stop_workers: bool,
-        cx: &mut Context<Self>,
-    ) {
-        self.staff.ws.wish_complete_confirm = None;
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        if stop_workers {
-            for (area_id, _dispatch, card_id) in self.staff.ws.active_workers_for_wish(wish_id) {
-                if let Some(session) = self
-                    .desktop_workspace
-                    .sessions
-                    .get(&(ws_id.clone(), area_id))
-                    .cloned()
-                {
-                    session.update(cx, |app, _| app.interrupt_agent_by_user(card_id));
-                }
-            }
-        }
-        if let Some(wish) = self.staff.ws.wishes.iter_mut().find(|w| w.id == wish_id) {
-            wish.status = status;
-            wish.updated_at_ms = now_ms();
-        }
-        if let Some(store) = self.workspace_session_store() {
-            let wishes = self.staff.ws.wishes.clone();
-            cx.background_executor()
-                .spawn(async move {
-                    let _ = store.save_wishes(&ws_id, &wishes);
-                })
-                .detach();
-        }
-        cx.notify();
-    }
-
     pub(crate) fn user_mutate_map_node(
         &mut self,
         map_id: String,
@@ -258,6 +152,9 @@ impl MultisoulApp {
         default_agent: String,
         cx: &mut Context<Self>,
     ) {
+        if self.staff.ws.is_map_wish_archived(&map_id) {
+            return;
+        }
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };
@@ -342,6 +239,9 @@ impl MultisoulApp {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
+        if self.staff.ws.proposal_wish_archived(proposal_id) {
+            return;
+        }
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };
@@ -443,6 +343,9 @@ impl MultisoulApp {
         proposal_id: u64,
         cx: &mut Context<Self>,
     ) {
+        if self.staff.ws.proposal_wish_archived(proposal_id) {
+            return;
+        }
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };

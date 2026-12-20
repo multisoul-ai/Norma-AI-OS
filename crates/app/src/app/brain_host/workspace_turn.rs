@@ -16,15 +16,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-fn intent_wish_id(intent: Option<&MessageIntent>) -> Option<String> {
-    match intent? {
-        MessageIntent::ChartMap { wish_id }
-        | MessageIntent::ExpandFog { wish_id, .. }
-        | MessageIntent::AttachWish { wish_id }
-        | MessageIntent::ApproveMap { wish_id, .. } => Some(wish_id.clone()),
-    }
-}
-
 impl MultisoulApp {
     /// 向当前桌面工作空间常驻幕僚单会话发送可见用户消息（支持思考中排队并保留意图/项目）。
     pub(crate) fn send_workspace_staff_message(
@@ -44,6 +35,13 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
+        if intent
+            .as_ref()
+            .is_some_and(|i| self.staff.ws.wish_unavailable(i.wish_id()))
+        {
+            self.staff.ws.wish_turn.next.clear();
+            return;
+        }
         if self.staff.ws.generating {
             self.staff
                 .ws
@@ -52,27 +50,36 @@ impl MultisoulApp {
             cx.notify();
             return;
         }
-        let target_wish = intent_wish_id(intent.as_ref());
+        let target_wish = intent.as_ref().map(|intent| intent.wish_id().to_owned());
+        let batch = self.staff.ws.wish_turn.begin(target_wish.as_deref());
         let (bg_ws, bg_text) = (ws_id.clone(), trimmed);
         let work = cx.background_executor().spawn(async move {
             store.append_message(&bg_ws, TaskMessage::User { text: bg_text }, intent, area_id)
         });
         cx.spawn(async move |app, cx| {
-            if let Ok(record) = work.await {
-                let _ = app.update(cx, |app, cx| {
-                    if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
-                        return;
-                    }
-                    if let Some(meta) = app.staff.ws.session_meta.as_mut() {
-                        meta.last_message_seq = record.seq;
-                    }
-                    app.staff.ws.active_turn_wish_id = target_wish;
-                    app.staff.ws.messages.push(record);
-                    app.staff.ws.sync_list_count();
-                    app.start_workspace_staff_turn(ReplyTrigger::User, cx);
+            let result = work.await;
+            let _ = app.update(cx, |app, cx| {
+                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
+                    return;
+                }
+                let Ok(record) = result else {
+                    app.staff.ws.wish_turn.finish(&batch, false);
                     cx.notify();
-                });
-            }
+                    return;
+                };
+                if let Some(meta) = app.staff.ws.session_meta.as_mut() {
+                    meta.last_message_seq = record.seq;
+                }
+                app.staff.ws.active_turn_wish_id = target_wish;
+                app.staff.ws.messages.push(record);
+                app.staff.ws.sync_list_count();
+                app.start_workspace_staff_turn(ReplyTrigger::User, cx);
+                app.staff
+                    .ws
+                    .wish_turn
+                    .finish(&batch, app.staff.ws.generating);
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -83,6 +90,8 @@ impl MultisoulApp {
             cancel.store(true, Ordering::Relaxed);
         }
         self.staff.ws.generating = false;
+        self.staff.ws.active_turn_wish_id = None;
+        self.staff.ws.wish_turn.active.clear();
         self.staff.ws.active_turn_round = self.staff.ws.active_turn_round.saturating_add(1);
         let queued = self.staff.ws.pending_wake.drain_queued_inputs();
         if !queued.is_empty() {
@@ -309,6 +318,7 @@ impl MultisoulApp {
                 app.staff.ws.generating = false;
                 app.staff.ws.turn_cancel = None;
                 app.staff.ws.active_turn_wish_id = None;
+                app.staff.ws.wish_turn.active.clear();
                 let mut reply = app
                     .staff
                     .ws
@@ -359,6 +369,10 @@ impl MultisoulApp {
                         .join("\n");
                     let intent = queued.iter().find_map(|q| q.intent.clone());
                     let area = first.area_id.clone();
+                    app.staff.ws.wish_turn.next = queued
+                        .iter()
+                        .filter_map(|q| q.intent.as_ref().map(|i| i.wish_id().to_owned()))
+                        .collect();
                     app.send_workspace_staff_message(combined, intent, area, cx);
                 } else if let Some(next_trigger) = app.staff.ws.pending_wake.take_next(false) {
                     app.start_workspace_staff_turn(next_trigger, cx);

@@ -93,6 +93,9 @@ impl MultisoulApp {
         pos: usize,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if self.staff.ws.is_map_wish_archived(map_id) {
+            return None;
+        }
         let map = self.staff.ws.maps.get(map_id)?;
         let theme = self.staff_theme();
         if map.execution_approved {

@@ -25,13 +25,16 @@ impl MultisoulApp {
             .ws
             .wishes
             .iter()
-            .filter(|w| w.status != WishStatus::Done)
+            .filter(|w| w.status == WishStatus::Open)
             .count();
         let pending_dec = self.staff.ws.pending_decision_count();
         let total_dec = self.staff.ws.decisions.len();
         let (mut total_steps, mut done_steps, mut running_steps, mut needs_steps, mut review_steps) =
             (0usize, 0usize, 0usize, 0usize, 0usize);
         for map in self.staff.ws.maps.values() {
+            if self.staff.ws.is_map_wish_archived(&map.id) {
+                continue;
+            }
             let m = compute_metrics(map);
             total_steps += m.active_total();
             done_steps += m.done_count;
@@ -129,6 +132,7 @@ impl MultisoulApp {
             .ws
             .wishes
             .iter()
+            .filter(|w| w.status != WishStatus::Archived)
             .filter_map(|w| {
                 let map = w
                     .map_id
