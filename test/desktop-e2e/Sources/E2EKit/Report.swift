@@ -49,6 +49,7 @@ extension Session {
 
     @discardableResult
     public func step(_ name: String, _ body: () async throws -> String) async throws -> String {
+        recording?.beginStep(name)
         let start = Date()
         do {
             let detail = try await body()

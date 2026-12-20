@@ -6,9 +6,14 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 scenario="workspace-lifecycle"
 repeat=1
 mode=run
+record=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --record)
+      record=--record
+      shift
+      ;;
     --visual)
       mode=visual
       shift
@@ -22,7 +27,8 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      echo "用法：scripts/desktop-e2e.sh [module|scenario] [--repeat N] [--visual]"
+      echo "用法：scripts/desktop-e2e.sh [module|scenario] [--repeat N] [--visual] [--record]"
+      echo "--record 只录隔离窗口，输出带步骤字幕和点击标记的 recording.mp4 与 recording.json。"
       echo "--visual 由当前多模态 Agent 看图并写响应，支持场景由各模块 visualScenarioNames 登记。"
       echo "默认场景：workspace-lifecycle"
       echo "传入模块名时，按该模块登记顺序跑完全部场景。"
@@ -71,6 +77,12 @@ if [[ ${#scenarios[@]} -eq 0 ]]; then
   exit 2
 fi
 
+if [[ -n "$record" ]]; then
+  # 隔离每次录制的 owned.json，避免回收其他并行场景的进程。
+  mkdir -p "$artifact_root"
+  artifact_root="$(mktemp -d "$artifact_root/recording.XXXXXXXX")"
+fi
+
 passes=0
 total=$(( ${#scenarios[@]} * repeat ))
 echo "选择 ${scenario}，共 ${#scenarios[@]} 个场景，各连续 ${repeat} 次。证据目录 ${artifact_root}"
@@ -79,7 +91,7 @@ for ((i = 1; i <= repeat; i++)); do
     echo "===== ${scenario_name} 第 ${i}/${repeat} 次 ====="
     seconds_start=$(date +%s)
     set +e
-    "$driver" "$mode" "$scenario_name" "$app_binary" "$artifact_root"
+    "$driver" "$mode" "$scenario_name" "$app_binary" "$artifact_root" ${record:+"$record"}
     code=$?
     set -e
     elapsed=$(( $(date +%s) - seconds_start ))
