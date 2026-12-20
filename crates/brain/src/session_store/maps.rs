@@ -56,6 +56,16 @@ impl WorkspaceSessionStore {
         Ok(None)
     }
 
+    pub fn load_active_map(
+        &self,
+        desktop_workspace_id: &str,
+        map_id: &str,
+    ) -> Result<KnowledgeMap, MapError> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.require_active_map_unlocked(desktop_workspace_id, map_id)
+    }
+
     pub fn list_maps(&self, desktop_workspace_id: &str) -> io::Result<Vec<KnowledgeMap>> {
         let dir = self.maps_dir(desktop_workspace_id);
         let entries = match fs::read_dir(&dir) {

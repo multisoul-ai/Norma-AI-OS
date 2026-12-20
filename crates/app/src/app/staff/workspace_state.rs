@@ -236,7 +236,6 @@ impl WorkspaceStaffState {
             wish_input: self.wish_input.take(),
             wish_op_running: self.wish_op_running.take(),
             pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
-            deleting_wish_id: self.deleting_wish_id.take(),
             ..Self::default()
         };
     }

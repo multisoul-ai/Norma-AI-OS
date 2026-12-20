@@ -4,7 +4,7 @@ use super::appearance::project_dot_color;
 use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
 use brain::knowledge_map::compute_metrics;
-use gpui::{div, prelude::*, px, rgba, Div, Focusable, Stateful};
+use gpui::{div, prelude::*, px, rgba, Div, Stateful};
 use norma::protocol::{NodeStatus, NodeWorkerState, Wish, WishOwner, WishStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
@@ -57,9 +57,7 @@ impl MultisoulApp {
         let wish_id = wish.id.clone();
         let wish_id_check = wish.id.clone();
         let wish_id_hand = wish.id.clone();
-        let wish_title_hand = wish.title.clone();
         let map_id = wish.map_id.clone();
-        let map_id_hand = wish.map_id.clone();
         let row_id = format!("staff-wish-row-{}", wish.id);
         let group_name = gpui::SharedString::from(format!("wish-grp-{}", wish.id));
         let check_id = format!("staff-wish-check-{}", wish.id);
@@ -313,31 +311,11 @@ impl MultisoulApp {
                                                 .on_click(cx.listener(
                                                     move |app, _, window, cx| {
                                                         cx.stop_propagation();
-                                                        app.staff.ws.attached_wish_id =
-                                                            Some(wish_id_hand.clone());
-                                                        app.staff.ws.focused_wish_id =
-                                                            Some(wish_id_hand.clone());
-                                                        app.staff.ws.focused_map_id =
-                                                            map_id_hand.clone();
-                                                        app.staff.ws.selected_node_id = None;
-                                                        if let Some(input) = app.staff.input.clone()
-                                                        {
-                                                            if input
-                                                                .read(cx)
-                                                                .value()
-                                                                .trim()
-                                                                .is_empty()
-                                                            {
-                                                                let seed = wish_title_hand.clone();
-                                                                input.update(cx, |s, cx| {
-                                                                    s.set_value(seed, window, cx)
-                                                                });
-                                                            }
-                                                            input
-                                                                .focus_handle(cx)
-                                                                .focus(window, cx);
-                                                        }
-                                                        cx.notify();
+                                                        app.hand_wish_to_norma(
+                                                            wish_id_hand.clone(),
+                                                            window,
+                                                            cx,
+                                                        );
                                                     },
                                                 )),
                                         ),

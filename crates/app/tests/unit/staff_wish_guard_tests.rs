@@ -70,10 +70,41 @@ fn wish_writes_survive_workspace_switch_without_leaking_focus() {
     });
     ws.reset_for_workspace(Some("b".into()));
     assert!(ws.wish_op_running.is_some(), "保留串行写入标识");
+    assert_eq!(
+        ws.deleting_wish_id, None,
+        "切换工作空间后不得携带旧工作空间的 deleting_wish_id"
+    );
     assert!(
         matches!(ws.pending_wish_ops.front(), Some(PendingWishOp::Restore { ws_id, .. }) if ws_id == "a"),
         "恢复应写入原工作空间"
     );
     assert!(ws.focused_wish_id.is_none(), "不能带入旧焦点");
     assert!(ws.wish_delete_confirm.is_none(), "不能带入旧确认框");
+}
+
+/// 打开删除确认弹窗后，若并发快照更新了该愿望，应关闭过期确认框并保留变更提示文案，不得静默吞掉。
+#[test]
+fn snapshot_mutation_closes_stale_delete_confirm_and_sets_error() {
+    let mut ws = WorkspaceStaffState::default();
+    let mut wish: Wish = serde_json::from_value(serde_json::json!({
+        "id": "w1", "title": "旧标题", "owner": "agent", "status": "open",
+        "created_at_ms": 0, "updated_at_ms": 0
+    }))
+    .expect("构造愿望");
+    ws.apply_wishes_snapshot(vec![wish.clone()], 1);
+    ws.wish_delete_confirm = Some(wish.clone());
+    wish.title = "新标题".into();
+    ws.wish_error = None;
+    assert!(
+        ws.apply_wishes_snapshot(vec![wish], 2),
+        "更高版本号快照应生效"
+    );
+    assert!(
+        ws.wish_delete_confirm.is_none(),
+        "愿望变化后必须关闭过期的删除确认弹窗"
+    );
+    assert!(
+        ws.wish_error.is_some(),
+        "关闭过期删除确认弹窗时必须保留 delete_changed 提示"
+    );
 }

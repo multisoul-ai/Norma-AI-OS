@@ -40,6 +40,39 @@ impl MultisoulApp {
             .active(rgba(active_bg).into())
     }
 
+    pub(super) fn hand_wish_to_norma(
+        &mut self,
+        wish_id: String,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(wish) = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .find(|w| {
+                w.id == wish_id
+                    && w.status != WishStatus::Archived
+                    && !self.staff.ws.wish_unavailable(&w.id)
+            })
+            .cloned()
+        else {
+            return;
+        };
+        self.staff.ws.attached_wish_id = Some(wish.id.clone());
+        self.staff.ws.focused_wish_id = Some(wish.id);
+        self.staff.ws.focused_map_id = wish.map_id;
+        self.staff.ws.selected_node_id = None;
+        if let Some(input) = self.staff.input.clone() {
+            if input.read(cx).value().trim().is_empty() {
+                input.update(cx, |s, cx| s.set_value(wish.title, window, cx));
+            }
+            input.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
     /// 愿望行右侧 `⋯` 菜单触发器：固定占位、阻止事件冒泡到行选中，右对齐展开避免窄栏溢出。
     pub(super) fn render_wish_row_menu_trigger(
         &self,
@@ -51,7 +84,6 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let entity = cx.weak_entity();
         let wish_id = wish.id.clone();
-        let wish_title = wish.title.clone();
         let status = wish.status;
         let btn_id = format!("staff-wish-menu-{}", wish.id);
         let btn_sel = btn_id.clone();
@@ -92,7 +124,6 @@ impl MultisoulApp {
                             &entity,
                             WishMenuTarget {
                                 wish_id: wish_id.clone(),
-                                wish_title: wish_title.clone(),
                                 status,
                                 running_protected,
                             },
@@ -246,7 +277,6 @@ impl MultisoulApp {
 
 struct WishMenuTarget {
     wish_id: String,
-    wish_title: String,
     status: WishStatus,
     running_protected: bool,
 }
@@ -308,28 +338,10 @@ fn build_wish_row_menu(
     if !done {
         let e_hand = app.clone();
         let id_hand = target.wish_id.clone();
-        let title_hand = target.wish_title.clone();
         menu = menu.item(
             PopupMenuItem::new(t("staff.wishes.hand_to_norma")).on_click(move |_, window, cx| {
                 let _ = e_hand.update(cx, |app, cx| {
-                    app.staff.ws.attached_wish_id = Some(id_hand.clone());
-                    app.staff.ws.focused_wish_id = Some(id_hand.clone());
-                    app.staff.ws.focused_map_id = app
-                        .staff
-                        .ws
-                        .wishes
-                        .iter()
-                        .find(|w| w.id == id_hand)
-                        .and_then(|w| w.map_id.clone());
-                    app.staff.ws.selected_node_id = None;
-                    if let Some(input) = app.staff.input.clone() {
-                        if input.read(cx).value().trim().is_empty() {
-                            let seed = title_hand.clone();
-                            input.update(cx, |s, cx| s.set_value(seed, window, cx));
-                        }
-                        input.focus_handle(cx).focus(window, cx);
-                    }
-                    cx.notify();
+                    app.hand_wish_to_norma(id_hand.clone(), window, cx);
                 });
             }),
         );

@@ -324,12 +324,28 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
             })
         })
         .collect();
+    let archived_map_ids: std::collections::HashSet<&str> = input
+        .wishes
+        .iter()
+        .filter(|w| w.status == WishStatus::Archived)
+        .filter_map(|w| w.map_id.as_deref())
+        .collect();
+    let active_proposals: Vec<_> = input
+        .meta
+        .active_proposals
+        .iter()
+        .filter(|p| {
+            p.map_ref
+                .as_ref()
+                .is_none_or(|r| !archived_map_ids.contains(r.map_id.as_str()))
+        })
+        .collect();
     json!({
         "desktop_workspace_id": input.meta.desktop_workspace_id,
         "workspace_projects": input.projects,
         "wishes_index": wish_index,
         "focused_map": focused_map,
-        "active_proposals": input.meta.active_proposals,
+        "active_proposals": active_proposals,
         "active_workers": input.meta.active_workers,
         "reusable_workers": reusable_workers,
         "active_questions": input.meta.active_questions,
