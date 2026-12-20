@@ -89,7 +89,7 @@ impl MultisoulApp {
                     .py(px(8.))
                     .flex()
                     .flex_col()
-                    .when(!self.staff.images.is_empty(), |composer| {
+                    .when(!self.current_staff_images().is_empty(), |composer| {
                         composer.child(self.staff_image_chips(cx))
                     })
                     .capture_action(cx.listener(
@@ -132,7 +132,8 @@ impl MultisoulApp {
                                             .icon(IconName::Plus)
                                             .tooltip(t("staff.attach_image"))
                                             .disabled(
-                                                self.staff.busy || self.staff.image_uploads > 0,
+                                                self.staff.busy
+                                                    || self.staff_image_uploads_active() > 0,
                                             )
                                             .on_click(cx.listener(|app, _, _, cx| {
                                                 app.pick_staff_image(cx)
@@ -154,9 +155,9 @@ impl MultisoulApp {
                                                     .tooltip(t("staff.send"))
                                                     .disabled(!staff_can_send(
                                                         self.staff.busy,
-                                                        self.staff.image_uploads > 0,
+                                                        self.staff_image_uploads_active() > 0,
                                                         &input.read(cx).value(),
-                                                        self.staff.images.len(),
+                                                        self.current_staff_images().len(),
                                                     ))
                                                     .on_click(
                                                         cx.listener(Self::send_staff_message_click),

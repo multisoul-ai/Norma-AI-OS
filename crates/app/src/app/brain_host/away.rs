@@ -55,6 +55,19 @@ impl MultisoulApp {
             self.brain.pending_return = Some(away);
         }
     }
+
+    pub(super) fn flush_pending_return(&mut self, cx: &gpui::App) {
+        let Some(away) = self.brain.pending_return.take() else {
+            return;
+        };
+        let event = brain::BrainEventKind::UserReturned { away };
+        for session in self.desktop_workspace.sessions.values() {
+            session.read(cx).push_brain(event.clone());
+        }
+        if self.desktop_workspace_brain_scope().is_none() {
+            self.push_brain(event);
+        }
+    }
 }
 
 #[cfg(test)]

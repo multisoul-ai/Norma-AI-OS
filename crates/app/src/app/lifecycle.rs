@@ -7,8 +7,12 @@ impl MultisoulApp {
         crate::workspace::sessions::remove(cx.entity_id(), cx);
         self.unregister_workspace_window_if_needed(cx);
         self.release_brain_client();
-        self.workspace_id = None;
+        let prev_workspace = self.workspace_id.take();
         self.workspace_route_id = None;
+        if let Some(workspace) = prev_workspace {
+            self.discard_staff_images_for_workspace(&workspace, cx);
+        }
+        self.sync_staff_images_slot();
         self.workspace_state.current_root = None;
         self.project_window = None;
         self.background_project = false;

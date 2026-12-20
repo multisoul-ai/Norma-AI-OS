@@ -65,6 +65,12 @@ pub(crate) fn sidebar_width(window: &gpui::Window) -> f32 {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) struct StaffImageDraftKey {
+    pub workspace: String,
+    pub task: String,
+}
+
 #[derive(Default)]
 pub(crate) struct StaffState {
     pub enabled: bool,
@@ -90,8 +96,10 @@ pub(crate) struct StaffState {
     pub selected: Option<String>,
     pub drafts: BTreeMap<String, String>,
     pub images: Vec<String>,
-    pub image_drafts: BTreeMap<String, Vec<String>>,
-    pub image_uploads: u8,
+    pub images_key: Option<StaffImageDraftKey>,
+    pub image_drafts: BTreeMap<StaffImageDraftKey, Vec<String>>,
+    pub image_uploads: BTreeMap<String, u8>,
+    pub discarded_image_workspaces: std::collections::HashSet<String>,
     /// 采纳前用户为提案改选的智能体类型；缺省沿用提案原值。
     pub proposal_agents: BTreeMap<(String, u64), String>,
     /// 采纳前选定的模型 id；缺省表示用 CLI 默认。

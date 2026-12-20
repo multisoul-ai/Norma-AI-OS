@@ -177,7 +177,12 @@ impl MultisoulApp {
     }
 
     pub(crate) fn activate_desktop_workspace_view(&mut self, id: &str, _cx: &mut Context<Self>) {
+        let changed = self.desktop_workspace.active_id.as_deref() != Some(id);
         self.desktop_workspace.active_id = Some(id.to_string());
+        if changed {
+            self.sync_staff_images_slot();
+            self.staff.error = None;
+        }
     }
 
     pub(crate) fn dismiss_desktop_switcher_on_escape(

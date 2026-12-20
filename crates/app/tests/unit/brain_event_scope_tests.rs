@@ -180,6 +180,89 @@ fn staff_requests_report_why_the_brain_is_unavailable() {
     });
 }
 
+/// 场景：桌面工作空间宿主未挂载单项目 `workspace_id`，幕僚就绪检查必须识别活跃桌面工作空间，未打开时仍报缺少工作空间。
+/// 数据构造：1 个桌面工作空间宿主（`desktop_host = None`、`workspace_id = None`、`workspace_route_id = None`），工作空间 id 为 `ws-alpha`。
+/// 执行过程：未打开工作空间时调 `staff_ready` → 激活 `ws-alpha` 并依次在无设置/禁用/启用下调 `staff_ready` 与 `brain_scope` → 清空 `active_id` 再查。
+/// 预期结果：未打开返回 `island.staff_no_workspace`；打开后不再误报缺少工作空间，依次返回 `island.staff_loading`/`island.staff_disabled`/`Ok(())` 且作用域为 `desktop-ws:ws-alpha`；清空后恢复 `island.staff_no_workspace`。
+#[test]
+fn desktop_workspace_host_staff_ready_tracks_active_workspace_and_settings() {
+    let dir = tempfile::tempdir().expect("隔离App数据");
+    let paths = storage::DatabasePaths::isolated_test(dir.path());
+    let mut test = TestAppContext::single();
+    let (source, cx) = test.add_window_view(|_, cx| {
+        MultisoulApp::new_with_pty_factory_and_database_paths(
+            cx,
+            Box::new(|_, _, _, tx| Ok(Box::new(terminal::TestPtyBackend::echo(tx)))),
+            paths,
+        )
+    });
+    source.update(cx, |app, cx| {
+        assert_eq!(
+            app.staff_ready(),
+            Err("island.staff_no_workspace"),
+            "未打开桌面工作空间也没有单项目时应提示先打开工作空间"
+        );
+        app.desktop_workspace.active_id = Some("ws-alpha".into());
+        let scope = app
+            .brain_scope()
+            .expect("已打开桌面工作空间的宿主必须具有工作空间级 brain scope");
+        assert_eq!(
+            scope.workspace_id, "desktop-ws:ws-alpha",
+            "桌面工作空间宿主的 scope workspace_id 必须与 client 注册口径一致"
+        );
+        assert_eq!(
+            scope.route_id, "staff-ws:ws-alpha",
+            "桌面工作空间宿主的 scope route_id 必须与 client 注册口径一致"
+        );
+        assert_eq!(
+            app.staff_ready(),
+            Err("island.staff_loading"),
+            "已打开桌面工作空间且设置未加载完时应报 loading，不能误报缺少工作空间"
+        );
+        assert_ne!(
+            app.staff_ready(),
+            Err("island.staff_no_workspace"),
+            "已打开桌面工作空间不得误报 island.staff_no_workspace"
+        );
+        app.brain.settings = Some(Default::default());
+        assert_eq!(
+            app.staff_ready(),
+            Err("island.staff_disabled"),
+            "幕僚关闭时应如实提示未启用"
+        );
+        app.apply_brain_settings(
+            super::super::config::BrainSettings {
+                enabled: true,
+                ..Default::default()
+            },
+            false,
+            cx,
+        );
+        assert_eq!(
+            app.staff_ready(),
+            Ok(()),
+            "已打开桌面工作空间且幕僚启用时必须就绪"
+        );
+        app.brain.settings = None;
+        assert_eq!(
+            app.staff_ready_with_cx(cx),
+            Ok(()),
+            "实例缓存尚未帧同步但全局共享幕僚配置已启用时，staff_ready_with_cx 仍必须就绪"
+        );
+        app.desktop_workspace.active_id = None;
+        assert_eq!(
+            app.staff_ready(),
+            Err("island.staff_no_workspace"),
+            "清空当前桌面工作空间后应回到未打开工作空间错误"
+        );
+        assert_eq!(
+            app.staff_ready_with_cx(cx),
+            Err("island.staff_no_workspace"),
+            "未打开工作空间时即使全局已启用也必须报缺少工作空间"
+        );
+    });
+}
+
 /// 关闭 Brain 后 Worker 的终态仍须排队落盘，普通对话不应触发模型。
 /// 数据构造：alpha/route，先有存活服务；绑定 Worker node=7、dispatch=d，另有普通 UserRequest。
 /// 执行过程：服务存活时投递 Worker 失败 → 立即停用 → 普通对话被拒 → 后台保存后重载快照。

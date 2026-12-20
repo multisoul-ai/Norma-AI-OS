@@ -101,6 +101,8 @@ impl MultisoulApp {
         };
         if self.staff.ws.loaded_workspace_id.as_deref() != Some(ws_id.as_str()) {
             self.staff.ws.reset_for_workspace(Some(ws_id.clone()));
+            self.sync_staff_images_slot();
+            self.staff.error = None;
             crate::norma::endpoint::register_desktop_host(&ws_id, cx.weak_entity(), cx);
         }
         if self.staff.ws.loading || self.staff.ws.session_meta.is_some() {

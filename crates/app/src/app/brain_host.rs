@@ -263,13 +263,7 @@ impl MultisoulApp {
             self.flush_brain_activity(cx);
             self.refresh_brain_activity(false, cx);
         }
-        if let Some(away) = self.brain.pending_return.take() {
-            let event = BrainEventKind::UserReturned { away };
-            for session in self.desktop_workspace.sessions.values() {
-                session.read(cx).push_brain(event.clone());
-            }
-            self.push_brain(event);
-        }
+        self.flush_pending_return(cx);
         if self.brain.settings.as_ref().is_some_and(|s| s.enabled) {
             self.load_brain_proposals(cx);
         }

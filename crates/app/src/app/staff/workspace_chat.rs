@@ -19,6 +19,7 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        self.sync_staff_images_slot();
         self.ensure_staff_inputs(window, cx);
         self.staff.ws.sync_list_count();
         let theme = self.staff_theme();

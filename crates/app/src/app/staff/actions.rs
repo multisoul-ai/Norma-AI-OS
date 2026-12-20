@@ -179,7 +179,8 @@ impl MultisoulApp {
     }
 
     pub(super) fn send_staff_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.staff.busy {
+        self.sync_staff_images_slot();
+        if self.staff.busy || self.staff_image_uploads_active() > 0 {
             return;
         }
         let Some(input) = self.staff.input.clone() else {
@@ -187,6 +188,7 @@ impl MultisoulApp {
         };
         let visible = input.read(cx).value().trim().to_owned();
         let images = self.staff.images.clone();
+        let image_key = self.current_staff_image_key();
         if visible.is_empty() && images.is_empty() {
             return;
         }
@@ -250,8 +252,7 @@ impl MultisoulApp {
                     input.update(cx, |input, cx| input.set_value(String::new(), window, cx));
                     let key = selected.unwrap_or_default();
                     app.staff.drafts.remove(&key);
-                    app.staff.images.clear();
-                    app.staff.image_drafts.remove(&key);
+                    app.clear_sent_staff_images(image_key.as_ref());
                 }
                 app.staff.error = result.err().map(crate::app::staff::error_message);
                 app.notify_staff(cx);
