@@ -166,8 +166,8 @@ public enum StaffKnowledgeMapShowcase {
             try await Task.sleep(nanoseconds: 700_000_000)
             try await recorder.snap(session, hold: 2.2, saveAs: "01-showcase-overview.png")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "norma-avatar", text: "中栏对话流中 Norma 的回复顶部显示清晰的 36px 圆形 Norma 头像（紫青渐变环与在线绿点）、Norma 与 Super-Agent 徽标及时间戳，下方可见可折叠的思考/工具步骤摘要条、Markdown 正文、知识地图更新胶囊与带宠物头像的 Worker 卡片；右对齐的用户消息气泡完整换行、绝不超出中栏右边界或裁切文字。"),
-                VisualCriterion(id: "wayfinder-full", text: "右栏知识地图顶部为 5 行 Hero（含 20px 大号剩余计数、6 段堆叠进度条、直达路径开关），点阵画布中展示多状态圆角节点（已完成/待拍板/执行中/斜纹迷雾/前沿就绪/虚线待定）、跨层绕行曲线与底部渐变 ★ 终点锚卡；左栏为无外框壳底的分组愿望清单。"),
+                VisualCriterion(id: "norma-avatar", text: "中栏对话流中 Norma 的回复顶部显示清晰的 36px 圆形 Norma 头像（紫青渐变环与在线绿点）、Norma 与 Super-Agent 徽标及时间戳，下方可见可折叠的思考/工具步骤摘要条、Markdown 正文、推进图更新胶囊与带宠物头像的 Worker 卡片；右对齐的用户消息气泡完整换行、绝不超出中栏右边界或裁切文字。"),
+                VisualCriterion(id: "wayfinder-full", text: "右栏推进图顶部为 5 行 Hero（含 20px 大号剩余计数、6 段堆叠进度条、直达路径开关），点阵画布中展示多状态圆角节点（已完成/待拍板/执行中/斜纹迷雾/前沿就绪/虚线待定）、跨层绕行曲线与底部渐变 ★ 终点锚卡；左栏为无外框壳底的分组愿望清单。"),
             ]), "01-showcase-verified.png")
             return "三栏高保真布局与 Norma 头像通过"
         }
@@ -186,8 +186,8 @@ public enum StaffKnowledgeMapShowcase {
             return "透镜高亮、记忆摘要与思考过程展开通过"
         }
 
-        try await session.step("第 3 幕：知识地图交互（详情栏、依赖芯片跳转、直达路径与全屏横向图）") {
-            try await session.visualClick("点击右栏知识地图中的暖色「确认离线冲突默认策略」待拍板节点")
+        try await session.step("第 3 幕：推进图交互（详情栏、依赖芯片跳转、直达路径与全屏横向图）") {
+            try await session.visualClick("点击右栏推进图中的暖色「确认离线冲突默认策略」待拍板节点")
             try await recorder.snap(session, hold: 1.8, saveAs: "05-node-detail-hitl.png")
             try await session.visualClick("点击右栏 Hero 区右侧的「直达路径」按钮高亮关键路径")
             try await recorder.snap(session, hold: 1.8, saveAs: "06-critical-path.png")
@@ -204,18 +204,18 @@ public enum StaffKnowledgeMapShowcase {
         }
 
         try await session.step("第 4 幕：现场流式一键拆解建图（rev 1）与拨开迷雾（rev 2）直播录制") {
-            try await session.visualClick("点击左侧愿望清单中「愿望与待办」组里的「完成知识地图 V2 全流程验收」愿望")
+            try await session.visualClick("点击左侧愿望清单中「愿望与待办」组里的「完成推进图 V2 全流程验收」愿望")
             try await recorder.snap(session, hold: 1.6, saveAs: "09-empty-map-card.png")
             let beforeCount = StaffKnowledgeMapFixture.workspaceMapFiles(root).count
-            try await session.visualClick("点击右侧知识地图空白卡片中央的「一键拆解」主按钮")
+            try await session.visualClick("点击右侧推进图空白卡片中央的「一键拆解」主按钮")
             let created = try await recorder.recordWhile(session, timeout: 35, pollMs: 160) {
                 StaffKnowledgeMapFixture.workspaceMapFiles(root).count > beforeCount
             }
-            guard created else { throw E2EError.product("流式一键拆解未在 35s 内生成新知识地图") }
+            guard created else { throw E2EError.product("流式一键拆解未在 35s 内生成新推进图") }
             try await Task.sleep(nanoseconds: 500_000_000)
             try await recorder.snap(session, hold: 2.0, saveAs: "10-live-map-rev1.png")
 
-            try await session.visualClick("点击右侧新生成知识地图中带有斜纹背景的「待定：迁移细节」迷雾节点")
+            try await session.visualClick("点击右侧新生成推进图中带有斜纹背景的「待定：迁移细节」迷雾节点")
             try await recorder.snap(session, hold: 1.4)
             try await session.visualClick("点击右侧底部节点详情栏中的「拨开迷雾」按钮")
             let expanded = try await recorder.recordWhile(session, timeout: 35, pollMs: 160) {

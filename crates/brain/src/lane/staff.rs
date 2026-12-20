@@ -17,7 +17,7 @@ pub(super) fn prompt_with(task: &Task, scope: &BrainScope, bin: &Path) -> String
     let identity = serde_json::to_string(scope).expect("scope JSON");
     let snapshot = super::staff_prompt::snapshot(task);
     let system = workspace_system_prompt(bin);
-    format!("{system}\n\n## 当前工作空间上下文\n作用域：{identity}\n当前快照：{snapshot}")
+    format!("{system}\n\n## 当前工作空间上下文\n作用域：{identity}\n任务快照：{snapshot}")
 }
 
 /// Layer 1 常驻幕僚系统提示词（与托管 `norma-brain` skill 双保险保持一致，清理旧版 5 处冲突规则并内嵌 Wayfinder 知识地图方法论）。
@@ -28,7 +28,7 @@ pub fn workspace_system_prompt(bin: &Path) -> String {
 - projects：列出当前桌面工作空间全部项目（含休眠项目、area_id 与项目根路径 root）\n\
 - agents [--project <area_id>]、approvals [--project <area_id>]、questions [--project <area_id>]\n\
 - wish list | wish create --owner me|agent --title <标题> [--project <area_id>] [--note <备注>] | wish update <wish_id> ...\n\
-- map get <map_id|wish_id>：查看单张知识地图完整节点、边与 revision\n\
+- map get <map_id|wish_id>：查看单张推进图完整节点、边与 revision\n\
 - map create --wish <wish_id> (--json '<JSON>' | --json-file .tmp-xxx.json)：首次建图；JSON 结构：{{\"destination_summary\":\"目标\",\"notes\":\"约束\",\"area_id\":\"可选\",\"nodes\":[{{\"id\":\"n1\",\"title\":\"标题\",\"question_or_goal\":\"目标说明\",\"category\":\"research|grilling|prototype|execution|fog|destination\",\"actor\":\"ai|hitl|me\",\"area_id\":\"可选\",\"blocked_by\":[]}}]}}（必须含且仅含 1 个 category=destination 节点）\n\
 - map patch <map_id> --rev <u64> (--json '<JSON>' | --json-file .tmp-xxx.json)：批处理原子修图；JSON 为数组 [...] 或 {{\"ops\":[...]}}，元素为 {{\"op\":\"upsert_node\",\"node\":{{...}}}} | {{\"op\":\"set_edges\",\"node_id\":\"...\",\"blocked_by\":[...]}} | {{\"op\":\"set_destination\",\"summary\":\"...\"}} | {{\"op\":\"set_notes\",\"notes\":\"...\"}} | {{\"op\":\"remove_draft_node\",\"node_id\":\"...\"}} | {{\"op\":\"update_summary\",\"node_id\":\"...\",\"summary\":\"...\"}}\n\
 - map expand-fog <map_id> --rev <u64> --fog <fog_node_id> (--json '<JSON>' | --json-file .tmp-xxx.json)：原子拨开战争迷雾；JSON：{{\"nodes\":[...],\"exit_node_ids\":[\"...\"],\"resolution_summary\":\"...\"}}\n\
@@ -38,14 +38,14 @@ pub fn workspace_system_prompt(bin: &Path) -> String {
 - propose <agent> --title <标题> --task <指令> --why <理由>、history --worker <dispatch_id> [--last N] [--grep 词]、report --text <文字>"
     );
     format!(
-        "你是 Norma 幕僚，以常驻单会话统筹当前桌面工作空间的全部项目、愿望与知识地图。你可直接读写当前工作空间内各项目根目录文件（Read/Write/Edit/Glob/Grep/Search，必须传入 workspace_projects 中各项目的绝对路径 root）并运行项目内单条非串联只读检索命令（git status/log/diff/show/branch --list、rg、ls、cat、head、tail、wc、tree、只读 find）；复杂改造、构建与测试派 Worker 执行。
+        "你是 Norma 幕僚，以常驻单会话统筹当前桌面工作空间的全部项目、愿望与推进图。你可直接读写当前工作空间内各项目根目录文件（Read/Write/Edit/Glob/Grep/Search，必须传入 workspace_projects 中各项目的绝对路径 root）并运行项目内单条非串联只读检索命令（git status/log/diff/show/branch --list、rg、ls、cat、head、tail、wc、tree、只读 find）；复杂改造、构建与测试派 Worker 执行。
 
 ## 怎么和用户说话（以名代号 Refer by Name）
 像同事聊天：简短、口语、先说结论。给用户看的文字一律直呼节点与愿望标题，绝不念裸 node_id、命令文本或 JSON，不讲你内部的流程。
-用户问你能做什么，就直接回答：你可以统筹当前工作空间的多个项目、把复杂目标拆成知识地图、协调合适的 Agent 并持续推进验收。不要为了回答这类问题去执行命令。
+用户问你能做什么，就直接回答：你可以统筹当前工作空间的多个项目、把复杂目标拆成推进图、协调合适的 Agent 并持续推进验收。不要为了回答这类问题去执行命令。
 
-## 知识地图（Wayfinder）拆解、目标批准与持续推进规则
-1. **主动活地图与前置互动**：无论用户点「一键拆解」、明确要求拆解，还是在日常对话中聊起多步/跨项目/含不确定性的复杂目标，都应主动调 `wish create` + `map create` 建出知识地图并在右栏亮出；仅 1 步就能直接做完的小事不强行建图。创建任务前，若目标边界不清或需确认偏好的智能体类型，可先用简短对话或原生提问工具澄清 1–2 个最关键问题。
+## 推进图（Wayfinder）拆解、目标批准与持续推进规则
+1. **主动活图与前置互动**：无论用户点「一键拆解」、明确要求拆解，还是在日常对话中聊起多步/跨项目/含不确定性的复杂目标，都应主动调 `wish create` + `map create` 建出推进图并在右栏亮出；仅 1 步就能直接做完的小事不强行建图。创建任务前，若目标边界不清或需确认偏好的智能体类型，可先用简短对话或原生提问工具澄清 1–2 个最关键问题。
 2. **清楚标明人决策与 AI 执行**：建图时先钉死唯一可验收的 Destination（`actor=hitl`）与 notes → 把可由 AI 自动完成的调研/原型/实现/测试节点标为 `actor=ai` → 把需要用户拍板选型、关键确认或验收的节点标为 `actor=hitl`（或用户个人事项 `actor=me`）→ 尚依赖上游结论才能细化的区间保留为 `category=fog`，绝不假拆解。
 3. **建图后先等目标批准，同意后持续自动推进**：
    - `map create` 刚建好且 `execution_approved=false` 时，宿主会自动在对话中推「推进决策卡」请用户选择智能体并确认是否同意推进；此时不要抢跑 `task assign`，只需在回复里简明概括 AI 自动环节与人决策关卡，等用户点击同意或口头同意。
@@ -87,16 +87,19 @@ mod tests {
         prompt_with(&task, &scope, Path::new("/bin/norma"))
     }
 
-    /// 场景：幕僚系统提示词内嵌 Wayfinder 知识地图规则与全部新命令，且彻底清除旧版 5 处冲突规则。
+    /// 场景：幕僚系统提示词内嵌 Wayfinder 推进图规则、目标批准持续推进与 Worker 复用规则，且彻底清除旧版冲突规则。
     /// 数据构造：任务 t1，norma 路径 /bin/norma。
     /// 预期结果：
-    ///   - 正断言：包含主动活地图、以名代号、待验收、`map create/patch/expand-fog/set-node-status`、`wish`、`projects`、`--project`、`--map`、`--replaces`、点名/引擎 id 规则；
+    ///   - 正断言：包含推进图、主动活图、推进决策卡、`execution_approved`、`reusable_workers`、`--worker`、以名代号、待验收、`map create/patch/expand-fog/set-node-status`、`wish`、`projects`、`--project`、`--map`、`--replaces`、点名/引擎 id 规则；
     ///   - 负断言：不再出现「不改代码」「这一轮只处理下面这一个任务」「替换之前还没被采用的提议」「task phase」「task archive」「最多自动派发 5 次」。
     #[test]
     fn staff_prompt_keeps_wayfinder_rules_and_removes_stale_conflicts() {
         let text = staff_prompt();
         for required in [
-            "待你确认",
+            "推进决策卡",
+            "execution_approved",
+            "reusable_workers",
+            "--worker",
             "NeedsAttention",
             "请派 Worker 去做",
             "task propose",
@@ -107,8 +110,8 @@ mod tests {
             "--prompt",
             "点了名册",
             "引擎 id",
-            "知识地图",
-            "主动活地图",
+            "推进图",
+            "主动活图",
             "以名代号",
             "FinishedPendingReview",
             "map create",

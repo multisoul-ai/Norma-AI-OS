@@ -57,16 +57,16 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击 E2E Project 项目进入画布")
             try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为知识地图/决策记录/全局雷达三标签圆角面板。无文字重叠或裁切。")
+                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为推进图(Progress Map)/决策记录(Decisions)/全局雷达(Radar)三标签圆角面板。无文字重叠或裁切。")
             ]), "01-three-pane-empty.png")
             return "工作空间单会话三栏骨架正常"
         }
 
         try await session.step("新建愿望并一键拆解，验证 Search/map create/wrapped patch、建图决策卡与人机节点区分") {
             try await session.visualClick("点击左侧 \(wishesTitle) 栏顶部的愿望输入框")
-            try await session.type(english ? "Ship Knowledge Map V2" : "完成知识地图 V2 重构")
+            try await session.type(english ? "Ship Progress Map V2" : "完成推进图 V2 重构")
             try await session.shortcut(key: 36, modifiers: [])
-            try await session.visualClick("点击右侧知识地图空白区的 \(chartBtn) 按钮")
+            try await session.visualClick("点击右侧推进图空白区的 \(chartBtn) 按钮")
             let deadline = Date().addingTimeInterval(35)
             var created = false
             while Date() < deadline {
@@ -89,8 +89,8 @@ public enum StaffKnowledgeMap {
             }
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见知识地图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、智能体类型选择胶囊如 claude/codex、AI 自动推进与人工决策项数摘要）。"),
-                VisualCriterion(id: "human-vs-ai-map", text: "右侧知识地图头部展示「待同意推进」/「Awaiting approval」状态徽章与 AI/人工统计，卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签（人工决策卡带暖色左侧标记），连线收敛指向底部 ★ 终点。")
+                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见推进图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、智能体类型选择胶囊如 claude/codex、AI 自动推进与人工决策项数摘要）。"),
+                VisualCriterion(id: "human-vs-ai-map", text: "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章与 AI/人工统计，卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签（人工决策卡带暖色左侧标记），连线收敛指向底部 ★ 终点。")
             ]), "02-map-created-approval-card.png")
             return "Search 一次放行、建图+wrapped patch、建图决策卡与人机区分全部通过"
         }
@@ -145,7 +145,7 @@ public enum StaffKnowledgeMap {
             }
             try await Task.sleep(nanoseconds: 700_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧知识地图显示「自动推进中」/「Auto-driving」且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
+                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧推进图显示「自动推进中」/「Auto-driving」且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
             ]), "03-auto-progressed-hitl-card.png")
 
             try await session.visualClick("点击输入框上方人工决策卡片中的「\(hitlBtn)」蓝色主按钮")

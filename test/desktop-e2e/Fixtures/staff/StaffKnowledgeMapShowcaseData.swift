@@ -36,7 +36,7 @@ public enum StaffKnowledgeMapShowcaseData {
         let sessionObj: [String: Any] = [
             "session_id": "ws-showcase-session",
             "desktop_workspace_id": workspaceID,
-            "memory_summary": "当前工作空间统筹 Norma-AI-OS、norma-ios 与 agent-demo 三个项目；已拍板多端同步采用 JSONL 分段 + CAS 乐观锁，当前重点聚焦离线并发冲突策略与知识地图 V2 验收。",
+            "memory_summary": "当前工作空间统筹 Norma-AI-OS、norma-ios 与 agent-demo 三个项目；已拍板多端同步采用 JSONL 分段 + CAS 乐观锁，当前重点聚焦离线并发冲突策略与推进图 V2 验收。",
             "summary_watermark_seq": 4,
             "prompt_cursor_seq": 6,
             "last_message_seq": 6,
@@ -66,7 +66,7 @@ public enum StaffKnowledgeMapShowcaseData {
             ],
             [
                 "id": "wish-v2",
-                "title": "完成知识地图 V2 全流程验收",
+                "title": "完成推进图 V2 全流程验收",
                 "note": "现场演示 AI 流式拆解、战争迷雾展开与关键路径追踪",
                 "owner": "agent",
                 "created_by": "user",
@@ -272,7 +272,7 @@ public enum StaffKnowledgeMapShowcaseData {
                             [
                                 "Plan": [
                                     ["status": "completed", "text": "调研 Norma-AI-OS 与 norma-ios 存储边界"],
-                                    ["status": "completed", "text": "拆解多端同步知识地图并标出战争迷雾与待拍板节点"],
+                                    ["status": "completed", "text": "拆解多端同步推进图并标出战争迷雾与待拍板节点"],
                                 ]
                             ],
                             [
@@ -292,7 +292,7 @@ public enum StaffKnowledgeMapShowcaseData {
                                 ]
                             ],
                             [
-                                "Text": "已完成跨项目边界调研，并建立了 **多端同步架构知识地图（rev 3）**：\n\n- **已定夺**：采用分段 JSONL + 版本号 CAS 乐观锁，避免热路径阻塞。\n- **执行中**：`worker-mac-sync` 正在落地桌面端增量同步。\n- **需要你拍板**：`norma-ios` 离线并发冲突的默认处理策略（已在右侧地图标为暖色待拍板节点）。"
+                                "Text": "已完成跨项目边界调研，并建立了 **多端同步架构推进图（rev 3）**：\n\n- **已定夺**：采用分段 JSONL + 版本号 CAS 乐观锁，避免热路径阻塞。\n- **执行中**：`worker-mac-sync` 正在落地桌面端增量同步。\n- **需要你拍板**：`norma-ios` 离线并发冲突的默认处理策略（已在右侧推进图标为暖色待拍板节点）。"
                             ],
                             [
                                 "MapUpdate": [
@@ -300,7 +300,7 @@ public enum StaffKnowledgeMapShowcaseData {
                                     "map_id": "map-sync",
                                     "api_cmd": "create",
                                     "rev": 3,
-                                    "summary": "已建立 8 节点跨项目知识地图（含 1 处迷雾、1 项待拍板与跨层校验分支）",
+                                    "summary": "已建立 8 节点跨项目推进图（含 1 处迷雾、1 项待拍板与跨层校验分支）",
                                     "node_ids": ["n_audit", "n_proto", "n_hitl", "n_exec_mac", "n_fog_ios"],
                                 ]
                             ],

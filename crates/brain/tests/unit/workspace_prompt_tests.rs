@@ -322,9 +322,11 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
     map.default_agent = Some("codex".into());
 
     let mut idle = norma::protocol::Worker::new("codex", "Codex", "上一步调研", 11, "d-idle");
+    idle.card_id = Some(101);
     idle.phase = norma::protocol::WorkerPhase::Finished(norma::protocol::WorkerOutcome::Succeeded);
     idle.area_id = Some("a1".into());
     let mut busy = norma::protocol::Worker::new("claude", "Claude", "并行构建", 12, "d-busy");
+    busy.card_id = Some(102);
     busy.phase = norma::protocol::WorkerPhase::Running;
     busy.area_id = Some("a1".into());
 
@@ -368,12 +370,24 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
         prompt.contains("\"default_agent\":\"codex\""),
         "语义状态必须透传用户选择的默认智能体类型"
     );
+    let state_json = prompt
+        .split("## 工作空间实时状态\n")
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .expect("提示词必须包含工作空间实时状态 JSON 行");
+    let state: serde_json::Value = serde_json::from_str(state_json).expect("解析工作空间实时状态");
+    let reusable_ids: Vec<&str> = state["reusable_workers"]
+        .as_array()
+        .expect("reusable_workers 应为数组")
+        .iter()
+        .filter_map(|item| item["dispatch_id"].as_str())
+        .collect();
     assert!(
-        prompt.contains("\"dispatch_id\":\"d-idle\""),
-        "已完成空闲的 Worker 必须出现在 reusable_workers 供同卡复用"
+        reusable_ids.contains(&"d-idle"),
+        "已完成空闲的 Worker 必须出现在 reusable_workers 供同卡复用，实际：{reusable_ids:?}"
     );
     assert!(
-        !prompt.contains("\"dispatch_id\":\"d-busy\""),
-        "仍在运行中的 Worker 不得出现在 reusable_workers 避免撞卡"
+        !reusable_ids.contains(&"d-busy"),
+        "仍在运行中的 Worker 不得出现在 reusable_workers 避免撞卡，实际：{reusable_ids:?}"
     );
 }

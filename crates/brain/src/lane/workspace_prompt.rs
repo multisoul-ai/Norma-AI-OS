@@ -284,17 +284,19 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
         .meta
         .active_workers
         .iter()
-        .filter(|w| w.card_id.is_some())
+        .filter(|w| {
+            w.card_id.is_some()
+                && !matches!(
+                    w.phase,
+                    norma::protocol::WorkerPhase::Reserved
+                        | norma::protocol::WorkerPhase::Spawning
+                        | norma::protocol::WorkerPhase::Typed
+                        | norma::protocol::WorkerPhase::Submitted { .. }
+                        | norma::protocol::WorkerPhase::Running
+                        | norma::protocol::WorkerPhase::Waiting
+                )
+        })
         .map(|w| {
-            let busy = matches!(
-                w.phase,
-                norma::protocol::WorkerPhase::Reserved
-                    | norma::protocol::WorkerPhase::Spawning
-                    | norma::protocol::WorkerPhase::Typed
-                    | norma::protocol::WorkerPhase::Submitted { .. }
-                    | norma::protocol::WorkerPhase::Running
-                    | norma::protocol::WorkerPhase::Waiting
-            );
             json!({
                 "dispatch_id": w.dispatch_id,
                 "card_id": w.card_id,
@@ -302,7 +304,7 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
                 "project_name": w.project_name_snapshot,
                 "agent": w.agent,
                 "engine": w.engine,
-                "busy": busy,
+                "busy": false,
                 "map_ref": w.map_ref,
             })
         })
@@ -378,7 +380,7 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
                 .and_then(|w| w.area_id.as_deref())
                 .unwrap_or("多项目/未指定");
             Some(format!(
-                "## 本轮操作意图（ChartMap）\n用户要求为愿望 `{wish_id}`（项目：{area}）拆解知识地图。若目标明确请直接调用 `norma brain map create --wish {wish_id}`；若关键边界不清，先用原生提问工具澄清 1–2 个问题。"
+                "## 本轮操作意图（ChartMap）\n用户要求为愿望 `{wish_id}`（项目：{area}）拆解推进图。若目标明确请直接调用 `norma brain map create --wish {wish_id}`；若关键边界不清，先用原生提问工具澄清 1–2 个问题。"
             ))
         }
         MessageIntent::ExpandFog {
@@ -408,7 +410,7 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
                 .map(|a| format!("，默认执行智能体为 `{a}`"))
                 .unwrap_or_default();
             Some(format!(
-                "## 本轮操作意图（ApproveMap）\n用户已同意按知识地图 `{map_id}`（愿望 `{wish_id}`）持续自动推进整个目标{agent_hint}。请立即推进所有就绪的 `actor=ai` 前沿节点（直接 `task assign` 关联 `--map {map_id} --node <node_id>`，优先复用空闲 `reusable_workers` 或在多节点可并行时并行派发），AI 节点不必逐步询问；仅在遇到 `actor=hitl`/`me` 或终点验收关卡时停下请用户决策。"
+                "## 本轮操作意图（ApproveMap）\n用户已同意按推进图 `{map_id}`（愿望 `{wish_id}`）持续自动推进整个目标{agent_hint}。请立即推进所有就绪的 `actor=ai` 前沿节点（直接 `task assign` 关联 `--map {map_id} --node <node_id>`，优先复用空闲 `reusable_workers` 或在多节点可并行时并行派发），AI 节点不必逐步询问；仅在遇到 `actor=hitl`/`me` 或终点验收关卡时停下请用户决策。"
             ))
         }
     }

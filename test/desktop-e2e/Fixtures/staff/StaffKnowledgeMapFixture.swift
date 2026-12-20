@@ -165,7 +165,7 @@ public enum StaffKnowledgeMapFixture {
             if st:
                 cached_state = st
             intent_sec = text.split('## 本轮操作意图', 1)[1] if '## 本轮操作意图' in text else ''
-            is_en = ('Please chart a Knowledge Map' in text
+            is_en = ('Please chart a Progress Map' in text
                      or 'Please expand the fog node' in text
                      or 'Approved to proceed continuously' in text)
 
@@ -210,7 +210,7 @@ public enum StaffKnowledgeMapFixture {
             elif chart_m:
                 wish_id = chart_m.group(1)
                 emit_plan(sid, [
-                    {'status':'in_progress','content':'Search workspace & chart Knowledge Map' if is_en else '检索项目并拆解知识地图'}
+                    {'status':'in_progress','content':'Search workspace & chart Progress Map' if is_en else '检索项目并拆解推进图'}
                 ])
                 # 实测 Search 权限在项目根目录放行，不因路径字段遗漏首次失败。
                 if project_root:
@@ -218,7 +218,7 @@ public enum StaffKnowledgeMapFixture {
                     record('search_perm.jsonl', {'root': project_root, 'allowed': search_ok})
                 emit_tool(sid, 'tc-chart-1', 'Search', {'root': project_root or '.'}, delay=0.16)
                 payload = {
-                    'destination_summary': 'Ship Knowledge Map V2' if is_en else '完成知识地图 V2 验收上线',
+                    'destination_summary': 'Ship Progress Map V2' if is_en else '完成推进图 V2 验收上线',
                     'notes': 'Charted by workspace Staff' if is_en else '由工作空间常驻幕僚自动拆解',
                     'area_id': project_name,
                     'nodes': [
@@ -244,12 +244,12 @@ public enum StaffKnowledgeMapFixture {
                             json.dump({'ops':[{'op':'set_notes','notes':'Verified wrapped patch ops'}]}, pf)
                         run_cmd(sid, [cached_bin, 'brain', 'map', 'patch', mid_created, '--rev', '1', '--json-file', patch_tmp])
                 emit_plan(sid, [
-                    {'status':'completed','content':'Search workspace & chart Knowledge Map' if is_en else '检索项目并拆解知识地图'}
+                    {'status':'completed','content':'Search workspace & chart Progress Map' if is_en else '检索项目并拆解推进图'}
                 ])
                 chunks = (
-                    ['Knowledge Map is ready. Review the AI vs Human steps and approve below to start continuous execution.']
+                    ['Progress Map is ready. Review the AI vs Human steps and approve below to start continuous execution.']
                     if is_en else
-                    ['已为你拆解知识地图并清晰标出 **⚡ AI 自动执行** 与 **👤 人工决策/验收** 节点。确认下方决策卡并选择智能体后，我将持续自动推进所有 AI 任务。']
+                    ['已为你拆解推进图并清晰标出 **⚡ AI 自动执行** 与 **👤 人工决策/验收** 节点。确认下方决策卡并选择智能体后，我将持续自动推进所有 AI 任务。']
                 )
             elif approve_m or (fmap and fmap.get('execution_approved')):
                 map_id = fmap.get('id')
