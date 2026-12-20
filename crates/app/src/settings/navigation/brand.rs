@@ -28,21 +28,17 @@ pub(super) fn settings_brand_footer(theme: Theme, compact: bool) -> Stateful<Div
                 .border_color(rgba(with_alpha(theme.node_stroke, 0x88)))
                 .bg(rgba(with_alpha(theme.panel_high, 0x78)))
                 .child(
-                    div()
+                    // img 直接承载圆角与 1px 外框，避免父级 border_1 内缩子图并在四角露缝。
+                    img(brand.icon_asset)
                         .id("settings-brand-icon")
                         .debug_selector(|| "settings-brand-icon".to_string())
                         .w(px(icon_size))
                         .h(px(icon_size))
                         .flex_none()
+                        .object_fit(ObjectFit::Cover)
                         .rounded(px(icon_radius))
                         .border_1()
-                        .border_color(rgba(with_alpha(theme.edge_highlight, 0xa8)))
-                        .child(
-                            img(brand.icon_asset)
-                                .size_full()
-                                .object_fit(ObjectFit::Cover)
-                                .rounded(px(icon_radius)),
-                        ),
+                        .border_color(rgba(with_alpha(theme.edge_highlight, 0xa8))),
                 )
                 .child(
                     div()
