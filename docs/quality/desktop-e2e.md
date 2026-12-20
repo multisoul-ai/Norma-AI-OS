@@ -16,6 +16,25 @@ bash scripts/desktop-e2e.sh workspace-lifecycle --repeat 5
 
 旧命令 `scripts/desktop-workspace-e2e.sh` 只转发到 `workspace-lifecycle`。
 
+## 录制验收视频
+
+在选定的场景命令末尾加 `--record`。下面两条分别覆盖历史浏览和删除恢复，均需要当前 Agent 按下节逐张看原图。
+
+```bash
+bash scripts/desktop-e2e.sh staff-wish-history --visual --record
+bash scripts/desktop-e2e.sh staff-wish-lifecycle --visual --record
+```
+
+脚本为每次录制在 `NORMA_E2E_ARTIFACT_ROOT`（默认 `artifacts/desktop-workspace-e2e/`）下新建独立的 `recording.<随机串>/`，避免并行任务共用进程记录。模块和 `--repeat` 内的每次场景运行各有时间戳目录。按终端输出的证据路径查看以下文件。
+
+- `recording.mp4` 使用系统 AVFoundation 实时编码，由控制通道连续采样当前选中的隔离 App 窗口，不录桌面、系统指针或音频。画面按比例居中，底部另留字幕区。青色圆环表示已获回执的鼠标位置，按下时有波纹。
+- `recording.json` 记录成片秒数、实际帧数、编码器忙时跳过的普通帧数、最长采样间隔和各段字幕的起始秒数。目标每秒采样 10 帧，实际帧率随窗口捕获速度变化。等待模型响应及停机重启的空档会被剪掉，性能计时看原始报告。
+- `report.json` 和未标注的原始 PNG 仍是验收依据。场景失败时尽量导出已有片段并保留原失败。无有效连续帧、遗漏实时视觉检查帧或编码失败均不能报告录制成功。早先捕获、稍后才提交核对的历史快照不会被倒插进录像。
+
+场景默认用 `session.step` 标题作字幕。一段内有多个关键动作时，可在操作前调用 `session.videoCaption("按 Esc 关闭归档，回车重新打开")`，下个步骤自动重置。示例见 `test/desktop-e2e/Scenarios/staff/StaffWishHistory.swift`。不用另写录屏脚本、替换定位方式或拼接验收截图。原有自带录像的场景继续输出原片。
+
+交付前检查报告结论，按章节抽看操作前后和片尾，确认字幕、指示位置和窗口比例。仅用隔离夹具，画面和字幕均不会自动脱敏。只分享核对过的视频与必要原图，禁止整包发送含数据库、日志和控制信息的运行目录。
+
 ## 模型直接看图
 
 `bash scripts/desktop-e2e.sh canvas-presentation-layout --visual` 复用同一真实 App 场景，将定位和画面判断交给当前多模态 Agent。此模式不调用 Vision，不需要额外 API Key；隔离启动、真实输入、CLI 回执与数据断言保持。支持名单在各模块 `<模块>Module.swift` 的 `visualScenarioNames`（含 `canvas-presentation-layout`、`settings-theme-consistency`、`workspace-ideas-delete-undo`），未登记的场景明确拒绝，不能静默回退。新增页面场景默认同时提供看图版；OCR 的 Vision/e5rt 故障属 ENV，改跑 `--visual`，不降级 Computer Use。

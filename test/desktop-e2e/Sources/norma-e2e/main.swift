@@ -34,8 +34,9 @@ struct Main {
             }
             exit(code)
         }
-        guard arguments.count == 5, ["run", "visual"].contains(arguments[1]) else {
-            fputs("用法：norma-e2e list [module|scenario]\n      norma-e2e run|visual <scenario> <app-binary> <artifact-root>\n", stderr)
+        let record = arguments.count == 6 && arguments.last == "--record"
+        guard arguments.count == 5 || record, ["run", "visual"].contains(arguments[1]) else {
+            fputs("用法：norma-e2e list [module|scenario]\n      norma-e2e run|visual <scenario> <app-binary> <artifact-root> [--record]\n", stderr)
             exit(2)
         }
         let scenario = arguments[2]
@@ -49,9 +50,13 @@ struct Main {
         do {
             try Preflight.check(appPath: session.appPath, artifactRoot: session.artifactRoot)
             try session.begin()
+            if record { try session.enableRecording() }
             try await ScenarioCatalog.run(scenario, session)
+            try await session.finishRecording()
             try session.finishSuccess()
         } catch {
+            do { try await session.finishRecording() }
+            catch { fputs("录像收尾失败：\(error)\n", stderr) }
             session.finishFailure(error)
             exit((error as? E2EError)?.kind == .env ? 3 : 1)
         }

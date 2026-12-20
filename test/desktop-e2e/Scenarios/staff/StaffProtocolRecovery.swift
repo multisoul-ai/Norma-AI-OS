@@ -34,7 +34,7 @@ public enum StaffProtocolRecovery {
         project = try CanvasProjectFixture.install(dataRoot: dataRoot, workspaceName: "Staff M1")
         try session.launch(language: language)
         guard let output = session.output else { throw E2EError.env("缺少录像目录") }
-        let recording = try StaffRecording(session: session, first: try await session.capturePixels(), url: output.appendingPathComponent("staff-protocol-recovery.mp4"))
+        let recording = try WindowRecording(session: session, first: try await session.capturePixels(), url: output.appendingPathComponent("staff-protocol-recovery.mp4"))
         do {
             try await session.step("原生 OpenCode 问答表单进入真实卡片") {
                 try await session.visualClick("点击 Staff M1 工作空间进入")
