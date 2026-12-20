@@ -82,7 +82,9 @@ pub fn step(phase: WorkerPhase, input: Input) -> (WorkerPhase, Vec<Effect>) {
             (WorkerPhase::Failed(WorkerFailure::Unconfirmed), Vec::new())
         }
         (
-            WorkerPhase::Submitted { .. } | WorkerPhase::Failed(WorkerFailure::Unconfirmed),
+            WorkerPhase::Typed
+            | WorkerPhase::Submitted { .. }
+            | WorkerPhase::Failed(WorkerFailure::Unconfirmed),
             Input::PromptSubmitHook,
         ) => (WorkerPhase::Running, Vec::new()),
         (WorkerPhase::Failed(WorkerFailure::Unconfirmed), Input::Redeliver) => {

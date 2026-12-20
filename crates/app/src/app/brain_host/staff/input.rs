@@ -6,25 +6,77 @@ use brain::DeliveryPhase;
 use norma::protocol::{WorkerFailure, WorkerPhase};
 
 impl MultisoulApp {
-    pub(crate) fn confirm_staff_delivery(&mut self, node: u64) {
+    fn staff_node_is_actively_running(&self, node: u64) -> bool {
+        matches!(
+            self.runtime.agent_task_state(node),
+            Some(
+                runtime::AgentTaskState::Thinking
+                    | runtime::AgentTaskState::RunningTool { .. }
+                    | runtime::AgentTaskState::WaitingApproval { .. }
+                    | runtime::AgentTaskState::WaitingQuestion
+            )
+        )
+    }
+
+    pub(crate) fn sync_staff_runtime_task_state(
+        &mut self,
+        node: u64,
+        to: &runtime::AgentTaskState,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dispatch_id) = self.runtime.staff_dispatch_id(node).map(str::to_owned) else {
+            return;
+        };
+        self.push_brain(BrainEventKind::WorkerAttention {
+            node_id: node,
+            dispatch_id,
+            waiting: matches!(
+                to,
+                runtime::AgentTaskState::WaitingApproval { .. }
+                    | runtime::AgentTaskState::WaitingQuestion
+            ),
+        });
+        match to {
+            runtime::AgentTaskState::Thinking
+            | runtime::AgentTaskState::RunningTool { .. }
+            | runtime::AgentTaskState::WaitingApproval { .. }
+            | runtime::AgentTaskState::WaitingQuestion => {
+                self.confirm_staff_delivery(node, cx);
+            }
+            runtime::AgentTaskState::Done
+            | runtime::AgentTaskState::Ended
+            | runtime::AgentTaskState::Failed { .. } => {
+                self.staff.clocks.remove(&node);
+                self.staff.unconfirmed_nodes.remove(&node);
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn confirm_staff_delivery(&mut self, node: u64, cx: &mut Context<Self>) {
         if let Some(clock) = self.staff.clocks.get(&node) {
             if self.runtime.staff_dispatch_id(node) != Some(clock.dispatch.as_str()) {
                 return;
             }
-            if !matches!(clock.phase, WorkerPhase::Submitted { .. }) {
+            if !matches!(
+                clock.phase,
+                WorkerPhase::Typed | WorkerPhase::Submitted { .. }
+            ) {
                 return;
             }
             let dispatch = clock.dispatch.clone();
             self.staff.clocks.remove(&node);
+            self.staff.unconfirmed_nodes.remove(&node);
             self.note_staff_phase(node, &dispatch, WorkerPhase::Running);
             self.push_brain(BrainEventKind::WorkerDelivery {
                 node_id: node,
-                dispatch_id: dispatch,
+                dispatch_id: dispatch.clone(),
                 phase: DeliveryPhase::Accepted,
             });
+            self.sync_workspace_worker_running(&dispatch, cx);
             return;
         }
-        self.recover_late_delivery(node);
+        self.recover_late_delivery(node, cx);
     }
 
     fn staff_agent_profile(&self, node: u64) -> Option<canvas::AgentProfile> {
@@ -34,9 +86,9 @@ impl MultisoulApp {
         }
     }
 
-    /// 15 秒窗口过后才到的 UserPromptSubmit：卡片其实收到了任务，把「未送达」收回。
-    fn recover_late_delivery(&mut self, node: u64) {
-        let dispatch = self.staff.tasks.values().find_map(|task| {
+    /// 15 秒窗口过后才到的 UserPromptSubmit / Thinking：卡片其实收到了任务，把「未送达」收回。
+    fn recover_late_delivery(&mut self, node: u64, cx: &mut Context<Self>) {
+        let legacy_dispatch = self.staff.tasks.values().find_map(|task| {
             task.workers.iter().find_map(|worker| {
                 (worker.card_id == Some(node)
                     && matches!(
@@ -47,16 +99,23 @@ impl MultisoulApp {
                 .then(|| worker.dispatch_id.clone())
             })
         });
-        let Some(dispatch) = dispatch else {
+        let ws_dispatch = self
+            .staff
+            .unconfirmed_nodes
+            .remove(&node)
+            .then(|| self.runtime.staff_dispatch_id(node).map(str::to_owned))
+            .flatten();
+        let Some(dispatch) = legacy_dispatch.or(ws_dispatch) else {
             return;
         };
         tracing::info!(node, %dispatch, "staff delivery confirmed after timeout; clearing needs-attention");
         self.note_staff_phase(node, &dispatch, WorkerPhase::Running);
         self.push_brain(BrainEventKind::WorkerDelivery {
             node_id: node,
-            dispatch_id: dispatch,
+            dispatch_id: dispatch.clone(),
             phase: DeliveryPhase::Accepted,
         });
+        self.sync_workspace_worker_running(&dispatch, cx);
     }
 
     pub(crate) fn tick_staff_workers(&mut self, now: Instant, cx: &mut Context<Self>) {
@@ -76,6 +135,7 @@ impl MultisoulApp {
         }
         if self.runtime.terminal_has_exited(node) {
             self.staff.clocks.remove(&node);
+            self.staff.unconfirmed_nodes.remove(&node);
             self.staff_worker_failed(node, "staff.worker_failed".to_owned());
             self.sync_workspace_worker_outcome(
                 &clock.dispatch,
@@ -84,6 +144,15 @@ impl MultisoulApp {
                 cx,
             );
             self.notify_staff(cx);
+            return;
+        }
+        // 已写入终端且 Hook 已证明卡片进入运行态（如 Antigravity CLI 在 100ms 延迟前已提交）：直接确认，不补回车也不报超时。
+        if matches!(
+            clock.phase,
+            WorkerPhase::Typed | WorkerPhase::Submitted { .. }
+        ) && self.staff_node_is_actively_running(node)
+        {
+            self.confirm_staff_delivery(node, cx);
             return;
         }
         let elapsed = now.saturating_duration_since(clock.since);
@@ -134,18 +203,14 @@ impl MultisoulApp {
             tracing::warn!(node, dispatch = %clock.dispatch, "staff prompt not confirmed within the window");
             let dispatch_id = clock.dispatch.clone();
             self.staff.clocks.remove(&node);
+            self.staff.unconfirmed_nodes.insert(node);
             self.note_staff_phase(node, &dispatch_id, next);
             self.push_brain(BrainEventKind::WorkerDelivery {
                 node_id: node,
                 dispatch_id: dispatch_id.clone(),
                 phase: DeliveryPhase::NeedsAttention,
             });
-            self.sync_workspace_worker_outcome(
-                &dispatch_id,
-                Outcome::Failed,
-                "staff.worker_needs_attention",
-                cx,
-            );
+            self.sync_workspace_worker_unconfirmed(&dispatch_id, cx);
             self.notify_staff(cx);
             return;
         }
@@ -340,6 +405,7 @@ impl MultisoulApp {
             .map(|worker| worker.phase)
             .unwrap_or(WorkerPhase::Reserved);
         let (phase, _) = step(current, Input::Spawned);
+        self.staff.unconfirmed_nodes.remove(&node);
         self.staff.clocks.insert(
             node,
             DeliveryClock {
@@ -390,3 +456,7 @@ impl MultisoulApp {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/staff_delivery_recovery_tests.rs"]
+mod delivery_recovery_tests;

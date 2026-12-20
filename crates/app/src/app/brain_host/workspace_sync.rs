@@ -3,10 +3,13 @@
 use super::*;
 use brain::knowledge_map::{
     clear_worker_question, mark_worker_failed, mark_worker_finished_pending_review,
-    set_worker_question,
+    recover_unconfirmed_worker, set_worker_question,
 };
 use brain::session_store::{now_ms, segments};
-use norma::protocol::{DecisionRecord, ReplyTrigger, TaskMessage, WorkerOutcome, WorkerPhase};
+use norma::protocol::{
+    DecisionRecord, NodeStatus, NodeWorkerState, ReplyTrigger, TaskMessage, WorkerFailure,
+    WorkerOutcome, WorkerPhase,
+};
 
 fn to_worker_outcome(outcome: Outcome) -> WorkerOutcome {
     match outcome {
@@ -103,6 +106,187 @@ impl MultisoulApp {
             outcome: worker_outcome,
             text: reason.to_owned(),
         };
+        self.append_workspace_worker_message(
+            &ws_id,
+            worker_area_id,
+            msg,
+            updated_meta,
+            changed_maps,
+            cx,
+        );
+        self.start_workspace_staff_turn(ReplyTrigger::Event, cx);
+        cx.notify();
+    }
+
+    /// 15 秒未收到投递确认时仅标记 `Failed(Unconfirmed)` 与 `WorkerNeedsAttention`，不标为终态 `Finished`，
+    /// 保证卡片晚到确认时自动恢复运行，且后续真实 `Done` 完成不会被幂等守卫丢弃。
+    pub(crate) fn sync_workspace_worker_unconfirmed(
+        &mut self,
+        dispatch_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.desktop_host.clone() {
+            let d = dispatch_id.to_owned();
+            cx.defer(move |cx| {
+                let _ = host.update(cx, |host, cx| {
+                    host.sync_workspace_worker_unconfirmed(&d, cx);
+                });
+            });
+            return;
+        }
+        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
+            return;
+        };
+        let mut matched_worker = false;
+        let mut worker_card_id: Option<u64> = None;
+        let mut worker_area_id: Option<String> = None;
+        let mut updated_meta = None;
+        if let Some(meta) = self.staff.ws.session_meta.as_mut() {
+            if let Some(w) = meta
+                .active_workers
+                .iter_mut()
+                .find(|w| w.dispatch_id == dispatch_id)
+            {
+                if matches!(
+                    w.phase,
+                    WorkerPhase::Running
+                        | WorkerPhase::Waiting
+                        | WorkerPhase::Finished(_)
+                        | WorkerPhase::Failed(WorkerFailure::Unconfirmed)
+                ) {
+                    return;
+                }
+                w.phase = WorkerPhase::Failed(WorkerFailure::Unconfirmed);
+                matched_worker = true;
+                worker_card_id = w.card_id;
+                worker_area_id = w.area_id.clone();
+                meta.updated_at_ms = now_ms();
+                updated_meta = Some(meta.clone());
+            }
+        }
+        let mut changed_maps = Vec::new();
+        for map in self.staff.ws.maps.values_mut() {
+            let found = map
+                .nodes
+                .iter()
+                .find(|n| {
+                    n.dispatch_id.as_deref() == Some(dispatch_id)
+                        && n.status == NodeStatus::Running
+                        && n.worker_state == Some(NodeWorkerState::Active)
+                })
+                .map(|n| (n.id.clone(), n.card_ref.clone(), n.area_id.clone()));
+            let Some((node_id, card_ref, area_id)) = found else {
+                continue;
+            };
+            if worker_card_id.is_none() {
+                worker_card_id = card_ref.as_ref().map(|(_, id)| *id);
+            }
+            if worker_area_id.is_none() {
+                worker_area_id = card_ref.map(|(a, _)| a).or(area_id);
+            }
+            if mark_worker_failed(
+                map,
+                &node_id,
+                "staff.worker_needs_attention".to_owned(),
+                now_ms(),
+            )
+            .is_ok()
+            {
+                changed_maps.push(map.clone());
+            }
+        }
+        if !matched_worker && changed_maps.is_empty() {
+            return;
+        }
+        let msg = TaskMessage::WorkerNeedsAttention {
+            node_id: worker_card_id.unwrap_or(0),
+            dispatch_id: dispatch_id.to_owned(),
+        };
+        self.append_workspace_worker_message(
+            &ws_id,
+            worker_area_id,
+            msg,
+            updated_meta,
+            changed_maps,
+            cx,
+        );
+        cx.notify();
+    }
+
+    /// 卡片确认进入运行（含 15 秒窗口后晚到确认）：把 `active_workers` 置为 `Running`，
+    /// 并自动把此前仅因 `staff.worker_needs_attention` 标红的推进图节点恢复为运行中。
+    pub(crate) fn sync_workspace_worker_running(
+        &mut self,
+        dispatch_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.desktop_host.clone() {
+            let d = dispatch_id.to_owned();
+            cx.defer(move |cx| {
+                let _ = host.update(cx, |host, cx| {
+                    host.sync_workspace_worker_running(&d, cx);
+                });
+            });
+            return;
+        }
+        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
+            return;
+        };
+        let mut updated_meta = None;
+        if let Some(meta) = self.staff.ws.session_meta.as_mut() {
+            if let Some(w) = meta
+                .active_workers
+                .iter_mut()
+                .find(|w| w.dispatch_id == dispatch_id)
+            {
+                if !matches!(w.phase, WorkerPhase::Finished(_) | WorkerPhase::Running) {
+                    w.phase = WorkerPhase::Running;
+                    meta.updated_at_ms = now_ms();
+                    updated_meta = Some(meta.clone());
+                }
+            }
+        }
+        let mut changed_maps = Vec::new();
+        for map in self.staff.ws.maps.values_mut() {
+            let Some(node_id) = map
+                .nodes
+                .iter()
+                .find(|n| n.dispatch_id.as_deref() == Some(dispatch_id))
+                .map(|n| n.id.clone())
+            else {
+                continue;
+            };
+            if recover_unconfirmed_worker(map, &node_id, now_ms()).is_some() {
+                changed_maps.push(map.clone());
+            }
+        }
+        if updated_meta.is_none() && changed_maps.is_empty() {
+            return;
+        }
+        if let Some(store) = self.workspace_session_store() {
+            cx.background_executor()
+                .spawn(async move {
+                    if let Some(meta) = updated_meta {
+                        let _ = store.save_session(&meta);
+                    }
+                    for map in changed_maps {
+                        let _ = store.save_map(&ws_id, &map);
+                    }
+                })
+                .detach();
+        }
+        cx.notify();
+    }
+
+    fn append_workspace_worker_message(
+        &mut self,
+        ws_id: &str,
+        worker_area_id: Option<String>,
+        msg: TaskMessage,
+        updated_meta: Option<brain::session_store::StaffSessionMeta>,
+        changed_maps: Vec<norma::protocol::KnowledgeMap>,
+        cx: &mut Context<Self>,
+    ) {
         let optimistic_seq = self
             .staff
             .ws
@@ -131,8 +315,8 @@ impl MultisoulApp {
         self.staff.ws.sync_list_count();
 
         if let Some(store) = self.workspace_session_store() {
-            let bg_ws = ws_id.clone();
-            let bg_area = worker_area_id;
+            let bg_ws = ws_id.to_owned();
+            let ws_check = ws_id.to_owned();
             let work = cx.background_executor().spawn(async move {
                 if let Some(meta) = updated_meta {
                     let _ = store.save_session(&meta);
@@ -140,12 +324,12 @@ impl MultisoulApp {
                 for map in changed_maps {
                     let _ = store.save_map(&bg_ws, &map);
                 }
-                store.append_message(&bg_ws, msg, None, bg_area).ok()
+                store.append_message(&bg_ws, msg, None, worker_area_id).ok()
             });
             cx.spawn(async move |app, cx| {
                 if let Some(record) = work.await {
                     let _ = app.update(cx, |app, cx| {
-                        if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
+                        if app.desktop_workspace.active_id.as_deref() == Some(ws_check.as_str()) {
                             if let Some(slot) = app.staff.ws.messages.get_mut(msg_idx) {
                                 slot.seq = record.seq;
                                 slot.at_ms = record.at_ms;
@@ -160,8 +344,6 @@ impl MultisoulApp {
             })
             .detach();
         }
-        self.start_workspace_staff_turn(ReplyTrigger::Event, cx);
-        cx.notify();
     }
 
     /// Worker 提出/回答问题时同步关联地图节点 `WaitingHitl` 状态（D23）。

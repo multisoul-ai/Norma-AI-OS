@@ -285,16 +285,7 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
         .active_workers
         .iter()
         .filter(|w| {
-            w.card_id.is_some()
-                && !matches!(
-                    w.phase,
-                    norma::protocol::WorkerPhase::Reserved
-                        | norma::protocol::WorkerPhase::Spawning
-                        | norma::protocol::WorkerPhase::Typed
-                        | norma::protocol::WorkerPhase::Submitted { .. }
-                        | norma::protocol::WorkerPhase::Running
-                        | norma::protocol::WorkerPhase::Waiting
-                )
+            w.card_id.is_some() && matches!(w.phase, norma::protocol::WorkerPhase::Finished(_))
         })
         .map(|w| {
             json!({

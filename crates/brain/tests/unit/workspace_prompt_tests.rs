@@ -329,9 +329,20 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
     busy.card_id = Some(102);
     busy.phase = norma::protocol::WorkerPhase::Running;
     busy.area_id = Some("a1".into());
+    let mut unconfirmed = norma::protocol::Worker::new(
+        "antigravity",
+        "Antigravity CLI",
+        "投递待确认",
+        13,
+        "d-unconf",
+    );
+    unconfirmed.card_id = Some(103);
+    unconfirmed.phase =
+        norma::protocol::WorkerPhase::Failed(norma::protocol::WorkerFailure::Unconfirmed);
+    unconfirmed.area_id = Some("a1".into());
 
     let mut meta = sample_meta();
-    meta.active_workers = vec![idle, busy];
+    meta.active_workers = vec![idle, busy, unconfirmed];
     let records = vec![SessionMessageRecord {
         seq: 1,
         at_ms: 120,
@@ -389,5 +400,9 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
     assert!(
         !reusable_ids.contains(&"d-busy"),
         "仍在运行中的 Worker 不得出现在 reusable_workers 避免撞卡，实际：{reusable_ids:?}"
+    );
+    assert!(
+        !reusable_ids.contains(&"d-unconf"),
+        "处于 Unconfirmed 的 Worker 可能仍在运行或待处理，不得出现在 reusable_workers，实际：{reusable_ids:?}"
     );
 }

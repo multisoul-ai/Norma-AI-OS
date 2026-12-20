@@ -338,16 +338,7 @@ impl MultisoulApp {
         let Some(agent) = self.agent_announcement_name(*node_id) else {
             return;
         };
-        if let Some(dispatch_id) = self.runtime.staff_dispatch_id(*node_id) {
-            self.push_brain(BrainEventKind::WorkerAttention {
-                node_id: *node_id,
-                dispatch_id: dispatch_id.to_owned(),
-                waiting: matches!(
-                    to,
-                    AgentTaskState::WaitingApproval { .. } | AgentTaskState::WaitingQuestion
-                ),
-            });
-        }
+        self.sync_staff_runtime_task_state(*node_id, to, cx);
         let outcome = match to {
             AgentTaskState::Done => Outcome::Succeeded,
             AgentTaskState::Ended => Outcome::Interrupted,

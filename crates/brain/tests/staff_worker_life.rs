@@ -103,10 +103,12 @@ fn withdraw_after_prompt_submit_is_ignored() {
     assert_eq!(effects, vec![Effect::Interrupt], "复用的卡只中断，不关闭");
 }
 
-/// 场景：超时之后确认才到，以及用户要求再投一次。
-/// 数据构造：阶段已是 Failed(Unconfirmed)。
-/// 执行过程：PromptSubmitHook，然后从同一阶段走 Redeliver。
-/// 预期结果：晚到确认回到 Running；再投一次回到 Spawning，不保留失败。
+/// 场景：超时之后确认才到、打字后回车前即收到确认（如 Antigravity CLI / 非 bracketed paste），以及用户要求再投一次。
+/// 数据构造：阶段分别为 Failed(Unconfirmed)、Typed、Spawning。
+/// 执行过程：对各阶段喂入 PromptSubmitHook，并对 Unconfirmed 走 Redeliver。
+/// 预期结果：
+///   - 正断言：Unconfirmed 与 Typed 收到 PromptSubmitHook 都进入 Running；Redeliver 回到 Spawning；
+///   - 负断言：尚未打字的 Spawning 收到 PromptSubmitHook 不得误判为 Running。
 #[test]
 fn late_confirmation_and_redelivery_leave_the_timeout() {
     let (running, _) = step(
@@ -120,8 +122,108 @@ fn late_confirmation_and_redelivery_leave_the_timeout() {
     );
     assert_eq!(again, WorkerPhase::Spawning, "再投一次重新等打字");
     assert!(effects.is_empty(), "再投一次先改阶段，打字等下一次静默");
-    let (typed, _) = step(WorkerPhase::Typed, Input::PromptSubmitHook);
-    assert_eq!(typed, WorkerPhase::Typed, "还没回车的钩子不算确认");
+    let (from_typed, effects) = step(WorkerPhase::Typed, Input::PromptSubmitHook);
+    assert_eq!(
+        from_typed,
+        WorkerPhase::Running,
+        "已写入终端的 Typed 阶段若立即收到 UserPromptSubmit（如 Antigravity CLI 在 100ms 回车延迟前已提交）必须立即确认运行"
+    );
+    assert!(effects.is_empty(), "Typed 直接确认后不得再补发多余回车");
+    let (spawning, _) = step(WorkerPhase::Spawning, Input::PromptSubmitHook);
+    assert_eq!(
+        spawning,
+        WorkerPhase::Spawning,
+        "尚未写入 prompt 的 Spawning 阶段不得把旧钩子误算作确认"
+    );
+}
+
+/// 场景：投递超时误标 `staff.worker_needs_attention` 后收到晚到运行确认或直接完成，应自动恢复推进图节点；
+/// 真实执行失败（非 `staff.worker_needs_attention`）不得被误恢复。
+/// 数据构造：2 节点推进图（AI 执行节点 `n1` + 终点 `dest`）。
+/// 执行过程：
+///   1. 将 `n1` 标为 `Failed("staff.worker_needs_attention")`，调用 `recover_unconfirmed_worker`；
+///   2. 再次标为 `Failed("staff.worker_needs_attention")`，直接调用 `mark_worker_finished_pending_review`；
+///   3. 将 `n1` 标为真实失败 `Failed("staff.worker_failed")`，调用 `recover_unconfirmed_worker`。
+///
+/// 预期结果：
+///   - 正断言：步骤 1 恢复为 `Running(Active)` 且清空 `failure_reason`；步骤 2 进入 `Running(FinishedPendingReview)` 且清空 `failure_reason`；
+///   - 负断言：步骤 3 返回 `None`，真实失败状态保持 `Failed` 不被覆盖。
+#[test]
+fn recover_unconfirmed_worker_only_clears_delivery_timeout_failures() {
+    use brain::knowledge_map::{
+        create_map, mark_worker_failed, mark_worker_finished_pending_review,
+        recover_unconfirmed_worker, WorkspaceAreaCatalog,
+    };
+    use norma::protocol::{
+        ChartMapPayload, MapNodeCategory, MapNodeInput, NodeActor, NodeStatus, NodeWorkerState,
+    };
+
+    let catalog = WorkspaceAreaCatalog::from_pairs([("a1", "Norma-AI-OS")]);
+    let (mut map, _) = create_map(
+        "m-rec",
+        "w-rec",
+        ChartMapPayload {
+            area_id: Some("a1".into()),
+            destination_summary: "完成修复".into(),
+            notes: String::new(),
+            nodes: vec![
+                MapNodeInput {
+                    id: "n1".into(),
+                    title: "修复日志".into(),
+                    question_or_goal: "修复设置页日志显示不全".into(),
+                    category: MapNodeCategory::Execution,
+                    actor: NodeActor::Ai,
+                    area_id: Some("a1".into()),
+                    blocked_by: vec![],
+                },
+                MapNodeInput {
+                    id: "dest".into(),
+                    title: "人工验收".into(),
+                    question_or_goal: "确认恢复正常".into(),
+                    category: MapNodeCategory::Destination,
+                    actor: NodeActor::Hitl,
+                    area_id: Some("a1".into()),
+                    blocked_by: vec!["n1".into()],
+                },
+            ],
+        },
+        &catalog,
+        100,
+        None,
+    )
+    .expect("create map");
+
+    mark_worker_failed(&mut map, "n1", "staff.worker_needs_attention".into(), 200)
+        .expect("mark unconfirmed");
+    let rec = recover_unconfirmed_worker(&mut map, "n1", 300);
+    assert!(rec.is_some(), "投递超时的误报节点应能自动恢复为运行中");
+    let n1 = map.nodes.iter().find(|n| n.id == "n1").expect("n1");
+    assert_eq!(n1.status, NodeStatus::Running, "恢复后状态应回到 Running");
+    assert_eq!(
+        n1.worker_state,
+        Some(NodeWorkerState::Active),
+        "恢复后 worker_state 应回到 Active"
+    );
+    assert_eq!(n1.failure_reason, None, "恢复后必须清空误报 failure_reason");
+
+    mark_worker_failed(&mut map, "n1", "staff.worker_needs_attention".into(), 400)
+        .expect("mark unconfirmed again");
+    mark_worker_finished_pending_review(&mut map, "n1", 500)
+        .expect("finish directly from unconfirmed");
+    let n1 = map.nodes.iter().find(|n| n.id == "n1").expect("n1");
+    assert_eq!(n1.status, NodeStatus::Running, "完成后进入待验收运行态");
+    assert_eq!(
+        n1.worker_state,
+        Some(NodeWorkerState::FinishedPendingReview),
+        "直接完成时应进入 FinishedPendingReview"
+    );
+    assert_eq!(n1.failure_reason, None, "完成后必须清空旧的 failure_reason");
+
+    mark_worker_failed(&mut map, "n1", "staff.worker_failed".into(), 600).expect("mark real fail");
+    let blocked = recover_unconfirmed_worker(&mut map, "n1", 700);
+    assert!(blocked.is_none(), "真实执行失败不得被晚到确认恢复覆盖");
+    let n1 = map.nodes.iter().find(|n| n.id == "n1").expect("n1");
+    assert_eq!(n1.status, NodeStatus::Failed, "真实失败节点必须保持 Failed");
 }
 
 /// 场景：进程重启时任务里还有没结束的 Worker。
