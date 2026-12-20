@@ -153,6 +153,14 @@ fn ai_map_mutations_reject_archived_wish_until_restored() {
         .expect("建图");
     store.user_archive_wish("ws", &wish.id).expect("软删除愿望");
 
+    let get_err = store
+        .load_active_map("ws", &map.id)
+        .expect_err("已删愿望不可被 AI 读回推进图");
+    assert_eq!(
+        get_err.code, "wish.not_found",
+        "load_active_map 应返回 wish.not_found"
+    );
+
     let patch_err = store
         .patch_knowledge_map(
             "ws",
@@ -232,6 +240,14 @@ fn ai_map_mutations_reject_archived_wish_until_restored() {
     );
 
     store.user_restore_wish("ws", &wish.id).expect("恢复愿望");
+    assert_eq!(
+        store
+            .load_active_map("ws", &map.id)
+            .expect("恢复后可重新读取推进图")
+            .id,
+        map.id,
+        "恢复后 load_active_map 应返回原推进图"
+    );
     let (patched, _) = store
         .patch_knowledge_map(
             "ws",

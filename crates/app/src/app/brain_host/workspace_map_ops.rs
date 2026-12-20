@@ -117,30 +117,23 @@ impl MultisoulApp {
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
             match op {
-                StaffMapOp::Get { id } => {
-                    let map = store.load_map(&bg_ws, &id).map_err(|e| e.to_string())?;
-                    match map {
-                        Some(map) => {
-                            let metrics = compute_metrics(&map);
-                            Ok::<_, String>((
-                                json!({ "ok": true, "map": map, "metrics": {
-                                    "remaining_count": metrics.remaining_count,
-                                    "done_count": metrics.done_count,
-                                    "fog_count": metrics.fog_count,
-                                    "frontier": metrics.frontier,
-                                    "layers": metrics.layers,
-                                } })
-                                .to_string(),
-                                None,
-                            ))
-                        }
-                        None => Ok((
-                            json!({ "ok": false, "code": "map.not_found", "details": id })
-                                .to_string(),
+                StaffMapOp::Get { id } => match store.load_active_map(&bg_ws, &id) {
+                    Ok(map) => {
+                        let metrics = compute_metrics(&map);
+                        Ok::<_, String>((
+                            json!({ "ok": true, "map": map, "metrics": {
+                                "remaining_count": metrics.remaining_count,
+                                "done_count": metrics.done_count,
+                                "fog_count": metrics.fog_count,
+                                "frontier": metrics.frontier,
+                                "layers": metrics.layers,
+                            } })
+                            .to_string(),
                             None,
-                        )),
+                        ))
                     }
-                }
+                    Err(err) => Ok((err.to_receipt_json().to_string(), None)),
+                },
                 StaffMapOp::Create { wish_id, payload } => {
                     match store.create_knowledge_map_versioned(
                         &bg_ws, &wish_id, payload, &catalog, anchor_seq,

@@ -180,8 +180,10 @@ impl MultisoulApp {
         let changed = self.desktop_workspace.active_id.as_deref() != Some(id);
         self.desktop_workspace.active_id = Some(id.to_string());
         if changed {
+            self.staff.ws.reset_for_workspace(None);
             self.sync_staff_images_slot();
             self.staff.error = None;
+            self.staff.toast = None;
         }
     }
 

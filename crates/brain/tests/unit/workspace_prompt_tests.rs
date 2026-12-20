@@ -428,3 +428,60 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
         "处于 Unconfirmed 的 Worker 可能仍在运行或待处理，不得出现在 reusable_workers，实际：{reusable_ids:?}"
     );
 }
+
+/// 场景：验证已软删除愿望关联推进图的待采用提议不会泄露到幕僚语义状态 JSON，未删愿望提议仍保留。
+/// 数据构造：1 条 `Archived` 愿望（绑定 `m-del`）和 1 条 `Open` 愿望（绑定 `m-live`），各挂 1 条 `StaffProposal`。
+/// 执行过程：调用 `build_workspace_prompt` 并解析 `## 工作空间实时状态` JSON 中的 `active_proposals`。
+/// 预期结果：仅包含 `m-live` 对应提议（id=2），已删愿望提议（id=1）被过滤。
+#[test]
+fn workspace_prompt_hides_proposals_for_archived_wish_maps() {
+    let mut meta = sample_meta();
+    let mk_prop = |id: u64, map_id: &str| -> norma::protocol::StaffProposal {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "agent": "claude", "title": format!("提议 {id}"), "prompt": "go",
+            "why": "why", "approved": false, "map_ref": { "map_id": map_id, "node_id": "n1" }
+        }))
+        .expect("构造提议")
+    };
+    let mk_wish = |id: &str, status: &str, map_id: &str| -> Wish {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "title": id, "owner": "agent", "status": status,
+            "map_id": map_id, "created_at_ms": 1, "updated_at_ms": 2
+        }))
+        .expect("构造愿望")
+    };
+    meta.active_proposals = vec![mk_prop(1, "m-del"), mk_prop(2, "m-live")];
+    let wishes = vec![
+        mk_wish("w-del", "archived", "m-del"),
+        mk_wish("w-live", "open", "m-live"),
+    ];
+    let (prompt, _) = build_workspace_prompt(
+        &WorkspacePromptInput {
+            meta: &meta,
+            projects: &[],
+            wishes: &wishes,
+            maps: &[],
+            focused_map_id: None,
+            recent_records: &[],
+            norma_bin: Path::new("/bin/norma"),
+        },
+        None,
+    );
+    let state_json = prompt
+        .split("## 工作空间实时状态\n")
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .expect("提示词必须包含工作空间实时状态 JSON 行");
+    let state: serde_json::Value = serde_json::from_str(state_json).expect("解析工作空间实时状态");
+    let ids: Vec<u64> = state["active_proposals"]
+        .as_array()
+        .expect("active_proposals 应为数组")
+        .iter()
+        .filter_map(|p| p["id"].as_u64())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![2],
+        "已删除愿望推进图上的旧提议必须从幕僚状态中隐藏"
+    );
+}

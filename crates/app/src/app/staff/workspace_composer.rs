@@ -22,7 +22,14 @@ impl MultisoulApp {
             .ws
             .attached_wish_id
             .as_deref()
-            .and_then(|id| self.staff.ws.wishes.iter().find(|w| w.id == id))
+            .filter(|id| !self.staff.ws.wish_unavailable(id))
+            .and_then(|id| {
+                self.staff
+                    .ws
+                    .wishes
+                    .iter()
+                    .find(|w| w.id == id && w.status != norma::protocol::WishStatus::Archived)
+            })
             .cloned();
         let can_send = super::images::staff_can_send(
             false,
@@ -404,6 +411,8 @@ impl MultisoulApp {
             .as_deref()
             .is_some_and(|id| self.staff.ws.wish_unavailable(id))
         {
+            self.staff.ws.attached_wish_id = None;
+            cx.notify();
             return;
         }
         self.staff.images.clear();

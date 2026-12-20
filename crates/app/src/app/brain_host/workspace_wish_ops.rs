@@ -6,9 +6,28 @@ use brain::session_store::{WishListSnapshot, WishStoreError, WorkspaceSessionSto
 use norma::protocol::{Wish, WishOwner, WishStatus};
 use std::sync::Arc;
 
+fn fallback_on_stale(
+    store: &WorkspaceSessionStore,
+    ws: &str,
+    result: &Result<(Wish, WishListSnapshot), WishStoreError>,
+) -> Option<WishListSnapshot> {
+    matches!(
+        result,
+        Err(WishStoreError::NotFound
+            | WishStoreError::AlreadyDeleted
+            | WishStoreError::NotDeleted
+            | WishStoreError::Changed)
+    )
+    .then(|| store.list_wishes_versioned(ws).ok())
+    .flatten()
+}
+
 enum WishOpOutcome {
     Created(Result<(Wish, WishListSnapshot), WishStoreError>),
-    StatusUpdated(Result<(Wish, WishListSnapshot), WishStoreError>),
+    StatusUpdated {
+        result: Result<(Wish, WishListSnapshot), WishStoreError>,
+        fallback_snapshot: Option<WishListSnapshot>,
+    },
     Deleted {
         result: Result<(Wish, WishListSnapshot), WishStoreError>,
         fallback_snapshot: Option<WishListSnapshot>,
@@ -233,8 +252,10 @@ impl MultisoulApp {
                 | PendingWishOp::Delete { ws_id, .. }
                 | PendingWishOp::Restore { ws_id, .. } => ws_id.clone(),
             };
+            let active_loaded = self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
+                && self.staff.ws.loaded_workspace_id.as_deref() == Some(ws_id.as_str());
             if let PendingWishOp::Delete { confirmed, .. } = &op {
-                if self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
+                if active_loaded
                     && self
                         .staff
                         .ws
@@ -250,8 +271,11 @@ impl MultisoulApp {
                 }
             }
             let Some(store) = self.workspace_session_store() else {
-                self.staff.ws.wish_error = Some(ui::i18n::message("staff.wishes.save_failed", &[]));
-                cx.notify();
+                if active_loaded {
+                    self.staff.ws.wish_error =
+                        Some(ui::i18n::message("staff.wishes.save_failed", &[]));
+                    cx.notify();
+                }
                 continue;
             };
             self.spawn_wish_op(ws_id, store, op, cx);
@@ -267,7 +291,9 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) {
         if let PendingWishOp::Delete { confirmed, .. } = &op {
-            self.staff.ws.deleting_wish_id = Some(confirmed.id.clone());
+            if self.staff.ws.loaded_workspace_id.as_deref() == Some(ws_id.as_str()) {
+                self.staff.ws.deleting_wish_id = Some(confirmed.id.clone());
+            }
         }
         let operation = Arc::new(());
         self.staff.ws.wish_op_running = Some(operation.clone());
@@ -289,9 +315,14 @@ impl MultisoulApp {
                 )),
                 PendingWishOp::SetStatus {
                     wish_id, status, ..
-                } => WishOpOutcome::StatusUpdated(
-                    store.user_set_wish_status(&bg_ws, &wish_id, status),
-                ),
+                } => {
+                    let result = store.user_set_wish_status(&bg_ws, &wish_id, status);
+                    let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
+                    WishOpOutcome::StatusUpdated {
+                        result,
+                        fallback_snapshot,
+                    }
+                }
                 PendingWishOp::Delete {
                     confirmed,
                     prev_visible_order,
@@ -299,16 +330,7 @@ impl MultisoulApp {
                     ..
                 } => {
                     let result = store.user_archive_confirmed_wish(&bg_ws, &confirmed);
-                    let fallback_snapshot = if matches!(
-                        result,
-                        Err(WishStoreError::NotFound
-                            | WishStoreError::AlreadyDeleted
-                            | WishStoreError::Changed)
-                    ) {
-                        store.list_wishes_versioned(&bg_ws).ok()
-                    } else {
-                        None
-                    };
+                    let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
                     WishOpOutcome::Deleted {
                         result,
                         fallback_snapshot,
@@ -318,14 +340,7 @@ impl MultisoulApp {
                 }
                 PendingWishOp::Restore { wish_id, .. } => {
                     let result = store.user_restore_wish(&bg_ws, &wish_id);
-                    let fallback_snapshot = if matches!(
-                        result,
-                        Err(WishStoreError::NotFound | WishStoreError::NotDeleted)
-                    ) {
-                        store.list_wishes_versioned(&bg_ws).ok()
-                    } else {
-                        None
-                    };
+                    let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
                     WishOpOutcome::Restored {
                         result,
                         fallback_snapshot,
@@ -348,7 +363,9 @@ impl MultisoulApp {
                 }
                 app.staff.ws.wish_op_running = None;
                 app.staff.ws.deleting_wish_id = None;
-                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
+                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
+                    && app.staff.ws.loaded_workspace_id.as_deref() == Some(ws_id.as_str())
+                {
                     app.finish_wish_op(outcome, cx);
                 }
                 app.drain_next_wish_op(cx);
@@ -361,25 +378,36 @@ impl MultisoulApp {
     fn finish_wish_op(&mut self, outcome: WishOpOutcome, cx: &mut Context<Self>) {
         match outcome {
             WishOpOutcome::Created(Ok((wish, snap))) => {
+                self.staff.ws.wish_error = None;
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
                 self.staff.ws.focused_wish_id = Some(wish.id);
                 self.staff.ws.focused_map_id = None;
                 self.staff.ws.selected_node_id = None;
-                self.staff.ws.wish_error = None;
             }
             WishOpOutcome::Created(Err(err)) => {
                 tracing::warn!(?err, "创建愿望落盘失败");
                 self.staff.ws.wish_error = Some(ui::i18n::message("staff.wishes.save_failed", &[]));
             }
-            WishOpOutcome::StatusUpdated(Ok((_, snap))) => {
+            WishOpOutcome::StatusUpdated {
+                result: Ok((_, snap)),
+                ..
+            } => {
+                self.staff.ws.wish_error = None;
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
-                self.staff.ws.wish_error = None;
             }
-            WishOpOutcome::StatusUpdated(Err(err)) => {
+            WishOpOutcome::StatusUpdated {
+                result: Err(err),
+                fallback_snapshot,
+            } => {
+                if let Some(snap) = fallback_snapshot {
+                    self.staff
+                        .ws
+                        .apply_wishes_snapshot(snap.wishes, snap.version);
+                }
                 tracing::warn!(?err, "更新愿望状态落盘失败");
                 self.staff.ws.wish_error = Some(ui::i18n::message("staff.wishes.save_failed", &[]));
             }
@@ -389,6 +417,7 @@ impl MultisoulApp {
                 was_effectively_focused,
                 ..
             } => {
+                self.staff.ws.wish_error = None;
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
@@ -398,7 +427,6 @@ impl MultisoulApp {
                     &prev_visible_order,
                     was_effectively_focused,
                 );
-                self.staff.ws.wish_error = None;
                 let text = ui::i18n::message(
                     "staff.wishes.deleted_toast",
                     &[("title", wish.title.clone())],
@@ -415,42 +443,29 @@ impl MultisoulApp {
                         .ws
                         .apply_wishes_snapshot(snap.wishes, snap.version);
                 }
-                match err {
-                    WishStoreError::RunningProtected => {
-                        self.staff.ws.wish_error = Some(ui::i18n::message(
-                            "staff.wishes.delete_blocked_running",
-                            &[],
-                        ));
-                    }
-                    WishStoreError::AlreadyDeleted => {
-                        self.staff.ws.wish_error = None;
-                    }
-                    WishStoreError::NotFound => {
-                        self.staff.ws.wish_error =
-                            Some(ui::i18n::message("staff.wishes.not_found", &[]));
-                    }
-                    WishStoreError::Changed => {
-                        self.staff.ws.wish_error =
-                            Some(ui::i18n::message("staff.wishes.delete_changed", &[]));
-                    }
+                let key = match err {
+                    WishStoreError::RunningProtected => Some("staff.wishes.delete_blocked_running"),
+                    WishStoreError::AlreadyDeleted => None,
+                    WishStoreError::NotFound => Some("staff.wishes.not_found"),
+                    WishStoreError::Changed => Some("staff.wishes.delete_changed"),
                     WishStoreError::InvalidStatus
                     | WishStoreError::NotDeleted
                     | WishStoreError::Io(_) => {
                         tracing::warn!(?err, "删除愿望落盘失败");
-                        self.staff.ws.wish_error =
-                            Some(ui::i18n::message("staff.wishes.delete_failed", &[]));
+                        Some("staff.wishes.delete_failed")
                     }
-                }
+                };
+                self.staff.ws.wish_error = key.map(|k| ui::i18n::message(k, &[]));
             }
             WishOpOutcome::Restored {
                 result: Ok((wish, snap)),
                 ..
             } => {
+                self.staff.ws.wish_error = None;
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
                 self.staff.ws.reconcile_after_wish_restored(&wish);
-                self.staff.ws.wish_error = None;
                 let text =
                     ui::i18n::message("staff.wishes.restored_toast", &[("title", wish.title)]);
                 self.show_staff_wish_toast(text, None, cx);
@@ -464,24 +479,19 @@ impl MultisoulApp {
                         .ws
                         .apply_wishes_snapshot(snap.wishes, snap.version);
                 }
-                match err {
-                    WishStoreError::NotDeleted => {
-                        self.staff.ws.wish_error = None;
-                    }
-                    WishStoreError::NotFound => {
-                        self.staff.ws.wish_error =
-                            Some(ui::i18n::message("staff.wishes.not_found", &[]));
-                    }
+                let key = match err {
+                    WishStoreError::NotDeleted => None,
+                    WishStoreError::NotFound => Some("staff.wishes.not_found"),
                     WishStoreError::RunningProtected
                     | WishStoreError::InvalidStatus
                     | WishStoreError::Changed
                     | WishStoreError::AlreadyDeleted
                     | WishStoreError::Io(_) => {
                         tracing::warn!(?err, "恢复愿望落盘失败");
-                        self.staff.ws.wish_error =
-                            Some(ui::i18n::message("staff.wishes.restore_failed", &[]));
+                        Some("staff.wishes.restore_failed")
                     }
-                }
+                };
+                self.staff.ws.wish_error = key.map(|k| ui::i18n::message(k, &[]));
             }
         }
     }
