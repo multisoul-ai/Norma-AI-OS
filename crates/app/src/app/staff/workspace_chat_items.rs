@@ -3,11 +3,10 @@
 use super::messages::{
     render_workspace_process, render_workspace_user_bubble, staff_byline_with_time, tokens,
 };
-use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
 use crate::app::brain_host::workspace_stream::format_hhmm;
 use brain::session_store::segments::SessionMessageRecord;
-use gpui::{div, prelude::*, px, relative, rgba, AnyElement, ClipboardItem, Div, Stateful, Window};
+use gpui::{div, prelude::*, px, relative, rgba, AnyElement, ClipboardItem, Window};
 use norma::protocol::{ReplyStatus, StaffPart, StaffReply, TaskMessage, WorkerOutcome};
 use runtime::island::bloub::Mood;
 use ui::component::{
@@ -15,7 +14,7 @@ use ui::component::{
     spinner::Spinner,
     Icon, IconName, Sizable, StyledExt,
 };
-use ui::i18n::{format as tf, text as t};
+use ui::i18n::text as t;
 use ui::icons::with_alpha;
 
 struct ReplyRenderMeta {
@@ -313,6 +312,7 @@ impl MultisoulApp {
             .parts
             .iter()
             .rposition(|part| matches!(part, StaffPart::Text(_)));
+        let mut goal_approvals: Vec<(usize, String, String)> = Vec::new();
         for (pos, part) in reply.parts.iter().enumerate() {
             match part {
                 StaffPart::Text(text) => {
@@ -337,9 +337,25 @@ impl MultisoulApp {
                 }
                 StaffPart::MapUpdate(summary) => {
                     stack = stack.child(self.render_map_update_capsule(summary, index, pos, cx));
+                    if summary.api_cmd == "create" {
+                        goal_approvals.push((pos, summary.map_id.clone(), summary.wish_id.clone()));
+                    }
+                }
+                StaffPart::Proposal(proposal_id) => {
+                    stack = stack.children(self.render_workspace_proposal_card(
+                        *proposal_id,
+                        index,
+                        pos,
+                        cx,
+                    ));
                 }
                 _ => {}
             }
+        }
+        // 将建图推进决策卡放在本轮说明文案正下方，与「确认下方决策卡」阅读顺序完全一致。
+        for (pos, map_id, wish_id) in goal_approvals {
+            stack =
+                stack.children(self.render_goal_approval_card(&map_id, &wish_id, index, pos, cx));
         }
 
         let note = match reply.status {
@@ -391,103 +407,12 @@ impl MultisoulApp {
 
         div()
             .w_full()
-            .py(px(10.))
+            .pt(px(10.))
+            .pb(px(22.))
             .flex()
             .justify_center()
             .when(meta.dimmed, |d| d.opacity(0.28))
             .child(stack)
             .into_any_element()
-    }
-
-    fn render_map_update_capsule(
-        &self,
-        summary: &norma::protocol::MapUpdateSummary,
-        index: usize,
-        pos: usize,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = self.staff_theme();
-        let wish_id = summary.wish_id.clone();
-        let map_id = summary.map_id.clone();
-        let changed = summary.node_ids.clone();
-        let cap_id = format!("staff-map-update-capsule-{index}-{pos}");
-        let cap_sel = cap_id.clone();
-        let cap_key = match summary.api_cmd.as_str() {
-            "create" => "staff.chat.map_capsule_create",
-            "expand-fog" => "staff.chat.map_capsule_expand_fog",
-            "set-node-status" => "staff.chat.map_capsule_status",
-            _ => "staff.chat.map_capsule_patch",
-        };
-        let cmd_tag = format!("map {}", summary.api_cmd);
-        let capsule_text = tf(cap_key, &[("rev", summary.rev.to_string())]);
-        div()
-            .id(gpui::SharedString::from(cap_id))
-            .debug_selector(move || cap_sel.clone())
-            .px(px(12.))
-            .py(px(8.))
-            .rounded(px(12.))
-            .bg(rgba(theme.panel_high))
-            .border_1()
-            .border_color(rgba(self.staff_selected_line()))
-            .hover(move |s| s.border_color(rgba(theme.accent)))
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(8.))
-            .on_click(cx.listener(move |app, _, window, cx| {
-                app.staff.ws.focused_wish_id = Some(wish_id.clone());
-                app.staff.ws.focused_map_id = Some(map_id.clone());
-                if let Some(first) = changed.first() {
-                    app.staff.ws.selected_node_id = Some(first.clone());
-                }
-                app.staff.ws.mark_nodes_highlighted(&map_id, &changed);
-                app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
-                app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
-                if f32::from(window.viewport_size().width) < 1180.0 {
-                    app.staff.ws.narrow_drawer_open = true;
-                } else {
-                    app.staff.ws.right_pane_open = true;
-                }
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .child(div().size(px(7.)).rounded_full().bg(rgba(theme.accent)))
-                    .child(
-                        div()
-                            .px(px(6.))
-                            .py(px(1.5))
-                            .rounded(px(5.))
-                            .bg(rgba(self.staff_field()))
-                            .text_size(px(10.5))
-                            .font_medium()
-                            .text_color(rgba(theme.accent))
-                            .child(cmd_tag),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.))
-                            .font_medium()
-                            .text_color(rgba(theme.text_primary))
-                            .child(capsule_text),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.5))
-                    .font_medium()
-                    .text_color(rgba(theme.accent))
-                    .child(format!("{} →", t("staff.chat.view_on_map"))),
-            )
     }
 }

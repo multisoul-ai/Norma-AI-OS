@@ -206,6 +206,9 @@ impl MultisoulApp {
                 (with_alpha(theme.accent_warm, 32), theme.accent_warm)
             }
         };
+        let is_human_node = matches!(node.actor, NodeActor::Hitl | NodeActor::Me)
+            && node.status != NodeStatus::Done
+            && node.status != NodeStatus::Excluded;
         let has_worker = node.dispatch_id.is_some()
             || matches!(node.status, NodeStatus::Running | NodeStatus::WaitingHitl);
         let pet_mood = match node.status {
@@ -262,6 +265,9 @@ impl MultisoulApp {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .when(is_human_node, |inner| {
+                        inner.border_l_2().border_color(rgba(theme.accent_warm))
+                    })
                     .px(px(10. * fs))
                     .py(px(7. * fs))
                     .flex()

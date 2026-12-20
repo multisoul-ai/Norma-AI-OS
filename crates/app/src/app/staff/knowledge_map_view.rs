@@ -32,12 +32,22 @@ impl MultisoulApp {
         let fog = metrics.fog_count;
         let gist_open = self.staff.ws.decisions_gist_open;
         let crit_only = self.staff.ws.critical_path_only;
-        // 6 段堆叠进度条严格互斥计数（不含 Destination 与 Excluded），确保被阻塞灰段始终准确呈现。
+        // 6 段堆叠进度条严格互斥计数（不含 Destination 与 Excluded），同时统计 AI 与人工决策分布。
         let (mut seg_done, mut seg_run, mut seg_hitl, mut seg_ready, mut seg_fog, mut seg_blocked) =
             (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+        let (mut ai_total, mut human_total) = (0usize, 0usize);
         for n in &map.nodes {
-            if n.category == MapNodeCategory::Destination || n.status == NodeStatus::Excluded {
+            if n.status == NodeStatus::Excluded {
                 continue;
+            }
+            if n.category == MapNodeCategory::Destination {
+                human_total += 1;
+                continue;
+            }
+            if n.actor == norma::protocol::NodeActor::Ai {
+                ai_total += 1;
+            } else {
+                human_total += 1;
             }
             if n.status == NodeStatus::Done {
                 seg_done += 1;
@@ -106,6 +116,32 @@ impl MultisoulApp {
                                         "staff.map.rev_badge",
                                         &[("rev", map.revision.to_string())],
                                     )),
+                            )
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded_full()
+                                    .bg(rgba(with_alpha(
+                                        if map.execution_approved {
+                                            theme.success
+                                        } else {
+                                            theme.accent_warm
+                                        },
+                                        26,
+                                    )))
+                                    .text_size(px(10.))
+                                    .font_semibold()
+                                    .text_color(rgba(if map.execution_approved {
+                                        theme.success
+                                    } else {
+                                        theme.accent_warm
+                                    }))
+                                    .child(if map.execution_approved {
+                                        t("staff.map.mode_auto_driving")
+                                    } else {
+                                        t("staff.map.mode_awaiting_approval")
+                                    }),
                             ),
                     )
                     .when(!map.decisions_so_far.is_empty(), |row| {
@@ -237,7 +273,24 @@ impl MultisoulApp {
                                             &[("count", metrics.frontier.len().to_string())],
                                         )),
                                 )
-                            }),
+                            })
+                            .child(
+                                div()
+                                    .px(px(7.))
+                                    .py(px(2.))
+                                    .rounded_full()
+                                    .bg(rgba(self.staff_field()))
+                                    .text_size(px(10.))
+                                    .font_medium()
+                                    .text_color(rgba(theme.text_secondary))
+                                    .child(tf(
+                                        "staff.map.actor_split",
+                                        &[
+                                            ("ai", ai_total.to_string()),
+                                            ("human", human_total.to_string()),
+                                        ],
+                                    )),
+                            ),
                     ),
             )
             // Row 4: 6 段互斥堆叠进度条

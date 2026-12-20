@@ -258,7 +258,8 @@ impl MultisoulApp {
             );
         }
 
-        col.child(self.render_workspace_composer(window, cx))
+        col.children(self.render_hitl_checkpoint_banner(cx))
+            .child(self.render_workspace_composer(window, cx))
     }
 
     fn render_workspace_chat_empty(&self, cx: &mut Context<Self>) -> Div {

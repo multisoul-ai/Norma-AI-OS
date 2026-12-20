@@ -58,7 +58,7 @@ pub(crate) struct WishCompleteConfirm {
     pub running_workers: usize,
 }
 
-/// 知识地图 `Ready`/`Failed` AI 节点轻量直派确认弹窗（SPEC §5.4）。
+/// 知识地图 `Ready`/`Failed` AI 节点派发请求（兼容手动直派、自动续推与单 Worker 复用）。
 #[derive(Clone, Debug)]
 pub(crate) struct NodeDispatchConfirm {
     pub map_id: String,
@@ -68,6 +68,8 @@ pub(crate) struct NodeDispatchConfirm {
     pub agent: String,
     pub model: Option<String>,
     pub prompt: String,
+    pub reuse_worker_dispatch_id: Option<String>,
+    pub autonomous: bool,
 }
 
 /// 后台 `norma present` 到达时的非侵入 Toast（不打断幕僚右栏，点「查看」才切内容抽屉）。
@@ -134,6 +136,8 @@ pub(crate) struct WorkspaceStaffState {
     pub highlighted_message: Option<(u64, Instant)>,
     pub highlighted_nodes: HashMap<(String, String), Instant>,
     pub pending_dispatch_after_load: Vec<NodeDispatchConfirm>,
+    /// 建图推进决策卡或提案卡上用户暂选的智能体类型（key 为 `map_id` 或 `proposal:<id>`）。
+    pub approval_agent_draft: HashMap<String, String>,
 }
 
 impl Default for WorkspaceStaffState {
@@ -195,6 +199,7 @@ impl Default for WorkspaceStaffState {
             highlighted_message: None,
             highlighted_nodes: HashMap::new(),
             pending_dispatch_after_load: Vec::new(),
+            approval_agent_draft: HashMap::new(),
         }
     }
 }
@@ -295,7 +300,11 @@ impl WorkspaceStaffState {
         }
         if target > current {
             self.list_state.splice(current..current, target - current);
-            self.list_state.scroll_to_reveal_item(target - 1);
+            // 用 ListOffset(item_ix = target) 贴底对齐，避免超长回复项被 scroll_to_reveal_item 顶对齐裁切底部决策卡按钮。
+            self.list_state.scroll_to(gpui::ListOffset {
+                item_ix: target,
+                offset_in_item: gpui::px(0.),
+            });
         } else {
             self.list_state.splice(target..current, 0);
         }
@@ -311,7 +320,10 @@ impl WorkspaceStaffState {
         let count = self.list_state.item_count();
         if count > 0 {
             self.list_state.splice((count - 1)..count, 1);
-            self.list_state.scroll_to_reveal_item(count - 1);
+            self.list_state.scroll_to(gpui::ListOffset {
+                item_ix: count,
+                offset_in_item: gpui::px(0.),
+            });
         }
     }
 }

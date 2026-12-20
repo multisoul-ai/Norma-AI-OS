@@ -138,38 +138,90 @@ pub fn staff_read_allowed_in_policy(
     policy: &StaffSandboxPolicy,
     default_workdir: &Path,
 ) -> bool {
-    let Some(object) = raw_input.as_object() else {
-        return false;
-    };
-    if has_command_smuggling(object) {
+    staff_read_allowed_with_locations(raw_input, &Value::Null, policy, default_workdir)
+}
+
+/// 在 `staff_read_allowed_in_policy` 基础上额外校验 ACP `toolCall.locations` 与搜索目录别名字段。
+pub fn staff_read_allowed_with_locations(
+    raw_input: &Value,
+    locations: &Value,
+    policy: &StaffSandboxPolicy,
+    default_workdir: &Path,
+) -> bool {
+    let mut found = false;
+    if let Some(object) = raw_input.as_object() {
+        if has_command_smuggling(object) {
+            return false;
+        }
+        for key in [
+            "file_path",
+            "path",
+            "Path",
+            "filePath",
+            "notebook_path",
+            "SearchPath",
+            "DirectoryPath",
+            "SearchDirectory",
+            "AbsolutePath",
+            "TargetFile",
+            "dir",
+            "directory",
+            "root",
+            "cwd",
+            "workdir",
+            "workingDirectory",
+            "folder",
+            "target_directory",
+            "workspace",
+        ] {
+            let Some(value) = object.get(key) else {
+                continue;
+            };
+            if value.is_null() {
+                continue;
+            }
+            let Some(path) = value.as_str() else {
+                return false;
+            };
+            if !path_allowed_in_roots(path, default_workdir, policy) {
+                return false;
+            }
+            found = true;
+        }
+        for arr_key in ["paths", "files"] {
+            let Some(arr) = object.get(arr_key).and_then(Value::as_array) else {
+                continue;
+            };
+            for item in arr {
+                let Some(path) = item.as_str() else {
+                    return false;
+                };
+                if !path_allowed_in_roots(path, default_workdir, policy) {
+                    return false;
+                }
+                found = true;
+            }
+        }
+    } else if !raw_input.is_null() {
         return false;
     }
-    let mut found = false;
-    for key in [
-        "file_path",
-        "path",
-        "Path",
-        "filePath",
-        "notebook_path",
-        "SearchPath",
-        "DirectoryPath",
-        "SearchDirectory",
-        "AbsolutePath",
-        "TargetFile",
-    ] {
-        let Some(value) = object.get(key) else {
-            continue;
-        };
-        if value.is_null() {
-            continue;
+    if let Some(locs) = locations.as_array() {
+        for loc in locs {
+            let Some(path) = loc.get("path").and_then(Value::as_str) else {
+                continue;
+            };
+            if !path_allowed_in_roots(path, default_workdir, policy) {
+                return false;
+            }
+            found = true;
         }
-        let Some(path) = value.as_str() else {
-            return false;
-        };
-        if !path_allowed_in_roots(path, default_workdir, policy) {
-            return false;
+    }
+    if !found {
+        // 仅当调用方省略 path 且默认工作目录本身就在某个受托项目根内时（单项目或模型切到项目 cwd），才放行默认目录检索。
+        let cwd_str = default_workdir.to_string_lossy();
+        if path_allowed_in_roots(&cwd_str, default_workdir, policy) {
+            return true;
         }
-        found = true;
     }
     found
 }

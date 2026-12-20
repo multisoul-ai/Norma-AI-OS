@@ -267,6 +267,8 @@ impl MultisoulApp {
                     let map_wish = map.wish_id.clone();
                     let map_id = map.id.clone();
                     app.staff.ws.maps.insert(map_id.clone(), map);
+                    // 地图写入后再重测末条高度，确保紧随建图出现的推进决策卡完整滚入可视区域不被底部裁切。
+                    app.staff.ws.remeasure_last_item();
                     if should_auto_focus {
                         app.staff.ws.focused_wish_id = Some(map_wish);
                         app.staff.ws.focused_map_id = Some(map_id);

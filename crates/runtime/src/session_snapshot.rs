@@ -266,7 +266,7 @@ pub(crate) fn build_agent_resume_command(
         ),
         AgentProfile::Codex => {
             let mut command =
-                "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
+                "exec codex -c disable_paste_burst=true -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
                     .to_string();
             if hook_env.is_some() {
                 command.push_str(" --dangerously-bypass-hook-trust");

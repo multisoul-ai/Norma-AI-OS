@@ -222,13 +222,18 @@ impl MultisoulApp {
             node_id: node.id.clone(),
             node_title: node.title.clone(),
             area_id: default_area,
-            agent: "claude".to_owned(),
+            agent: map
+                .default_agent
+                .clone()
+                .unwrap_or_else(|| "claude".to_owned()),
             model: None,
             prompt: if node.question_or_goal.trim().is_empty() {
                 node.title.clone()
             } else {
                 format!("{}\n\n{}", node.title, node.question_or_goal)
             },
+            reuse_worker_dispatch_id: None,
+            autonomous: false,
         };
         Button::new("staff-node-dispatch")
             .debug_selector(|| "staff-node-dispatch".into())

@@ -314,7 +314,7 @@ impl MultisoulApp {
             .areas
             .iter()
             .filter(|a| a.desktop_workspace_id == binding.desktop_workspace_id)
-            .map(|a| a.id.clone())
+            .flat_map(|a| [a.id.clone(), a.display_name.clone()])
             .collect();
         let verdict = authorize_workspace_staff(
             role,
@@ -336,6 +336,7 @@ impl MultisoulApp {
     pub(crate) fn execute_workspace_staff_op(
         &mut self,
         op: BrainOp,
+        window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
         let ws_id = self
@@ -351,7 +352,12 @@ impl MultisoulApp {
                 Ok(gpui::Task::ready(Ok(out)))
             }
             BrainOp::ProjectQuery { kind, area_id } => {
-                let out = self.project_query_json(&ws_id, kind, &area_id, cx);
+                let resolved = self
+                    .workspace_area_catalog()
+                    .resolve(&area_id)
+                    .map(|(id, _)| id)
+                    .unwrap_or(area_id);
+                let out = self.project_query_json(&ws_id, kind, &resolved, cx);
                 Ok(gpui::Task::ready(Ok(out.to_string())))
             }
             BrainOp::Agents => {
@@ -368,6 +374,31 @@ impl MultisoulApp {
             }
             BrainOp::Wish { op } => self.execute_workspace_wish_op(ws_id, op, cx),
             BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, cx),
+            BrainOp::Task { op } => self.execute_workspace_task_op(ws_id, op, window, cx),
+            BrainOp::Propose {
+                agent,
+                title,
+                task,
+                why,
+            } => self.execute_workspace_legacy_propose(ws_id, agent, title, task, why, cx),
+            BrainOp::History {
+                agent,
+                worker,
+                area_id,
+                last,
+                grep,
+            } => self.execute_workspace_history(
+                super::workspace_task_ops::WorkspaceHistoryQuery {
+                    ws_id,
+                    agent: (!agent.trim().is_empty()).then_some(agent),
+                    worker,
+                    area_id,
+                    last,
+                    grep,
+                },
+                cx,
+            ),
+            BrainOp::Report { text, .. } => self.execute_workspace_report(text, cx),
             _ => Err("staff.invalid_source".to_owned()),
         }
     }

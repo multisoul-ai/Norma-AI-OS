@@ -37,6 +37,8 @@ mod workspace_dispatch;
 mod workspace_map_ops;
 pub(crate) mod workspace_staff;
 pub(crate) mod workspace_stream;
+mod workspace_sync;
+mod workspace_task_ops;
 mod workspace_turn;
 pub(crate) mod workspace_user_ops;
 

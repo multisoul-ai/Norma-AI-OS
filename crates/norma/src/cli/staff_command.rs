@@ -26,9 +26,11 @@ enum StaffCommand {
         phase: Phase,
     },
     Propose {
-        /// 兼容旧双位置参数 `<task_id> <agent>`；单会话下可只传 `<agent>`。
-        first: String,
+        /// 兼容旧双位置参数 `<task_id> <agent>`、单位置 `<agent>` 或 `--agent <agent>`。
+        first: Option<String>,
         second: Option<String>,
+        #[arg(long)]
+        agent: Option<String>,
         #[arg(long, value_parser = non_blank_task)]
         title: String,
         #[arg(long, value_parser = non_blank_task)]
@@ -47,9 +49,11 @@ enum StaffCommand {
         replaces: Option<u64>,
     },
     Assign {
-        /// 兼容旧双位置参数 `<task_id> <agent>`；单会话下可只传 `<agent>`。
-        first: String,
+        /// 兼容旧双位置参数 `<task_id> <agent>`、单位置 `<agent>` 或 `--agent <agent>`。
+        first: Option<String>,
         second: Option<String>,
+        #[arg(long)]
+        agent: Option<String>,
         #[arg(long, value_parser = non_blank_task)]
         title: String,
         #[arg(long, value_parser = non_blank_task)]
@@ -98,6 +102,7 @@ impl StaffArgs {
             StaffCommand::Propose {
                 first,
                 second,
+                agent,
                 title,
                 prompt,
                 why,
@@ -107,7 +112,7 @@ impl StaffArgs {
                 node,
                 replaces,
             } => {
-                let (task_id, agent) = split_task_and_agent(first, second);
+                let (task_id, agent) = resolve_task_and_agent(first, second, agent)?;
                 let map_ref = parse_map_ref(map, node)?;
                 StaffOp::Propose {
                     task_id,
@@ -124,6 +129,7 @@ impl StaffArgs {
             StaffCommand::Assign {
                 first,
                 second,
+                agent,
                 title,
                 prompt,
                 why,
@@ -136,7 +142,7 @@ impl StaffArgs {
                 node,
                 replaces,
             } => {
-                let (task_id, agent) = split_task_and_agent(first, second);
+                let (task_id, agent) = resolve_task_and_agent(first, second, agent)?;
                 let map_ref = parse_map_ref(map, node)?;
                 StaffOp::Assign {
                     task_id,
@@ -169,10 +175,18 @@ impl StaffArgs {
     }
 }
 
-fn split_task_and_agent(first: String, second: Option<String>) -> (String, String) {
-    match second {
-        Some(agent) => (first, agent),
-        None => (String::new(), first),
+fn resolve_task_and_agent(
+    first: Option<String>,
+    second: Option<String>,
+    agent_flag: Option<String>,
+) -> Result<(String, String), String> {
+    if let Some(agent) = agent_flag.filter(|a| !a.trim().is_empty()) {
+        return Ok((first.unwrap_or_default(), agent));
+    }
+    match (first, second) {
+        (Some(task_id), Some(agent)) => Ok((task_id, agent)),
+        (Some(agent), None) => Ok((String::new(), agent)),
+        (None, _) => Err("必须指定执行智能体（位置参数 <agent> 或 --agent <agent>）".to_owned()),
     }
 }
 

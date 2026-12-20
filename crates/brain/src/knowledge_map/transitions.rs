@@ -111,8 +111,8 @@ pub fn expand_fog(
         if input.blocked_by.is_empty() {
             input.blocked_by = fog_prereqs.clone();
         }
-        let area_id = input.area_id.clone().or_else(|| fog_area.clone());
-        let snapshot = resolve_area_snapshot(area_id.as_deref(), catalog)?;
+        let raw_area = input.area_id.clone().or_else(|| fog_area.clone());
+        let (area_id, snapshot) = resolve_area_snapshot(raw_area.as_deref(), catalog)?;
         new_nodes.push(build_node(input, area_id, snapshot, anchor_seq));
     }
 

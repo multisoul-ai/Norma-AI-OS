@@ -7,7 +7,24 @@ use crate::protocol::{
 };
 use clap::{Args, Subcommand, ValueEnum};
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use std::path::PathBuf;
+
+/// 同时接受裸数组 `[...]` 与对象包装 `{"ops":[...]}` / `{"operations":[...]}`，避免模型首调 `map patch` 因外层包装报错。
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PatchOpsInput {
+    Bare(Vec<MapPatchOp>),
+    Wrapped {
+        #[serde(alias = "operations")]
+        ops: Vec<MapPatchOp>,
+    },
+}
+
+const CREATE_SCHEMA_HINT: &str = r#"期望 JSON：{"destination_summary":"目标","notes":"","nodes":[{"id":"n1","title":"标题","question_or_goal":"说明","category":"research|grilling|prototype|execution|fog|destination","actor":"ai|hitl|me","area_id":"可选","blocked_by":[]}]}"#;
+const PATCH_SCHEMA_HINT: &str = r#"期望 JSON 数组或 {"ops":[...]}，元素为 {"op":"upsert_node","node":{...}} | {"op":"set_edges","node_id":"...","blocked_by":[...]} | {"op":"set_destination","summary":"..."} | {"op":"set_notes","notes":"..."} | {"op":"remove_draft_node","node_id":"..."} | {"op":"update_summary","node_id":"...","summary":"..."}"#;
+const EXPAND_SCHEMA_HINT: &str =
+    r#"期望 JSON：{"nodes":[...],"exit_node_ids":["..."],"resolution_summary":"..."}"#;
 
 /// 限制单次 JSON 载荷文件最大 256 KiB，防止误读大文件或撑爆内存。
 pub const MAX_MAP_JSON_FILE_BYTES: u64 = 256 * 1024;
@@ -104,6 +121,7 @@ struct JsonInput {
     json: Option<String>,
     #[arg(
         long = "json-file",
+        alias = "ops-file",
         conflicts_with = "json",
         required_unless_present = "json"
     )]
@@ -169,14 +187,16 @@ impl MapArgs {
         match self.command {
             MapCommand::Get { id } => Ok(StaffMapOp::Get { id }),
             MapCommand::Create { wish, input } => {
-                let payload: ChartMapPayload = load_json_input(&input)?;
+                let payload: ChartMapPayload = load_json_input(&input, CREATE_SCHEMA_HINT)?;
                 Ok(StaffMapOp::Create {
                     wish_id: wish,
                     payload,
                 })
             }
             MapCommand::Patch { map_id, rev, input } => {
-                let ops: Vec<MapPatchOp> = load_json_input(&input)?;
+                let ops = match load_json_input::<PatchOpsInput>(&input, PATCH_SCHEMA_HINT)? {
+                    PatchOpsInput::Bare(ops) | PatchOpsInput::Wrapped { ops } => ops,
+                };
                 Ok(StaffMapOp::Patch {
                     map_id,
                     expected_revision: rev,
@@ -189,7 +209,7 @@ impl MapArgs {
                 fog,
                 input,
             } => {
-                let payload: ExpandFogPayload = load_json_input(&input)?;
+                let payload: ExpandFogPayload = load_json_input(&input, EXPAND_SCHEMA_HINT)?;
                 Ok(StaffMapOp::ExpandFog {
                     map_id,
                     expected_revision: rev,
@@ -241,9 +261,10 @@ fn normalize_project_arg(project: Option<String>) -> Option<String> {
 }
 
 /// 读取 `--json` 或 `--json-file`（仅允许当前目录内的 `.tmp-*.json` 且 ≤256 KiB，读完立即清理）。
-fn load_json_input<T: DeserializeOwned>(input: &JsonInput) -> Result<T, String> {
+fn load_json_input<T: DeserializeOwned>(input: &JsonInput, hint: &str) -> Result<T, String> {
     if let Some(raw) = &input.json {
-        return serde_json::from_str(raw).map_err(|error| format!("无效的地图 JSON：{error}"));
+        return serde_json::from_str(raw)
+            .map_err(|error| format!("无效的地图 JSON：{error}。{hint}"));
     }
     let path = input
         .json_file
@@ -279,5 +300,5 @@ fn load_json_input<T: DeserializeOwned>(input: &JsonInput) -> Result<T, String> 
     let content = std::fs::read_to_string(&canonical)
         .map_err(|error| format!("读取载荷文件失败：{error}"))?;
     let _ = std::fs::remove_file(&canonical);
-    serde_json::from_str(&content).map_err(|error| format!("无效的地图 JSON：{error}"))
+    serde_json::from_str(&content).map_err(|error| format!("无效的地图 JSON：{error}。{hint}"))
 }

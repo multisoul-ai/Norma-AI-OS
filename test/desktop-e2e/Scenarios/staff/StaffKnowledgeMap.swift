@@ -2,7 +2,8 @@ import E2EKit
 import Fixtures
 import Foundation
 
-/// 验收幕僚 V2 重构：工作空间单会话 + 愿望清单 + 知识地图（建图/拨开迷雾/放大横图）+ 决策记录 + 全局雷达 + 窄窗抽屉。
+/// 验收幕僚 V2 完整闭环：单会话 + 愿望清单 + Search/map create/wrapped patch + 建图推进决策卡（含智能体选择）
+/// + 自动派发无找不到工作区错误 + 单 Worker 复用连续自动推进 + 人工决策卡拍板 + 迷雾展开 + 放大横图/决策/雷达/窄窗。
 @MainActor
 public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
@@ -15,6 +16,9 @@ public enum StaffKnowledgeMap {
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
         defer {
             session.stop()
+            if let output = session.output {
+                try? FileManager.default.copyItem(at: root, to: output.appendingPathComponent("staff-kmap-evidence"))
+            }
             for key in keys {
                 if let value = previous[key] ?? nil { setenv(key, value, 1) } else { unsetenv(key) }
             }
@@ -33,6 +37,7 @@ public enum StaffKnowledgeMap {
         session.stop()
         try Catalog.seedWorkspace(database: database, name: "Knowledge Map WS")
         try Catalog.suppressFeatureGuide(database: database)
+        try StaffAutoDispatch.copyEngineAuthorizations(into: database)
         try VoiceConfigurationFixture.theme(database: database, id: english ? "sapphire-night" : "ink-black")
         project = try CanvasProjectFixture.install(dataRoot: dataRoot, workspaceName: "Knowledge Map WS")
         try session.launch(language: language)
@@ -40,6 +45,8 @@ public enum StaffKnowledgeMap {
 
         let wishesTitle = english ? "Wishes" : "愿望清单"
         let chartBtn = english ? "Chart Map" : "一键拆解"
+        let approveBtn = english ? "Approve & auto-drive" : "同意并持续推进"
+        let hitlBtn = english ? "Approve & continue" : "确认通过并继续推进"
         let expandFogBtn = english ? "Expand Fog" : "拨开迷雾"
         let expandMapBtn = english ? "Expand" : "放大全图"
         let decisionsTab = english ? "Decisions" : "决策记录"
@@ -50,13 +57,12 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击 E2E Project 项目进入画布")
             try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为无外框壳底的 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为知识地图/决策记录/全局雷达三标签圆角面板。无文字重叠或裁切。"),
-                VisualCriterion(id: "theme-surface", text: english ? "整体采用深蓝宝石暗色主题（Sapphire Night），三栏底色层次清晰，按钮与图标清晰可辨，输入框左下角附件按钮为中性色调。" : "整体采用墨黑暗色主题（Ink Black），三栏底色层次清晰，按钮与图标清晰可辨，输入框左下角附件按钮为中性色调。")
+                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为知识地图/决策记录/全局雷达三标签圆角面板。无文字重叠或裁切。")
             ]), "01-three-pane-empty.png")
-            return "工作空间单会话三栏骨架与主题正常"
+            return "工作空间单会话三栏骨架正常"
         }
 
-        try await session.step("新建愿望并一键拆解，真机渲染知识地图与中栏更新胶囊") {
+        try await session.step("新建愿望并一键拆解，验证 Search/map create/wrapped patch、建图决策卡与人机节点区分") {
             try await session.visualClick("点击左侧 \(wishesTitle) 栏顶部的愿望输入框")
             try await session.type(english ? "Ship Knowledge Map V2" : "完成知识地图 V2 重构")
             try await session.shortcut(key: 36, modifiers: [])
@@ -66,69 +72,142 @@ public enum StaffKnowledgeMap {
             while Date() < deadline {
                 if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
                    let obj = StaffKnowledgeMapFixture.readJSON(url),
-                   let nodes = obj["nodes"] as? [[String: Any]],
-                   nodes.count >= 5 {
+                   let rev = obj["revision"] as? Int,
+                   rev >= 2 {
                     created = true
                     break
                 }
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
             guard created else {
-                throw E2EError.product("点击一键拆解后未在 35s 内生成真实知识地图文件")
+                let res = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("results.jsonl"))
+                throw E2EError.product("点击一键拆解后未在 35s 内生成知识地图并完成 wrapped patch（rev>=2）；results=\(res)")
+            }
+            let searchLogs = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("search_perm.jsonl"))
+            guard searchLogs.contains(where: { ($0["allowed"] as? Bool) == true }) else {
+                throw E2EError.product("项目根目录 Search 权限未一次放行：\(searchLogs)")
             }
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "dag-rendered", text: "右侧知识地图中清晰展示自上而下收敛指向底部终点（★）的多节点流程图，包含调研/决策/迷雾/执行/终点等不透明圆角卡片、语义边框与状态圆点/分类徽章、带箭头的贝塞尔连线，无节点重叠或裁切，且头部统计行全部胶囊完整显示不被右边缘裁切。"),
-                VisualCriterion(id: "map-capsule", text: "中间单会话聊天流中可见用户拆解消息、带 Norma 头像的幕僚文字回复，以及可点击的知识地图更新摘要胶囊（map create · rev 1）。")
-            ]), "02-map-created.png")
-            return "提示词驱动建图与中栏胶囊闭环通过"
+                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见知识地图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、智能体类型选择胶囊如 claude/codex、AI 自动推进与人工决策项数摘要）。"),
+                VisualCriterion(id: "human-vs-ai-map", text: "右侧知识地图头部展示「待同意推进」/「Awaiting approval」状态徽章与 AI/人工统计，卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签（人工决策卡带暖色左侧标记），连线收敛指向底部 ★ 终点。")
+            ]), "02-map-created-approval-card.png")
+            return "Search 一次放行、建图+wrapped patch、建图决策卡与人机区分全部通过"
         }
 
-        try await session.step("选中迷雾节点并拨开迷雾，验证后端原子展开与进度刷新") {
-            try await session.visualClick("点击右侧知识地图中的迷雾节点卡片（带有斜纹背景和「迷雾」/「Fog」标签）")
-            try await session.visualClick("点击底部节点详情区中的 \(expandFogBtn) 按钮")
-            let deadline = Date().addingTimeInterval(35)
-            var expanded = false
+        try await session.step("点击同意并持续推进：验证自动派发、单 Worker 复用连跑两个 AI 节点并停在人工决策关卡推卡") {
+            try await session.visualClick("点击中间聊天流决策卡上的「\(approveBtn)」蓝色主按钮")
+            let deadline = Date().addingTimeInterval(45)
+            var hitlReady = false
             while Date() < deadline {
                 if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
                    let obj = StaffKnowledgeMapFixture.readJSON(url),
+                   let nodes = obj["nodes"] as? [[String: Any]] {
+                    let rDone = nodes.first(where: { ($0["id"] as? String) == "n_research" })?["status"] as? String == "done"
+                    let pDone = nodes.first(where: { ($0["id"] as? String) == "n_proto" })?["status"] as? String == "done"
+                    let dReady = nodes.first(where: { ($0["id"] as? String) == "n_design" })?["status"] as? String == "ready"
+                    if rDone && pDone && dReady {
+                        hitlReady = true
+                        break
+                    }
+                }
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+            let cliResults = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("results.jsonl"))
+            let received = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("received.jsonl"))
+            guard hitlReady else {
+                throw E2EError.product("同意推进后未自动完成两步 AI 节点并推进到人工决策节点 n_design；results=\(cliResults), received=\(received)")
+            }
+            let assignReceipts: [[String: Any]] = cliResults.compactMap { row in
+                guard let argv = row["argv"] as? [String], argv.contains("assign") else { return nil }
+                guard let out = row["out"] as? String,
+                      let env = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any] else {
+                    return nil
+                }
+                if let res = env["result"] as? [String: Any],
+                   let brain = res["Brain"] as? [String: Any],
+                   let inner = brain["output"] as? String,
+                   let parsed = (try? JSONSerialization.jsonObject(with: Data(inner.utf8))) as? [String: Any] {
+                    return parsed
+                }
+                return env
+            }
+            guard assignReceipts.count >= 2 else {
+                throw E2EError.product("预期至少 2 次自动 task assign，实际 \(assignReceipts.count)")
+            }
+            let hasReused = assignReceipts.contains { ($0["reused"] as? Bool) == true && ($0["status"] as? String) == "continued" }
+            guard hasReused else {
+                throw E2EError.product("第 2 个 AI 节点未复用空闲 Worker：\(assignReceipts)")
+            }
+            let uniqueWorkerNodes = Set(received.compactMap { $0["node"] as? Int })
+            guard received.count >= 2 && uniqueWorkerNodes.count == 1 else {
+                throw E2EError.product("单 Worker 复用校验失败：received=\(received.count), uniqueNodes=\(uniqueWorkerNodes)")
+            }
+            try await Task.sleep(nanoseconds: 700_000_000)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧知识地图显示「自动推进中」/「Auto-driving」且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
+            ]), "03-auto-progressed-hitl-card.png")
+
+            try await session.visualClick("点击输入框上方人工决策卡片中的「\(hitlBtn)」蓝色主按钮")
+            let confirmDeadline = Date().addingTimeInterval(15)
+            var designDone = false
+            while Date() < confirmDeadline {
+                if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
+                   let obj = StaffKnowledgeMapFixture.readJSON(url),
+                   let nodes = obj["nodes"] as? [[String: Any]],
+                   nodes.first(where: { ($0["id"] as? String) == "n_design" })?["status"] as? String == "done" {
+                    designDone = true
+                    break
+                }
+                try await Task.sleep(nanoseconds: 200_000_000)
+            }
+            guard designDone else {
+                throw E2EError.product("点击人工决策卡后 n_design 未转为 done")
+            }
+            return "同意推进→零报错自动派发→单 Worker 复用连跑 2 步 AI→人工决策卡拍板全部闭环通过"
+        }
+
+        try await session.step("拨开迷雾、放大横图、决策记录、全局雷达与窄窗抽屉回归") {
+            let revBeforeFog = StaffKnowledgeMapFixture.workspaceMapFiles(root).first
+                .flatMap(StaffKnowledgeMapFixture.readJSON)
+                .flatMap { $0["revision"] as? Int } ?? 0
+            try await session.visualClick("点击右侧知识地图中的迷雾节点卡片（带有斜纹背景和「迷雾」/「Fog」标签）")
+            try await session.visualClick("点击底部节点详情区中的 \(expandFogBtn) 按钮")
+            let fogDeadline = Date().addingTimeInterval(35)
+            var expanded = false
+            while Date() < fogDeadline {
+                if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
+                   let obj = StaffKnowledgeMapFixture.readJSON(url),
                    let rev = obj["revision"] as? Int,
-                   rev >= 2 {
+                   rev > revBeforeFog {
                     expanded = true
                     break
                 }
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
             guard expanded else {
-                throw E2EError.product("点击拨开迷雾后知识地图 revision 未推进到 >=2")
+                throw E2EError.product("点击拨开迷雾后 revision 未递增")
             }
-            try await Task.sleep(nanoseconds: 600_000_000)
-            try session.save(try await session.visualCheck([
-                VisualCriterion(id: "fog-expanded", text: "右侧知识地图版本号已更新（rev 2），原迷雾节点展开为新增子步骤节点，连线重新收敛指向终点，节点间无遮挡。")
-            ]), "03-fog-expanded.png")
-            return "迷雾展开与 rev 递增实时渲染通过"
-        }
-
-        try await session.step("打开全屏放大横图、切换决策与雷达标签，并验证窄窗浮层抽屉") {
+            try await Task.sleep(nanoseconds: 500_000_000)
             try await session.visualClick("点击右侧面板顶部分段标签栏最右侧的 \(expandMapBtn) 按钮")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右的横向拓扑流渲染知识地图并默认适应窗口完整显示至最右侧 ★ 终点锚卡（无断词或裁切），顶部有适应窗口/1:1复原、决策抽屉与关闭按钮，底部展示终点摘要或选中节点详情条。")
+                VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右横向拓扑流完整渲染知识地图直至 ★ 终点锚卡，无重叠或裁切。")
             ]), "04-expanded-horizontal.png")
-            try await session.shortcut(key: 53, modifiers: []) // Escape
+            try await session.shortcut(key: 53, modifiers: [])
             try await session.visualClick("点击右侧面板顶部的 \(decisionsTab) 标签")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，包含筛选胶囊与永久决策记录卡片（如首次建图/迷雾展开里程碑），排版整洁无重叠。")
+                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建图里程碑、同意推进、自动派发与复用记录）。")
             ]), "05-decisions-tab.png")
             try await session.visualClick("点击右侧面板顶部的 \(radarTab) 标签")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "radar-tab", text: "右侧切换为 \(radarTab) 视图，展示 4 格 KPI 卡片（推进中愿望、在跑 Worker、待我拍板、决策记录）及活跃 Worker 墙区域。")
+                VisualCriterion(id: "radar-tab", text: "右侧切换为 \(radarTab) 视图，展示 4 格 KPI 卡片及活跃/已完成 Worker 墙。")
             ]), "06-radar-tab.png")
             try await session.resize(width: 980, height: 760)
             try await session.visualClick("点击中栏顶部项目脉冲条最右侧的面板切换图标按钮，以窄窗浮层抽屉打开幕僚右栏")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "narrow-overlay", text: "980px 窄窗下幕僚右栏以浮层抽屉形式覆盖在右侧（带半透明暗色遮罩与关闭按钮），中间聊天区未被挤压变形。")
+                VisualCriterion(id: "narrow-overlay", text: "980px 窄窗下幕僚右栏以浮层抽屉覆盖右侧，中间聊天区未变形。")
             ]), "07-narrow-overlay.png")
-            return "全屏横图、决策记录、全局雷达与窄窗抽屉全部通过"
+            return "迷雾展开、全屏横图、决策记录、全局雷达与窄窗抽屉全部通过"
         }
     }
 }

@@ -20,7 +20,8 @@ fn intent_wish_id(intent: Option<&MessageIntent>) -> Option<String> {
     match intent? {
         MessageIntent::ChartMap { wish_id }
         | MessageIntent::ExpandFog { wish_id, .. }
-        | MessageIntent::AttachWish { wish_id } => Some(wish_id.clone()),
+        | MessageIntent::AttachWish { wish_id }
+        | MessageIntent::ApproveMap { wish_id, .. } => Some(wish_id.clone()),
     }
 }
 

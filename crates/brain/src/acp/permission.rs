@@ -1,7 +1,7 @@
 //! 主会话和审批会话的权限请求直接放行。幕僚会话按 `StaffSandboxPolicy` 校验；摘要会话全拒绝。
 use super::staff_shell::{
-    staff_command_allowed_in_policy, staff_read_allowed_in_policy, staff_write_allowed_in_policy,
-    StaffSandboxPolicy,
+    staff_command_allowed_in_policy, staff_read_allowed_with_locations,
+    staff_write_allowed_in_policy, StaffSandboxPolicy,
 };
 use super::{
     client::AcpError,
@@ -55,12 +55,15 @@ pub(super) fn answer(
         .as_str()
         .or(call["kind"].as_str())
         .unwrap_or("tool");
+    let tool_kind = call["kind"].as_str().unwrap_or_default();
     let single_use_staff =
         staff.is_some() && matches!(backend, BackendKind::Codex | BackendKind::Antigravity);
     let allowed = if deny_all {
         false
     } else {
-        staff.is_none_or(|policy| staff_allows(tool, raw, policy, cwd))
+        staff.is_none_or(|policy| {
+            staff_allows(tool, tool_kind, raw, &call["locations"], policy, cwd)
+        })
     };
     let allow_kinds: &[&str] = if single_use_staff {
         &["allow_once"]
@@ -108,12 +111,19 @@ pub(super) fn answer(
         .map_err(|_| AcpError::Closed)
 }
 
-fn staff_allows(tool: &str, raw: &Value, policy: &StaffSandboxPolicy, cwd: &Path) -> bool {
+fn staff_allows(
+    tool: &str,
+    kind: &str,
+    raw: &Value,
+    locations: &Value,
+    policy: &StaffSandboxPolicy,
+    cwd: &Path,
+) -> bool {
     if is_shell(tool) {
         return staff_command_allowed_in_policy(raw, policy, cwd);
     }
-    if is_read(tool) {
-        return staff_read_allowed_in_policy(raw, policy, cwd);
+    if is_read(tool) || matches!(kind.to_ascii_lowercase().as_str(), "read" | "search") {
+        return staff_read_allowed_with_locations(raw, locations, policy, cwd);
     }
     if is_write(tool) {
         return staff_write_allowed_in_policy(raw, policy, cwd);
@@ -136,6 +146,14 @@ fn is_read(tool: &str) -> bool {
             | "read_file"
             | "glob"
             | "grep"
+            | "search"
+            | "find"
+            | "list"
+            | "search_files"
+            | "file_search"
+            | "code_search"
+            | "glob_files"
+            | "grep_files"
             | "find_by_name"
             | "grep_search"
             | "list_dir"

@@ -181,7 +181,8 @@ fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
     }
     for rec in input.recent_records.iter().rev() {
         match &rec.intent {
-            Some(MessageIntent::ExpandFog { map_id, .. }) => return Some(map_id.clone()),
+            Some(MessageIntent::ExpandFog { map_id, .. })
+            | Some(MessageIntent::ApproveMap { map_id, .. }) => return Some(map_id.clone()),
             Some(MessageIntent::ChartMap { wish_id })
             | Some(MessageIntent::AttachWish { wish_id }) => {
                 if let Some(map_id) = input
@@ -258,6 +259,8 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
                         "area_id": wish.area_id,
                         "map_id": map.id,
                         "map_rev": map.revision,
+                        "execution_approved": map.execution_approved,
+                        "default_agent": map.default_agent,
                         "destination_summary": map.destination_summary,
                         "remaining_count": metrics.remaining_count,
                         "frontier_nodes": frontier,
@@ -277,6 +280,33 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
         })
         .collect();
     let focused_map = focused_map_id.and_then(|id| input.maps.iter().find(|m| m.id == id));
+    let reusable_workers: Vec<Value> = input
+        .meta
+        .active_workers
+        .iter()
+        .filter(|w| w.card_id.is_some())
+        .map(|w| {
+            let busy = matches!(
+                w.phase,
+                norma::protocol::WorkerPhase::Reserved
+                    | norma::protocol::WorkerPhase::Spawning
+                    | norma::protocol::WorkerPhase::Typed
+                    | norma::protocol::WorkerPhase::Submitted { .. }
+                    | norma::protocol::WorkerPhase::Running
+                    | norma::protocol::WorkerPhase::Waiting
+            );
+            json!({
+                "dispatch_id": w.dispatch_id,
+                "card_id": w.card_id,
+                "area_id": w.area_id,
+                "project_name": w.project_name_snapshot,
+                "agent": w.agent,
+                "engine": w.engine,
+                "busy": busy,
+                "map_ref": w.map_ref,
+            })
+        })
+        .collect();
     json!({
         "desktop_workspace_id": input.meta.desktop_workspace_id,
         "workspace_projects": input.projects,
@@ -284,6 +314,7 @@ fn semantic_state_json(input: &WorkspacePromptInput<'_>, focused_map_id: Option<
         "focused_map": focused_map,
         "active_proposals": input.meta.active_proposals,
         "active_workers": input.meta.active_workers,
+        "reusable_workers": reusable_workers,
         "active_questions": input.meta.active_questions,
         "policy_overrides": input.meta.policy_overrides,
     })
@@ -367,6 +398,19 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
         MessageIntent::AttachWish { wish_id } => Some(format!(
             "## 本轮关联愿望\n用户附带了愿望 `{wish_id}`，请结合其现有进度与地图上下文回复并在必要时更新地图。"
         )),
+        MessageIntent::ApproveMap {
+            wish_id,
+            map_id,
+            default_agent,
+        } => {
+            let agent_hint = default_agent
+                .as_deref()
+                .map(|a| format!("，默认执行智能体为 `{a}`"))
+                .unwrap_or_default();
+            Some(format!(
+                "## 本轮操作意图（ApproveMap）\n用户已同意按知识地图 `{map_id}`（愿望 `{wish_id}`）持续自动推进整个目标{agent_hint}。请立即推进所有就绪的 `actor=ai` 前沿节点（直接 `task assign` 关联 `--map {map_id} --node <node_id>`，优先复用空闲 `reusable_workers` 或在多节点可并行时并行派发），AI 节点不必逐步询问；仅在遇到 `actor=hitl`/`me` 或终点验收关卡时停下请用户决策。"
+            ))
+        }
     }
 }
 

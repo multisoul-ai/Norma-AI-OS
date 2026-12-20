@@ -277,3 +277,103 @@ fn full_prompt_does_not_leak_previous_turn_intent() {
         "上一轮已完成回复前的旧意图不得泄漏到后续自由对话"
     );
 }
+
+/// 场景：用户同意推进知识地图后，语义快照与提示词必须暴露 `execution_approved`、`default_agent`、`ApproveMap` 意图以及空闲可复用 Worker 列表。
+/// 数据构造：已授权地图（`execution_approved = true, default_agent = Some("codex")`）、1 个已完成空闲 Worker（`d-idle`）与 1 个运行中 Worker（`d-busy`），外加 `MessageIntent::ApproveMap`。
+/// 执行过程：调用 `build_workspace_prompt` 生成全量提示词并检查字段。
+/// 预期结果：正断言含 `ApproveMap`、`execution_approved:true`、`default_agent:"codex"`、`d-idle`；负断言运行中的 `d-busy` 不出现在 `reusable_workers`。
+#[test]
+fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
+    let catalog = WorkspaceAreaCatalog::from_pairs([("a1", "demo")]);
+    let (mut map, _) = create_map(
+        "m-auto",
+        "w-auto",
+        ChartMapPayload {
+            area_id: Some("a1".into()),
+            destination_summary: "交付完整功能".into(),
+            notes: String::new(),
+            nodes: vec![
+                MapNodeInput {
+                    id: "ai1".into(),
+                    title: "AI 编码".into(),
+                    question_or_goal: "实现核心模块".into(),
+                    category: MapNodeCategory::Execution,
+                    actor: NodeActor::Ai,
+                    area_id: Some("a1".into()),
+                    blocked_by: vec![],
+                },
+                MapNodeInput {
+                    id: "dest".into(),
+                    title: "最终验收".into(),
+                    question_or_goal: "人工验收".into(),
+                    category: MapNodeCategory::Destination,
+                    actor: NodeActor::Hitl,
+                    area_id: Some("a1".into()),
+                    blocked_by: vec!["ai1".into()],
+                },
+            ],
+        },
+        &catalog,
+        100,
+        None,
+    )
+    .expect("create map");
+    map.execution_approved = true;
+    map.default_agent = Some("codex".into());
+
+    let mut idle = norma::protocol::Worker::new("codex", "Codex", "上一步调研", 11, "d-idle");
+    idle.phase = norma::protocol::WorkerPhase::Finished(norma::protocol::WorkerOutcome::Succeeded);
+    idle.area_id = Some("a1".into());
+    let mut busy = norma::protocol::Worker::new("claude", "Claude", "并行构建", 12, "d-busy");
+    busy.phase = norma::protocol::WorkerPhase::Running;
+    busy.area_id = Some("a1".into());
+
+    let mut meta = sample_meta();
+    meta.active_workers = vec![idle, busy];
+    let records = vec![SessionMessageRecord {
+        seq: 1,
+        at_ms: 120,
+        message: TaskMessage::User {
+            text: "同意按地图持续推进".into(),
+        },
+        intent: Some(MessageIntent::ApproveMap {
+            wish_id: "w-auto".into(),
+            map_id: "m-auto".into(),
+            default_agent: Some("codex".into()),
+        }),
+        area_id: Some("a1".into()),
+    }];
+    let maps = [map];
+    let (prompt, _) = build_workspace_prompt(
+        &WorkspacePromptInput {
+            meta: &meta,
+            projects: &[],
+            wishes: &[],
+            maps: &maps,
+            focused_map_id: Some("m-auto"),
+            recent_records: &records,
+            norma_bin: Path::new("/bin/norma"),
+        },
+        None,
+    );
+    assert!(
+        prompt.contains("ApproveMap"),
+        "用户同意推进后必须注入 ApproveMap 持续执行意图"
+    );
+    assert!(
+        prompt.contains("\"execution_approved\":true"),
+        "语义状态必须暴露地图已授权持续推进"
+    );
+    assert!(
+        prompt.contains("\"default_agent\":\"codex\""),
+        "语义状态必须透传用户选择的默认智能体类型"
+    );
+    assert!(
+        prompt.contains("\"dispatch_id\":\"d-idle\""),
+        "已完成空闲的 Worker 必须出现在 reusable_workers 供同卡复用"
+    );
+    assert!(
+        !prompt.contains("\"dispatch_id\":\"d-busy\""),
+        "仍在运行中的 Worker 不得出现在 reusable_workers 避免撞卡"
+    );
+}

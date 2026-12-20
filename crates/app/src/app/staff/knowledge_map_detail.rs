@@ -116,6 +116,27 @@ impl MultisoulApp {
                     ),
             );
 
+        let policy_key = if node.category == MapNodeCategory::Destination {
+            "staff.map.policy_destination"
+        } else if node.actor == norma::protocol::NodeActor::Ai {
+            "staff.map.policy_ai_auto"
+        } else {
+            "staff.map.policy_human_gate"
+        };
+        panel = panel.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgba(
+                    if node.actor == norma::protocol::NodeActor::Ai
+                        && node.category != MapNodeCategory::Destination
+                    {
+                        theme.accent
+                    } else {
+                        theme.accent_warm
+                    },
+                ))
+                .child(t(policy_key)),
+        );
         if !node.question_or_goal.trim().is_empty() {
             panel = panel.child(
                 div()

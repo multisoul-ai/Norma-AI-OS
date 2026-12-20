@@ -65,19 +65,35 @@ impl MultisoulApp {
             .gap(px(12.))
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
                     .flex()
                     .items_center()
                     .gap(px(9.))
-                    .child(div().size(px(8.)).rounded_full().bg(rgba(theme.accent)))
-                    .child(div().text_size(px(15.)).font_semibold().child(
-                        if !map.destination_summary.trim().is_empty() {
-                            map.destination_summary.clone()
-                        } else {
-                            map.id.clone()
-                        },
-                    ))
                     .child(
                         div()
+                            .flex_none()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(rgba(theme.accent)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_shrink_1()
+                            .truncate()
+                            .text_size(px(15.))
+                            .font_semibold()
+                            .child(if !map.destination_summary.trim().is_empty() {
+                                map.destination_summary.clone()
+                            } else {
+                                map.id.clone()
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
                             .px(px(6.))
                             .py(px(1.5))
                             .rounded(px(5.))
@@ -91,6 +107,7 @@ impl MultisoulApp {
                     )
                     .child(
                         div()
+                            .flex_none()
                             .px(px(8.))
                             .py(px(2.))
                             .rounded_full()
@@ -107,6 +124,7 @@ impl MultisoulApp {
                     .when(fog > 0, |row| {
                         row.child(
                             div()
+                                .flex_none()
                                 .px(px(7.))
                                 .py(px(1.5))
                                 .rounded_full()
@@ -122,6 +140,7 @@ impl MultisoulApp {
                     })
                     .child(
                         div()
+                            .flex_none()
                             .px(px(7.))
                             .py(px(2.))
                             .rounded_full()
@@ -140,6 +159,7 @@ impl MultisoulApp {
                     )
                     .child(
                         div()
+                            .flex_none()
                             .text_size(px(11.))
                             .text_color(rgba(theme.text_tertiary))
                             .child(t("staff.map.drag_hint")),
@@ -147,6 +167,7 @@ impl MultisoulApp {
             )
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .items_center()
                     .gap(px(6.))

@@ -176,6 +176,12 @@ pub struct KnowledgeMap {
     pub nodes: Vec<MapNode>,
     #[serde(default)]
     pub decisions_so_far: Vec<MapDecisionGist>,
+    /// 用户是否已同意由 Norma 持续自动推进本张知识地图（默认 false：建图后先在对话中推决策卡请用户同意）。
+    #[serde(default)]
+    pub execution_approved: bool,
+    /// 用户批准本目标时选定的默认执行智能体（如 `claude` / `codex` / 名册名）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_agent: Option<String>,
     pub updated_at_ms: i64,
 }
 
@@ -252,6 +258,13 @@ pub enum MessageIntent {
     AttachWish {
         wish_id: String,
     },
+    /// 用户在建图决策卡上点击「同意并持续推进」后触发的目标级持续推进意图。
+    ApproveMap {
+        wish_id: String,
+        map_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_agent: Option<String>,
+    },
 }
 
 /// 附着在 `StaffReply` 内的可点击「知识地图已更新」摘要胶囊。
@@ -311,23 +324,34 @@ pub enum StaffWishOp {
 pub struct MapNodeInput {
     pub id: String,
     pub title: String,
-    #[serde(default)]
+    #[serde(default, alias = "description", alias = "goal", alias = "question")]
     pub question_or_goal: String,
     pub category: MapNodeCategory,
     #[serde(default)]
     pub actor: NodeActor,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        alias = "project",
+        alias = "project_id",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub area_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "depends_on", alias = "deps")]
     pub blocked_by: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ChartMapPayload {
+    #[serde(alias = "summary", alias = "goal", alias = "destination")]
     pub destination_summary: String,
     #[serde(default)]
     pub notes: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        alias = "project",
+        alias = "project_id",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub area_id: Option<String>,
     pub nodes: Vec<MapNodeInput>,
 }
@@ -340,6 +364,7 @@ pub enum MapPatchOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
     },
+    #[serde(alias = "update_notes")]
     SetNotes {
         notes: String,
     },
@@ -348,6 +373,7 @@ pub enum MapPatchOp {
     },
     SetEdges {
         node_id: String,
+        #[serde(default, alias = "depends_on", alias = "deps")]
         blocked_by: Vec<String>,
     },
     RemoveDraftNode {

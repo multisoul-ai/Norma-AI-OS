@@ -91,6 +91,19 @@ impl MultisoulApp {
             .find(|entry| entry.name == agent)
             .and_then(|entry| entry.active_node_id)
             .ok_or_else(|| reject("no_card：这个 Agent 没有打开的卡片，没有对话可读"))?;
+        self.prepare_card_history_by_node(node_id, agent, last, grep, cx)
+            .map_err(|msg| reject(&msg))
+    }
+
+    /// 按卡片 `node_id` 异步读取 Claude/Codex 对话历史（供工作空间常驻幕僚按 `dispatch_id` 或名称跨项目复用）。
+    pub(crate) fn prepare_card_history_by_node(
+        &self,
+        node_id: u64,
+        display_name: &str,
+        last: Option<u32>,
+        grep: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Result<String, String>>, String> {
         let profile = self
             .runtime
             .mobile_card_snapshots()
@@ -98,21 +111,21 @@ impl MultisoulApp {
             .find(|card| card.node_id == node_id)
             .map(|card| card.profile)
             .ok_or_else(|| {
-                reject("unsupported：只支持带手机控制的 Claude 和 Codex 卡片，这张卡片读不了")
+                "unsupported：只支持带手机控制的 Claude 和 Codex 卡片，这张卡片读不了".to_owned()
             })?;
         let options = options(last, grep);
-        let name = agent.to_string();
+        let name = display_name.to_string();
         match profile.as_str() {
             "Claude" => {
                 let run_id = self
                     .runtime
                     .mobile_agent_run_id(node_id)
                     .map(str::to_string)
-                    .ok_or_else(|| reject("unsupported：这张 Claude 卡片没有可读的会话"))?;
+                    .ok_or_else(|| "unsupported：这张 Claude 卡片没有可读的会话".to_owned())?;
                 let read = self
                     .runtime
                     .mobile_claude_history(node_id, &run_id)
-                    .map_err(|_| reject("unavailable：Claude 会话暂时读不了"))?;
+                    .map_err(|_| "unavailable：Claude 会话暂时读不了".to_owned())?;
                 Ok(cx.background_executor().spawn(async move {
                     let items = collect_pages(|cursor| {
                         let raw = read.read(cursor, 100).map_err(|e| explain(&e))?;
@@ -130,11 +143,11 @@ impl MultisoulApp {
                 let session = self
                     .runtime
                     .agent_session_id(node_id)
-                    .ok_or_else(|| reject("unsupported：这张 Codex 卡片还没有会话"))?;
+                    .ok_or_else(|| "unsupported：这张 Codex 卡片还没有会话".to_owned())?;
                 let receiver = self
                     .runtime
                     .mobile_codex_history(node_id, &session, None)
-                    .map_err(|_| reject("unsupported：只支持带手机控制的 Codex 卡片"))?;
+                    .map_err(|_| "unsupported：只支持带手机控制的 Codex 卡片".to_owned())?;
                 Ok(cx.background_executor().spawn(async move {
                     let raw = receiver
                         .recv_timeout(CODEX_WAIT)
@@ -144,9 +157,9 @@ impl MultisoulApp {
                     Ok(render(&name, &to_history_items(&page.items), &options))
                 }))
             }
-            other => Err(reject(&format!(
+            other => Err(format!(
                 "unsupported：{other} 卡片暂不支持读取对话，只支持带手机控制的 Claude 和 Codex"
-            ))),
+            )),
         }
     }
 }

@@ -16,14 +16,12 @@ pub fn create_map(
     now_ms: i64,
     anchor_seq: Option<u64>,
 ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
-    if let Some(area_id) = payload.area_id.as_deref() {
-        ensure_area_valid(area_id, catalog)?;
-    }
+    let (map_area_id, _) = resolve_area_snapshot(payload.area_id.as_deref(), catalog)?;
     let mut nodes = Vec::with_capacity(payload.nodes.len());
     let mut destination_id = String::new();
     for input in payload.nodes {
-        let area_id = input.area_id.clone().or_else(|| payload.area_id.clone());
-        let snapshot = resolve_area_snapshot(area_id.as_deref(), catalog)?;
+        let raw_area = input.area_id.clone().or_else(|| map_area_id.clone());
+        let (area_id, snapshot) = resolve_area_snapshot(raw_area.as_deref(), catalog)?;
         if input.category == MapNodeCategory::Destination {
             destination_id = input.id.clone();
         }
@@ -34,13 +32,15 @@ pub fn create_map(
     let mut map = KnowledgeMap {
         id: map_id.into(),
         wish_id: wish_id.into(),
-        area_id: payload.area_id,
+        area_id: map_area_id,
         destination_id,
         destination_summary: payload.destination_summary,
         notes: payload.notes,
         revision: 1,
         nodes,
         decisions_so_far: Vec::new(),
+        execution_approved: false,
+        default_agent: None,
         updated_at_ms: now_ms,
     };
     recompute_readiness(&mut map);
@@ -79,8 +79,8 @@ pub fn apply_patch(
             }
             MapPatchOp::SetNotes { notes } => draft.notes = notes,
             MapPatchOp::UpsertNode { node } => {
-                let area_id = node.area_id.clone().or_else(|| draft.area_id.clone());
-                let snapshot = resolve_area_snapshot(area_id.as_deref(), catalog)?;
+                let raw_area = node.area_id.clone().or_else(|| draft.area_id.clone());
+                let (area_id, snapshot) = resolve_area_snapshot(raw_area.as_deref(), catalog)?;
                 let id = node.id.clone();
                 if let Some(existing) = draft.nodes.iter_mut().find(|n| n.id == id) {
                     guard_ai_structure_edit(existing)?;
@@ -308,27 +308,20 @@ fn guard_ai_structure_edit(existing: &MapNode) -> Result<(), MapError> {
     Ok(())
 }
 
-fn ensure_area_valid(area_id: &str, catalog: &WorkspaceAreaCatalog) -> Result<(), MapError> {
-    if catalog.name_of(area_id).is_some() {
-        return Ok(());
-    }
-    Err(MapError::new(
-        "map.invalid_area_id",
-        format!("project area `{area_id}` does not belong to this workspace"),
-        format!("Use one of: {:?}", catalog.valid_ids()),
-    ))
-}
-
 pub(super) fn resolve_area_snapshot(
     area_id: Option<&str>,
     catalog: &WorkspaceAreaCatalog,
-) -> Result<Option<String>, MapError> {
+) -> Result<(Option<String>, Option<String>), MapError> {
     match area_id {
-        None => Ok(None),
-        Some(id) => {
-            ensure_area_valid(id, catalog)?;
-            Ok(catalog.name_of(id).map(str::to_owned))
-        }
+        None => Ok((None, None)),
+        Some(raw) => match catalog.resolve(raw) {
+            Some((id, name)) => Ok((Some(id), Some(name))),
+            None => Err(MapError::new(
+                "map.invalid_area_id",
+                format!("project area `{raw}` does not belong to this workspace"),
+                format!("Use one of: {:?}", catalog.valid_ids()),
+            )),
+        },
     }
 }
 

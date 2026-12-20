@@ -103,7 +103,7 @@ fn grok_agent_restore_uses_saved_hook_session_id() {
 ///
 /// 数据构造（含关键数值推导）：
 ///   Claude profile → /bin/zsh -lic "exec claude --dangerously-skip-permissions"
-///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
+///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
 ///   OpenCode profile → /bin/zsh -lic "exec \"${OPENCODE_BIN:-opencode}\""
 ///   InfCode profile → /bin/zsh -lic "exec \"${INFCODE_BIN:-infcode}\" --yolo"
 ///   使用 -lic：login shell 先读 ~/.zprofile，再以交互模式读取 ~/.zshrc，exec 替换 shell 进程
@@ -147,9 +147,9 @@ fn test_agent_command_specs_are_exact() {
         codex.args,
         vec![
             "-lic",
-            "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
+            "exec codex -c disable_paste_burst=true -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
         ],
-        "Codex Agent args 必须加载 login profile、精确匹配高权限命令，并关闭会吞掉自动 Enter 的 paste-burst 启发式"
+        "Codex Agent args 必须加载 login profile、关闭启动升级弹窗与 paste-burst 启发式"
     );
     assert_eq!(
         opencode.args,

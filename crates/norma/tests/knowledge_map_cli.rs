@@ -283,3 +283,114 @@ fn map_json_file_rejects_escape_and_non_tmp_names() {
         "非 .tmp-*.json 命名的 --json-file 必须被拦截"
     );
 }
+
+/// 场景：验证 `map patch` 同时兼容裸数组与 `{"ops":[...]}` 包装，以及 `map create` 容忍模型常用字段别名（`depends_on`/`description`/`project`），消除首调失败重试。
+/// 数据构造：使用 `summary`、`project`、`description`、`depends_on` 构造 `map create`；使用 `{"ops":[...]}` 构造 `map patch`。
+/// 执行过程：调用 `parse_command_from` 解析两条命令。
+/// 预期结果：两条命令均一次解析成功并映射到规范字段；非法 JSON 报错中包含期望结构提示。
+#[test]
+fn map_cli_accepts_wrapped_patch_ops_and_common_field_aliases() {
+    let aliased_create = r#"{"summary":"交付功能","project":"area-1","nodes":[{"id":"n1","title":"实现","description":"写代码","category":"execution","actor":"ai"},{"id":"dest","title":"验收","category":"destination","actor":"hitl","depends_on":["n1"]}]}"#;
+    let create = parse_command_from([
+        "norma",
+        "brain",
+        "map",
+        "create",
+        "--wish",
+        "w-1",
+        "--json",
+        aliased_create,
+    ])
+    .expect("aliased map create should succeed on first try");
+    match create.brain_op() {
+        Some(BrainOp::Map {
+            op: StaffMapOp::Create { payload, .. },
+        }) => {
+            assert_eq!(
+                payload.destination_summary, "交付功能",
+                "summary 别名应映射至 destination_summary"
+            );
+            assert_eq!(
+                payload.area_id.as_deref(),
+                Some("area-1"),
+                "project 别名应映射至 area_id"
+            );
+            assert_eq!(
+                payload.nodes[0].question_or_goal, "写代码",
+                "description 别名应映射至 question_or_goal"
+            );
+            assert_eq!(
+                payload.nodes[1].blocked_by,
+                vec!["n1".to_owned()],
+                "depends_on 别名应映射至 blocked_by"
+            );
+        }
+        other => panic!("unexpected op: {other:?}"),
+    }
+
+    let wrapped_patch = r#"{"ops":[{"op":"set_edges","node_id":"dest","depends_on":["n1"]},{"op":"update_notes","notes":"兼容别名"}]}"#;
+    let patch = parse_command_from([
+        "norma",
+        "brain",
+        "map",
+        "patch",
+        "m-1",
+        "--rev",
+        "1",
+        "--json",
+        wrapped_patch,
+    ])
+    .expect("wrapped ops object should succeed on first try");
+    assert!(
+        matches!(
+            patch.brain_op(),
+            Some(BrainOp::Map {
+                op: StaffMapOp::Patch { ops, .. }
+            }) if matches!(
+                ops.as_slice(),
+                [
+                    MapPatchOp::SetEdges { node_id, blocked_by },
+                    MapPatchOp::SetNotes { notes }
+                ] if node_id == "dest" && blocked_by == &vec!["n1".to_owned()] && notes == "兼容别名"
+            )
+        ),
+        "map patch 必须同时接受 {{\"ops\":[...]}} 对象包装与 update_notes 别名"
+    );
+
+    let flagged_assign = parse_command_from([
+        "norma",
+        "brain",
+        "task",
+        "assign",
+        "--agent",
+        "codex",
+        "--project",
+        "E2E Project",
+        "--title",
+        "执行节点",
+        "--prompt",
+        "完成编码",
+        "--why",
+        "自动推进",
+    ])
+    .expect("task assign --agent flag should also parse cleanly");
+    assert!(
+        matches!(
+            flagged_assign.brain_op(),
+            Some(BrainOp::Task {
+                op: StaffOp::Assign { agent, area_id, .. }
+            }) if agent == "codex" && area_id.as_deref() == Some("E2E Project")
+        ),
+        "task assign 必须同时兼容 --agent 具名参数与位置参数"
+    );
+
+    let invalid = parse_command_from([
+        "norma", "brain", "map", "patch", "m-1", "--rev", "1", "--json", "{}",
+    ])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        invalid.contains("upsert_node"),
+        "JSON 解析失败时应附带操作 schema 提示，实际：{invalid}"
+    );
+}

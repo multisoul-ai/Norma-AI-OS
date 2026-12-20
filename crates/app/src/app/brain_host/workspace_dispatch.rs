@@ -1,18 +1,34 @@
-//! 工作空间级常驻幕僚宿主直派通道、休眠项目懒加载续派、Worker→MapNode 同步与永久决策镜像。
+//! 工作空间级常驻幕僚宿主直派/续派通道、休眠项目懒加载续派与单 Worker 复用。
 
 use super::*;
 use crate::app::staff::workspace_state::NodeDispatchConfirm;
-use brain::knowledge_map::{
-    bind_worker, clear_worker_question, mark_worker_failed, mark_worker_finished_pending_review,
-    set_worker_question, validate_dispatchable,
-};
+use brain::knowledge_map::{bind_worker, validate_dispatchable};
 use brain::session_store::now_ms;
 use norma::protocol::{
-    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, ReplyTrigger,
+    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, Worker, WorkerPhase,
 };
 
+/// 工作空间派发或复用已有 Worker 后的结构化回执。
+#[derive(Clone, Debug)]
+pub(crate) struct WorkspaceDispatchOutcome {
+    pub status: &'static str,
+    pub card_id: Option<u64>,
+    pub dispatch_id: String,
+    pub reused: bool,
+}
+
+struct RecordedDispatch<'a> {
+    ws_id: &'a str,
+    req: &'a NodeDispatchConfirm,
+    card_id: u64,
+    dispatch_id: &'a str,
+    agent_name: &'a str,
+    engine: &'a str,
+    reused: bool,
+}
+
 impl MultisoulApp {
-    /// 宿主直派通道（SPEC §5.4）：节点轻量确认框或提案卡「采用」直接派发 Worker 并绑定 `MapNode`；
+    /// 宿主直派通道（SPEC §5.4）：节点轻量确认框直接派发 Worker 并绑定 `MapNode`；
     /// 目标项目处于休眠态时先触发懒加载，加载就绪后自动续派。
     pub(crate) fn dispatch_workspace_node_directly(
         &mut self,
@@ -21,28 +37,69 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) {
         self.staff.ws.node_dispatch_confirm = None;
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        if let Some(map) = self.staff.ws.maps.get(&req.map_id) {
-            if let Err(err) = validate_dispatchable(map, &req.node_id) {
-                self.staff.error = Some(crate::app::staff::error_message(err.code));
-                cx.notify();
-                return;
+        if let Err(err) = self.dispatch_or_reuse_workspace_worker(req, Some(window), cx) {
+            self.staff.error = Some(crate::app::staff::error_message(err));
+            cx.notify();
+        }
+    }
+
+    /// 统一的工作空间派发/复用入口：支持自动续推、提案采纳、手动直派及单 Worker 跨任务复用。
+    pub(crate) fn dispatch_or_reuse_workspace_worker(
+        &mut self,
+        req: NodeDispatchConfirm,
+        window: Option<&mut gpui::Window>,
+        cx: &mut Context<Self>,
+    ) -> Result<WorkspaceDispatchOutcome, String> {
+        let ws_id = self
+            .desktop_workspace
+            .active_id
+            .clone()
+            .ok_or_else(|| "island.staff_no_workspace".to_owned())?;
+        if !req.map_id.is_empty() && !req.node_id.is_empty() {
+            if let Some(map) = self.staff.ws.maps.get(&req.map_id) {
+                validate_dispatchable(map, &req.node_id).map_err(|e| e.code.to_owned())?;
             }
         }
         let key = (ws_id.clone(), req.area_id.clone());
         let Some(project) = self.desktop_workspace.sessions.get(&key).cloned() else {
-            // D18：目标项目未加载时自动触发后台懒加载，并暂存待派请求。
+            if self
+                .workspace_area_catalog()
+                .name_of(&req.area_id)
+                .is_none()
+            {
+                return Err("map.invalid_area".to_owned());
+            }
             self.staff.ws.pending_dispatch_after_load.push(req.clone());
-            self.ensure_desktop_area_session(req.area_id, window, cx);
+            if let Some(win) = window {
+                self.ensure_desktop_area_session(req.area_id, win, cx);
+            }
             cx.notify();
-            return;
+            return Ok(WorkspaceDispatchOutcome {
+                status: "queued_loading",
+                card_id: None,
+                dispatch_id: String::new(),
+                reused: false,
+            });
         };
+
+        // 优先尝试单 Worker 复用：若指定 `--worker <dispatch_id>` 且对应卡片仍在同项目空闲存活，直接改绑续派。
+        if let Some(prev_dispatch) = req.reuse_worker_dispatch_id.as_deref() {
+            if let Some(card_id) = self.find_reusable_card_for_dispatch(&req.area_id, prev_dispatch)
+            {
+                if let Some(outcome) =
+                    self.try_reuse_workspace_worker(&ws_id, &req, &project, card_id, cx)
+                {
+                    return Ok(outcome);
+                }
+            }
+        }
+
+        // 新建 Worker 卡片并预热 SharedContext，避免首帧 `context_state_unavailable` 导致投递静默失败。
         let dispatch_id = uuid::Uuid::new_v4().to_string();
         let req_prompt = req.prompt.clone();
         let prepared = project.update(cx, |project, cx| {
             let entry = project.resolve_staff_entry(&req.agent)?;
+            let ctx_svc = project.shared_context_service().ok();
             let area = project.mobile_canvas_area(None);
             let zoom = project.runtime.document.viewport.zoom;
             let bounds = project.next_tiled_node_bounds_for_area(area, zoom);
@@ -65,16 +122,15 @@ impl MultisoulApp {
             project.mark_canvas_dirty();
             project.mark_session_dirty();
             cx.notify();
-            Ok::<_, String>((card_id, entry.name, launch))
+            Ok::<_, String>((
+                card_id,
+                entry.name,
+                format!("{:?}", entry.profile),
+                launch,
+                ctx_svc,
+            ))
         });
-        let (card_id, agent_name, launch) = match prepared {
-            Ok(triple) => triple,
-            Err(error) => {
-                self.staff.error = Some(crate::app::staff::error_message(error));
-                cx.notify();
-                return;
-            }
-        };
+        let (card_id, agent_name, engine, launch, ctx_svc) = prepared?;
         let bg_project = project.clone();
         let bg_dispatch = dispatch_id.clone();
         let run_id = launch.run_id().to_owned();
@@ -83,6 +139,9 @@ impl MultisoulApp {
                 .background_executor()
                 .spawn(async move { launch.spawn() })
                 .await;
+            if let Some(svc) = ctx_svc {
+                let _ = svc.snapshot().await;
+            }
             let finish = bg_project.update(cx, |project, cx| {
                 let live = spawned.and_then(|p| p.into_live());
                 project
@@ -104,53 +163,256 @@ impl MultisoulApp {
             }
         })
         .detach();
+
+        self.record_workspace_worker_dispatch(
+            RecordedDispatch {
+                ws_id: &ws_id,
+                req: &req,
+                card_id,
+                dispatch_id: &dispatch_id,
+                agent_name: &agent_name,
+                engine: &engine,
+                reused: false,
+            },
+            cx,
+        );
+        Ok(WorkspaceDispatchOutcome {
+            status: "starting",
+            card_id: Some(card_id),
+            dispatch_id,
+            reused: false,
+        })
+    }
+
+    fn find_reusable_card_for_dispatch(&self, area_id: &str, prev_dispatch: &str) -> Option<u64> {
+        if let Some(meta) = self.staff.ws.session_meta.as_ref() {
+            if let Some(card_id) = meta.active_workers.iter().find_map(|w| {
+                (w.dispatch_id == prev_dispatch && w.area_id.as_deref() == Some(area_id))
+                    .then_some(w.card_id)
+                    .flatten()
+            }) {
+                return Some(card_id);
+            }
+        }
+        self.staff.ws.maps.values().find_map(|map| {
+            map.nodes.iter().find_map(|n| {
+                (n.dispatch_id.as_deref() == Some(prev_dispatch))
+                    .then_some(n.card_ref.as_ref())
+                    .flatten()
+                    .and_then(|(a, card_id)| (a == area_id).then_some(*card_id))
+            })
+        })
+    }
+
+    fn try_reuse_workspace_worker(
+        &mut self,
+        ws_id: &str,
+        req: &NodeDispatchConfirm,
+        project: &gpui::Entity<MultisoulApp>,
+        card_id: u64,
+        cx: &mut Context<Self>,
+    ) -> Option<WorkspaceDispatchOutcome> {
+        let new_dispatch_id = uuid::Uuid::new_v4().to_string();
+        let req_prompt = req.prompt.clone();
+        let info = project.update(cx, |project, _cx| {
+            project.runtime.document.node(card_id)?;
+            if project.runtime.terminal_has_exited(card_id)
+                || project.staff.clocks.contains_key(&card_id)
+            {
+                return None;
+            }
+            let busy = matches!(
+                project.runtime.agent_task_state(card_id),
+                Some(
+                    AgentTaskState::Thinking
+                        | AgentTaskState::RunningTool { .. }
+                        | AgentTaskState::WaitingApproval { .. }
+                        | AgentTaskState::WaitingQuestion
+                )
+            );
+            if busy {
+                return None;
+            }
+            project
+                .runtime
+                .rebind_staff_dispatch(card_id, new_dispatch_id.clone());
+            let agent_name = project
+                .agent_announcement_name(card_id)
+                .unwrap_or_else(|| req.agent.clone());
+            let engine = project
+                .resolve_staff_entry(&req.agent)
+                .map(|e| format!("{:?}", e.profile))
+                .unwrap_or_else(|_| req.agent.clone());
+            let ctx_svc = project.shared_context_service().ok();
+            Some((agent_name, engine, ctx_svc))
+        })?;
+        let (agent_name, engine, ctx_svc) = info;
+        let bg_project = project.clone();
+        let bg_dispatch = new_dispatch_id.clone();
+        cx.spawn(async move |app, cx| {
+            if let Some(svc) = ctx_svc {
+                let _ = svc.snapshot().await;
+            }
+            let delivered = bg_project.update(cx, |project, cx| {
+                if project.runtime.document.node(card_id).is_none()
+                    || project.runtime.terminal_has_exited(card_id)
+                {
+                    return false;
+                }
+                project.brain.own_prompts.remember(&req_prompt);
+                project.arm_staff_delivery(card_id, bg_dispatch.clone(), req_prompt, true);
+                project.tick_staff_workers(std::time::Instant::now(), cx);
+                project.mark_canvas_dirty();
+                project.mark_session_dirty();
+                project.notify_staff(cx);
+                true
+            });
+            if !delivered {
+                let _ = app.update(cx, |app, cx| {
+                    app.sync_workspace_worker_outcome(
+                        &bg_dispatch,
+                        Outcome::Failed,
+                        "staff.worker_card_gone",
+                        cx,
+                    );
+                });
+            }
+        })
+        .detach();
+
+        self.record_workspace_worker_dispatch(
+            RecordedDispatch {
+                ws_id,
+                req,
+                card_id,
+                dispatch_id: &new_dispatch_id,
+                agent_name: &agent_name,
+                engine: &engine,
+                reused: true,
+            },
+            cx,
+        );
+        Some(WorkspaceDispatchOutcome {
+            status: "continued",
+            card_id: Some(card_id),
+            dispatch_id: new_dispatch_id,
+            reused: true,
+        })
+    }
+
+    fn record_workspace_worker_dispatch(
+        &mut self,
+        rec: RecordedDispatch<'_>,
+        cx: &mut Context<Self>,
+    ) {
         let project_name = self
             .workspace_area_catalog()
-            .name_of(&req.area_id)
-            .unwrap_or(&req.area_id)
+            .name_of(&rec.req.area_id)
+            .unwrap_or(&rec.req.area_id)
             .to_owned();
-        if let Some(map) = self.staff.ws.maps.get_mut(&req.map_id) {
-            let _ = bind_worker(
-                map,
-                &req.node_id,
-                req.area_id.clone(),
-                card_id,
-                dispatch_id.clone(),
-                None,
-                now_ms(),
+        let map_ref =
+            (!rec.req.map_id.is_empty() && !rec.req.node_id.is_empty()).then(|| MapNodeRef {
+                map_id: rec.req.map_id.clone(),
+                node_id: rec.req.node_id.clone(),
+            });
+        let updated_meta = self.staff.ws.session_meta.as_mut().map(|meta| {
+            meta.active_workers.retain(|w| {
+                !(w.card_id == Some(rec.card_id)
+                    && w.area_id.as_deref() == Some(rec.req.area_id.as_str()))
+            });
+            let mut w = Worker::new(
+                rec.agent_name,
+                rec.engine,
+                &rec.req.node_title,
+                rec.card_id,
+                rec.dispatch_id,
             );
-            let updated_map = map.clone();
-            let decision = DecisionRecord {
-                id: format!("dec-{}", uuid::Uuid::new_v4().simple()),
-                at_ms: now_ms(),
-                desktop_workspace_id: ws_id.clone(),
-                kind: DecisionKind::ProposalAdopted,
-                actor: DecisionActor::User,
-                state: DecisionState::Resolved,
-                area_id: Some(req.area_id.clone()),
-                project_name,
-                title: format!("派给 {agent_name} · {}", req.node_title),
-                detail: req.prompt.chars().take(120).collect(),
-                card_id: Some(card_id),
-                dispatch_id: Some(dispatch_id),
-                map_ref: Some(MapNodeRef {
-                    map_id: req.map_id.clone(),
-                    node_id: req.node_id.clone(),
-                }),
-                target_ref: None,
-                anchor_message_seq: None,
-                autonomous: false,
-                policy_key: None,
-            };
-            self.staff.ws.decisions.insert(0, decision.clone());
-            if let Some(store) = self.workspace_session_store() {
-                cx.background_executor()
-                    .spawn(async move {
-                        let _ = store.save_map(&ws_id, &updated_map);
-                        let _ = store.append_decision(&decision);
-                    })
-                    .detach();
-            }
+            w.phase = WorkerPhase::Spawning;
+            w.launch_prompt = rec.req.prompt.clone();
+            w.reused = rec.reused;
+            w.area_id = Some(rec.req.area_id.clone());
+            w.project_name_snapshot = Some(project_name.clone());
+            w.map_ref = map_ref.clone();
+            meta.active_workers.push(w);
+            meta.updated_at_ms = now_ms();
+            meta.clone()
+        });
+        let updated_map = if !rec.req.map_id.is_empty() && !rec.req.node_id.is_empty() {
+            self.staff.ws.maps.get_mut(&rec.req.map_id).map(|map| {
+                let _ = bind_worker(
+                    map,
+                    &rec.req.node_id,
+                    rec.req.area_id.clone(),
+                    rec.card_id,
+                    rec.dispatch_id.to_owned(),
+                    None,
+                    now_ms(),
+                );
+                map.clone()
+            })
+        } else {
+            None
+        };
+        let decision = DecisionRecord {
+            id: format!("dec-{}", uuid::Uuid::new_v4().simple()),
+            at_ms: now_ms(),
+            desktop_workspace_id: rec.ws_id.to_owned(),
+            kind: if rec.req.autonomous {
+                DecisionKind::AutoDispatch
+            } else {
+                DecisionKind::ProposalAdopted
+            },
+            actor: if rec.req.autonomous {
+                DecisionActor::Staff
+            } else {
+                DecisionActor::User
+            },
+            state: DecisionState::Resolved,
+            area_id: Some(rec.req.area_id.clone()),
+            project_name,
+            title: if rec.reused {
+                ui::i18n::format(
+                    "staff.decisions.dispatch_reused",
+                    &[
+                        ("agent", rec.agent_name.to_owned()),
+                        ("title", rec.req.node_title.clone()),
+                    ],
+                )
+            } else {
+                ui::i18n::format(
+                    "staff.decisions.dispatch_assigned",
+                    &[
+                        ("agent", rec.agent_name.to_owned()),
+                        ("title", rec.req.node_title.clone()),
+                    ],
+                )
+            },
+            detail: rec.req.prompt.chars().take(120).collect(),
+            card_id: Some(rec.card_id),
+            dispatch_id: Some(rec.dispatch_id.to_owned()),
+            map_ref,
+            target_ref: None,
+            anchor_message_seq: None,
+            autonomous: rec.req.autonomous,
+            policy_key: rec
+                .req
+                .autonomous
+                .then(|| format!("area:{}&agent:{}", rec.req.area_id, rec.agent_name)),
+        };
+        self.staff.ws.decisions.insert(0, decision.clone());
+        if let Some(store) = self.workspace_session_store() {
+            let bg_ws = rec.ws_id.to_owned();
+            cx.background_executor()
+                .spawn(async move {
+                    if let Some(meta) = updated_meta {
+                        let _ = store.save_session(&meta);
+                    }
+                    if let Some(map) = updated_map {
+                        let _ = store.save_map(&bg_ws, &map);
+                    }
+                    let _ = store.append_decision(&decision);
+                })
+                .detach();
         }
         cx.notify();
     }
@@ -174,148 +436,6 @@ impl MultisoulApp {
         self.staff.ws.pending_dispatch_after_load = remaining;
         for req in ready {
             self.dispatch_workspace_node_directly(req, window, cx);
-        }
-    }
-
-    /// Worker 运行态事件同步到知识地图（D23/D29：`FinishedPendingReview` 待验收唤醒幕僚、`Failed` 标红、`WaitingHitl` 挂问题）。
-    pub(crate) fn sync_workspace_worker_outcome(
-        &mut self,
-        dispatch_id: &str,
-        outcome: Outcome,
-        reason: &str,
-        cx: &mut Context<Self>,
-    ) {
-        if self.desktop_host.is_some() {
-            if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
-                let d = dispatch_id.to_owned();
-                let r = reason.to_owned();
-                host.update(cx, |host, cx| {
-                    host.sync_workspace_worker_outcome(&d, outcome, &r, cx);
-                });
-            }
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let mut changed_maps = Vec::new();
-        let mut wake_staff = false;
-        for map in self.staff.ws.maps.values_mut() {
-            let target_id = map
-                .nodes
-                .iter()
-                .find(|n| n.dispatch_id.as_deref() == Some(dispatch_id))
-                .map(|n| n.id.clone());
-            let Some(node_id) = target_id else { continue };
-            let updated = match outcome {
-                Outcome::Succeeded => {
-                    wake_staff = true;
-                    mark_worker_finished_pending_review(map, &node_id, now_ms()).is_ok()
-                }
-                Outcome::Failed | Outcome::Interrupted => {
-                    wake_staff = true;
-                    mark_worker_failed(map, &node_id, reason.to_owned(), now_ms()).is_ok()
-                }
-            };
-            if updated {
-                changed_maps.push(map.clone());
-            }
-        }
-        if !changed_maps.is_empty() {
-            if let Some(store) = self.workspace_session_store() {
-                let bg_ws = ws_id.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        for map in changed_maps {
-                            let _ = store.save_map(&bg_ws, &map);
-                        }
-                    })
-                    .detach();
-            }
-            if wake_staff {
-                self.start_workspace_staff_turn(ReplyTrigger::Event, cx);
-            }
-            cx.notify();
-        }
-    }
-
-    /// Worker 提出/回答问题时同步关联地图节点 `WaitingHitl` 状态（D23）。
-    pub(crate) fn sync_workspace_worker_question(
-        &mut self,
-        dispatch_id: Option<&str>,
-        question_id: &str,
-        answered_summary: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.desktop_host.is_some() {
-            if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
-                let d = dispatch_id.map(str::to_owned);
-                let q = question_id.to_owned();
-                let s = answered_summary.clone();
-                host.update(cx, |host, cx| {
-                    host.sync_workspace_worker_question(d.as_deref(), &q, s, cx);
-                });
-            }
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let mut changed = Vec::new();
-        for map in self.staff.ws.maps.values_mut() {
-            let ok = if let Some(dispatch) = dispatch_id {
-                map.nodes
-                    .iter()
-                    .find(|n| n.dispatch_id.as_deref() == Some(dispatch))
-                    .map(|n| n.id.clone())
-                    .is_some_and(|node_id| {
-                        set_worker_question(map, &node_id, question_id.to_owned(), now_ms()).is_ok()
-                    })
-            } else {
-                clear_worker_question(map, question_id, answered_summary.clone(), now_ms())
-                    .is_some()
-            };
-            if ok {
-                changed.push(map.clone());
-            }
-        }
-        if !changed.is_empty() {
-            if let Some(store) = self.workspace_session_store() {
-                cx.background_executor()
-                    .spawn(async move {
-                        for map in changed {
-                            let _ = store.save_map(&ws_id, &map);
-                        }
-                    })
-                    .detach();
-            }
-            cx.notify();
-        }
-    }
-
-    /// 把主大脑派发与审批放行/拒绝镜像写入工作空间永久决策账本 `staff_decisions.jsonl`（D27）。
-    pub(crate) fn mirror_workspace_decision(
-        &mut self,
-        record: DecisionRecord,
-        cx: &mut Context<Self>,
-    ) {
-        if self.desktop_host.is_some() {
-            if let Some(host) = self.desktop_host.as_ref().and_then(|w| w.upgrade()) {
-                let rec = record.clone();
-                host.update(cx, |host, cx| host.mirror_workspace_decision(rec, cx));
-            }
-            return;
-        }
-        if self.desktop_workspace.active_id.as_deref() == Some(record.desktop_workspace_id.as_str())
-        {
-            self.staff.ws.decisions.insert(0, record.clone());
-        }
-        if let Some(store) = self.workspace_session_store() {
-            cx.background_executor()
-                .spawn(async move {
-                    let _ = store.append_decision(&record);
-                })
-                .detach();
         }
     }
 }

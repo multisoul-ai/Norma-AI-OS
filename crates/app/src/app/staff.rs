@@ -51,6 +51,8 @@ mod workspace;
 mod workspace_chat;
 mod workspace_chat_items;
 mod workspace_composer;
+mod workspace_decision_cards;
+mod workspace_proposal_card;
 pub(crate) mod workspace_state;
 
 /// 与原型相同：窄桌面压缩列表，保留对话宽度。
@@ -142,6 +144,7 @@ pub(crate) struct DeliveryClock {
     pub prompt: String,
     pub since: Instant,
     pub grace_spent: bool,
+    pub saw_ready_before_type: bool,
     pub phase: WorkerPhase,
 }
 

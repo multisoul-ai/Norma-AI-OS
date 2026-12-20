@@ -1,7 +1,8 @@
 //! 针对对抗评审发现的安全与状态机边界（H3/H4/H5/H8/H10）的专项回归测试。
 
 use brain::acp::staff_shell::{
-    staff_command_allowed_in_policy, staff_write_allowed_in_policy, StaffSandboxPolicy,
+    staff_command_allowed_in_policy, staff_read_allowed_with_locations,
+    staff_write_allowed_in_policy, StaffSandboxPolicy,
 };
 use brain::knowledge_map::{apply_patch, create_map, WorkspaceAreaCatalog};
 use brain::lane::workspace_prompt::PendingWakeQueue;
@@ -174,5 +175,92 @@ fn map_id_traversal_hitl_guard_and_event_wake_preservation() {
         q.take_next(false),
         Some(ReplyTrigger::Event),
         "退回用户输入后必须完整保留后台 Event 唤醒，不得吞掉 Worker 验收通知"
+    );
+}
+
+/// 场景：验证工作空间幕僚沙盒放行项目内 `Search`/`dir`/`root`/ACP `locations` 只读搜索，同时严格拒绝越界与 `brain_state_root` 读取；并验证 `create_map` 可按项目显示名解析规范 `area_id`。
+/// 数据构造：项目目录 `proj`、沙盒目录 `sandbox`、`brain_state_root`，以及含 `("area-1", "DemoProj")` 的目录索引。
+/// 执行过程：分别测试 `dir`/`root`/`locations` 合法搜索与越界搜索，并用显示名 `"DemoProj"` 调用 `create_map`。
+/// 预期结果：项目内搜索与按显示名建图均一次成功；沙盒目录与 `brain_state_root` 读取均被拦截。
+#[test]
+fn search_tool_locations_and_project_display_name_resolution_work_safely() {
+    let dir = tempdir().unwrap();
+    let proj = dir.path().join("proj");
+    let sandbox = dir.path().join("brain/workspaces/w1/sandbox");
+    let brain_root = dir.path().join("brain");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::create_dir_all(&sandbox).unwrap();
+    let norma = dir.path().join("norma");
+    std::fs::write(&norma, "").unwrap();
+    let policy = StaffSandboxPolicy {
+        norma_bin: norma,
+        sandbox_dir: sandbox.clone(),
+        project_roots: vec![proj.clone()],
+        brain_state_root: Some(brain_root.clone()),
+        allow_write: true,
+    };
+
+    assert!(
+        staff_read_allowed_with_locations(
+            &json!({"query": "foo", "root": proj.to_string_lossy()}),
+            &json!(null),
+            &policy,
+            &sandbox,
+        ),
+        "带 root 字段的项目内 Search 必须放行"
+    );
+    assert!(
+        staff_read_allowed_with_locations(
+            &json!({"pattern": "foo"}),
+            &json!([{"path": proj.to_string_lossy()}]),
+            &policy,
+            &sandbox,
+        ),
+        "通过 ACP locations 指向项目根的 Search 必须放行"
+    );
+    assert!(
+        !staff_read_allowed_with_locations(
+            &json!({"pattern": "foo"}),
+            &json!(null),
+            &policy,
+            &sandbox,
+        ),
+        "在沙盒 cwd 下既无 path 也无 locations 的搜索不得放行以免暴露 brain 状态目录"
+    );
+    assert!(
+        !staff_read_allowed_with_locations(
+            &json!({"root": brain_root.to_string_lossy()}),
+            &json!(null),
+            &policy,
+            &sandbox,
+        ),
+        "指向 brain_state_root 的搜索必须被安全拦截"
+    );
+
+    let catalog = WorkspaceAreaCatalog::from_pairs([("area-1", "DemoProj")]);
+    let payload = ChartMapPayload {
+        destination_summary: "完成交付".into(),
+        notes: String::new(),
+        area_id: Some("DemoProj".into()),
+        nodes: vec![MapNodeInput {
+            id: "dest".into(),
+            title: "上线验收".into(),
+            question_or_goal: "人工确认".into(),
+            category: MapNodeCategory::Destination,
+            actor: NodeActor::Hitl,
+            area_id: None,
+            blocked_by: vec![],
+        }],
+    };
+    let (map, _) = create_map("map-demo", "w-1", payload, &catalog, 1000, None)
+        .expect("display name area_id should resolve cleanly");
+    assert_eq!(
+        map.area_id.as_deref(),
+        Some("area-1"),
+        "项目显示名 DemoProj 应解析并规范化为 area-1"
+    );
+    assert!(
+        !map.execution_approved,
+        "新建知识地图默认等待用户决策卡批准推进"
     );
 }

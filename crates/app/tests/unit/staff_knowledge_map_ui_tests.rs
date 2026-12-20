@@ -57,6 +57,8 @@ fn sample_map() -> KnowledgeMap {
             ),
         ],
         updated_at_ms: 0,
+        execution_approved: false,
+        default_agent: None,
     }
 }
 
@@ -120,4 +122,38 @@ fn prepainted_origin_subtraction_and_fit_scale_floor() {
     );
     let tiny = clamped_fit_scale(300.0, 180.0, 1200.0, 700.0);
     assert_eq!(tiny, 1.0, "小图 Fit-to-View 不得放大超过 1.0");
+}
+
+/// 场景：已同意持续推进的地图只在到达人工决策节点或终点验收时推送聊天决策卡，AI 节点就绪时不打扰用户。
+/// 数据构造：4 节点地图，先后将节点状态置为「仅 AI 就绪」「Hitl 就绪」「Hitl 挂未答问题」「全部前置完成待终点验收」。
+/// 执行过程：依次调用 `workspace_decision_cards::actionable_human_checkpoint` 断言返回结果。
+/// 预期结果：仅 AI 就绪返回 `None`；Hitl 就绪返回 `Some((hitl, false))`；挂未答问题返回 `None`；前置全完成返回 `Some((dest, true))`。
+#[test]
+fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptance() {
+    use super::workspace_decision_cards::actionable_human_checkpoint;
+
+    let mut map = sample_map();
+    map.execution_approved = true;
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "仅 AI 节点就绪时不得推人工决策卡打扰用户"
+    );
+
+    map.nodes[1].actor = NodeActor::Hitl;
+    let gate = actionable_human_checkpoint(&map).expect("Hitl 就绪节点必须触发人工决策卡");
+    assert_eq!(gate.0.id, "n2", "应命中就绪的 Hitl 节点 n2");
+    assert!(!gate.1, "普通 Hitl 决策节点不应误标为终点验收");
+
+    map.nodes[1].pending_question_id = Some("q-1".into());
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "挂接未答 Worker 问题时由问答流处理，不重复弹决策卡"
+    );
+
+    map.nodes[1].pending_question_id = None;
+    map.nodes[1].status = NodeStatus::Done;
+    map.nodes[2].status = NodeStatus::Done;
+    let accept = actionable_human_checkpoint(&map).expect("全部前置完成后必须触发终点验收卡");
+    assert_eq!(accept.0.id, "dest", "应命中终点验收节点 dest");
+    assert!(accept.1, "终点节点必须标记为最终验收");
 }

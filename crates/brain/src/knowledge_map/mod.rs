@@ -45,6 +45,26 @@ impl WorkspaceAreaCatalog {
         self.areas.get(area_id).map(String::as_str)
     }
 
+    /// 按规范 `area_id` 或唯一匹配的项目显示名（忽略大小写）解析当前工作空间项目。
+    pub fn resolve(&self, raw: &str) -> Option<(String, String)> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Some(name) = self.areas.get(trimmed) {
+            return Some((trimmed.to_owned(), name.clone()));
+        }
+        let mut matches = self
+            .areas
+            .iter()
+            .filter(|(_, name)| name.eq_ignore_ascii_case(trimmed));
+        let (id, name) = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        Some((id.clone(), name.clone()))
+    }
+
     pub fn valid_ids(&self) -> Vec<String> {
         self.areas.keys().cloned().collect()
     }

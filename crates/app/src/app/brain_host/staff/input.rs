@@ -77,6 +77,12 @@ impl MultisoulApp {
         if self.runtime.terminal_has_exited(node) {
             self.staff.clocks.remove(&node);
             self.staff_worker_failed(node, "staff.worker_failed".to_owned());
+            self.sync_workspace_worker_outcome(
+                &clock.dispatch,
+                Outcome::Failed,
+                "staff.worker_failed",
+                cx,
+            );
             self.notify_staff(cx);
             return;
         }
@@ -88,6 +94,22 @@ impl MultisoulApp {
             output_is_quiet(self.runtime.last_output_at(node), now),
         );
         let accepts_input = !self.runtime.agent_task_input_held(node);
+        // 若此前宽限到期盲打撞上信任/启动弹窗、回车后才真正收到 SessionStart(Ready)，自动补投一次原指令。
+        if matches!(clock.phase, WorkerPhase::Submitted { .. })
+            && ready
+            && accepts_input
+            && !clock.saw_ready_before_type
+        {
+            if self.type_staff_prompt(node, &clock.prompt, cx) {
+                if let Some(stored) = self.staff.clocks.get_mut(&node) {
+                    stored.saw_ready_before_type = true;
+                    stored.phase = WorkerPhase::Typed;
+                    stored.since = now;
+                }
+                self.note_staff_phase(node, &clock.dispatch, WorkerPhase::Typed);
+            }
+            return;
+        }
         let input = if clock.phase == WorkerPhase::Spawning
             && startup_can_type(
                 elapsed,
@@ -110,19 +132,31 @@ impl MultisoulApp {
         }
         if matches!(next, WorkerPhase::Failed(WorkerFailure::Unconfirmed)) {
             tracing::warn!(node, dispatch = %clock.dispatch, "staff prompt not confirmed within the window");
+            let dispatch_id = clock.dispatch.clone();
             self.staff.clocks.remove(&node);
-            self.note_staff_phase(node, &clock.dispatch, next);
+            self.note_staff_phase(node, &dispatch_id, next);
             self.push_brain(BrainEventKind::WorkerDelivery {
                 node_id: node,
-                dispatch_id: clock.dispatch,
+                dispatch_id: dispatch_id.clone(),
                 phase: DeliveryPhase::NeedsAttention,
             });
+            self.sync_workspace_worker_outcome(
+                &dispatch_id,
+                Outcome::Failed,
+                "staff.worker_needs_attention",
+                cx,
+            );
             self.notify_staff(cx);
             return;
         }
         for effect in effects {
             let ok = match effect {
-                Effect::Type => self.type_staff_prompt(node, &clock.prompt, cx),
+                Effect::Type => {
+                    if let Some(stored) = self.staff.clocks.get_mut(&node) {
+                        stored.saw_ready_before_type = ready;
+                    }
+                    self.type_staff_prompt(node, &clock.prompt, cx)
+                }
                 Effect::PressEnter => {
                     if matches!(next, WorkerPhase::Submitted { retried: true }) {
                         tracing::info!(node, "staff prompt unconfirmed; retrying Enter once");
@@ -172,6 +206,16 @@ impl MultisoulApp {
             },
         );
         if let Err(error) = typed {
+            if matches!(&error, agent::AdapterError::Rejected(msg) if msg.contains("context_state_unavailable"))
+            {
+                let load = context.clone();
+                if let Ok(rt) = crate::app::agent_runtime::shared_tokio_runtime() {
+                    rt.spawn(async move {
+                        let _ = load.snapshot().await;
+                    });
+                }
+                return false;
+            }
             self.fail_staff_input(node, error.to_string(), cx);
             return false;
         }
@@ -195,6 +239,16 @@ impl MultisoulApp {
             },
         );
         if let Err(error) = entered {
+            if matches!(&error, agent::AdapterError::Rejected(msg) if msg.contains("context_state_unavailable"))
+            {
+                let load = context.clone();
+                if let Ok(rt) = crate::app::agent_runtime::shared_tokio_runtime() {
+                    rt.spawn(async move {
+                        let _ = load.snapshot().await;
+                    });
+                }
+                return false;
+            }
             self.fail_staff_input(node, error.to_string(), cx);
             return false;
         }
@@ -254,8 +308,16 @@ impl MultisoulApp {
     }
 
     fn fail_staff_input(&mut self, node: u64, reason: String, cx: &mut Context<Self>) {
-        self.staff.clocks.remove(&node);
-        self.staff_worker_failed(node, reason);
+        let dispatch = self
+            .staff
+            .clocks
+            .remove(&node)
+            .map(|c| c.dispatch)
+            .or_else(|| self.runtime.staff_dispatch_id(node).map(str::to_owned));
+        self.staff_worker_failed(node, reason.clone());
+        if let Some(dispatch_id) = dispatch {
+            self.sync_workspace_worker_outcome(&dispatch_id, Outcome::Failed, &reason, cx);
+        }
         self.notify_staff(cx);
     }
 
@@ -285,6 +347,7 @@ impl MultisoulApp {
                 prompt,
                 since: Instant::now(),
                 grace_spent,
+                saw_ready_before_type: false,
                 phase,
             },
         );
