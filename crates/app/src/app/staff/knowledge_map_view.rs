@@ -14,8 +14,8 @@ use ui::icons::with_alpha;
 
 impl MultisoulApp {
     pub(super) fn render_knowledge_map_tab(
-        &self,
-        _window: &mut Window,
+        &mut self,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
@@ -454,6 +454,7 @@ impl MultisoulApp {
             .as_ref()
             .map(|node| self.render_map_node_detail(&map, node, cx));
 
+        let worker_bar = self.render_map_worker_bar(&map, window, cx);
         div()
             .id("staff-map-tab")
             .debug_selector(|| "staff-map-tab".into())
@@ -462,6 +463,7 @@ impl MultisoulApp {
             .flex()
             .flex_col()
             .child(hero)
+            .child(worker_bar)
             .child(scroll_col)
             .children(detail)
     }

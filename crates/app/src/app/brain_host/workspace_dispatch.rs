@@ -8,15 +8,6 @@ use norma::protocol::{
     DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, Worker, WorkerPhase,
 };
 
-/// 工作空间派发或复用已有 Worker 后的结构化回执。
-#[derive(Clone, Debug)]
-pub(crate) struct WorkspaceDispatchOutcome {
-    pub status: &'static str,
-    pub card_id: Option<u64>,
-    pub dispatch_id: String,
-    pub reused: bool,
-}
-
 struct RecordedDispatch<'a> {
     ws_id: &'a str,
     req: &'a NodeDispatchConfirm,
@@ -49,7 +40,7 @@ impl MultisoulApp {
         req: NodeDispatchConfirm,
         window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
-    ) -> Result<WorkspaceDispatchOutcome, String> {
+    ) -> Result<(), String> {
         let ws_id = self
             .desktop_workspace
             .active_id
@@ -77,22 +68,15 @@ impl MultisoulApp {
                 self.ensure_desktop_area_session(req.area_id, win, cx);
             }
             cx.notify();
-            return Ok(WorkspaceDispatchOutcome {
-                status: "queued_loading",
-                card_id: None,
-                dispatch_id: String::new(),
-                reused: false,
-            });
+            return Ok(());
         };
 
         // 优先尝试单 Worker 复用：若指定 `--worker <dispatch_id>` 且对应卡片仍在同项目空闲存活，直接改绑续派。
         if let Some(prev_dispatch) = req.reuse_worker_dispatch_id.as_deref() {
             if let Some(card_id) = self.find_reusable_card_for_dispatch(&req.area_id, prev_dispatch)
             {
-                if let Some(outcome) =
-                    self.try_reuse_workspace_worker(&ws_id, &req, &project, card_id, cx)
-                {
-                    return Ok(outcome);
+                if self.try_reuse_workspace_worker(&ws_id, &req, &project, card_id, cx) {
+                    return Ok(());
                 }
             }
         }
@@ -179,12 +163,7 @@ impl MultisoulApp {
             },
             cx,
         );
-        Ok(WorkspaceDispatchOutcome {
-            status: "starting",
-            card_id: Some(card_id),
-            dispatch_id,
-            reused: false,
-        })
+        Ok(())
     }
 
     fn find_reusable_card_for_dispatch(&self, area_id: &str, prev_dispatch: &str) -> Option<u64> {
@@ -214,10 +193,10 @@ impl MultisoulApp {
         project: &gpui::Entity<MultisoulApp>,
         card_id: u64,
         cx: &mut Context<Self>,
-    ) -> Option<WorkspaceDispatchOutcome> {
+    ) -> bool {
         let new_dispatch_id = uuid::Uuid::new_v4().to_string();
         let req_prompt = req.prompt.clone();
-        let info = project.update(cx, |project, _cx| {
+        let Some((agent_name, engine, ctx_svc)) = project.update(cx, |project, _cx| {
             project.runtime.document.node(card_id)?;
             if project.runtime.terminal_has_exited(card_id)
                 || project.staff.clocks.contains_key(&card_id)
@@ -248,8 +227,9 @@ impl MultisoulApp {
                 .unwrap_or_else(|_| req.agent.clone());
             let ctx_svc = project.shared_context_service().ok();
             Some((agent_name, engine, ctx_svc))
-        })?;
-        let (agent_name, engine, ctx_svc) = info;
+        }) else {
+            return false;
+        };
         let bg_project = project.clone();
         let bg_dispatch = new_dispatch_id.clone();
         cx.spawn(async move |app, cx| {
@@ -295,12 +275,7 @@ impl MultisoulApp {
             },
             cx,
         );
-        Some(WorkspaceDispatchOutcome {
-            status: "continued",
-            card_id: Some(card_id),
-            dispatch_id: new_dispatch_id,
-            reused: true,
-        })
+        true
     }
 
     fn record_workspace_worker_dispatch(

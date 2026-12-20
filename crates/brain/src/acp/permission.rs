@@ -3,6 +3,7 @@ use super::staff_shell::{
     staff_command_allowed_in_policy, staff_read_allowed_with_locations,
     staff_write_allowed_in_policy, StaffSandboxPolicy,
 };
+use super::worker_hosts::{PermissionHost, WorkerPermissionDecision, WorkerPermissionPolicy};
 use super::{
     client::AcpError,
     trace::{ToolTrace, TraceItem, TraceKind},
@@ -14,6 +15,8 @@ use std::path::Path;
 
 pub(super) struct PermissionCtx<'a> {
     pub staff: Option<&'a StaffSandboxPolicy>,
+    pub worker: Option<&'a WorkerPermissionPolicy>,
+    pub permission_host: Option<&'a mut PermissionHost>,
     pub cwd: &'a Path,
     pub deny_all: bool,
     pub backend: BackendKind,
@@ -29,6 +32,8 @@ pub(super) fn answer(
 ) -> Result<(), AcpError> {
     let PermissionCtx {
         staff,
+        worker,
+        permission_host,
         cwd,
         deny_all,
         backend,
@@ -56,6 +61,59 @@ pub(super) fn answer(
         .or(call["kind"].as_str())
         .unwrap_or("tool");
     let tool_kind = call["kind"].as_str().unwrap_or_default();
+    if let Some(worker_policy) = worker {
+        match worker_policy.evaluate(tool, tool_kind, raw, &call["locations"], cwd) {
+            WorkerPermissionDecision::AutoAllow => {
+                let approval = pick_kind(params, &["allow_once", "allow_always"]);
+                let outcome = match approval {
+                    Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
+                    None => json!({"outcome": "cancelled"}),
+                };
+                let mut item = TraceItem::new(
+                    TraceKind::Permission,
+                    "权限请求：放行",
+                    format!("{tool}：{wanted}"),
+                );
+                item.tool = call["toolCallId"].as_str().map(|tid| {
+                    Box::new(ToolTrace {
+                        id: tid.into(),
+                        name: Some(tool.into()),
+                        input: Some(wanted.into()),
+                        description: None,
+                        status: Some("in_progress".into()),
+                        path: None,
+                    })
+                });
+                sink(item);
+                return conn
+                    .respond(id, json!({"outcome": outcome}))
+                    .map_err(|_| AcpError::Closed);
+            }
+            WorkerPermissionDecision::AskUser { reason } => {
+                if let Some(host) = permission_host {
+                    host.open(id, params, tool, wanted, &reason);
+                    sink(TraceItem::new(
+                        TraceKind::Permission,
+                        "权限请求：等待用户确认",
+                        format!("{tool}：{wanted}\n原因：{reason}"),
+                    ));
+                    return Ok(());
+                }
+                let outcome = match pick_kind(params, &["reject_once", "reject_always"]) {
+                    Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
+                    None => json!({"outcome": "cancelled"}),
+                };
+                sink(TraceItem::new(
+                    TraceKind::Permission,
+                    "权限请求：拒绝",
+                    format!("{tool}：{wanted}\n原因：{reason}"),
+                ));
+                return conn
+                    .respond(id, json!({"outcome": outcome}))
+                    .map_err(|_| AcpError::Closed);
+            }
+        }
+    }
     let single_use_staff =
         staff.is_some() && matches!(backend, BackendKind::Codex | BackendKind::Antigravity);
     let allowed = if deny_all {

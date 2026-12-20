@@ -3,7 +3,8 @@
 
 use super::operation::non_blank_task;
 use crate::protocol::{
-    ChartMapPayload, ExpandFogPayload, MapPatchOp, NodeStatus, StaffMapOp, StaffWishOp, WishOwner,
+    ChartMapPayload, ExpandFogPayload, MapPatchOp, MapWorkerAction, NodeStatus, StaffMapOp,
+    StaffWishOp, WishOwner,
 };
 use clap::{Args, Subcommand, ValueEnum};
 use serde::de::DeserializeOwned;
@@ -157,7 +158,7 @@ enum MapCommand {
         #[command(flatten)]
         input: JsonInput,
     },
-    /// AI 推进自身可写节点的状态（如调研完成或验收结案）。
+    /// AI 推进自身可写节点的状态（MapWorker 支持 `running`，并发标记多节点进行中）。
     SetNodeStatus {
         map_id: String,
         #[arg(long)]
@@ -173,11 +174,49 @@ enum MapCommand {
         #[arg(long)]
         reason: Option<String>,
     },
+    /// Super 操控本推进图唯一 ACP Worker（启动、补充发信/显式打断、取消、查状态）。
+    Worker {
+        #[command(subcommand)]
+        action: MapWorkerSubcommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum MapWorkerSubcommand {
+    /// 启动或续跑本推进图唯一 ACP Worker。
+    Start {
+        map_id: String,
+        #[arg(long)]
+        backend: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        effort: Option<String>,
+        #[arg(long)]
+        node: Option<String>,
+        #[arg(long)]
+        prompt: Option<String>,
+    },
+    /// 向本推进图唯一 ACP Worker 发送补充指令（默认排队，传 `--interrupt` 显式打断当前轮）。
+    Send {
+        map_id: String,
+        #[arg(long, value_parser = non_blank_task)]
+        text: String,
+        #[arg(long, default_value_t = false)]
+        interrupt: bool,
+        #[arg(long)]
+        node: Option<String>,
+    },
+    /// 暂停并取消本推进图唯一 ACP Worker 当前轮次。
+    Cancel { map_id: String },
+    /// 查询本推进图唯一 ACP Worker 当前状态与待收信箱计数。
+    Status { map_id: String },
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum AiNodeStatusValue {
     Ready,
+    Running,
     Done,
     Failed,
 }
@@ -237,6 +276,7 @@ impl MapArgs {
                     node_id: node,
                     status: match status {
                         AiNodeStatusValue::Ready => NodeStatus::Ready,
+                        AiNodeStatusValue::Running => NodeStatus::Running,
                         AiNodeStatusValue::Done => NodeStatus::Done,
                         AiNodeStatusValue::Failed => NodeStatus::Failed,
                     },
@@ -245,6 +285,38 @@ impl MapArgs {
                     reason,
                 })
             }
+            MapCommand::Worker { action } => Ok(StaffMapOp::Worker {
+                action: match action {
+                    MapWorkerSubcommand::Start {
+                        map_id,
+                        backend,
+                        model,
+                        effort,
+                        node,
+                        prompt,
+                    } => MapWorkerAction::Start {
+                        map_id,
+                        backend,
+                        model,
+                        effort,
+                        focus_node_id: node,
+                        prompt,
+                    },
+                    MapWorkerSubcommand::Send {
+                        map_id,
+                        text,
+                        interrupt,
+                        node,
+                    } => MapWorkerAction::Send {
+                        map_id,
+                        text,
+                        interrupt,
+                        focus_node_id: node,
+                    },
+                    MapWorkerSubcommand::Cancel { map_id } => MapWorkerAction::Cancel { map_id },
+                    MapWorkerSubcommand::Status { map_id } => MapWorkerAction::Status { map_id },
+                },
+            }),
         }
     }
 }

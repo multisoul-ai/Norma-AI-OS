@@ -162,10 +162,26 @@ pub struct NodeStatusUpdate {
     pub anchor_seq: Option<u64>,
 }
 
-/// AI 推进自身可写节点的状态（如幕僚自做调研完成、或 Worker 退出待验收后幕僚验收标绿）。
+/// 幕僚（Staff）推进自身可写节点的状态（不允许伪造 `Running`）。
 pub fn set_node_status(
     map: &mut KnowledgeMap,
     update: NodeStatusUpdate,
+) -> Result<MapReceipt, MapError> {
+    set_node_status_inner(map, update, false)
+}
+
+/// 推进图唯一 ACP Worker 更新节点状态：允许并发将就绪/失败的 AI 节点标为 `Running` 并推进至 `Done`/`Failed`。
+pub fn set_node_status_as_worker(
+    map: &mut KnowledgeMap,
+    update: NodeStatusUpdate,
+) -> Result<MapReceipt, MapError> {
+    set_node_status_inner(map, update, true)
+}
+
+fn set_node_status_inner(
+    map: &mut KnowledgeMap,
+    update: NodeStatusUpdate,
+    allow_running: bool,
 ) -> Result<MapReceipt, MapError> {
     let NodeStatusUpdate {
         expected_revision,
@@ -181,11 +197,18 @@ pub fn set_node_status(
         return Err(MapError::conflict(expected_revision, map.revision));
     }
     match status {
-        NodeStatus::Running | NodeStatus::WaitingHitl => {
+        NodeStatus::Running if !allow_running => {
             return Err(MapError::new(
                 "staff.denied.map_forge_running",
                 "AI cannot forge Running or WaitingHitl status directly",
-                "Dispatch a Worker with `task assign --map --node` instead",
+                "Start the map ACP Worker instead",
+            ));
+        }
+        NodeStatus::WaitingHitl => {
+            return Err(MapError::new(
+                "staff.denied.map_forge_running",
+                "AI cannot forge Running or WaitingHitl status directly",
+                "Ask the user via native question tool instead",
             ));
         }
         NodeStatus::Excluded => {
@@ -199,10 +222,10 @@ pub fn set_node_status(
             return Err(MapError::new(
                 "staff.denied.map_invalid_status",
                 "Pending status is derived automatically from dependencies",
-                "Use ready, done, or failed",
+                "Use ready, running, done, or failed",
             ));
         }
-        NodeStatus::Ready | NodeStatus::Done | NodeStatus::Failed => {}
+        NodeStatus::Ready | NodeStatus::Running | NodeStatus::Done | NodeStatus::Failed => {}
     }
 
     let mut draft = map.clone();
@@ -259,17 +282,36 @@ pub fn set_node_status(
             "Wait for the user to answer the Worker question in chat",
         ));
     }
-    if target.worker_state == Some(NodeWorkerState::Active) {
+    if target.worker_state == Some(NodeWorkerState::Active) && !allow_running {
         return Err(MapError::new(
             "staff.denied.map_running_worker_override",
             format!("node `{node_id}` has an actively running Worker"),
             "Wait until the Worker finishes before marking it done or failed",
         ));
     }
+    if status == NodeStatus::Running
+        && !matches!(
+            target.status,
+            NodeStatus::Ready | NodeStatus::Running | NodeStatus::Failed
+        )
+    {
+        return Err(MapError::new(
+            "map.node_not_ready",
+            format!(
+                "node `{node_id}` has status {:?} and cannot enter Running before prerequisites finish",
+                target.status
+            ),
+            "Finish prerequisite nodes before starting this node",
+        ));
+    }
 
     target.status = status;
     target.worker_state = None;
-    target.updated_by = DecisionActor::Staff;
+    target.updated_by = if allow_running {
+        DecisionActor::Runtime
+    } else {
+        DecisionActor::Staff
+    };
     if anchor_seq.is_some() {
         target.anchor_message_seq = anchor_seq;
     }
@@ -291,7 +333,7 @@ pub fn set_node_status(
         NodeStatus::Failed => {
             target.failure_reason = reason.or(summary);
         }
-        NodeStatus::Ready => {
+        NodeStatus::Ready | NodeStatus::Running => {
             target.failure_reason = None;
         }
         _ => {}

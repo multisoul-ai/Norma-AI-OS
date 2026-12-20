@@ -31,6 +31,13 @@ pub struct Models {
     pub approval: Option<String>,
 }
 
+/// 一期开放风控完全可控的 3 个 ACP MapWorker 后端（OpenCode 待补强拦截后再放开）。
+pub const PHASE1_MAP_WORKER_BACKENDS: [BackendKind; 3] = [
+    BackendKind::ClaudeCode,
+    BackendKind::Codex,
+    BackendKind::Antigravity,
+];
+
 impl BackendKind {
     pub fn label(self) -> &'static str {
         match self {
@@ -39,6 +46,29 @@ impl BackendKind {
             Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity CLI",
         }
+    }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
+        }
+    }
+
+    pub fn from_slug(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "claude" | "claude_code" | "claude-code" => Some(Self::ClaudeCode),
+            "codex" => Some(Self::Codex),
+            "opencode" => Some(Self::OpenCode),
+            "antigravity" | "agy" => Some(Self::Antigravity),
+            _ => None,
+        }
+    }
+
+    pub fn is_map_worker_supported(self) -> bool {
+        PHASE1_MAP_WORKER_BACKENDS.contains(&self)
     }
 }
 
@@ -273,6 +303,49 @@ pub fn shared_staff_meta_with_roots(
             Some(base)
         }
         BackendKind::OpenCode | BackendKind::Antigravity => None,
+    }
+}
+
+/// 推进图唯一 ACP Worker 的 `session/new` `_meta`：
+/// Claude Code 保留完整工具集（含 Subagent 能力）并把读写/Shell 拉进 `permissions.ask` 走统一风控；
+/// Codex 注入多项目 `writable_roots` 与原生提问特性。
+pub fn map_worker_session_meta(
+    kind: BackendKind,
+    model: Option<&str>,
+    project_roots: &[PathBuf],
+) -> Option<Value> {
+    let dirs: Vec<String> = project_roots
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    match kind {
+        BackendKind::ClaudeCode => {
+            let mut options = json!({
+                "settingSources": [],
+                "strictMcpConfig": true,
+                "persistSession": false,
+                "allowDangerouslySkipPermissions": false,
+                "additionalDirectories": dirs,
+                "settings": {
+                    "permissions": {
+                        "ask": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+                    }
+                }
+            });
+            if let Some(model) = model {
+                options["model"] = json!(model);
+            }
+            Some(json!({"claudeCode": {"options": options}}))
+        }
+        BackendKind::Codex => Some(json!({
+            "norma": {
+                "config": {
+                    "features": { "default_mode_request_user_input": true },
+                    "sandbox_workspace_write": { "writable_roots": dirs }
+                }
+            }
+        })),
+        BackendKind::Antigravity | BackendKind::OpenCode => None,
     }
 }
 

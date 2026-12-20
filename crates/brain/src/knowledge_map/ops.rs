@@ -41,6 +41,7 @@ pub fn create_map(
         decisions_so_far: Vec::new(),
         execution_approved: false,
         default_agent: None,
+        worker_config: None,
         updated_at_ms: now_ms,
     };
     recompute_readiness(&mut map);

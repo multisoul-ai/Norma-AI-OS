@@ -261,14 +261,25 @@ impl MultisoulApp {
                     .inset_0(),
                 )
             })
+            .when(is_human_node, |card| {
+                // 内缩避开 12px 圆角弧段，防止 GPUI 矩形裁剪下左强调条刺穿卡片圆角。
+                card.child(
+                    div()
+                        .absolute()
+                        .left(px(3.))
+                        .top(px(10.))
+                        .bottom(px(10.))
+                        .w(px(2.5))
+                        .rounded_full()
+                        .bg(rgba(theme.accent_warm)),
+                )
+            })
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .when(is_human_node, |inner| {
-                        inner.border_l_2().border_color(rgba(theme.accent_warm))
-                    })
-                    .px(px(10. * fs))
+                    .pl(px(if is_human_node { 12. * fs } else { 10. * fs }))
+                    .pr(px(10. * fs))
                     .py(px(7. * fs))
                     .flex()
                     .flex_col()

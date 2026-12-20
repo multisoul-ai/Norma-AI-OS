@@ -17,6 +17,10 @@ mod events;
 mod history;
 mod lifecycle;
 mod log;
+mod map_worker_events;
+pub(crate) mod map_worker_host;
+mod map_worker_loop;
+pub(crate) mod map_worker_runtime;
 mod model_lists;
 mod ops;
 mod overview;
@@ -285,8 +289,9 @@ impl MultisoulApp {
         }
     }
 
-    /// 退出时等后台写入线程把幕僚活动写完，最多等 1 秒。
+    /// 退出时停止所有 ACP MapWorker 子进程，并等后台写入线程把幕僚活动写完（最多等 1 秒）。
     pub(crate) fn shutdown_brain_activity() {
+        map_worker_runtime::shutdown_all_map_workers();
         activity_sink::shutdown_shared(Duration::from_secs(1));
     }
 

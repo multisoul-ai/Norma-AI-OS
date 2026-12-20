@@ -102,8 +102,12 @@ impl MultisoulApp {
         &mut self,
         ws_id: String,
         op: StaffMapOp,
+        is_map_worker: bool,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        if let StaffMapOp::Worker { action } = op {
+            return self.execute_workspace_map_worker_action(action, cx);
+        }
         let store = self
             .workspace_session_store()
             .ok_or_else(|| "island.staff_loading".to_owned())?;
@@ -217,10 +221,8 @@ impl MultisoulApp {
                     summary,
                     artifact_refs,
                     reason,
-                } => match store.ai_set_node_status(
-                    &bg_ws,
-                    &map_id,
-                    NodeStatusUpdate {
+                } => {
+                    let update = NodeStatusUpdate {
                         expected_revision,
                         node_id,
                         status,
@@ -229,14 +231,21 @@ impl MultisoulApp {
                         reason,
                         now_ms: now_ms(),
                         anchor_seq,
-                    },
-                ) {
-                    Ok((map, receipt)) => Ok((
-                        serde_json::to_string(&receipt).unwrap_or_default(),
-                        Some((map, receipt, "set-node-status".to_owned(), None, None)),
-                    )),
-                    Err(err) => Ok((err.to_receipt_json().to_string(), None)),
-                },
+                    };
+                    let res = if is_map_worker {
+                        store.worker_set_node_status(&bg_ws, &map_id, update)
+                    } else {
+                        store.ai_set_node_status(&bg_ws, &map_id, update)
+                    };
+                    match res {
+                        Ok((map, receipt)) => Ok((
+                            serde_json::to_string(&receipt).unwrap_or_default(),
+                            Some((map, receipt, "set-node-status".to_owned(), None, None)),
+                        )),
+                        Err(err) => Ok((err.to_receipt_json().to_string(), None)),
+                    }
+                }
+                StaffMapOp::Worker { .. } => unreachable!("handled before background spawn"),
             }
         });
         Ok(cx.spawn(async move |app, cx| {
@@ -278,14 +287,25 @@ impl MultisoulApp {
                     .detach();
                     let map_wish = map.wish_id.clone();
                     let map_id = map.id.clone();
+                    let auto_start_simple = api_cmd == "create"
+                        && app.brain_autonomy().staff_auto_dispatch
+                        && brain::lane::map_worker_prompt::is_auto_start_eligible_simple_map(&map);
                     app.staff.ws.maps.insert(map_id.clone(), map);
                     // 地图写入后再重测末条高度，确保紧随建图出现的推进决策卡完整滚入可视区域不被底部裁切。
                     app.staff.ws.remeasure_last_item();
                     if should_auto_focus {
                         app.staff.ws.focused_wish_id = Some(map_wish);
-                        app.staff.ws.focused_map_id = Some(map_id);
+                        app.staff.ws.focused_map_id = Some(map_id.clone());
                         app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                         app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                    }
+                    // D6：自主开关开启且有已安装 ACP 引擎时，1 步极简图建完自动直接拉起唯一 ACP Worker。
+                    if auto_start_simple {
+                        let _ = app.start_or_resume_map_worker(
+                            map_id,
+                            super::map_worker_host::MapWorkerStartArgs::default(),
+                            cx,
+                        );
                     }
                     cx.notify();
                 });

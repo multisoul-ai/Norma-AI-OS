@@ -65,7 +65,23 @@ impl Connection {
         kind: crate::backend::BackendKind,
         staff: bool,
     ) -> io::Result<Self> {
-        let spawned = spawn_child(program, args, cwd, env, kind, staff)?;
+        let role = if staff {
+            super::antigravity_config::AcpSessionRole::Staff
+        } else {
+            super::antigravity_config::AcpSessionRole::Main
+        };
+        Self::spawn_with_acp_role(program, args, cwd, env, kind, role)
+    }
+
+    pub(crate) fn spawn_with_acp_role(
+        program: &Path,
+        args: &[String],
+        cwd: &Path,
+        env: &[(String, String)],
+        kind: crate::backend::BackendKind,
+        role: super::antigravity_config::AcpSessionRole,
+    ) -> io::Result<Self> {
+        let spawned = spawn_child_role(program, args, cwd, env, kind, role)?;
         let (tx, rx) = mpsc::channel();
         let stdout = spawned.stdout;
         std::thread::spawn(move || {
@@ -153,6 +169,22 @@ pub(crate) fn spawn_child(
     kind: crate::backend::BackendKind,
     staff: bool,
 ) -> io::Result<Spawned> {
+    let role = if staff {
+        super::antigravity_config::AcpSessionRole::Staff
+    } else {
+        super::antigravity_config::AcpSessionRole::Main
+    };
+    spawn_child_role(program, args, cwd, env, kind, role)
+}
+
+pub(crate) fn spawn_child_role(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    env: &[(String, String)],
+    kind: crate::backend::BackendKind,
+    role: super::antigravity_config::AcpSessionRole,
+) -> io::Result<Spawned> {
     let adapter = (kind == crate::backend::BackendKind::Codex)
         .then(|| super::codex_compat::Adapter::prepare(program, args))
         .transpose()?;
@@ -168,7 +200,7 @@ pub(crate) fn spawn_child(
         .stdout(Stdio::piped())
         .stderr(adapter_stderr());
     super::claude_auth::configure(&mut command, kind)?;
-    super::antigravity_config::configure(&mut command, kind, staff)?;
+    super::antigravity_config::configure_role(&mut command, kind, role)?;
     let mut child = command.spawn()?;
     let stdin = child
         .stdin

@@ -7,6 +7,7 @@ mod context;
 mod ego;
 mod errors;
 mod knowledge_map;
+mod map_worker;
 mod question;
 mod staff;
 mod staff_images;
@@ -32,6 +33,7 @@ pub use errors::{
     PresentationErrorCode,
 };
 pub use knowledge_map::*;
+pub use map_worker::*;
 pub use question::*;
 pub use staff::*;
 pub use staff_images::{

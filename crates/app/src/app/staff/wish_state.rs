@@ -132,6 +132,13 @@ impl WorkspaceStaffState {
         }
         let wish = self.wishes.iter().find(|w| w.id == wish_id)?;
         let map_id = wish.map_id.as_deref()?;
+        if self
+            .map_worker_runs
+            .get(map_id)
+            .is_some_and(|r| r.status.is_active())
+        {
+            return Some(WishRunningReason::ActiveNodes(1));
+        }
         if let Some(map) = self.maps.get(map_id) {
             let active_nodes = map
                 .nodes

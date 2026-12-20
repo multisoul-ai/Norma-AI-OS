@@ -120,7 +120,7 @@ impl QuestionHost {
 }
 
 /// Recognize adapter-native AskUserQuestion/request_user_input/question forms, not generic MCP forms.
-fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
+pub(super) fn parse_form(params: &Value) -> Option<Vec<QuestionItem>> {
     if params["mode"] != "form" || params["toolCallId"].as_str()?.is_empty() {
         return None;
     }

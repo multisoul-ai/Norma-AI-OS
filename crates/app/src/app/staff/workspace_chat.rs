@@ -259,7 +259,8 @@ impl MultisoulApp {
             );
         }
 
-        col.children(self.render_hitl_checkpoint_banner(cx))
+        col.children(self.render_map_worker_chat_cards(cx))
+            .children(self.render_hitl_checkpoint_banner(cx))
             .child(self.render_workspace_composer(window, cx))
     }
 

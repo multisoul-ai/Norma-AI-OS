@@ -1,7 +1,6 @@
 //! 工作空间级常驻幕僚 `task assign/propose`、`history`、`report` 命令执行与区域解析。
 
 use super::*;
-use crate::app::staff::workspace_state::NodeDispatchConfirm;
 use brain::knowledge_map::{attach_proposal, validate_dispatchable};
 use brain::session_store::now_ms;
 use brain::staff::policy::{decide_dispatch, AssignDecision, DispatchContext};
@@ -230,32 +229,33 @@ impl MultisoulApp {
         if let Some(old_id) = spec.replaces {
             self.supersede_workspace_proposal(old_id);
         }
-        let req = NodeDispatchConfirm {
-            map_id: spec
-                .map_ref
-                .as_ref()
-                .map(|r| r.map_id.clone())
-                .unwrap_or_default(),
-            node_id: spec
-                .map_ref
-                .as_ref()
-                .map(|r| r.node_id.clone())
-                .unwrap_or_default(),
-            node_title: spec.title,
-            area_id,
-            agent: spec.agent,
-            model: spec.model,
-            prompt: spec.prompt,
-            reuse_worker_dispatch_id: spec.target_worker,
-            autonomous: true,
+        // D2/D6 收口：工作空间幕僚不再创建画布 PTY 卡片；凡关联推进图统一路由到该图唯一 ACP Worker，无图则提示先建极简图。
+        let Some(mref) = spec.map_ref.as_ref() else {
+            return json_task(json!({
+                "ok": false,
+                "code": "map.required_for_worker",
+                "hint": "请先用 wish create + map create 建出推进图（1 步小事建极简图），再调用 map worker start <map_id>",
+            }));
         };
-        let out = self.dispatch_or_reuse_workspace_worker(req, window, cx)?;
+        let backend_arg = (!spec.agent.trim().is_empty()).then_some(spec.agent);
+        let (status, run_id) = self.start_or_resume_map_worker(
+            mref.map_id.clone(),
+            super::map_worker_host::MapWorkerStartArgs {
+                backend: backend_arg,
+                model: spec.model,
+                focus_node_id: Some(mref.node_id.clone()),
+                prompt: Some(spec.prompt),
+                ..Default::default()
+            },
+            cx,
+        )?;
+        let _ = window;
         json_task(json!({
             "ok": true,
-            "status": out.status,
-            "dispatch_id": out.dispatch_id,
-            "card_id": out.card_id,
-            "reused": out.reused,
+            "status": status,
+            "map_id": mref.map_id,
+            "run_id": run_id,
+            "dispatch_id": run_id,
         }))
     }
 

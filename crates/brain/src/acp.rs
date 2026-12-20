@@ -4,6 +4,7 @@
 mod antigravity_config;
 mod claude_auth;
 pub mod client;
+mod client_types;
 mod codex_compat;
 mod content;
 mod handshake;
@@ -16,5 +17,7 @@ mod staff_readonly_cmd;
 pub mod staff_shell;
 pub mod trace;
 pub mod wire;
+pub mod worker_hosts;
+pub mod worker_policy;
 
 pub use content::PromptImage;

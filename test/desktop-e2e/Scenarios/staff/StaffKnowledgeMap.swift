@@ -89,13 +89,13 @@ public enum StaffKnowledgeMap {
             }
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见推进图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、智能体类型选择胶囊如 claude/codex、AI 自动推进与人工决策项数摘要）。"),
-                VisualCriterion(id: "human-vs-ai-map", text: "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章与 AI/人工统计，卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签（人工决策卡带暖色左侧标记），连线收敛指向底部 ★ 终点。")
+                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见推进图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、一期 ACP 引擎选择胶囊如 Claude Code/Codex/Antigravity 及模型下拉、AI 自动推进与人工决策项数摘要）。"),
+                VisualCriterion(id: "human-vs-ai-map", text: "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章、下方紧贴唯一 ACP Worker 状态条（含引擎与启动/执行流按钮），卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签，连线收敛指向底部 ★ 终点。")
             ]), "02-map-created-approval-card.png")
-            return "Search 一次放行、建图+wrapped patch、建图决策卡与人机区分全部通过"
+            return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
-        try await session.step("点击同意并持续推进：验证自动派发、单 Worker 复用连跑两个 AI 节点并停在人工决策关卡推卡") {
+        try await session.step("点击同意并持续推进：验证一图一专属 ACP Worker 零开卡连推两步 AI、权限隔离、独立轨迹持久化、Super 回报唤醒与保活续跑") {
             try await session.visualClick("点击中间聊天流决策卡上的「\(approveBtn)」蓝色主按钮")
             let deadline = Date().addingTimeInterval(45)
             var hitlReady = false
@@ -115,56 +115,61 @@ public enum StaffKnowledgeMap {
             }
             let cliResults = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("results.jsonl"))
             let received = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("received.jsonl"))
+            let workerSessions = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_sessions.jsonl"))
+            let guardChecks = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_guard_check.jsonl"))
             guard hitlReady else {
-                throw E2EError.product("同意推进后未自动完成两步 AI 节点并推进到人工决策节点 n_design；results=\(cliResults), received=\(received)")
+                throw E2EError.product("同意推进后唯一 ACP Worker 未自动完成两步 AI 节点并推进到人工决策节点 n_design；results=\(cliResults), sessions=\(workerSessions)")
             }
-            let assignReceipts: [[String: Any]] = cliResults.compactMap { row in
-                guard let argv = row["argv"] as? [String], argv.contains("assign") else { return nil }
-                guard let out = row["out"] as? String,
-                      let env = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any] else {
-                    return nil
+            guard received.isEmpty else {
+                throw E2EError.product("新架构严禁创建画布 PTY 卡片，但 received.jsonl 收到 \(received.count) 条 PTY 投递")
+            }
+            guard workerSessions.count == 1 else {
+                throw E2EError.product("单张推进图应严格只启动 1 个 ACP Worker 会话，实际启动了 \(workerSessions.count) 个：\(workerSessions)")
+            }
+            guard guardChecks.contains(where: { ($0["code"] as? Int ?? 0) != 0 }) else {
+                throw E2EError.product("BrainRole::MapWorker 越权调用 wish list 未被宿主拒绝：\(guardChecks)")
+            }
+            guard !StaffKnowledgeMapFixture.workspaceWorkerRunFiles(root).isEmpty,
+                  !StaffKnowledgeMapFixture.workspaceWorkerTraceFiles(root).isEmpty else {
+                throw E2EError.product("独立运行态 .worker.json 或轨迹 .trace.jsonl 未落盘")
+            }
+            let wakeDeadline = Date().addingTimeInterval(20)
+            var superWoke = false
+            while Date() < wakeDeadline {
+                if !StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("super_wakeup.jsonl")).isEmpty {
+                    superWoke = true
+                    break
                 }
-                if let res = env["result"] as? [String: Any],
-                   let brain = res["Brain"] as? [String: Any],
-                   let inner = brain["output"] as? String,
-                   let parsed = (try? JSONSerialization.jsonObject(with: Data(inner.utf8))) as? [String: Any] {
-                    return parsed
-                }
-                return env
+                try await Task.sleep(nanoseconds: 250_000_000)
             }
-            guard assignReceipts.count >= 2 else {
-                throw E2EError.product("预期至少 2 次自动 task assign，实际 \(assignReceipts.count)")
-            }
-            let hasReused = assignReceipts.contains { ($0["reused"] as? Bool) == true && ($0["status"] as? String) == "continued" }
-            guard hasReused else {
-                throw E2EError.product("第 2 个 AI 节点未复用空闲 Worker：\(assignReceipts)")
-            }
-            let uniqueWorkerNodes = Set(received.compactMap { $0["node"] as? Int })
-            guard received.count >= 2 && uniqueWorkerNodes.count == 1 else {
-                throw E2EError.product("单 Worker 复用校验失败：received=\(received.count), uniqueNodes=\(uniqueWorkerNodes)")
+            guard superWoke else {
+                throw E2EError.product("D11 校验失败：ACP Worker 回合结束后未自动唤醒 Super 验收汇报")
             }
             try await Task.sleep(nanoseconds: 700_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧推进图显示「自动推进中」/「Auto-driving」且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
+                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧推进图显示「自动推进中」/「Auto-driving」、顶部 ACP Worker 状态条下方展开实时执行流与补充输入框，且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
             ]), "03-auto-progressed-hitl-card.png")
 
             try await session.visualClick("点击输入框上方人工决策卡片中的「\(hitlBtn)」蓝色主按钮")
-            let confirmDeadline = Date().addingTimeInterval(15)
-            var designDone = false
+            let confirmDeadline = Date().addingTimeInterval(20)
+            var designDoneAndResumed = false
             while Date() < confirmDeadline {
-                if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
-                   let obj = StaffKnowledgeMapFixture.readJSON(url),
-                   let nodes = obj["nodes"] as? [[String: Any]],
-                   nodes.first(where: { ($0["id"] as? String) == "n_design" })?["status"] as? String == "done" {
-                    designDone = true
+                let designDone = StaffKnowledgeMapFixture.workspaceMapFiles(root).first
+                    .flatMap(StaffKnowledgeMapFixture.readJSON)
+                    .flatMap { $0["nodes"] as? [[String: Any]] }?
+                    .first(where: { ($0["id"] as? String) == "n_design" })?["status"] as? String == "done"
+                let resumed = !StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_followup.jsonl")).isEmpty
+                if designDone && resumed {
+                    designDoneAndResumed = true
                     break
                 }
-                try await Task.sleep(nanoseconds: 200_000_000)
+                try await Task.sleep(nanoseconds: 250_000_000)
             }
-            guard designDone else {
-                throw E2EError.product("点击人工决策卡后 n_design 未转为 done")
+            let sessionsAfterResume = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_sessions.jsonl"))
+            guard designDoneAndResumed && sessionsAfterResume.count == 1 else {
+                throw E2EError.product("点击人工决策卡后 n_design 未完成或未复用同一保活 ACP 会话续跑：sessions=\(sessionsAfterResume.count)")
             }
-            return "同意推进→零报错自动派发→单 Worker 复用连跑 2 步 AI→人工决策卡拍板全部闭环通过"
+            return "同意推进→零画布 PTY 卡→1 个 ACP Worker 连推 2 步 AI→越权隔离拒绝→独立 .worker.json/.trace.jsonl→Super 回报唤醒→HITL 保活续跑全部通过"
         }
 
         try await session.step("拨开迷雾、放大横图、决策记录、全局雷达与窄窗抽屉回归") {
@@ -196,7 +201,7 @@ public enum StaffKnowledgeMap {
             try await session.shortcut(key: 53, modifiers: [])
             try await session.visualClick("点击右侧面板顶部的 \(decisionsTab) 标签")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建图里程碑、同意推进、自动派发与复用记录）。")
+                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建图里程碑、同意推进、人工决策确认等记录），无重叠裁切。")
             ]), "05-decisions-tab.png")
             try await session.visualClick("点击右侧面板顶部的 \(radarTab) 标签")
             try session.save(try await session.visualCheck([

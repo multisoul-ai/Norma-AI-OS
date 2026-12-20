@@ -406,6 +406,10 @@ pub(super) fn shared(cx: &mut gpui::App) -> SharedBrain {
     cx.default_global::<SharedBrain>().clone()
 }
 
+pub(super) fn try_shared(cx: &gpui::App) -> Option<SharedBrain> {
+    cx.try_global::<SharedBrain>().cloned()
+}
+
 #[cfg(test)]
 #[path = "../../../tests/support/brain_host.rs"]
 pub(super) mod support;
