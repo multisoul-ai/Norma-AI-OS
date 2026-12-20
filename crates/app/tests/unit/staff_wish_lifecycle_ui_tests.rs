@@ -92,14 +92,9 @@ fn mk_map(map_id: &str, wish_id: &str, node_status: NodeStatus) -> KnowledgeMap 
     }
 }
 
-/// 场景：验证删除未选中项、选中项与最后一项时的焦点迁移、关联推进图保留，以及恢复后的筛选/折叠/焦点还原。
-/// 数据构造：构造 3 条活跃愿望（w1 含 m1、w2 个人未建图、w3 含 m3），并将 m1 与 m3 载入 `maps`。
-/// 执行过程：
-///   1. 选中 w1 时删除 w2（未选中项）→ 验证焦点保持在 w1/m1；
-///   2. 选中 w1 且附着到输入框时删除 w1 → 验证焦点按可见顺序切到 w3/m3 且清空附着；
-///   3. 删除最后一项 w3 → 验证焦点与默认推进图均清空但 m1/m3 仍保留在 `maps`；
-///   4. 恢复已完成的 w3（当前处于 `Me` 筛选）→ 验证自动切回 `All`、展开已完成区并重连 m3。
-/// 预期结果：所有选中态、空态、保留推进图与恢复可见性断言均满足。
+/// 三条愿望中删除未选中的 w2，应保持 w1/m1 焦点。再删 w1 应清空附着并切到 w3/m3。
+/// 删除最后一条 w3 后应清空焦点并保留两张图。在「我的」筛选下恢复已完成的 Agent 愿望
+/// w3，应切回全部、展开已完成区并重连 m3。
 #[test]
 fn wish_delete_and_restore_reconcile_selection_last_item_and_preserved_maps() {
     let mut ws = WorkspaceStaffState::default();
@@ -208,19 +203,19 @@ fn wish_delete_and_restore_reconcile_selection_last_item_and_preserved_maps() {
     );
 }
 
-/// 场景：验证并发回写版本号单调性防止旧快照覆盖新删除结果，并同步清理失效附着与弹窗状态。
-/// 数据构造：先写入 version=5 的已删除快照，再模拟迟到的 version=4 旧快照（其中 w1 仍为 Open）。
-/// 执行过程：连续调用 `apply_wishes_snapshot`。
-/// 预期结果：version=5 生效且清理了 `attached_wish_id` 与 `wish_complete_confirm`；迟到的 version=4 返回 `false` 且不复活 w1。
+/// 先应用版本 5 的删除快照，清除 w1 的输入框附着与完成确认。
+/// 再回写上一版本 4 的活跃快照，应拒绝更新，保持 w1 已删除。
 #[test]
 fn stale_wishes_snapshot_cannot_overwrite_newer_delete() {
-    let mut ws = WorkspaceStaffState::default();
-    ws.attached_wish_id = Some("w1".into());
-    ws.wish_complete_confirm = Some(WishCompleteConfirm {
-        wish_id: "w1".into(),
-        wish_title: "愿望 w1".into(),
-        running_workers: 1,
-    });
+    let mut ws = WorkspaceStaffState {
+        attached_wish_id: Some("w1".into()),
+        wish_complete_confirm: Some(WishCompleteConfirm {
+            wish_id: "w1".into(),
+            wish_title: "愿望 w1".into(),
+            running_workers: 1,
+        }),
+        ..Default::default()
+    };
 
     let applied_new = ws.apply_wishes_snapshot(
         vec![mk_wish("w1", WishOwner::Agent, WishStatus::Archived, None)],
@@ -255,13 +250,15 @@ fn stale_wishes_snapshot_cannot_overwrite_newer_delete() {
 /// 预期结果：任一运行态存在时返回对应 `Some(...)`，全部空闲时返回 `None`。
 #[test]
 fn wish_running_protection_detects_all_active_work_signals() {
-    let mut ws = WorkspaceStaffState::default();
-    ws.wishes = vec![mk_wish(
-        "w1",
-        WishOwner::Agent,
-        WishStatus::Open,
-        Some("m1"),
-    )];
+    let mut ws = WorkspaceStaffState {
+        wishes: vec![mk_wish(
+            "w1",
+            WishOwner::Agent,
+            WishStatus::Open,
+            Some("m1"),
+        )],
+        ..Default::default()
+    };
     ws.maps
         .insert("m1".into(), mk_map("m1", "w1", NodeStatus::Ready));
     assert_eq!(
@@ -468,10 +465,12 @@ fn wish_snapshot_drops_hidden_focus_and_restore_reveals_project() {
 /// 删除请求发出后手动选中 C，A 的迟到成功回调不应再把用户拉回紧邻 A 的 B。
 #[test]
 fn wish_late_delete_keeps_newer_manual_selection() {
-    let mut ws = WorkspaceStaffState::default();
-    ws.wishes = ["a", "b", "c"]
-        .map(|id| mk_wish(id, WishOwner::Agent, WishStatus::Open, None))
-        .into();
+    let mut ws = WorkspaceStaffState {
+        wishes: ["a", "b", "c"]
+            .map(|id| mk_wish(id, WishOwner::Agent, WishStatus::Open, None))
+            .into(),
+        ..Default::default()
+    };
     let order = ws.visible_active_wish_ids();
     ws.focused_wish_id = Some("c".into());
     ws.wishes[0].status = WishStatus::Archived;
