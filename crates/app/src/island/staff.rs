@@ -90,6 +90,14 @@ impl StaffState {
 fn anchor_push(kind: brain::BrainEventKind, cx: &mut App) -> Result<(), &'static str> {
     let mut reason = "island.staff_no_workspace";
     for host in super::actions::hosts(cx) {
+        if let brain::BrainEventKind::StaffRequest { text } = &kind {
+            let routed = host.update(cx, |app, cx| {
+                app.handoff_to_workspace_staff(text.clone(), cx).is_ok()
+            });
+            if routed {
+                return Ok(());
+            }
+        }
         match host.update(cx, |app, _| app.push_staff_event(kind.clone())) {
             Ok(()) => return Ok(()),
             Err("island.staff_no_workspace") => {}

@@ -370,6 +370,9 @@ fn staff_messages_do_not_overlap_when_content_overflows() {
         downgrade: None,
         superseded: false,
         target_worker: None,
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     });
     for index in 0..3 {
         task.messages.push(TaskMessage::User { text: long.clone() });

@@ -12,6 +12,10 @@ fn scope(route: &str) -> BrainScope {
     }
 }
 
+fn key(route: &str, id: &str) -> (BrainScope, String) {
+    (scope(route), id.to_owned())
+}
+
 fn job(id: &str) -> Job {
     job_in("route", id)
 }
@@ -44,10 +48,10 @@ fn fifth_task_evicts_the_oldest_idle_session() {
     for id in ["a", "b", "c", "d"] {
         let token = staff.mint(id);
         assert!(runs(pool.submit(job(id))), "{id} 应该直接占一个会话");
-        pool.note(id, &token);
+        pool.note(&key("route", id), &token);
         held.push(token);
     }
-    pool.on_idle("a");
+    pool.on_idle(&key("route", "a"));
     match pool.submit(job("e")) {
         Submit::Run {
             evicted: Some(evicted),
@@ -87,7 +91,9 @@ fn fifth_task_waits_until_a_session_is_idle() {
         matches!(pool.submit(job("e")), Submit::Wait),
         "4 个都在忙时第 5 个必须排队"
     );
-    let (evicted, next) = pool.on_idle("a").expect("a 空闲后应该让出位置");
+    let (evicted, next) = pool
+        .on_idle(&key("route", "a"))
+        .expect("a 空闲后应该让出位置");
     assert_eq!(evicted, (scope("route"), "a".to_owned()), "空出来的是 a");
     assert_eq!(next.task_id.as_deref(), Some("e"), "排队的 e 接着开始");
 }
@@ -116,9 +122,11 @@ fn duplicate_waiting_jobs_share_one_slot_and_close_drops_them() {
         matches!(pool.submit(job("e")), Submit::Wait),
         "e 第二条也排队"
     );
-    let (_, first) = pool.on_idle("a").expect("a 让出位置给 e");
+    let (_, first) = pool.on_idle(&key("route", "a")).expect("a 让出位置给 e");
     assert_eq!(first.task_id.as_deref(), Some("e"), "第一条 e 开始");
-    let again = pool.on_idle("b").expect("b 空闲时 e 的第二条被交出");
+    let again = pool
+        .on_idle(&key("route", "b"))
+        .expect("b 空闲时 e 的第二条被交出");
     assert_eq!(
         again.1.task_id.as_deref(),
         Some("e"),
@@ -129,7 +137,10 @@ fn duplicate_waiting_jobs_share_one_slot_and_close_drops_them() {
         "e 的两条排队任务只能占一个名额，实际 {}",
         pool.slots_for_test("e")
     );
-    assert!(pool.close("e").is_none(), "e 归档后没有排队任务被交出");
+    assert!(
+        pool.close(&key("route", "e")).is_none(),
+        "e 归档后没有排队任务被交出"
+    );
 }
 
 /// 场景：任务归档时，它还没开始的排队任务不能再被启动。
@@ -145,10 +156,12 @@ fn close_removes_that_tasks_waiting_job() {
     assert!(matches!(pool.submit(job("e")), Submit::Wait), "e 排队");
     assert!(matches!(pool.submit(job("f")), Submit::Wait), "f 排队");
     assert!(
-        pool.close("e").is_none(),
+        pool.close(&key("route", "e")).is_none(),
         "e 没有会话可关，也没有人接它的位置"
     );
-    let (_, next) = pool.on_idle("a").expect("a 空闲后应该交出一个排队任务");
+    let (_, next) = pool
+        .on_idle(&key("route", "a"))
+        .expect("a 空闲后应该交出一个排队任务");
     assert_eq!(
         next.task_id.as_deref(),
         Some("f"),
@@ -194,7 +207,7 @@ fn release_scope_frees_slots_for_other_routes() {
 fn eviction_reports_the_evicted_sessions_own_scope() {
     let mut pool = StaffPool::new(1, None);
     assert!(runs(pool.submit(job_in("r1", "t"))), "r1 的 t 占位");
-    pool.on_idle("t");
+    pool.on_idle(&key("r1", "t"));
     match pool.submit(job_in("r2", "t")) {
         Submit::Run {
             evicted: Some(evicted),
@@ -206,4 +219,26 @@ fn eviction_reports_the_evicted_sessions_own_scope() {
     }
     assert!(!pool.holds(&scope("r1"), "t"), "r1 的 t 不再占名额");
     assert!(pool.holds(&scope("r2"), "t"), "r2 的 t 占位");
+}
+
+/// 场景：两个工作空间拥有同名会话 id 时，关闭/驱逐其中一个不得撤销或驱逐另一个。
+/// 数据构造：上限 2；r1 与 r2 各提交同名会话 "staff" 并分别登记独立 token。
+/// 执行过程：仅关闭 (r1, "staff")。
+/// 预期结果：r1 的槽位与 token 失效；r2 的槽位与 token 完好无损。
+#[test]
+fn same_session_id_across_scopes_never_collides_on_close_or_revoke() {
+    let staff = StaffTokens::default();
+    let tokens = Tokens::with_staff("main", staff.clone());
+    let mut pool = StaffPool::new(2, Some(staff.clone()));
+    let t1 = staff.mint_for_workspace("ws-1", "staff");
+    let t2 = staff.mint_for_workspace("ws-2", "staff");
+    assert!(runs(pool.submit(job_in("r1", "staff"))), "r1 占位");
+    pool.note(&key("r1", "staff"), &t1);
+    assert!(runs(pool.submit(job_in("r2", "staff"))), "r2 占位");
+    pool.note(&key("r2", "staff"), &t2);
+    pool.close(&key("r1", "staff"));
+    assert!(!pool.holds(&scope("r1"), "staff"), "r1 槽位应已释放");
+    assert!(pool.holds(&scope("r2"), "staff"), "r2 同名槽位必须不受影响");
+    assert_eq!(tokens.role(&t1), None, "r1 token 应被撤销");
+    assert!(tokens.role(&t2).is_some(), "r2 token 必须保持有效");
 }

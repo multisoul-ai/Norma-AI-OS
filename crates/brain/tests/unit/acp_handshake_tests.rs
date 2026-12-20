@@ -84,6 +84,8 @@ fn options() -> SessionOptions {
         effort: None,
         handshake_timeout: Duration::from_secs(1),
         staff_shell: Some("/tmp/norma".into()),
+        staff_sandbox: None,
+        deny_all_permissions: false,
     }
 }
 
@@ -229,6 +231,8 @@ fn antigravity_handshake_sets_default_mode_model_and_thought_level() {
         effort: Some("low".into()),
         handshake_timeout: Duration::from_secs(1),
         staff_shell: Some("/tmp/norma".into()),
+        staff_sandbox: None,
+        deny_all_permissions: false,
     };
     let cancel = AtomicBool::new(false);
     let mut normal = AntigravityRpc::new(false);

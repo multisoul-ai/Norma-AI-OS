@@ -227,3 +227,125 @@ fn antigravity_command_line_and_symlinked_project_paths_are_checked_accurately()
         "同时携带项目内 file_path 与项目外 Path 必须拒绝"
     );
 }
+
+/// 场景：D20/D32 工作空间多项目沙盒读写、`.tmp-*.json` 瞬时载荷写入、`brain_state_root` 强隔离与只读检索白名单。
+/// 数据构造：两个工作空间项目根 `proj_a`/`proj_b`、独立 `brain_root/workspaces/ws1/sandbox`、以及外部目录 `other_ws`。
+/// 执行过程：依次验证多项目 Read/Write、`.tmp-*.json` 写入、向 `session.json` 越权写、`git`/`rg`/`ls`/`find` 只读命令放行与危险参数/拼接命令拦截。
+/// 预期结果：
+///   - 正断言：多项目内 Read/Write、`sandbox/.tmp-map.json` 写入、`git -C proj_a status`、`git branch --list`、`rg 'fn main' proj_a`、`ls proj_b`、`find proj_a -name '*.rs'` 均放行；
+///   - 负断言：`brain_root` 下 `session.json`/token、其他工作空间路径、`git -c core.pager=id status`、`git diff --no-index /etc/hosts a`、`git branch new-br`、`rg --pre sh foo proj_a`、`find proj_a -delete`、`tail -f`、`cargo test`、`|`/`&&`/`;` 均拒绝。
+#[test]
+fn workspace_sandbox_policy_and_readonly_shell_enforce_boundaries() {
+    use super::{
+        staff_command_allowed_in_policy, staff_read_allowed_in_policy,
+        staff_write_allowed_in_policy, StaffSandboxPolicy,
+    };
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let proj_a = tmp.path().join("proj_a");
+    let proj_b = tmp.path().join("proj_b");
+    let other_ws = tmp.path().join("other_ws");
+    let brain_root = tmp.path().join("brain");
+    let sandbox = brain_root.join("workspaces/ws1/sandbox");
+    for dir in [&proj_a, &proj_b, &other_ws, &sandbox] {
+        std::fs::create_dir_all(dir).expect("mkdir");
+    }
+    std::fs::write(proj_a.join("lib.rs"), "fn main() {}").expect("write a");
+    std::fs::write(brain_root.join("workspaces/ws1/session.json"), "{}").expect("write session");
+    let policy = StaffSandboxPolicy {
+        norma_bin: bin().to_path_buf(),
+        sandbox_dir: sandbox.clone(),
+        project_roots: vec![proj_a.clone(), proj_b.clone()],
+        brain_state_root: Some(brain_root.clone()),
+        allow_write: true,
+    };
+
+    // 多项目 Read/Write 与 sandbox/.tmp-*.json 放行；brain_state_root 与外部目录拒绝
+    assert!(
+        staff_read_allowed_in_policy(
+            &json!({"AbsolutePath": proj_a.join("lib.rs")}),
+            &policy,
+            &sandbox
+        ),
+        "项目 A 内文件允许读取"
+    );
+    assert!(
+        staff_write_allowed_in_policy(
+            &json!({"TargetFile": proj_b.join("notes.md")}),
+            &policy,
+            &sandbox
+        ),
+        "项目 B 内文件允许写入"
+    );
+    assert!(
+        staff_write_allowed_in_policy(&json!({"file_path": ".tmp-map.json"}), &policy, &sandbox),
+        "sandbox/.tmp-*.json 瞬时载荷允许写入"
+    );
+    assert!(
+        !staff_write_allowed_in_policy(&json!({"file_path": "../session.json"}), &policy, &sandbox),
+        "不得向 brain_state_root 下的 session.json 写入"
+    );
+    assert!(
+        !staff_read_allowed_in_policy(
+            &json!({"Path": brain_root.join("workspaces/ws1/session.json")}),
+            &policy,
+            &sandbox
+        ),
+        "不得读取 brain_state_root 下的内部状态文件"
+    );
+    assert!(
+        !staff_write_allowed_in_policy(
+            &json!({"file_path": other_ws.join("hack.rs")}),
+            &policy,
+            &sandbox
+        ),
+        "不得写入当前工作空间之外的项目"
+    );
+
+    // D32 单条非串联只读检索命令放行
+    let allowed_cmds = [
+        format!("git -C '{}' status", proj_a.display()),
+        format!("git -C '{}' log -n 5 --oneline", proj_a.display()),
+        format!("git -C '{}' branch --list", proj_a.display()),
+        format!("rg -n 'fn main' '{}'", proj_a.display()),
+        format!("ls -la '{}'", proj_b.display()),
+        format!("head -n 20 '{}'", proj_a.join("lib.rs").display()),
+        format!("find '{}' -name '*.rs'", proj_a.display()),
+        "/bin/norma brain projects".to_owned(),
+    ];
+    for cmd in &allowed_cmds {
+        assert!(
+            staff_command_allowed_in_policy(&json!({"CommandLine": cmd}), &policy, &sandbox),
+            "合法只读或 norma 命令应放行：{cmd}"
+        );
+    }
+
+    // 危险参数、写操作、越界路径与串联管道必须全部拒绝
+    let denied_cmds = [
+        format!("git -C '{}' -c core.pager=id status", proj_a.display()),
+        format!(
+            "git -C '{}' diff --no-index /etc/hosts lib.rs",
+            proj_a.display()
+        ),
+        format!("git -C '{}' branch new-branch", proj_a.display()),
+        format!("git -C '{}' checkout main", proj_a.display()),
+        format!("rg --pre sh 'fn' '{}'", proj_a.display()),
+        format!("rg 'fn' '{}'", other_ws.display()),
+        format!("find '{}' -delete", proj_a.display()),
+        format!("find '{}' -exec cat {{}} ';'", proj_a.display()),
+        format!("tail -f '{}'", proj_a.join("lib.rs").display()),
+        format!(
+            "cat '{}'",
+            brain_root.join("workspaces/ws1/session.json").display()
+        ),
+        format!("ls '{}' | head -n 5", proj_a.display()),
+        format!("git -C '{}' status && id", proj_a.display()),
+        "cargo test -p brain".to_owned(),
+    ];
+    for cmd in &denied_cmds {
+        assert!(
+            !staff_command_allowed_in_policy(&json!({"CommandLine": cmd}), &policy, &sandbox),
+            "危险或越界命令必须拒绝：{cmd}"
+        );
+    }
+}

@@ -169,6 +169,9 @@ mod tests {
             downgrade: None,
             superseded: false,
             target_worker: None,
+            area_id: None,
+            project_name_snapshot: None,
+            map_ref: None,
         });
         let (_, cursor) = incremental(&task, None);
         task.proposals[0].approved = true;
@@ -200,6 +203,9 @@ mod tests {
             downgrade: None,
             superseded: false,
             target_worker: None,
+            area_id: None,
+            project_name_snapshot: None,
+            map_ref: None,
         });
         let (full, _) = incremental(&task, None);
         assert_eq!(full, snapshot(&task), "新会话发的就是完整快照");

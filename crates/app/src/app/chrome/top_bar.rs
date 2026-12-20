@@ -90,8 +90,12 @@ impl MultisoulApp {
             top_bar_theme(self.theme)
         };
         let layout = self.desktop_assistant_layout(window);
-        let right_space = layout.right_space;
-        let width = layout.canvas_width;
+        let staff_owns_right = self.staff_owns_right_pane();
+        let (right_space, width) = if staff_owns_right {
+            (0.0, f32::from(window.viewport_size().width))
+        } else {
+            (layout.right_space, layout.canvas_width)
+        };
         let wide = width >= 780.0;
         let workspace = self
             .desktop_workspace
@@ -149,15 +153,14 @@ impl MultisoulApp {
             .child(
                 div()
                     .absolute()
-                    .right(px(if self.desktop_workspace.drawers.right_open {
+                    .right(px(if staff_owns_right {
+                        16.0
+                    } else if self.desktop_workspace.drawers.right_open {
                         if wide {
                             24.0
                         } else {
                             12.0
                         }
-                    } else if wide {
-                        // Keep a small gap before the icon-only content drawer trigger.
-                        58.0
                     } else {
                         58.0
                     }))

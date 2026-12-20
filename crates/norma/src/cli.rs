@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 mod brain_command;
 mod invocation;
+mod map_command;
 mod operation;
 mod output;
 mod staff_command;
@@ -277,7 +278,7 @@ where
     if let TopCommand::Brain(brain) = &args.command {
         brain.validate_scope()?;
     }
-    let invocation = args.into_invocation();
+    let invocation = args.into_invocation()?;
     if let CardCommand::Brain { op, .. } = &invocation.command {
         op.validate_decision_copy().map_err(|error| {
             clap::Error::raw(clap::error::ErrorKind::ValueValidation, error.to_string())

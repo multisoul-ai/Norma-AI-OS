@@ -36,10 +36,14 @@ pub struct BrainItemRow {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BrainActionRow {
+    /// 数据库主键行号（插入时可为 0，读取时回填），用于前端消除同毫秒 `ActionKey` 碰撞。
+    pub id: i64,
     pub launch_id: i64,
+    pub desktop_workspace_id: String,
     pub area_id: String,
+    pub project_name_snapshot: String,
     pub at_ms: i64,
     pub kind: String,
     pub agent: String,
@@ -128,12 +132,15 @@ impl BrainActivityStore {
         }
         for a in &batch.actions {
             tx.execute(
-                "INSERT INTO brain_actions (launch_id, area_id, at_ms, kind, agent, node_id,
-                    summary, reason, ask_key, via_lane, via_turn)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO brain_actions (launch_id, desktop_workspace_id, area_id,
+                    project_name_snapshot, at_ms, kind, agent, node_id, summary, reason, ask_key,
+                    via_lane, via_turn)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     a.launch_id,
+                    a.desktop_workspace_id,
                     a.area_id,
+                    a.project_name_snapshot,
                     a.at_ms,
                     a.kind,
                     a.agent,
@@ -217,26 +224,40 @@ impl BrainActivityStore {
     ) -> StorageResult<Vec<BrainActionRow>> {
         let connection = open_app_connection(&self.path)?;
         let mut statement = connection.prepare(
-            "SELECT launch_id, area_id, at_ms, kind, agent, node_id, summary, reason, ask_key,
-                    via_lane, via_turn
+            "SELECT id, launch_id, desktop_workspace_id, area_id, project_name_snapshot, at_ms,
+                    kind, agent, node_id, summary, reason, ask_key, via_lane, via_turn
              FROM brain_actions WHERE at_ms < ?1 ORDER BY at_ms DESC, id DESC LIMIT ?2",
         )?;
-        let rows =
-            statement.query_map(params![before_ms.unwrap_or(i64::MAX), limit as i64], |r| {
-                Ok(BrainActionRow {
-                    launch_id: r.get(0)?,
-                    area_id: r.get(1)?,
-                    at_ms: r.get(2)?,
-                    kind: r.get(3)?,
-                    agent: r.get(4)?,
-                    node_id: r.get(5)?,
-                    summary: r.get(6)?,
-                    reason: r.get(7)?,
-                    ask_key: r.get(8)?,
-                    via_lane: r.get(9)?,
-                    via_turn: r.get(10)?,
-                })
-            })?;
+        let rows = statement.query_map(
+            params![before_ms.unwrap_or(i64::MAX), limit as i64],
+            decode_action_row,
+        )?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// 按桌面工作空间隔离查询最近自主/审批调试动作（使用 `(desktop_workspace_id, at_ms DESC)` 索引）。
+    pub fn recent_actions_for_workspace(
+        &self,
+        desktop_workspace_id: &str,
+        limit: usize,
+        before_ms: Option<i64>,
+    ) -> StorageResult<Vec<BrainActionRow>> {
+        let connection = open_app_connection(&self.path)?;
+        let mut statement = connection.prepare(
+            "SELECT id, launch_id, desktop_workspace_id, area_id, project_name_snapshot, at_ms,
+                    kind, agent, node_id, summary, reason, ask_key, via_lane, via_turn
+             FROM brain_actions
+             WHERE desktop_workspace_id = ?1 AND at_ms < ?2
+             ORDER BY at_ms DESC, id DESC LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![
+                desktop_workspace_id,
+                before_ms.unwrap_or(i64::MAX),
+                limit as i64
+            ],
+            decode_action_row,
+        )?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -356,7 +377,9 @@ pub(crate) fn migrate(connection: &Connection) -> StorageResult<()> {
         CREATE TABLE IF NOT EXISTS brain_actions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             launch_id INTEGER NOT NULL,
+            desktop_workspace_id TEXT NOT NULL DEFAULT '',
             area_id TEXT NOT NULL,
+            project_name_snapshot TEXT NOT NULL DEFAULT '',
             at_ms INTEGER NOT NULL,
             kind TEXT NOT NULL,
             agent TEXT NOT NULL,
@@ -374,5 +397,49 @@ pub(crate) fn migrate(connection: &Connection) -> StorageResult<()> {
         );
         "#,
     )?;
+    ensure_brain_actions_columns(connection)?;
+    connection.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_brain_actions_ws_at
+            ON brain_actions(desktop_workspace_id, at_ms DESC);",
+    )?;
+    Ok(())
+}
+
+fn decode_action_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BrainActionRow> {
+    Ok(BrainActionRow {
+        id: r.get(0)?,
+        launch_id: r.get(1)?,
+        desktop_workspace_id: r.get(2)?,
+        area_id: r.get(3)?,
+        project_name_snapshot: r.get(4)?,
+        at_ms: r.get(5)?,
+        kind: r.get(6)?,
+        agent: r.get(7)?,
+        node_id: r.get(8)?,
+        summary: r.get(9)?,
+        reason: r.get(10)?,
+        ask_key: r.get(11)?,
+        via_lane: r.get(12)?,
+        via_turn: r.get(13)?,
+    })
+}
+
+fn ensure_brain_actions_columns(connection: &Connection) -> StorageResult<()> {
+    let mut stmt = connection.prepare("PRAGMA table_info(brain_actions)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<Result<_, _>>()?;
+    if !cols.iter().any(|c| c == "desktop_workspace_id") {
+        connection.execute(
+            "ALTER TABLE brain_actions ADD COLUMN desktop_workspace_id TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "project_name_snapshot") {
+        connection.execute(
+            "ALTER TABLE brain_actions ADD COLUMN project_name_snapshot TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
     Ok(())
 }

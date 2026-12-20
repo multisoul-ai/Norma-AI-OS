@@ -133,6 +133,11 @@ impl Router {
                 while self.activity.len() > MAX_ACTIVITY {
                     self.activity.pop_front();
                 }
+                // D17：幕僚 Worker 的完成事件由工作空间幕僚单会话接管，`Lane::Main` 忽略 `staff_owned`，
+                // 不再与画布用户自建 Agent 混批（去除 `batch.staff_owned &= staff_owned` 防止串扰）。
+                if staff_owned {
+                    return vec![];
+                }
                 let slot = match verdict {
                     Verdict::Speak(_) => &mut self.finished,
                     Verdict::Quiet => &mut self.quiet,
@@ -141,9 +146,8 @@ impl Router {
                     first_at: now,
                     lines: vec![],
                     agents: vec![],
-                    staff_owned: true,
+                    staff_owned: false,
                 });
-                batch.staff_owned &= staff_owned;
                 batch
                     .lines
                     .push(prompt::finished_line(&agent, outcome, &excerpt));

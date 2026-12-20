@@ -31,31 +31,31 @@ fn owned_quiet_finishes_do_not_wake_the_main_brain() {
     );
 }
 
-/// 幕僚任务里的失败仍要告诉用户，但不再要求主大脑提议下一步。
+/// D17：幕僚任务派出的失败由工作空间幕僚单会话接管，`Lane::Main` 忽略 `staff_owned`，绝不抢答。
 ///
-/// 数据构造：Simon 的失败属于幕僚任务；对照组不属于。
-/// 预期结果：两者都立即产生一条动作；归幕僚的提示里没有“下一步”，对照组有。
+/// 数据构造：Simon 的失败属于幕僚任务（owned=true）；对照组不属于（owned=false）。
+/// 预期结果：归幕僚的失败不唤醒主大脑；用户自建 Agent 的失败仍由主大脑播报并提议下一步。
 #[test]
 fn owned_failures_still_reach_the_user_without_next_step_duty() {
     let now = t0();
     let mut owned = Router::new(RouterConfig::default(), now);
     owned.push_owned(failed("Simon"), now, true);
-    let actions = owned.poll(now);
-    assert_eq!(actions.len(), 1, "check: actions.len()");
-    assert!(actions[0].text.contains("失败"), "{}", actions[0].text);
-    assert!(!actions[0].text.contains("下一步"), "{}", actions[0].text);
+    assert!(
+        owned.poll(now).is_empty(),
+        "D17：staff_owned 完成事件由幕僚单会话接管，不再唤醒 Lane::Main"
+    );
     let mut plain = Router::new(RouterConfig::default(), now);
     plain.push_owned(failed("Simon"), now, false);
     assert!(
         plain.poll(now)[0].text.contains("下一步"),
-        "check: plain.poll(now)[0].text.contains('下一步')"
+        "用户画布自建 Agent 仍由主大脑处理"
     );
 }
 
-/// 同一批里只要有一个不属于幕僚，就仍按完整规则处理。
+/// D17：同一窗口内既有幕僚 Worker 又有用户自建 Agent 失败时，两者彻底隔离：主大脑只收到用户自建 Agent，不串扰幕僚 Worker。
 ///
-/// 数据构造：Simon（幕僚任务）与 Kai（用户直接派的）在同一窗口内失败。
-/// 预期结果：提示里仍含“下一步”。
+/// 数据构造：Simon（幕僚任务，owned=true）与 Kai（用户自建，owned=false）在同一窗口内失败。
+/// 预期结果：主大脑只收到 Kai 的失败与下一步提示，正文不含 Simon。
 #[test]
 fn mixed_batches_keep_the_next_step_duty() {
     let now = t0();
@@ -63,6 +63,11 @@ fn mixed_batches_keep_the_next_step_duty() {
     router.push_owned(failed("Simon"), now, true);
     router.push_owned(failed("Kai"), now, false);
     let actions = router.poll(now);
-    assert_eq!(actions.len(), 1, "check: actions.len()");
+    assert_eq!(actions.len(), 1, "主大脑只为 unowned 的 Kai 产出 1 条动作");
+    assert!(actions[0].text.contains("Kai"), "主大脑应包含用户自建 Kai");
+    assert!(
+        !actions[0].text.contains("Simon"),
+        "D17：幕僚 Worker Simon 不得混入主大脑批次"
+    );
     assert!(actions[0].text.contains("下一步"), "{}", actions[0].text);
 }

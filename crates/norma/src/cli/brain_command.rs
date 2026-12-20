@@ -1,6 +1,7 @@
 use super::operation::non_blank_task;
 use crate::protocol::{
-    BrainDecision, BrainOp, BrainScope, CardCommand, ContextRef, ReportKind, ReportPriority,
+    BrainDecision, BrainOp, BrainScope, CardCommand, ContextRef, ProjectQueryKind, ReportKind,
+    ReportPriority,
 };
 use crate::protocol::{QuestionAnswer, QuestionRef};
 use clap::{Args, Subcommand, ValueEnum};
@@ -22,10 +23,19 @@ pub(super) struct BrainArgs {
 
 #[derive(Debug, Subcommand)]
 enum BrainCliCommand {
+    /// 列出当前桌面工作空间的全部项目画布（含休眠未加载项目）。
+    Projects,
+    /// 愿望清单读写。
+    Wish(super::map_command::WishArgs),
+    /// 知识地图读写与演进。
+    Map(super::map_command::MapArgs),
     /// 幕僚任务：对话、阶段与需要用户采用的提议。
     Task(super::staff_command::StaffArgs),
-    /// 列出当前项目的待答问题。
-    Questions,
+    /// 列出当前工作空间或指定项目的待答问题。
+    Questions {
+        #[arg(long)]
+        project: Option<String>,
+    },
     /// 提出答案建议；用户采用后才提交。
     ProposeAnswer {
         #[arg(long, value_parser = parse_question_ref)]
@@ -64,7 +74,10 @@ enum BrainCliCommand {
         sources: Vec<ContextRef>,
     },
     /// 列出等待处理的审批。
-    Approvals,
+    Approvals {
+        #[arg(long)]
+        project: Option<String>,
+    },
     /// 对一条审批给出结论。
     Decide {
         approval_id: String,
@@ -73,8 +86,11 @@ enum BrainCliCommand {
         #[arg(long)]
         reason: String,
     },
-    /// 列出当前项目的 Agent。
-    Agents,
+    /// 列出当前工作空间或指定项目的 Agent。
+    Agents {
+        #[arg(long)]
+        project: Option<String>,
+    },
     /// 给一个空闲的 Agent 派任务。
     Assign {
         #[arg(required_unless_present = "proposal", conflicts_with = "proposal")]
@@ -98,9 +114,14 @@ enum BrainCliCommand {
         #[arg(long, value_parser = non_blank_task)]
         why: String,
     },
-    /// 读某个 Agent 最近的完整对话（摘要不够判断时用）。
+    /// 读某个 Agent 或指定 dispatch_id Worker 最近的完整对话。
     History {
-        agent: String,
+        #[arg(required_unless_present = "worker")]
+        agent: Option<String>,
+        #[arg(long)]
+        worker: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
         /// 最近几轮，默认 6，最多 20。
         #[arg(long)]
         last: Option<u32>,
@@ -142,7 +163,7 @@ impl BrainArgs {
         Ok(())
     }
 
-    pub(super) fn into_command(self) -> (CardCommand, Option<BrainScope>) {
+    pub(super) fn into_command(self) -> Result<(CardCommand, Option<BrainScope>), clap::Error> {
         let scope = self
             .workspace
             .zip(self.route)
@@ -151,8 +172,25 @@ impl BrainArgs {
                 route_id,
             });
         let op = match self.command {
-            BrainCliCommand::Task(args) => BrainOp::Task { op: args.into_op() },
-            BrainCliCommand::Questions => BrainOp::Questions,
+            BrainCliCommand::Projects => BrainOp::Projects,
+            BrainCliCommand::Wish(args) => BrainOp::Wish { op: args.into_op() },
+            BrainCliCommand::Map(args) => BrainOp::Map {
+                op: args.into_op().map_err(|error| {
+                    clap::Error::raw(clap::error::ErrorKind::ValueValidation, error)
+                })?,
+            },
+            BrainCliCommand::Task(args) => BrainOp::Task {
+                op: args.into_op().map_err(|error| {
+                    clap::Error::raw(clap::error::ErrorKind::ValueValidation, error)
+                })?,
+            },
+            BrainCliCommand::Questions { project } => match project {
+                Some(area_id) => BrainOp::ProjectQuery {
+                    area_id,
+                    kind: ProjectQueryKind::Questions,
+                },
+                None => BrainOp::Questions,
+            },
             BrainCliCommand::ProposeAnswer {
                 target,
                 answers_json,
@@ -189,7 +227,13 @@ impl BrainArgs {
                     PriorityValue::Now => ReportPriority::Now,
                 },
             },
-            BrainCliCommand::Approvals => BrainOp::Approvals,
+            BrainCliCommand::Approvals { project } => match project {
+                Some(area_id) => BrainOp::ProjectQuery {
+                    area_id,
+                    kind: ProjectQueryKind::Approvals,
+                },
+                None => BrainOp::Approvals,
+            },
             BrainCliCommand::Decide {
                 approval_id,
                 decision,
@@ -203,7 +247,13 @@ impl BrainArgs {
                 },
                 reason,
             },
-            BrainCliCommand::Agents => BrainOp::Agents,
+            BrainCliCommand::Agents { project } => match project {
+                Some(area_id) => BrainOp::ProjectQuery {
+                    area_id,
+                    kind: ProjectQueryKind::Agents,
+                },
+                None => BrainOp::Agents,
+            },
             BrainCliCommand::Assign {
                 agent,
                 task,
@@ -231,21 +281,31 @@ impl BrainArgs {
                 task,
                 why,
             },
-            BrainCliCommand::History { agent, last, grep } => {
-                BrainOp::History { agent, last, grep }
-            }
+            BrainCliCommand::History {
+                agent,
+                worker,
+                project,
+                last,
+                grep,
+            } => BrainOp::History {
+                agent: agent.unwrap_or_default(),
+                worker,
+                area_id: project,
+                last,
+                grep,
+            },
         };
         let token = self
             .token
             .or_else(|| std::env::var("NORMA_BRAIN_TOKEN").ok())
             .unwrap_or_default();
-        (
+        Ok((
             CardCommand::Brain {
                 token,
                 op: Box::new(op),
             },
             scope,
-        )
+        ))
     }
 }
 

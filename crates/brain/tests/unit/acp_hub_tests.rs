@@ -174,7 +174,11 @@ fn codex_staff_never_grants_persistent_command_permission() {
             "staff".into(),
             json!({}),
             PathBuf::from("/"),
-            Some(PathBuf::from("/bin/norma")),
+            Some(crate::acp::staff_shell::StaffSandboxPolicy::single_project(
+                PathBuf::from("/bin/norma"),
+                PathBuf::from("/"),
+            )),
+            false,
             kind,
         );
         std::thread::scope(|scope| {
@@ -250,6 +254,7 @@ fn cancelled_turn_tail_does_not_leak_into_the_next_turn() {
         json!({}),
         PathBuf::from("/"),
         None,
+        false,
         BackendKind::Codex,
     );
     let cancel = Arc::new(AtomicBool::new(false));
@@ -335,7 +340,11 @@ fn antigravity_staff_permissions_gate_run_command_and_read_file() {
         "agy-staff".into(),
         json!({}),
         PathBuf::from("/work/project"),
-        Some(PathBuf::from("/bin/norma")),
+        Some(crate::acp::staff_shell::StaffSandboxPolicy::single_project(
+            PathBuf::from("/bin/norma"),
+            PathBuf::from("/work/project"),
+        )),
+        false,
         BackendKind::Antigravity,
     );
     let options = json!([

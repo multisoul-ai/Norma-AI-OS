@@ -17,6 +17,20 @@ const patches = [
     if (normaConfig.features) {
       config.features = { ...sessionConfig.config?.features, ...normaConfig.features };
     }
+    if (normaConfig.shell_environment_policy) {
+      const basePolicy = sessionConfig.config?.shell_environment_policy ?? {};
+      const extraPolicy = normaConfig.shell_environment_policy;
+      config.shell_environment_policy = {
+        ...basePolicy,
+        ...extraPolicy,
+        ...(basePolicy.set || extraPolicy.set
+          ? { set: { ...(basePolicy.set ?? {}), ...(extraPolicy.set ?? {}) } }
+          : {}),
+        ...(basePolicy.include_only || extraPolicy.include_only
+          ? { include_only: [...new Set([...(basePolicy.include_only ?? []), ...(extraPolicy.include_only ?? [])])] }
+          : {}),
+      };
+    }
     const response = await this.codexClient.threadStart({
       config,`,
   ],

@@ -181,6 +181,14 @@ impl MultisoulApp {
             .border_color(rgba(colors.control_border))
             .tooltip(ui::i18n::text("drawers.collapse_content"))
             .on_click(cx.listener(|app, _, _, cx| {
+                if app.staff.enabled {
+                    app.switch_staff_right_mode(
+                        crate::app::staff::workspace_state::StaffRightPaneMode::Staff,
+                        cx,
+                    );
+                    app.staff.ws.right_pane_open = true;
+                    return;
+                }
                 app.toggle_desktop_drawer(
                     runtime::desktop_drawers::DesktopDrawerEvent::ToggleRight,
                     cx,

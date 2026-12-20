@@ -250,3 +250,75 @@ fn pinned_bundle_permission_round_trip() {
         );
     }
 }
+
+/// 场景：Codex 适配器已有 `shell_environment_policy`（含 `set` 与 `include_only`）时，注入幕僚 token 不得覆盖原有键。
+/// 数据构造：模拟带既有 `shell_environment_policy` 的 `sessionConfig` 与带 `NORMA_BRAIN_TOKEN` 及新 `include_only` 的 `normaConfig`。
+/// 执行过程：经生产 `codex_loader.mjs` 合并并输出最终 `threadStart` 配置。
+/// 预期结果：双方 `set` 键与 `include_only` 项全部保留且去重。
+#[test]
+fn loader_deep_merges_shell_environment_policy_set_and_include_only() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("dist")).expect("mkdir dist");
+    std::fs::write(
+        dir.path().join("package.json"),
+        r#"{"name":"@agentclientprotocol/codex-acp","version":"2.2.2","type":"module"}"#,
+    )
+    .expect("manifest");
+    let entry = dir.path().join("dist/index.js");
+    let source = r#"
+const params = {command: "noop"};
+function stripShellPrefix() { return "lossy"; }
+function threadStart(params) { return { method: "thread/start", params }; }
+async function open(request) {
+    const sessionConfig = {
+        config: {
+            features: { hooks: false },
+            shell_environment_policy: {
+                set: { EXISTING_VAR: "keep-me" },
+                include_only: ["PATH", "HOME"],
+            },
+        },
+    };
+    const response = await this.codexClient.threadStart({
+      config: sessionConfig.config,
+    });
+    return response.config;
+}
+const config = await open.call({codexClient: {threadStart: params => params}}, {
+    _meta: {
+        norma: {
+            config: {
+                shell_environment_policy: {
+                    set: { NORMA_BRAIN_TOKEN: "staff-tok-2" },
+                    include_only: ["HOME", "NORMA_SOCKET"],
+                },
+            },
+        },
+    },
+});
+console.log(JSON.stringify({config, command: stripShellPrefix(params.command)}));
+"#;
+    std::fs::write(&entry, source).expect("entry");
+    let adapter = Adapter::prepare(&entry, &[]).expect("prepare");
+    let output = Command::new(&adapter.program)
+        .args(&adapter.args)
+        .output()
+        .expect("run node");
+    assert!(
+        output.status.success(),
+        "loader 应成功运行：{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let out: serde_json::Value = serde_json::from_slice(&output.stdout).expect("json");
+    let config = &out["config"];
+    assert_eq!(
+        config["shell_environment_policy"]["set"],
+        serde_json::json!({ "EXISTING_VAR": "keep-me", "NORMA_BRAIN_TOKEN": "staff-tok-2" }),
+        "已有 set 环境变量与幕僚 token 应同时保留"
+    );
+    assert_eq!(
+        config["shell_environment_policy"]["include_only"],
+        serde_json::json!(["PATH", "HOME", "NORMA_SOCKET"]),
+        "include_only 应合并且去重"
+    );
+}

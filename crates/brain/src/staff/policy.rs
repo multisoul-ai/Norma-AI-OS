@@ -1,6 +1,6 @@
 //! 幕僚自己派活的策略。纯函数，不读存储也不依赖 UI。
 
-use norma::protocol::{BrainOp, StaffOp};
+use norma::protocol::{BrainOp, PolicyRule, StaffOp};
 
 /// 高风险类别。命中任意一类，幕僚都不能直接派活，只能提议等用户采用。
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -145,18 +145,18 @@ pub fn risk_categories(text: &str) -> Vec<RiskCategory> {
         .collect()
 }
 
-/// 事件触发的自动派发上限。用户任何一次发话清零，不在采用提议时清零。
-pub const AUTO_DISPATCH_LIMIT: u32 = 5;
-
 /// 这一轮该直接派还是降级。`named` 表示用户点名或原负责人已核实，只用于用户轮。
+/// D21 已彻底移除 5 次事件自动派发上限，改由自主开关、高风险类别与工作空间策略规则把关。
 #[derive(Clone, Copy, Debug)]
 pub struct DispatchContext<'a> {
     pub user_turn: bool,
     pub named: bool,
     /// `autonomy.staff_auto_dispatch`。用户轮的接收人已确定时，不看这个开关。
     pub auto_dispatch: bool,
-    pub auto_dispatches: u32,
     pub text: &'a str,
+    pub area_id: Option<&'a str>,
+    pub agent: &'a str,
+    pub policy_overrides: &'a [PolicyRule],
 }
 
 /// 不能直接派发的原因，按判断顺序只报第一个。
@@ -164,7 +164,7 @@ pub struct DispatchContext<'a> {
 pub enum ProposeReason {
     AutonomyAsk,
     Risk(Vec<RiskCategory>),
-    LimitReached,
+    PolicyOverride(String),
 }
 
 impl ProposeReason {
@@ -172,7 +172,7 @@ impl ProposeReason {
     pub fn code(&self) -> String {
         match self {
             Self::AutonomyAsk => "autonomy_ask".into(),
-            Self::LimitReached => "limit_reached".into(),
+            Self::PolicyOverride(rule_id) => format!("policy_override:{rule_id}"),
             Self::Risk(categories) => {
                 let names: Vec<_> = categories
                     .iter()
@@ -190,7 +190,41 @@ pub enum AssignDecision {
     Propose(ProposeReason),
 }
 
-/// 用户轮的接收人已确定时直接派发；次数上限只约束事件轮。
+/// 匹配工作空间用户自定义策略覆盖规则：支持 `area:<id>`、`agent:<name>`、`keyword:<kw>` 及 `&` 组合条件。
+pub fn matching_policy_override<'a>(
+    rules: &'a [PolicyRule],
+    area_id: Option<&str>,
+    agent: &str,
+    text: &str,
+) -> Option<&'a PolicyRule> {
+    let normalized = normalize(text);
+    rules.iter().find(|rule| {
+        let clauses: Vec<&str> = rule
+            .key
+            .split('&')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if clauses.is_empty() {
+            return false;
+        }
+        clauses.iter().all(|clause| {
+            if let Some(target_area) = clause.strip_prefix("area:") {
+                area_id == Some(target_area)
+            } else if let Some(target_agent) = clause.strip_prefix("agent:") {
+                target_agent.eq_ignore_ascii_case(agent)
+            } else if let Some(kw) = clause.strip_prefix("keyword:") {
+                let pattern = normalize(kw);
+                !pattern.is_empty() && keyword_matches(&normalized, &pattern)
+            } else {
+                let pattern = normalize(clause);
+                !pattern.is_empty() && keyword_matches(&normalized, &pattern)
+            }
+        })
+    })
+}
+
+/// 用户轮的接收人已确定时直接派发；其余轮次依次检查自主开关、高危类别与策略覆盖规则。
 pub fn decide_dispatch(context: &DispatchContext) -> AssignDecision {
     if context.user_turn && context.named {
         return AssignDecision::Dispatch;
@@ -202,8 +236,13 @@ pub fn decide_dispatch(context: &DispatchContext) -> AssignDecision {
     if !risks.is_empty() {
         return AssignDecision::Propose(ProposeReason::Risk(risks));
     }
-    if !context.user_turn && context.auto_dispatches >= AUTO_DISPATCH_LIMIT {
-        return AssignDecision::Propose(ProposeReason::LimitReached);
+    if let Some(rule) = matching_policy_override(
+        context.policy_overrides,
+        context.area_id,
+        context.agent,
+        context.text,
+    ) {
+        return AssignDecision::Propose(ProposeReason::PolicyOverride(rule.id.clone()));
     }
     AssignDecision::Dispatch
 }
@@ -223,7 +262,11 @@ pub enum Verdict {
 pub fn authorize_staff(op: &BrainOp, task_done: bool) -> Verdict {
     let denied = |code| Verdict::Denied { code };
     match op {
-        BrainOp::Agents
+        BrainOp::Projects
+        | BrainOp::ProjectQuery { .. }
+        | BrainOp::Wish { .. }
+        | BrainOp::Map { .. }
+        | BrainOp::Agents
         | BrainOp::Approvals
         | BrainOp::Questions
         | BrainOp::History { .. }
@@ -254,4 +297,19 @@ pub fn authorize_staff(op: &BrainOp, task_done: bool) -> Verdict {
             StaffOp::Archive { .. } => Verdict::Allow,
         },
     }
+}
+
+/// 工作空间常驻幕僚单会话的命令白名单：永久会话禁用 `task phase` 与 `task archive`。
+pub fn authorize_workspace_staff_op(op: &BrainOp) -> Verdict {
+    if matches!(
+        op,
+        BrainOp::Task {
+            op: StaffOp::Phase { .. } | StaffOp::Archive { .. }
+        }
+    ) {
+        return Verdict::Denied {
+            code: "staff.denied.session_permanent",
+        };
+    }
+    authorize_staff(op, false)
 }

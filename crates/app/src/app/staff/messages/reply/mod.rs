@@ -9,6 +9,8 @@ mod actions;
 mod process;
 mod step_title;
 
+pub(in crate::app::staff) use process::render_for_workspace as render_workspace_process;
+
 pub(in crate::app::staff::messages) struct Reply<'a>(pub &'a StaffReply);
 
 impl MessageBlock for Reply<'_> {
@@ -101,7 +103,7 @@ impl MessageBlock for Reply<'_> {
                     }
                     None => body,
                 },
-                StaffPart::Step { .. } | StaffPart::Plan(_) => body,
+                StaffPart::Step { .. } | StaffPart::Plan(_) | StaffPart::MapUpdate(_) => body,
             };
         }
         let note = match reply.status {

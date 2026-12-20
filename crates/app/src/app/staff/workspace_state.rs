@@ -1,0 +1,329 @@
+//! 桌面工作空间常驻幕僚单会话 UI 与运行态缓存（权威存储为 `brain::session_store::WorkspaceSessionStore`）。
+
+use brain::lane::workspace_prompt::{PendingWakeQueue, WorkspacePromptCursor};
+use brain::session_store::legacy_archive::LegacyArchiveTask;
+use brain::session_store::segments::SessionMessageRecord;
+use brain::session_store::StaffSessionMeta;
+use gpui::{Entity, ListAlignment, ListState};
+use norma::protocol::{
+    DecisionRecord, KnowledgeMap, MapNode, NodeStatus, StaffReply, Wish, WishOwner, WishStatus,
+};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{atomic::AtomicBool, Arc};
+use std::time::{Duration, Instant};
+use ui::component::input::InputState;
+
+pub(crate) const MAP_HIGHLIGHT_DURATION: Duration = Duration::from_millis(2500);
+pub(crate) const MSG_HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum StaffRightTab {
+    #[default]
+    KnowledgeMap,
+    Decisions,
+    Radar,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum StaffRightPaneMode {
+    #[default]
+    Staff,
+    ContentDrawer,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum WishFilter {
+    #[default]
+    All,
+    Me,
+    Agent,
+    Done,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum DecisionFilter {
+    #[default]
+    All,
+    ThisGoal,
+    Pending,
+    Autonomous,
+    Manual,
+}
+
+/// 勾选含在跑 Worker 愿望时的二选一确认弹窗状态（D12）。
+#[derive(Clone, Debug)]
+pub(crate) struct WishCompleteConfirm {
+    pub wish_id: String,
+    pub wish_title: String,
+    pub running_workers: usize,
+}
+
+/// 知识地图 `Ready`/`Failed` AI 节点派发请求（兼容手动直派、自动续推与单 Worker 复用）。
+#[derive(Clone, Debug)]
+pub(crate) struct NodeDispatchConfirm {
+    pub map_id: String,
+    pub node_id: String,
+    pub node_title: String,
+    pub area_id: String,
+    pub agent: String,
+    pub model: Option<String>,
+    pub prompt: String,
+    pub reuse_worker_dispatch_id: Option<String>,
+    pub autonomous: bool,
+}
+
+/// 后台 `norma present` 到达时的非侵入 Toast（不打断幕僚右栏，点「查看」才切内容抽屉）。
+#[derive(Clone, Debug)]
+pub(crate) struct PresentToast {
+    pub title: String,
+    pub created_at: Instant,
+}
+
+pub(crate) struct WorkspaceStaffState {
+    pub loaded_workspace_id: Option<String>,
+    pub loading: bool,
+    pub session_meta: Option<StaffSessionMeta>,
+    pub messages: Vec<SessionMessageRecord>,
+    pub has_more_messages: bool,
+    pub loading_more_messages: bool,
+    pub list_state: ListState,
+    pub wishes: Vec<Wish>,
+    pub maps: BTreeMap<String, KnowledgeMap>,
+    pub decisions: Vec<DecisionRecord>,
+    pub legacy_archive: Vec<LegacyArchiveTask>,
+    pub legacy_loaded: bool,
+    pub legacy_expanded: bool,
+    pub selected_legacy_task_id: Option<String>,
+    pub focused_wish_id: Option<String>,
+    pub focused_map_id: Option<String>,
+    pub selected_node_id: Option<String>,
+    pub right_tab: StaffRightTab,
+    pub right_mode: StaffRightPaneMode,
+    pub right_pane_open: bool,
+    pub narrow_drawer_open: bool,
+    pub map_expanded: bool,
+    pub map_fit_to_view: bool,
+    pub map_pan: (f32, f32),
+    pub map_drag_anchor: Option<(f32, f32)>,
+    pub expanded_decisions_open: bool,
+    pub decisions_gist_open: bool,
+    pub critical_path_only: bool,
+    pub excluded_nodes_open: bool,
+    pub wish_completed_open: bool,
+    pub memory_card_open: bool,
+    pub composer_target_area_id: Option<String>,
+    pub expanded_decision_why: std::collections::BTreeSet<String>,
+    pub policy_ask_overrides: std::collections::BTreeSet<String>,
+    pub wish_filter: WishFilter,
+    pub decision_filter: DecisionFilter,
+    pub project_pulse_filter: Option<String>,
+    pub wish_draft_owner: WishOwner,
+    pub wish_draft_area_id: Option<String>,
+    pub wish_input: Option<Entity<InputState>>,
+    pub wish_complete_confirm: Option<WishCompleteConfirm>,
+    pub node_dispatch_confirm: Option<NodeDispatchConfirm>,
+    pub attached_wish_id: Option<String>,
+    pub pending_wake: PendingWakeQueue,
+    pub prompt_cursor: Option<WorkspacePromptCursor>,
+    pub generating: bool,
+    pub summarizing: bool,
+    pub active_turn_round: u64,
+    pub active_turn_wish_id: Option<String>,
+    pub turn_cancel: Option<Arc<AtomicBool>>,
+    pub summary_cancel: Option<Arc<AtomicBool>>,
+    pub streaming_reply: Option<StaffReply>,
+    pub present_toast: Option<PresentToast>,
+    pub highlighted_message: Option<(u64, Instant)>,
+    pub highlighted_nodes: HashMap<(String, String), Instant>,
+    pub pending_dispatch_after_load: Vec<NodeDispatchConfirm>,
+    /// 建图推进决策卡或提案卡上用户暂选的智能体类型（key 为 `map_id` 或 `proposal:<id>`）。
+    pub approval_agent_draft: HashMap<String, String>,
+}
+
+impl Default for WorkspaceStaffState {
+    fn default() -> Self {
+        Self {
+            loaded_workspace_id: None,
+            loading: false,
+            session_meta: None,
+            messages: Vec::new(),
+            has_more_messages: false,
+            loading_more_messages: false,
+            list_state: ListState::new(0, ListAlignment::Bottom, gpui::px(600.)),
+            wishes: Vec::new(),
+            maps: BTreeMap::new(),
+            decisions: Vec::new(),
+            legacy_archive: Vec::new(),
+            legacy_loaded: false,
+            legacy_expanded: false,
+            selected_legacy_task_id: None,
+            focused_wish_id: None,
+            focused_map_id: None,
+            selected_node_id: None,
+            right_tab: StaffRightTab::KnowledgeMap,
+            right_mode: StaffRightPaneMode::Staff,
+            right_pane_open: true,
+            narrow_drawer_open: false,
+            map_expanded: false,
+            map_fit_to_view: true,
+            map_pan: (0.0, 0.0),
+            map_drag_anchor: None,
+            expanded_decisions_open: false,
+            decisions_gist_open: false,
+            critical_path_only: false,
+            excluded_nodes_open: false,
+            wish_completed_open: false,
+            memory_card_open: false,
+            composer_target_area_id: None,
+            expanded_decision_why: std::collections::BTreeSet::new(),
+            policy_ask_overrides: std::collections::BTreeSet::new(),
+            wish_filter: WishFilter::All,
+            decision_filter: DecisionFilter::All,
+            project_pulse_filter: None,
+            wish_draft_owner: WishOwner::Agent,
+            wish_draft_area_id: None,
+            wish_input: None,
+            wish_complete_confirm: None,
+            node_dispatch_confirm: None,
+            attached_wish_id: None,
+            pending_wake: PendingWakeQueue::default(),
+            prompt_cursor: None,
+            generating: false,
+            summarizing: false,
+            active_turn_round: 0,
+            active_turn_wish_id: None,
+            turn_cancel: None,
+            summary_cancel: None,
+            streaming_reply: None,
+            present_toast: None,
+            highlighted_message: None,
+            highlighted_nodes: HashMap::new(),
+            pending_dispatch_after_load: Vec::new(),
+            approval_agent_draft: HashMap::new(),
+        }
+    }
+}
+
+impl WorkspaceStaffState {
+    pub fn reset_for_workspace(&mut self, workspace_id: Option<String>) {
+        if let Some(cancel) = self.turn_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(cancel) = self.summary_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let wish_input = self.wish_input.take();
+        *self = Self::default();
+        self.loaded_workspace_id = workspace_id;
+        self.wish_input = wish_input;
+    }
+
+    pub fn focused_wish(&self) -> Option<&Wish> {
+        self.focused_wish_id
+            .as_deref()
+            .and_then(|id| self.wishes.iter().find(|w| w.id == id))
+            .or_else(|| {
+                self.wishes
+                    .iter()
+                    .find(|w| w.status == WishStatus::Open && w.map_id.is_some())
+            })
+            .or_else(|| self.wishes.iter().find(|w| w.status == WishStatus::Open))
+            .or_else(|| self.wishes.first())
+    }
+
+    pub fn focused_map(&self) -> Option<&KnowledgeMap> {
+        if let Some(id) = self.focused_map_id.as_deref() {
+            if let Some(map) = self.maps.get(id) {
+                return Some(map);
+            }
+        }
+        if let Some(wish) = self.focused_wish() {
+            return wish.map_id.as_deref().and_then(|id| self.maps.get(id));
+        }
+        self.maps.values().next()
+    }
+
+    pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
+        let id = self.selected_node_id.as_deref()?;
+        map.nodes.iter().find(|n| n.id == id)
+    }
+
+    pub fn active_workers_for_wish(&self, wish_id: &str) -> Vec<(String, String, u64)> {
+        let Some(wish) = self.wishes.iter().find(|w| w.id == wish_id) else {
+            return Vec::new();
+        };
+        let Some(map) = wish.map_id.as_deref().and_then(|id| self.maps.get(id)) else {
+            return Vec::new();
+        };
+        map.nodes
+            .iter()
+            .filter(|n| matches!(n.status, NodeStatus::Running | NodeStatus::WaitingHitl))
+            .filter_map(|n| {
+                let (area_id, card_id) = n.card_ref.as_ref()?;
+                let dispatch = n.dispatch_id.as_deref()?;
+                Some((area_id.clone(), dispatch.to_owned(), *card_id))
+            })
+            .collect()
+    }
+
+    pub fn mark_nodes_highlighted(&mut self, map_id: &str, node_ids: &[String]) {
+        let now = Instant::now();
+        for id in node_ids {
+            self.highlighted_nodes
+                .insert((map_id.to_owned(), id.clone()), now);
+        }
+    }
+
+    pub fn is_node_highlighted(&self, map_id: &str, node_id: &str) -> bool {
+        self.highlighted_nodes
+            .get(&(map_id.to_owned(), node_id.to_owned()))
+            .is_some_and(|at| at.elapsed() < MAP_HIGHLIGHT_DURATION)
+    }
+
+    pub fn is_message_highlighted(&self, seq: u64) -> bool {
+        self.highlighted_message
+            .is_some_and(|(target, at)| target == seq && at.elapsed() < MSG_HIGHLIGHT_DURATION)
+    }
+
+    pub fn pending_decision_count(&self) -> usize {
+        self.decisions
+            .iter()
+            .filter(|d| d.state == norma::protocol::DecisionState::Pending)
+            .count()
+    }
+
+    pub fn sync_list_count(&mut self) {
+        let target = self.messages.len() + usize::from(self.streaming_reply.is_some());
+        let current = self.list_state.item_count();
+        if current == target {
+            return;
+        }
+        if target > current {
+            self.list_state.splice(current..current, target - current);
+            // 用 ListOffset(item_ix = target) 贴底对齐，避免超长回复项被 scroll_to_reveal_item 顶对齐裁切底部决策卡按钮。
+            self.list_state.scroll_to(gpui::ListOffset {
+                item_ix: target,
+                offset_in_item: gpui::px(0.),
+            });
+        } else {
+            self.list_state.splice(target..current, 0);
+        }
+    }
+
+    pub fn prepend_list_items(&mut self, added: usize) {
+        if added > 0 {
+            self.list_state.splice(0..0, added);
+        }
+    }
+
+    pub fn remeasure_last_item(&mut self) {
+        let count = self.list_state.item_count();
+        if count > 0 {
+            self.list_state.splice((count - 1)..count, 1);
+            self.list_state.scroll_to(gpui::ListOffset {
+                item_ix: count,
+                offset_in_item: gpui::px(0.),
+            });
+        }
+    }
+}

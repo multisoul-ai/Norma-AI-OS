@@ -32,7 +32,7 @@ pub(crate) struct StaffPool {
     slots: Vec<Slot>,
     waiting: VecDeque<Job>,
     tokens: Option<StaffTokens>,
-    held: HashMap<String, String>,
+    held: HashMap<SlotKey, String>,
 }
 
 impl StaffPool {
@@ -46,8 +46,8 @@ impl StaffPool {
         }
     }
 
-    pub(crate) fn note(&mut self, task: &str, token: &str) {
-        self.held.insert(task.to_owned(), token.to_owned());
+    pub(crate) fn note(&mut self, key: &SlotKey, token: &str) {
+        self.held.insert(key.clone(), token.to_owned());
     }
 
     pub(crate) fn submit(&mut self, job: Job) -> Submit {
@@ -57,8 +57,9 @@ impl StaffPool {
                 evicted: None,
             };
         };
+        let key = (job.scope.clone(), task.clone());
         if self.holds(&job.scope, &task) {
-            self.mark_busy(&task);
+            self.mark_busy(&key);
             return Submit::Run {
                 job: Box::new(job),
                 evicted: None,
@@ -72,7 +73,7 @@ impl StaffPool {
             };
         }
         if let Some(old) = self.oldest_idle() {
-            self.evict(&old.1);
+            self.evict(&old);
             self.claim(&job.scope, &task);
             return Submit::Run {
                 job: Box::new(job),
@@ -83,25 +84,25 @@ impl StaffPool {
         Submit::Wait
     }
 
-    /// 这个任务刚结束一轮，正在等下一条。有人排队就把最久的空闲会话交出去。
+    /// 这个会话刚结束一轮，正在等下一条。有人排队就把最久的空闲会话交出去。
     /// 返回 `(被驱逐的会话, 接下来要开始的任务)`。
-    pub(crate) fn on_idle(&mut self, task: &str) -> Option<(SlotKey, Job)> {
-        self.mark_idle(task);
+    pub(crate) fn on_idle(&mut self, key: &SlotKey) -> Option<(SlotKey, Job)> {
+        self.mark_idle(key);
         if self.waiting.is_empty() {
             return None;
         }
         let old = self.oldest_idle()?;
-        self.evict(&old.1);
+        self.evict(&old);
         let job = self.waiting.pop_front()?;
         self.claim_for(&job);
         Some((old, job))
     }
 
-    /// 任务完成或归档：关掉它的会话，并丢掉它还在排队的任务。有人排队就让下一个开始。
-    pub(crate) fn close(&mut self, task: &str) -> Option<Job> {
-        let freed = self.evict(task);
+    /// 会话关闭或任务归档：按完整 `SlotKey` 精确释放名额与排队任务，不影响其他工作空间同名会话。
+    pub(crate) fn close(&mut self, key: &SlotKey) -> Option<Job> {
+        let freed = self.evict(key);
         self.waiting
-            .retain(|job| job.task_id.as_deref() != Some(task));
+            .retain(|job| !(job.scope == key.0 && job.task_id.as_deref() == Some(&key.1)));
         if !freed {
             return None;
         }
@@ -113,13 +114,13 @@ impl StaffPool {
     /// 路由被释放：它名下的会话和排队任务都作废，空出来的位置交给别的排队任务。
     pub(crate) fn release_scope(&mut self, scope: &BrainScope) -> Vec<Job> {
         self.waiting.retain(|job| &job.scope != scope);
-        let tasks: Vec<String> = self
+        let keys: Vec<SlotKey> = self
             .slots
             .iter()
             .filter(|slot| &slot.scope == scope)
-            .map(|slot| slot.task.clone())
+            .map(|slot| (slot.scope.clone(), slot.task.clone()))
             .collect();
-        tasks.iter().filter_map(|task| self.close(task)).collect()
+        keys.iter().filter_map(|key| self.close(key)).collect()
     }
 
     /// 会话是否还占着名额。被驱逐的线程看到 false 就该退出。
@@ -150,14 +151,22 @@ impl StaffPool {
         }
     }
 
-    pub(crate) fn mark_busy(&mut self, task: &str) {
-        if let Some(slot) = self.slots.iter_mut().find(|slot| slot.task == task) {
+    pub(crate) fn mark_busy(&mut self, key: &SlotKey) {
+        if let Some(slot) = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.scope == key.0 && slot.task == key.1)
+        {
             slot.idle_at = None;
         }
     }
 
-    fn mark_idle(&mut self, task: &str) {
-        if let Some(slot) = self.slots.iter_mut().find(|slot| slot.task == task) {
+    fn mark_idle(&mut self, key: &SlotKey) {
+        if let Some(slot) = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.scope == key.0 && slot.task == key.1)
+        {
             if slot.idle_at.is_none() {
                 slot.idle_at = Some(Instant::now());
             }
@@ -172,15 +181,16 @@ impl StaffPool {
             .map(|slot| (slot.scope.clone(), slot.task.clone()))
     }
 
-    /// 撤销 token 并释放名额；返回是否真的释放了一个名额。
-    fn evict(&mut self, task: &str) -> bool {
-        if let Some(token) = self.held.remove(task) {
+    /// 撤销对应 `SlotKey` 的 token 并释放名额；返回是否真的释放了一个名额。
+    fn evict(&mut self, key: &SlotKey) -> bool {
+        if let Some(token) = self.held.remove(key) {
             if let Some(tokens) = &self.tokens {
                 tokens.revoke(&token);
             }
         }
         let before = self.slots.len();
-        self.slots.retain(|slot| slot.task != task);
+        self.slots
+            .retain(|slot| !(slot.scope == key.0 && slot.task == key.1));
         self.slots.len() < before
     }
 }

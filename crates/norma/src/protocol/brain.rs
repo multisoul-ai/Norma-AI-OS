@@ -37,8 +37,31 @@ pub enum BrainDecision {
     Escalate,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectQueryKind {
+    Agents,
+    Approvals,
+    Questions,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum BrainOp {
+    /// 列出当前桌面工作空间的全部项目（含休眠未加载项目）。
+    Projects,
+    /// 按指定项目画布 `area_id` 查询 Agent / 审批 / 问题。
+    ProjectQuery {
+        area_id: String,
+        kind: ProjectQueryKind,
+    },
+    /// 愿望清单读写（受 Rust 写权限硬守卫）。
+    Wish {
+        op: super::StaffWishOp,
+    },
+    /// 知识地图读写与演进（受乐观锁、无环校验与写权限硬守卫）。
+    Map {
+        op: super::StaffMapOp,
+    },
     Task {
         op: super::StaffOp,
     },
@@ -90,8 +113,14 @@ pub enum BrainOp {
         why: String,
     },
     /// 读某个 Agent 卡片最近的对话。`last` 缺省由 App 决定。
+    /// 单会话跨项目下优先通过 `worker`（`dispatch_id`）精确查询，避免跨项目 `card_id` 碰撞。
     History {
+        #[serde(default)]
         agent: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worker: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area_id: Option<String>,
         last: Option<u32>,
         grep: Option<String>,
     },

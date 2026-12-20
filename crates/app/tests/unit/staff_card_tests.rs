@@ -108,6 +108,9 @@ fn staff_ignored_proposal_collapses_and_only_latest_can_restore() {
             approved: false,
             ignored: true,
             dispatch_id: None,
+            area_id: None,
+            project_name_snapshot: None,
+            map_ref: None,
         });
         if newer {
             let mut next = task.proposals[0].clone();
@@ -167,6 +170,9 @@ fn proposal_task(prompt: &str) -> Task {
         approved: false,
         ignored: false,
         dispatch_id: None,
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     });
     task.attach_card(norma::protocol::StaffPart::Proposal(1));
     task

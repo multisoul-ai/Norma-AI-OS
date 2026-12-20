@@ -16,6 +16,26 @@ pub(super) fn render(
     reply: &StaffReply,
     cx: &mut Context<MultisoulApp>,
 ) -> Option<AnyElement> {
+    render_inner(ctx.app, &ctx.task.id, ctx.index, reply, cx)
+}
+
+/// 复用于工作空间单会话的可折叠思考/工具轨迹区（运行中自动展开，结束后折成「已处理 N 步 · 用时」）。
+pub(in crate::app::staff) fn render_for_workspace(
+    app: &MultisoulApp,
+    index: usize,
+    reply: &StaffReply,
+    cx: &mut Context<MultisoulApp>,
+) -> Option<AnyElement> {
+    render_inner(app, "ws", index, reply, cx)
+}
+
+fn render_inner(
+    app: &MultisoulApp,
+    scope_key: &str,
+    index: usize,
+    reply: &StaffReply,
+    cx: &mut Context<MultisoulApp>,
+) -> Option<AnyElement> {
     let plan: Option<&Vec<PlanItem>> = reply.parts.iter().find_map(|part| match part {
         StaffPart::Plan(items) if !items.is_empty() => Some(items),
         _ => None,
@@ -24,11 +44,9 @@ pub(super) fn render(
     if steps == 0 && plan.is_none() {
         return None;
     }
-    let app = ctx.app;
     let theme = app.staff_theme();
-    let index = ctx.index;
     let running = reply.is_running();
-    let key = format!("process-{}-{index}", ctx.task.id);
+    let key = format!("process-{scope_key}-{index}");
     let expanded = running || app.staff.expanded.contains(&key);
     let icon_size = px(tokens::BODY_TEXT);
     let lead = match reply.status {
@@ -117,7 +135,7 @@ pub(super) fn render(
             .text_size(px(tokens::LABEL_TEXT))
             .text_color(rgba(theme.text_secondary));
         if let Some(plan) = plan {
-            list = list.child(plan_block(ctx, plan));
+            list = list.child(plan_block(app, plan));
         }
         for part in &reply.parts {
             if let StaffPart::Step {
@@ -129,7 +147,7 @@ pub(super) fn render(
             {
                 let id = id.clone();
                 list = list.child(
-                    step_row(ctx, title, *status, *elapsed_ms)
+                    step_row(app, title, *status, *elapsed_ms)
                         .debug_selector(move || format!("staff-step-{id}")),
                 );
             }
@@ -140,12 +158,12 @@ pub(super) fn render(
 }
 
 fn step_row(
-    ctx: &BlockCtx,
+    app: &MultisoulApp,
     title: &norma::protocol::StepTitle,
     status: StepStatus,
     elapsed_ms: Option<u64>,
 ) -> gpui::Div {
-    let theme = ctx.app.staff_theme();
+    let theme = app.staff_theme();
     let (icon, color) = match status {
         StepStatus::Running => (IconName::Loader, theme.text_secondary),
         StepStatus::Completed => (IconName::Check, theme.success),
@@ -194,8 +212,8 @@ fn step_row(
         }))
 }
 
-fn plan_block(ctx: &BlockCtx, plan: &[PlanItem]) -> gpui::Stateful<gpui::Div> {
-    let theme = ctx.app.staff_theme();
+fn plan_block(app: &MultisoulApp, plan: &[PlanItem]) -> gpui::Stateful<gpui::Div> {
+    let theme = app.staff_theme();
     let completed = plan
         .iter()
         .filter(|item| item.status == "completed")

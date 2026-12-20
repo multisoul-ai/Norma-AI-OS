@@ -40,8 +40,11 @@ fn preview(turn: i64, lane: &str, summary: &str) -> BrainTurnPreview {
 
 fn act(at: i64, kind: &str, via: Option<(&str, i64)>) -> BrainActionRow {
     BrainActionRow {
+        id: 0,
         launch_id: 1,
+        desktop_workspace_id: "ws-1".into(),
         area_id: "a".into(),
+        project_name_snapshot: "Project A".into(),
         at_ms: at,
         kind: kind.into(),
         agent: "Chloe".into(),

@@ -10,8 +10,12 @@ fn continue_op(agent: &str, worker: &str, prompt: &str) -> StaffOp {
         prompt: prompt.into(),
         why: "Unfinished".into(),
         owner_of: None,
+        owner_of_proposal: None,
         model: None,
         worker: Some(worker.into()),
+        area_id: None,
+        map_ref: None,
+        replaces: None,
     }
 }
 
@@ -32,6 +36,9 @@ fn store_with_worker(outcome: Option<WorkerOutcome>) -> (tempfile::TempDir, Task
                 prompt: "Build".into(),
                 why: "Required".into(),
                 model: None,
+                area_id: None,
+                map_ref: None,
+                replaces: None,
             },
         )
         .expect("propose");
@@ -266,14 +273,8 @@ fn event_turn_continues_are_capped_but_user_turns_are_not() {
         .assign("ws", continue_op("AgentC", "d-1", "again"), true, false)
         .expect("assign");
     assert!(
-        matches!(
-            outcome,
-            AssignOutcome::Proposed {
-                reason: ProposeReason::LimitReached,
-                ..
-            }
-        ),
-        "check: outcome {outcome:?}"
+        matches!(outcome, AssignOutcome::Dispatch { .. }),
+        "D21 移除 5 次上限后，第 6 次非高风险事件续派仍应直接派发：{outcome:?}"
     );
     let (_dir, store) = store_with_worker(Some(WorkerOutcome::Unavailable));
     store

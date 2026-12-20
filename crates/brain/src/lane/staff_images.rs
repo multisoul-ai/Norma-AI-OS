@@ -12,6 +12,10 @@ pub(super) struct Attachments {
     pub missing: Vec<&'static str>,
 }
 
+pub(crate) fn load_valid(paths: &[String]) -> Vec<PromptImage> {
+    paths.iter().filter_map(|p| load(p).ok()).collect()
+}
+
 pub(super) fn attachments(task: &Task) -> Attachments {
     let Some(text) = task
         .messages

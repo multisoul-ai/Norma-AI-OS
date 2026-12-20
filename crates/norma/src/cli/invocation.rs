@@ -2,9 +2,9 @@ use super::{AgentCliCommand, CliInvocation, NormaArgs, OutputFormat, TopCommand}
 use crate::protocol::CardCommand;
 
 impl NormaArgs {
-    pub(super) fn into_invocation(self) -> CliInvocation {
+    pub(super) fn into_invocation(self) -> Result<CliInvocation, clap::Error> {
         let explicit_format = self.format;
-        match self.command {
+        Ok(match self.command {
             TopCommand::Doctor => CliInvocation {
                 command: CardCommand::Doctor,
                 format: explicit_format.unwrap_or(OutputFormat::Text),
@@ -56,7 +56,7 @@ impl NormaArgs {
                 brain_scope: None,
             },
             TopCommand::Brain(brain) => {
-                let (command, brain_scope) = brain.into_command();
+                let (command, brain_scope) = brain.into_command()?;
                 CliInvocation {
                     command,
                     brain_scope,
@@ -76,6 +76,6 @@ impl NormaArgs {
                 project_self: false,
                 brain_scope: None,
             },
-        }
+        })
     }
 }

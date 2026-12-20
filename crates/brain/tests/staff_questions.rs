@@ -159,6 +159,9 @@ fn ignore_is_per_proposal_and_restore_rejects_superseded_proposals() {
         prompt: prompt.into(),
         why: "Ready".into(),
         model: None,
+        area_id: None,
+        map_ref: None,
+        replaces: None,
     };
     store.execute("w", propose("first")).expect("first");
     store

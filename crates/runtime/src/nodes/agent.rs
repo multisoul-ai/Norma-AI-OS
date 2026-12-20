@@ -106,7 +106,7 @@ pub(crate) fn agent_command(profile: AgentProfile, hook_env: Option<&AgentHookEn
         }
         AgentProfile::Codex => {
             let mut exec_command =
-                "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
+                "exec codex -c disable_paste_burst=true -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
                     .to_string();
             if hook_env.is_some() {
                 // Codex 要求每个 hook 命令先经交互式信任确认才会执行；Multisoul 的
@@ -189,7 +189,7 @@ mod tests {
     ///
     /// 数据构造（含关键数值推导）：
     ///   Claude profile → /bin/zsh -lic "exec claude --dangerously-skip-permissions"
-    ///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true --dangerously-bypass-approvals-and-sandbox"
+    ///   Codex profile  → /bin/zsh -lic "exec codex -c disable_paste_burst=true -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
     ///   Cursor profile → /bin/zsh -lic "exec cursor-agent"
     ///   三个命令都使用 3 段 argv：program + "-lic" + exec 命令
     ///
@@ -240,6 +240,10 @@ mod tests {
         assert!(
             codex.args[1].contains("-c disable_paste_burst=true"),
             "Codex Agent 必须关闭 paste-burst 启发式，否则自动输入后的 Enter 会先于正文落定"
+        );
+        assert!(
+            codex.args[1].contains("-c check_for_update_on_startup=false"),
+            "Codex Agent 必须关闭启动升级弹窗，否则自动投递的 Enter 会误触升级导致进程退出"
         );
         assert!(
             cursor.args[1].contains("cursor-agent"),

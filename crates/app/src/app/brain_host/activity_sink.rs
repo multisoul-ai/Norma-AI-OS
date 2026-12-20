@@ -39,9 +39,21 @@ pub(crate) fn unix_ms(at: SystemTime) -> i64 {
 }
 
 /// 把一批记录转成存储行：同一轮在批内合并成一行，开始取最早一条，结束取 `Turn` 条目。
+#[cfg(test)]
 pub(crate) fn build_batch(
     launch_id: i64,
     area_id: &str,
+    pending: Vec<Pending>,
+) -> BrainActivityBatch {
+    build_batch_in_workspace(launch_id, "", area_id, "", pending)
+}
+
+/// 带工作空间标识与项目名快照的批量转换，供 `flush_brain_activity` 按工作空间聚合写入。
+pub(crate) fn build_batch_in_workspace(
+    launch_id: i64,
+    desktop_workspace_id: &str,
+    area_id: &str,
+    project_name_snapshot: &str,
     pending: Vec<Pending>,
 ) -> BrainActivityBatch {
     let mut batch = BrainActivityBatch::default();
@@ -83,8 +95,11 @@ pub(crate) fn build_batch(
                 });
             }
             Pending::Action { action, via } => batch.actions.push(BrainActionRow {
+                id: 0,
                 launch_id,
+                desktop_workspace_id: desktop_workspace_id.to_owned(),
                 area_id: area_id.to_owned(),
+                project_name_snapshot: project_name_snapshot.to_owned(),
                 at_ms: unix_ms(action.at),
                 kind: action.kind.as_str().to_owned(),
                 agent: action.agent,

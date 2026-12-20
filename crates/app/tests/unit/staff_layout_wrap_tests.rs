@@ -27,6 +27,9 @@ fn staff_dispatched_proposal_is_compact() {
         approved: true,
         ignored: false,
         dispatch_id: Some("d1".into()),
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     });
     task.attach_card(norma::protocol::StaffPart::Proposal(1));
     let mut test = TestAppContext::single();
@@ -126,6 +129,9 @@ fn staff_norma_paragraphs_reserve_height_before_proposal() {
         approved: false,
         ignored: false,
         dispatch_id: None,
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     });
     task.attach_card(norma::protocol::StaffPart::Proposal(1));
     struct Host {

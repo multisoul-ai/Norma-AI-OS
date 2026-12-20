@@ -293,6 +293,9 @@ fn stale_proposals_are_marked_not_deleted() {
         downgrade: None,
         superseded: false,
         target_worker: None,
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     };
     task.round = 1;
     task.begin_reply(ReplyTrigger::User)

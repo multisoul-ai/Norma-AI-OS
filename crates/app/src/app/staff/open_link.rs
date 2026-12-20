@@ -61,13 +61,21 @@ impl MultisoulApp {
     fn open_staff_link_here(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.staff_area_id().map(str::to_owned);
         match classify_target(url) {
-            RichTarget::Web(url) => self.open_desktop_content_tab(
-                DesktopContentKind::Browser,
-                url.clone(),
-                url,
-                area,
-                cx,
-            ),
+            RichTarget::Web(url) => {
+                if self.staff.enabled {
+                    self.switch_staff_right_mode(
+                        crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer,
+                        cx,
+                    );
+                }
+                self.open_desktop_content_tab(
+                    DesktopContentKind::Browser,
+                    url.clone(),
+                    url,
+                    area,
+                    cx,
+                )
+            }
             RichTarget::System(url) => cx.open_url(&url),
             RichTarget::Path(raw) => self.open_staff_path(raw, area, window, cx),
             RichTarget::Reject => {}
@@ -138,14 +146,21 @@ impl MultisoulApp {
                             open_path_in_system_app(path)
                         }
                     }
-                    (TerminalPathRoute::PreviewTab | TerminalPathRoute::Workbench, _) => app
-                        .open_desktop_content_tab(
+                    (TerminalPathRoute::PreviewTab | TerminalPathRoute::Workbench, _) => {
+                        if app.staff.enabled {
+                            app.switch_staff_right_mode(
+                                crate::app::staff::workspace_state::StaffRightPaneMode::ContentDrawer,
+                                cx,
+                            );
+                        }
+                        app.open_desktop_content_tab(
                             DesktopContentKind::File,
                             resource,
                             title,
                             source_area,
                             cx,
-                        ),
+                        )
+                    }
                 }
             })
         })

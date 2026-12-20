@@ -33,6 +33,9 @@ fn needs_you(id: &str) -> Task {
         downgrade: None,
         superseded: false,
         target_worker: None,
+        area_id: None,
+        project_name_snapshot: None,
+        map_ref: None,
     });
     let mut worker = Worker::new("Mia", "Claude", "Review", 4, "d-need");
     worker.phase = norma::protocol::WorkerPhase::Waiting;

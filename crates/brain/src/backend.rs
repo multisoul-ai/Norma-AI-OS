@@ -194,8 +194,18 @@ pub fn models_for(kind: BackendKind, strategy: Strategy) -> Models {
 }
 
 /// `session/new` 的 `_meta`。主会话和审批会话不限制工具。
-/// 幕僚会话只留 Bash 与 Read，并要求每次 Bash 都进权限回调。
+/// 幕僚会话按 `extra_roots` 决定是旧单任务模式还是工作空间多项目沙盒读写模式，
+/// 且所有敏感工具均进 `permissions.ask` 由 Rust `permission.rs` 复核。
 pub fn session_meta(kind: BackendKind, model: Option<&str>, staff: bool) -> Option<Value> {
+    session_meta_with_roots(kind, model, staff, None)
+}
+
+pub fn session_meta_with_roots(
+    kind: BackendKind,
+    model: Option<&str>,
+    staff: bool,
+    project_roots: Option<&[PathBuf]>,
+) -> Option<Value> {
     if kind != BackendKind::ClaudeCode {
         return None;
     }
@@ -210,13 +220,28 @@ pub fn session_meta(kind: BackendKind, model: Option<&str>, staff: bool) -> Opti
         options["model"] = json!(model);
     }
     if staff {
-        options["tools"] = json!(["Bash", "Read"]);
-        options["settings"] = json!({
-            "permissions": {
-                "ask": ["Bash"],
-                "blockReadsOutsideWorkingDirectories": true
-            }
-        });
+        if let Some(roots) = project_roots {
+            let dirs: Vec<String> = roots
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            options["tools"] = json!(["Bash", "Read", "Write", "Edit", "Glob", "Grep"]);
+            options["additionalDirectories"] = json!(dirs);
+            options["settings"] = json!({
+                "permissions": {
+                    "ask": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"],
+                    "blockReadsOutsideWorkingDirectories": true
+                }
+            });
+        } else {
+            options["tools"] = json!(["Bash", "Read"]);
+            options["settings"] = json!({
+                "permissions": {
+                    "ask": ["Bash"],
+                    "blockReadsOutsideWorkingDirectories": true
+                }
+            });
+        }
     }
     Some(json!({"claudeCode": {"options": options}}))
 }
@@ -224,19 +249,29 @@ pub fn session_meta(kind: BackendKind, model: Option<&str>, staff: bool) -> Opti
 /// 共用进程时，token 不能放进进程环境（那会被所有会话看见）。
 /// Claude 走 `options.env`，Codex 走 `norma.config`，由加载器合并进该会话。
 pub fn shared_staff_meta(kind: BackendKind, model: Option<&str>, token: &str) -> Option<Value> {
+    shared_staff_meta_with_roots(kind, model, token, None)
+}
+
+/// 保留工作空间 `project_roots`（`Write`/`Edit`/`additionalDirectories`）的共用进程会话 meta。
+pub fn shared_staff_meta_with_roots(
+    kind: BackendKind,
+    model: Option<&str>,
+    token: &str,
+    project_roots: Option<&[PathBuf]>,
+) -> Option<Value> {
     match kind {
         BackendKind::ClaudeCode => {
-            let mut meta = session_meta(kind, model, true)?;
+            let mut meta = session_meta_with_roots(kind, model, true, project_roots)?;
             meta["claudeCode"]["options"]["env"] = json!({ "NORMA_BRAIN_TOKEN": token });
             Some(meta)
         }
-        BackendKind::Codex => Some(json!({
-            "norma": {
-                "config": {
-                    "shell_environment_policy": { "set": { "NORMA_BRAIN_TOKEN": token } }
-                }
-            }
-        })),
+        BackendKind::Codex => {
+            let mut base = session_meta_with_roots(kind, model, true, project_roots)
+                .unwrap_or_else(|| json!({"norma": {"config": {}}}));
+            base["norma"]["config"]["shell_environment_policy"]["set"]["NORMA_BRAIN_TOKEN"] =
+                json!(token);
+            Some(base)
+        }
         BackendKind::OpenCode | BackendKind::Antigravity => None,
     }
 }

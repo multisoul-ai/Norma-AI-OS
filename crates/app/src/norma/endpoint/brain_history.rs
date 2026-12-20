@@ -27,7 +27,10 @@ pub(super) fn dispatch(
     let CardCommand::Brain { token, op } = request.command.clone() else {
         return;
     };
-    let BrainOp::History { agent, last, grep } = *op else {
+    let BrainOp::History {
+        agent, last, grep, ..
+    } = *op
+    else {
         return;
     };
     let target = match resolve_targets(&request, cx) {

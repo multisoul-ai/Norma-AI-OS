@@ -26,6 +26,30 @@ impl MultisoulApp {
     }
 
     pub(crate) fn ensure_brain_client(&mut self, cx: &mut Context<Self>) {
+        // 桌面工作空间宿主即使 0 个项目也注册工作空间级作用域，确保 0 项目可启动幕僚且关单个项目不回收服务。
+        if self.desktop_host.is_none() {
+            if let Some(ws_id) = self.desktop_workspace.active_id.clone() {
+                let scope = norma::protocol::BrainScope {
+                    workspace_id: format!("desktop-ws:{ws_id}"),
+                    route_id: format!("staff-ws:{ws_id}"),
+                };
+                if self
+                    .brain
+                    .client
+                    .as_ref()
+                    .is_some_and(|client| client.matches_scope(&scope))
+                {
+                    return;
+                }
+                let sandbox = self
+                    .workspace_session_store()
+                    .and_then(|s| s.sandbox_dir(&ws_id).ok())
+                    .unwrap_or_else(std::env::temp_dir);
+                self.release_brain_client();
+                self.brain.client = Some(owner::shared(cx).register(scope, sandbox));
+                return;
+            }
+        }
         let Some((scope, root)) = self.brain_scope().zip(self.runtime.workspace_root()) else {
             self.release_brain_client();
             return;
@@ -89,7 +113,11 @@ impl MultisoulApp {
                 {
                     self.staff.error = None;
                 }
-                self.load_staff_tasks(cx);
+                if self.desktop_host.is_none() && self.workspace_id.is_none() {
+                    self.ensure_workspace_staff_loaded(cx);
+                } else {
+                    self.load_staff_tasks(cx);
+                }
             }
             self.notify_staff(cx);
         }

@@ -6,16 +6,18 @@ mod brain_copy;
 mod context;
 mod ego;
 mod errors;
+mod knowledge_map;
 mod question;
 mod staff;
 mod staff_images;
 mod staff_list;
+mod staff_ops;
 mod staff_question;
 mod staff_reply;
 mod staff_worker;
 mod workspace;
 
-pub use brain::{BrainDecision, BrainOp, BrainScope, ReportKind, ReportPriority};
+pub use brain::{BrainDecision, BrainOp, BrainScope, ProjectQueryKind, ReportKind, ReportPriority};
 pub use brain_copy::{
     validate_decision_copy, validate_proposal_copy, DecisionCopyError, DecisionCopyIssue,
     DECISION_COPY_LIMIT,
@@ -29,6 +31,7 @@ pub use errors::{
     AgentCommandFailure, AgentErrorCode, CardCommandError, PresentationCommandFailure,
     PresentationErrorCode,
 };
+pub use knowledge_map::*;
 pub use question::*;
 pub use staff::*;
 pub use staff_images::{
@@ -37,6 +40,7 @@ pub use staff_images::{
 pub use staff_list::{
     staff_chip_counts, staff_status_groups, staff_visible_tasks, StaffChipCounts,
 };
+pub use staff_ops::StaffOp;
 pub use staff_question::*;
 pub use staff_reply::*;
 pub use staff_worker::RemovedWorker;

@@ -89,8 +89,10 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        // 原型的窄窗断点隐藏内容栏；保留展开状态和宽度，回到宽窗自动恢复。
-        if self.staff.enabled && f32::from(window.viewport_size().width) < 1180.0 {
+        if self.staff.enabled
+            && self.staff.ws.right_mode
+                == crate::app::staff::workspace_state::StaffRightPaneMode::Staff
+        {
             return div().id("desktop-assistant-drawers");
         }
         self.ensure_workspace_activity_cache(cx);

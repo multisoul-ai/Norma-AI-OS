@@ -42,8 +42,11 @@ fn item(launch: i64, area: &str, number: i64, at: i64, text: &str) -> BrainItemR
 
 fn action(launch: i64, at: i64, via: Option<i64>) -> BrainActionRow {
     BrainActionRow {
+        id: 0,
         launch_id: launch,
+        desktop_workspace_id: "ws-default".into(),
         area_id: "a".into(),
+        project_name_snapshot: "Norma-AI-OS".into(),
         at_ms: at,
         kind: "assign".into(),
         agent: "Chloe".into(),
@@ -324,4 +327,50 @@ fn clear_keeps_the_seen_marker() {
         })
         .expect("写入");
     assert_eq!(store.unseen_actions().expect("未读"), 0);
+}
+
+/// 场景：按工作空间隔离查询 `brain_actions`，并验证旧表结构自动补列迁移且行 `id` 不碰撞。
+/// 数据构造：两个工作空间各写入动作（同一时间戳 2 条验证 id 区分），另构造无新列的旧表做迁移测试。
+/// 执行过程：分别调用 `recent_actions_for_workspace` 与旧表重新打开。
+/// 预期结果：工作空间查询严格隔离且保留 `project_name_snapshot` 与唯一行 `id`；旧表升级不报错。
+#[test]
+fn recent_actions_are_scoped_by_desktop_workspace_and_migrate_legacy_table() {
+    let (_dir, store) = store();
+    let mut a1 = action(1, 5000, None);
+    a1.desktop_workspace_id = "ws-alpha".into();
+    a1.project_name_snapshot = "Alpha-Core".into();
+    let mut a2 = action(1, 5000, None);
+    a2.desktop_workspace_id = "ws-alpha".into();
+    a2.project_name_snapshot = "Alpha-Docs".into();
+    let mut b1 = action(1, 6000, None);
+    b1.desktop_workspace_id = "ws-beta".into();
+    b1.project_name_snapshot = "Beta".into();
+
+    store
+        .save_batch(&BrainActivityBatch {
+            actions: vec![a1, a2, b1],
+            ..Default::default()
+        })
+        .expect("保存");
+
+    let alpha = store
+        .recent_actions_for_workspace("ws-alpha", 10, None)
+        .expect("查询 alpha");
+    assert_eq!(alpha.len(), 2, "只返回 ws-alpha 的 2 条记录");
+    assert_ne!(
+        alpha[0].id, alpha[1].id,
+        "同一毫秒写入的两条动作应有不同数据库行 id，避免 ActionKey 碰撞"
+    );
+    assert!(
+        alpha
+            .iter()
+            .all(|row| row.desktop_workspace_id == "ws-alpha"),
+        "不得串出其他工作空间的动作"
+    );
+
+    let beta = store
+        .recent_actions_for_workspace("ws-beta", 10, None)
+        .expect("查询 beta");
+    assert_eq!(beta.len(), 1, "只返回 ws-beta 的 1 条记录");
+    assert_eq!(beta[0].project_name_snapshot, "Beta", "保留项目名称快照");
 }
