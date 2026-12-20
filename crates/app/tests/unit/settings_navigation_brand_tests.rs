@@ -47,16 +47,19 @@ fn test_settings_brand_metadata_uses_compiled_app_identity() {
 }
 
 /// 场景：设置页左下角品牌图标 `APP_ICON_ASSET` 必须是无透明留白的全出血正方形，避免与圆角边框叠加露出空隙。
+///
 /// 数据构造：
-///   - `APP_ICON_ASSET` = `"icons/app-icon.png"`，最小分辨率要求 `>= 80px`（40pt × 2x Retina）。
-///   - `APP_LOGO_ASSET` = `"icons/logo.png"`，保留给标题栏/起始页无边框独立展示的预裁圆角图。
+/// - `APP_ICON_ASSET` = `"icons/app-icon.png"`，最小分辨率要求 `>= 80px`（40pt × 2x Retina）。
+/// - `APP_LOGO_ASSET` = `"icons/logo.png"`，保留给标题栏/起始页无边框独立展示的预裁圆角图。
+///
 /// 执行过程：
-///   1. 从 `EmbeddedAssets` 加载 `APP_ICON_ASSET` 并用 `image::load_from_memory` 解码为 RGBA8。
-///   2. 校验宽高相等且不低于 80px，遍历全部像素计算最小 alpha。
-///   3. 对照 `APP_LOGO_ASSET` 字节，确认两份资源不再共用带透明边距的旧 PNG。
+/// 1. 从 `EmbeddedAssets` 加载 `APP_ICON_ASSET` 并用 `image::load_from_memory` 解码为 RGBA8。
+/// 2. 校验宽高相等且不低于 80px，遍历全部像素计算最小 alpha。
+/// 3. 对照 `APP_LOGO_ASSET` 字节，确认两份资源不再共用带透明边距的旧 PNG。
+///
 /// 预期结果：
-///   - 正断言：图标是 >= 80px 的正方形，所有像素（含四边与四角）alpha 均为 255，无透明留白或预裁圆角。
-///   - 负断言：`APP_ICON_ASSET` 不得包含任何半透明/全透明像素，也不得与预裁圆角的 `APP_LOGO_ASSET` 字节相同。
+/// - 正断言：图标是 >= 80px 的正方形，所有像素（含四边与四角）alpha 均为 255，无透明留白或预裁圆角。
+/// - 负断言：`APP_ICON_ASSET` 不得包含任何半透明/全透明像素，也不得与预裁圆角的 `APP_LOGO_ASSET` 字节相同。
 #[test]
 fn test_settings_brand_icon_asset_is_full_bleed_square_without_transparent_padding() {
     let assets = EmbeddedAssets;
@@ -96,18 +99,21 @@ fn test_settings_brand_icon_asset_is_full_bleed_square_without_transparent_paddi
 }
 
 /// 场景：设置页在常规侧栏与紧凑侧栏下，左下角品牌图标都直接以 `img` 铺满自身圆角边框尺寸，不被父级边框缩进，也不与更新按钮重叠。
+///
 /// 数据构造：
-///   - 常规桌面窗口 = 1280×800（面板 896×560，Sidebar，品牌图标 40×40px，圆角 12px）。
-///   - 紧凑侧栏窗口 = 760×760（面板 696×532，CompactSidebar，品牌图标 36×36px，圆角 10px）。
-///   - 隔离 SQLite 数据目录，打开设置面板后真实布局与绘制。
+/// - 常规桌面窗口 = 1280×800（面板 896×560，Sidebar，品牌图标 40×40px，圆角 12px）。
+/// - 紧凑侧栏窗口 = 760×760（面板 696×532，CompactSidebar，品牌图标 36×36px，圆角 10px）。
+/// - 隔离 SQLite 数据目录，打开设置面板后真实布局与绘制。
+///
 /// 执行过程：
-///   1. 在 `TestAppContext` 中创建 `MultisoulApp` 并打开设置页，分别在 1280×800 和 760×760 下绘制。
-///   2. 检查 `settings-brand-icon`、`settings-brand-footer`、`settings-check-for-updates` 的实际布局矩形。
-///   3. 校验 `brand.rs` 将 `settings-brand-icon` 直接挂在 `img(brand.icon_asset)` 上并自绘圆角与 1px 描边（不包一层 `border_1()` 外框缩小子图）。
+/// 1. 在 `TestAppContext` 中创建 `MultisoulApp` 并打开设置页，分别在 1280×800 和 760×760 下绘制。
+/// 2. 检查 `settings-brand-icon`、`settings-brand-footer`、`settings-check-for-updates` 的实际布局矩形。
+/// 3. 校验 `brand.rs` 将 `settings-brand-icon` 直接挂在 `img(brand.icon_asset)` 上并自绘圆角与 1px 描边（不包一层 `border_1()` 外框缩小子图）。
+///
 /// 预期结果：
-///   - 正断言：常规态图标精确为 40×40、紧凑态精确为 36×36，位于脚注容器内且在更新按钮左侧无重叠。
-///   - 正断言：`img` 元素直接拥有 `settings-brand-icon`、自绘 `.rounded(px(icon_radius))`、`ObjectFit::Cover` 与 `.border_1()`。
-///   - 负断言：不得保留外层 `div().id("settings-brand-icon")...border_1().child(img(...))` 导致子图内缩 2px 且圆角半径失配。
+/// - 正断言：常规态图标精确为 40×40、紧凑态精确为 36×36，位于脚注容器内且在更新按钮左侧无重叠。
+/// - 正断言：`img` 元素直接拥有 `settings-brand-icon`、自绘 `.rounded(px(icon_radius))`、`ObjectFit::Cover` 与 `.border_1()`。
+/// - 负断言：不得保留外层 `div().id("settings-brand-icon")...border_1().child(img(...))` 导致子图内缩 2px 且圆角半径失配。
 #[test]
 fn test_settings_brand_icon_renders_full_bounds_across_sidebar_sizes() {
     let source = include_str!("../../src/settings/navigation/brand.rs");
