@@ -281,10 +281,32 @@ pub fn mark_worker_finished_pending_review(
         .ok_or_else(|| MapError::new("map.node_not_found", node_id, "Check node id"))?;
     target.status = NodeStatus::Running;
     target.worker_state = Some(NodeWorkerState::FinishedPendingReview);
+    target.failure_reason = None;
     target.updated_by = DecisionActor::Runtime;
     map.revision += 1;
     map.updated_at_ms = now_ms;
     Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
+}
+
+/// 15 秒投递窗口之后卡片才确认进入运行：若节点仅因 `staff.worker_needs_attention` 标红，则自动恢复为 `Running`。
+pub fn recover_unconfirmed_worker(
+    map: &mut KnowledgeMap,
+    node_id: &str,
+    now_ms: i64,
+) -> Option<MapReceipt> {
+    let target = map.nodes.iter_mut().find(|n| n.id == node_id)?;
+    if target.status != NodeStatus::Failed
+        || target.failure_reason.as_deref() != Some("staff.worker_needs_attention")
+    {
+        return None;
+    }
+    target.status = NodeStatus::Running;
+    target.worker_state = Some(NodeWorkerState::Active);
+    target.failure_reason = None;
+    target.updated_by = DecisionActor::Runtime;
+    map.revision += 1;
+    map.updated_at_ms = now_ms;
+    Some(MapReceipt::from_map(map, vec![node_id.to_owned()]))
 }
 
 pub fn mark_worker_failed(

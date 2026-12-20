@@ -299,7 +299,7 @@ impl MultisoulApp {
                         }
                     }
                     for started in &agent_hook_report.started_tasks {
-                        app.confirm_staff_delivery(started.node_id);
+                        app.confirm_staff_delivery(started.node_id, cx);
                     }
                     for node_id in agent_hook_report.ready_node_ids {
                         tracing::info!(node_id, "[ask-diag] hook reported card ready");

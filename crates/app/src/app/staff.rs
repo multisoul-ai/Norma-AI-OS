@@ -112,6 +112,8 @@ pub(crate) struct StaffState {
     pub error: Option<ui::i18n::LocalizedText>,
     /// 正在往卡片里投 prompt 的计时。阶段以 `phase` 为准，任务快照回来时盖回去。
     pub clocks: BTreeMap<u64, DeliveryClock>,
+    /// 已过 15 秒未确认窗口、仍在等待晚到运行确认或真实完成的卡片节点（O(1) 避免热路径重复同步）。
+    pub unconfirmed_nodes: std::collections::HashSet<u64>,
     pub events: std::cell::RefCell<std::collections::VecDeque<brain::BrainEvent>>,
     pub saving_event: bool,
     pub recorded: std::cell::RefCell<

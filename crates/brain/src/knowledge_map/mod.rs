@@ -15,8 +15,8 @@ pub use dag::{compute_metrics, recompute_readiness, validate_dag, MapMetrics};
 pub use ops::{apply_patch, create_map};
 pub use runtime_sync::{
     attach_proposal, bind_worker, clear_proposal, clear_worker_question, mark_worker_failed,
-    mark_worker_finished_pending_review, set_worker_question, user_complete_node,
-    user_exclude_node, user_restore_node, validate_dispatchable,
+    mark_worker_finished_pending_review, recover_unconfirmed_worker, set_worker_question,
+    user_complete_node, user_exclude_node, user_restore_node, validate_dispatchable,
 };
 pub use transitions::{expand_fog, set_node_status, NodeStatusUpdate};
 
