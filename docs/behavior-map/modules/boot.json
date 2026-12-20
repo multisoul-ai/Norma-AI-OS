@@ -1,0 +1,26 @@
+{
+  "module": "boot",
+  "title": "冷启动神经同步动画",
+  "summary": "首个窗口冷启动全屏视频动画自动淡出、任意键跳过与 E2E 默认关闭隔离",
+  "code_paths": [
+    "crates/app/src/boot_splash/",
+    "crates/app/src/app/bootstrap/"
+  ],
+  "domains": [
+    {
+      "id": "boot-splash",
+      "title": "冷启动过渡与跳过",
+      "behaviors": [
+        {
+          "id": "B-BOOT-SPLASH-01",
+          "title": "冷启动播放神经同步/唤醒视频自动淡出，任意键立即跳过，E2E 默认关闭不挡首屏",
+          "phase": "phase1",
+          "priority": "P2",
+          "keywords": ["开机动画", "boot", "splash", "神经同步", "任意键跳过"],
+          "docs": [],
+          "scenarios": ["boot-sync-animation"]
+        }
+      ]
+    }
+  ]
+}

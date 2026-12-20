@@ -1,5 +1,5 @@
 use norma::agent_hook::{CompletionAction, CompletionJudge};
-use runtime::{AgentTaskState, AgentTaskUpdate, Runtime};
+use runtime::{AgentTaskState, AgentTaskUpdate, HookSessionGate, Runtime};
 
 use super::{
     apply_agent_hook_event_with_outcome, canvas_profile, task_result_from_hook_event,
@@ -14,13 +14,24 @@ impl AgentHookServer {
         now_ms: u64,
     ) -> AgentHookDrainReport {
         let mut report = AgentHookDrainReport::default();
+        // 先结算已到期的确认窗口，保证上一回合完成严格排在同一帧新到的 UserPromptSubmit 之前。
+        let due_before = self.completion.borrow_mut().poll(now_ms);
+        self.apply_completion_actions(&mut report, runtime, due_before, now_ms, false);
+
+        let mut native_turn_events = Vec::new();
         if let Some(project_id) = project_id {
-            report.changed |= runtime.drain_native_question_hosts(project_id);
+            let (changed, turn_events) = runtime.drain_native_question_hosts_for_hooks(project_id);
+            report.changed |= changed;
             report.session_binding_changed |= runtime.take_native_question_session_changed();
+            native_turn_events = turn_events;
         }
         for (event, outcome) in runtime.take_native_agent_task_updates() {
             report.changed |= runtime.observe_native_question_result(&event);
             self.publish_accepted_event(&mut report, event, false, false, outcome);
+        }
+        for event in native_turn_events {
+            let actions = self.completion.borrow_mut().observe(&event, now_ms);
+            self.apply_completion_actions(&mut report, runtime, actions, now_ms, false);
         }
         self.abandon_dead_agents(runtime);
         self.ingest_process_probes(runtime, now_ms, &mut report);
@@ -33,11 +44,53 @@ impl AgentHookServer {
                 );
                 continue;
             }
-            let actions = self.completion.borrow_mut().observe(&event, now_ms);
-            self.apply_completion_actions(&mut report, runtime, actions, now_ms);
+            let busy = self.completion.borrow().is_node_busy(event.node_id);
+            match runtime.classify_agent_hook_session(&event, busy) {
+                HookSessionGate::Drop => {
+                    tracing::info!(
+                        node = event.node_id,
+                        profile = ?event.profile,
+                        event = %event.provider_event,
+                        session = ?event.session_id,
+                        "agent hook dropped: foreign subagent session"
+                    );
+                    continue;
+                }
+                HookSessionGate::AcceptSubagentActivity => {
+                    let actions = self.completion.borrow_mut().observe(&event, now_ms);
+                    self.apply_completion_actions(&mut report, runtime, actions, now_ms, true);
+                }
+                HookSessionGate::AcceptMain => {
+                    if !runtime.accepts_mobile_hook(&event) {
+                        tracing::debug!(
+                            node = event.node_id,
+                            profile = ?event.profile,
+                            event = %event.provider_event,
+                            "agent hook dropped: mobile or native host gate rejected"
+                        );
+                        continue;
+                    }
+                    if event.provider_event == "SessionStart"
+                        && event.session_id.is_some()
+                        && runtime
+                            .agent_session_id(event.node_id)
+                            .is_some_and(|cur| Some(cur.as_str()) != event.session_id.as_deref())
+                    {
+                        tracing::info!(
+                            node = event.node_id,
+                            profile = ?event.profile,
+                            next_session = ?event.session_id,
+                            "agent hook main session switched; abandoning prior completion ledger"
+                        );
+                        self.completion.borrow_mut().abandon(event.node_id);
+                    }
+                    let actions = self.completion.borrow_mut().observe(&event, now_ms);
+                    self.apply_completion_actions(&mut report, runtime, actions, now_ms, false);
+                }
+            }
         }
         let due = self.completion.borrow_mut().poll(now_ms);
-        self.apply_completion_actions(&mut report, runtime, due, now_ms);
+        self.apply_completion_actions(&mut report, runtime, due, now_ms, false);
         while let Ok(approval) = self.approvals.try_recv() {
             let mut event = approval.request().event.clone();
             event.control_run_id = Some(approval.request().run_id.clone());
@@ -84,7 +137,7 @@ impl AgentHookServer {
                 self.completion
                     .borrow_mut()
                     .note_process_probe(note.node_id, note.found, now_ms);
-            self.apply_completion_actions(report, runtime, actions, now_ms);
+            self.apply_completion_actions(report, runtime, actions, now_ms, false);
         }
     }
 
@@ -94,19 +147,39 @@ impl AgentHookServer {
         runtime: &mut Runtime,
         actions: Vec<CompletionAction>,
         _now_ms: u64,
+        subagent_activity: bool,
     ) {
         for action in actions {
             match action {
                 CompletionAction::Forward(event) => {
-                    self.publish_mapped_event(report, runtime, event, false, false);
+                    if subagent_activity {
+                        self.publish_subagent_activity_event(report, runtime, event);
+                    } else {
+                        self.publish_mapped_event(report, runtime, event, false, false);
+                    }
                 }
                 CompletionAction::KeepThinking { event } => {
+                    tracing::info!(
+                        node = event.node_id,
+                        profile = ?event.profile,
+                        event = %event.provider_event,
+                        session = ?event.session_id,
+                        "agent completion held: keeping card active"
+                    );
                     self.publish_keep_thinking(report, runtime, &event);
                 }
                 CompletionAction::Confirm {
                     event,
                     background_unsettled,
                 } => {
+                    tracing::info!(
+                        node = event.node_id,
+                        profile = ?event.profile,
+                        event = %event.provider_event,
+                        session = ?event.session_id,
+                        background_unsettled,
+                        "agent completion confirmed"
+                    );
                     self.publish_mapped_event(report, runtime, event, background_unsettled, true);
                 }
                 CompletionAction::ProbeProcesses {
@@ -114,6 +187,34 @@ impl AgentHookServer {
                     since_unix_ms,
                 } => self.spawn_descendant_probe(runtime, node_id, since_unix_ms),
             }
+        }
+    }
+
+    /// 子代理跟踪/工具活动只在主回合活跃时更新轻量 UI 状态，绝不覆写主会话绑定或触发终态。
+    fn publish_subagent_activity_event(
+        &self,
+        report: &mut AgentHookDrainReport,
+        runtime: &mut Runtime,
+        event: norma::agent_hook::AgentHookEvent,
+    ) {
+        if !runtime.is_agent_task_active(event.node_id) {
+            return;
+        }
+        let Some(to @ (AgentTaskState::Thinking | AgentTaskState::RunningTool { .. })) =
+            super::agent_task_state_from_hook_event(&event)
+        else {
+            return;
+        };
+        let outcome = runtime.apply_agent_task_update_with_outcome(AgentTaskUpdate {
+            node_id: event.node_id,
+            profile: canvas_profile(event.profile),
+            provider_event: event.provider_event,
+            to,
+            task_title: None,
+            session_id: None,
+        });
+        if outcome.changed() {
+            report.changed = true;
         }
     }
 

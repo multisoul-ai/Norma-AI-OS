@@ -307,3 +307,87 @@ fn all_uninstall_keeps_hermes_dir_for_disable() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+const SUBAGENT_DRIVER: &str = r#"
+import importlib.util, sys, threading, time
+spec = importlib.util.spec_from_file_location("norma_plugin", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+hooks = {}
+class Ctx:
+    def register_hook(self, name, cb):
+        hooks[name] = cb
+mod.register(Ctx())
+hooks["on_session_start"](session_id="main-1")
+hooks["subagent_start"](session_id="main-1", agent_id="sub-a")
+hooks["on_session_start"](session_id="child-1", is_subagent=True)
+hooks["pre_llm_call"](session_id="child-1", parent_session_id="main-1")
+hooks["on_session_end"](session_id="child-1", is_subagent=True)
+hooks["on_session_finalize"](session_id="child-1", subagent_type="worker")
+hooks["subagent_stop"](session_id="main-1", agent_id="sub-a")
+hooks["on_session_end"](session_id="main-1")
+deadline = time.time() + 5
+while threading.active_count() > 1 and time.time() < deadline:
+    time.sleep(0.05)
+"#;
+
+/// 场景：Hermes 插件收到子代理生命周期回调时必须过滤，同时转发 subagent_start/stop。
+/// 数据构造：主会话 main-1 启动后触发 subagent_start(sub-a)，子会话 child-1 带 is_subagent/
+///   parent_session_id/subagent_type 触发 start/llm/end/finalize，最后 subagent_stop(sub-a) 与主 end。
+/// 预期结果：
+///   - 正断言：收到 SubagentStart(agent_id=sub-a)、SubagentStop(agent_id=sub-a) 与主会话 Stop(main-1)。
+///   - 负断言：child-1 不得产生任何事件；且注册老宿主不认识的事件名时不会抛错。
+#[test]
+fn hermes_plugin_filters_subagent_lifecycle_and_forwards_subagent_events() {
+    let dir = temp_dir("subagent");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}/hook", listener.local_addr().unwrap());
+    let (tx, rx) = mpsc::channel();
+    serve(listener, tx);
+
+    let plugin = dir.join("plugin.py");
+    let driver = dir.join("driver.py");
+    std::fs::write(&plugin, PLUGIN_SRC).unwrap();
+    std::fs::write(&driver, SUBAGENT_DRIVER).unwrap();
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(&driver)
+        .arg(&plugin)
+        .env("NORMA_HOOK_ENDPOINT", &endpoint)
+        .env("NORMA_HOOK_TOKEN", "tok-123")
+        .env("NORMA_NODE_ID", "node-1")
+        .env_remove("no_proxy")
+        .env_remove("NO_PROXY")
+        .output()
+        .expect("python3 应可运行");
+    assert!(
+        out.status.success(),
+        "子代理驱动脚本应成功: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // register 的 SessionStart + main SessionStart + SubagentStart + SubagentStop + main Stop = 5
+    let all = collect(&rx, 5);
+    assert_eq!(
+        all.len(),
+        5,
+        "只应收到 5 个主/子代理事件，实际 {}",
+        all.len()
+    );
+    assert!(
+        !all.iter().any(|r| r.body["session_id"] == "child-1"),
+        "子会话 child-1 的生命周期事件必须全部过滤，实际 {:?}",
+        all.iter().map(|r| &r.body).collect::<Vec<_>>()
+    );
+    let starts = find(&all, "SubagentStart", Some("main-1"));
+    assert_eq!(starts.len(), 1, "应转发 1 条 SubagentStart");
+    assert_eq!(starts[0].body["agent_id"], "sub-a", "应携带 agent_id");
+    let stops = find(&all, "SubagentStop", Some("main-1"));
+    assert_eq!(stops.len(), 1, "应转发 1 条 SubagentStop");
+    assert_eq!(stops[0].body["agent_id"], "sub-a", "应携带 agent_id");
+    assert_eq!(
+        find(&all, "Stop", Some("main-1")).len(),
+        1,
+        "主会话 Stop 仍应正常转发"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

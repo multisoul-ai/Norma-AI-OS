@@ -1,0 +1,155 @@
+{
+  "module": "canvas",
+  "title": "无限画布、卡片布局与抽屉",
+  "summary": "卡片分屏与间距调整、删卡补位、CLI 内容展示布局、运行特效、命令 Dock 及左右抽屉占位",
+  "code_paths": [
+    "crates/canvas/",
+    "crates/runtime/src/split_flow.rs",
+    "crates/app/src/canvas/",
+    "crates/app/src/app/canvas_surface.rs",
+    "crates/app/src/app/layout_actions.rs",
+    "crates/app/src/app/layout_menu.rs",
+    "crates/app/src/app/split_picker/",
+    "crates/app/src/app/command_dock/",
+    "crates/app/src/app/presentation.rs",
+    "crates/app/src/cards/run_effect/"
+  ],
+  "domains": [
+    {
+      "id": "canvas-layout-panes",
+      "title": "卡片布局、分屏与视觉状态",
+      "behaviors": [
+        {
+          "id": "B-CANVAS-PANES-01",
+          "title": "卡片间距步进调整（0-48px）、左右/上下嵌套终端分屏、关闭补位与重启恢复",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["分屏", "panes", "间距", "spacing", "嵌套终端", "恢复网格"],
+          "docs": [],
+          "scenarios": ["canvas-card-panes"]
+        },
+        {
+          "id": "B-CANVAS-SPLIT-SHORTCUTS-01",
+          "title": "⌘R/⌘⇧R 左右与上下分屏预览、选卡浮层快捷创建智能体卡片与 ⌘1–9 兼容",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["分屏快捷键", "Cmd+R", "Cmd+Shift+R", "选卡浮层", "split picker", "Codex", "Claude Code"],
+          "docs": [
+            {
+              "path": "docs/references/keyboard-shortcuts.md",
+              "section": "2. 可配置 App 命令快捷键",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-split-shortcuts"]
+        },
+        {
+          "id": "B-CANVAS-REFLOW-01",
+          "title": "删除画布中卡片后其余卡片自动补位重排",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["删除卡片", "补位", "reflow", "网格重排"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-09-30-SPEC-desktop-unified-scene.md",
+              "section": "画布布局",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-delete-reflow"]
+        },
+        {
+          "id": "B-CANVAS-PRESENT-01",
+          "title": "多卡场景下经 Norma CLI 反复展示 Browser/Preview 保持可见布局与 Master 焦点",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["present", "展示", "Master", "Preview", "Browser", "布局"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-07-26-SPEC-agent-content-presentation.md",
+              "section": "内容展示与布局",
+              "status": "current"
+            },
+            {
+              "path": "CONTEXT.md",
+              "section": "Agent 内容展示能力包（Skill）",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-presentation-layout"]
+        },
+        {
+          "id": "B-CANVAS-RUNFX-01",
+          "title": "Agent 卡片六种运行态在四种特效风格与浅深主题下正确渲染",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["运行特效", "run effects", "呼吸灯", "流光", "磁流体", "失败态"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-25-agent-card-run-effects.md",
+              "section": "卡片运行特效",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-25-agent-card-run-styles.md",
+              "section": "风格与状态",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-run-effects"]
+        }
+      ]
+    },
+    {
+      "id": "canvas-drawers-dock",
+      "title": "抽屉占位、内容标签与命令 Dock",
+      "behaviors": [
+        {
+          "id": "B-CANVAS-DRAWER-01",
+          "title": "右侧抽屉滑入滑出、拖拽调整宽度及项目画布卡片布局协同",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["右抽屉", "drawer", "拖拽宽度", "画布占位", "项目画布"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-09-30-desktop-unified-scene/README.md",
+              "section": "抽屉与画布协同",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-drawers", "canvas-project-drawers"]
+        },
+        {
+          "id": "B-CANVAS-TABS-01",
+          "title": "右侧内容标签的文件与网页切换、恢复与来源移除态",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["内容标签", "content tabs", "网页标签", "文件标签", "收起恢复"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-19-assistant-content-workbench.md",
+              "section": "标签持久与切换",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-content-tabs"]
+        },
+        {
+          "id": "B-CANVAS-DOCK-01",
+          "title": "底部命令 Dock 支持 / 平铺分组指令、裸词过滤与 Tab 模糊补全",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["command dock", "命令栏", "斜杠指令", "模糊匹配", "Tab 补全"],
+          "docs": [
+            {
+              "path": "docs/design-docs/material-menus.md",
+              "section": "命令与选择器交互",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["canvas-command-dock"]
+        }
+      ]
+    }
+  ]
+}

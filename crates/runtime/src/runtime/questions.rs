@@ -43,6 +43,7 @@ pub(super) struct Questions {
         norma::agent_hook::AgentHookEvent,
         crate::AgentTaskUpdateOutcome,
     )>,
+    native_turn_events: Vec<norma::agent_hook::AgentHookEvent>,
 }
 
 /// The App supplies a synchronous, in-memory context gate; it stays locked through one PTY step.
@@ -381,6 +382,9 @@ impl Runtime {
         self.questions
             .native_task_updates
             .retain(|(event, _)| event.node_id != node);
+        self.questions
+            .native_turn_events
+            .retain(|event| event.node_id != node);
         self.questions.native_hosts.remove(&node);
         self.questions.opencode_hosts.remove(&node);
         self.questions.cursor_hosts.remove(&node);

@@ -113,6 +113,16 @@ pub fn passive_stdout(raw_json: &Value) -> Option<String> {
     }
 }
 
+pub(super) fn stop_is_terminal_override(event: &super::AgentHookEvent) -> bool {
+    matches!(
+        event
+            .raw_json
+            .get("terminationReason")
+            .and_then(Value::as_str),
+        Some("ERROR" | "USER_CANCELED")
+    )
+}
+
 pub(super) fn stop_state(event: &super::AgentHookEvent) -> Option<AgentHookTaskState> {
     if event.profile != AgentProfile::Antigravity {
         return None;
@@ -136,6 +146,9 @@ pub(super) fn stop_state(event: &super::AgentHookEvent) -> Option<AgentHookTaskS
                 .unwrap_or_else(|| "Antigravity stopped with ERROR".to_string()),
         }),
         Some("USER_CANCELED") => Some(AgentHookTaskState::Ended),
+        _ if event.raw_json.get("fullyIdle").and_then(Value::as_bool) == Some(false) => {
+            Some(AgentHookTaskState::Thinking)
+        }
         _ => Some(AgentHookTaskState::Done),
     }
 }

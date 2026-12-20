@@ -1,6 +1,7 @@
 use super::chrome::chrome_shadow;
 use super::MultisoulApp;
 use crate::effects::dispatch_receipt::{COMMAND_DOCK_BOTTOM_PX, COMMAND_DOCK_HEIGHT_PX};
+use crate::shortcuts::{keystroke_label, ShortcutCommandId};
 use canvas::{CanvasRect, CardLayout, GridCardSizing, GridFill, SplitDirection};
 use gpui::{div, prelude::*, px, rgba, ClickEvent, Context, Div, MouseButton, Stateful, Window};
 use ui::component::{button::Button, Disableable, Sizable};
@@ -137,22 +138,6 @@ impl MultisoulApp {
         cx.notify();
     }
 
-    fn split_terminal(
-        &mut self,
-        direction: SplitDirection,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(target) = self.split_target() {
-            if self.create_terminal(Some((target, direction)), window) {
-                self.interaction.close_layout_menu();
-                self.focus_handle.focus(window, cx);
-                self.wake_animation_frame_loop();
-            }
-            cx.notify();
-        }
-    }
-
     pub(crate) fn render_layout_menu(&self, cx: &mut Context<Self>) -> Div {
         let theme = self.theme;
         let strategy = self.layout_strategy;
@@ -166,6 +151,14 @@ impl MultisoulApp {
         };
         let right = fits(SplitDirection::Right);
         let down = fits(SplitDirection::Down);
+        let right_key = keystroke_label(
+            self.shortcuts
+                .current_keystroke(ShortcutCommandId::SplitRight),
+        );
+        let down_key = keystroke_label(
+            self.shortcuts
+                .current_keystroke(ShortcutCommandId::SplitDown),
+        );
         let spacing = div()
             .flex()
             .items_center()
@@ -234,10 +227,13 @@ impl MultisoulApp {
                             .small()
                             .flex_1()
                             .h(px(30.0))
-                            .label(ui::i18n::text("chrome.split_right"))
+                            .label(format!(
+                                "{}  {right_key}",
+                                ui::i18n::text("chrome.split_right")
+                            ))
                             .disabled(!right)
                             .on_click(cx.listener(|app, _, window, cx| {
-                                app.split_terminal(SplitDirection::Right, window, cx)
+                                app.begin_split_from_layout_menu(SplitDirection::Right, window, cx)
                             })),
                     )
                     .child(
@@ -245,10 +241,13 @@ impl MultisoulApp {
                             .small()
                             .flex_1()
                             .h(px(30.0))
-                            .label(ui::i18n::text("chrome.split_down"))
+                            .label(format!(
+                                "{}  {down_key}",
+                                ui::i18n::text("chrome.split_down")
+                            ))
                             .disabled(!down)
                             .on_click(cx.listener(|app, _, window, cx| {
-                                app.split_terminal(SplitDirection::Down, window, cx)
+                                app.begin_split_from_layout_menu(SplitDirection::Down, window, cx)
                             })),
                     ),
             );

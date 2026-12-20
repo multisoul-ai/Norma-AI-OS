@@ -70,6 +70,79 @@ impl MultisoulApp {
         crate::cards::term::card::fits_terminal(next, zoom).then_some(next)
     }
 
+    pub(crate) fn visible_card_count(&self) -> usize {
+        self.runtime
+            .document
+            .nodes()
+            .iter()
+            .filter(|node| {
+                crate::canvas::visibility::embedded_node_visible(
+                    node.kind.node_type(),
+                    self.desktop_host.is_some(),
+                )
+            })
+            .count()
+    }
+
+    pub(crate) fn split_availability(&self, target: Option<NodeId>) -> runtime::SplitAvailability {
+        let Some(id) = target else {
+            return runtime::SplitAvailability {
+                can_right: false,
+                can_down: false,
+            };
+        };
+        runtime::SplitAvailability {
+            can_right: self.split_bounds(id, SplitDirection::Right).is_some(),
+            can_down: self.split_bounds(id, SplitDirection::Down).is_some(),
+        }
+    }
+
+    pub(crate) fn split_preview_canvas_rect(
+        &self,
+        mode: runtime::PendingSplitMode,
+        area: CanvasRect,
+        zoom: f32,
+    ) -> Option<CanvasRect> {
+        match mode {
+            runtime::PendingSplitMode::Split {
+                target, direction, ..
+            } => {
+                let gap = self.layout_gap_canvas();
+                let document = &self.runtime.document;
+                let ids: Vec<_> = document
+                    .nodes()
+                    .iter()
+                    .filter(|node| {
+                        crate::canvas::visibility::embedded_node_visible(
+                            node.kind.node_type(),
+                            self.desktop_host.is_some(),
+                        )
+                    })
+                    .map(|node| node.id)
+                    .collect();
+                let mut config = self
+                    .effective_layout_strategy(area, zoom)
+                    .grid_config_for_zoom(zoom);
+                config.gap_canvas = gap;
+                let bounds = document
+                    .layout
+                    .pane_assignments(&ids, area, config)
+                    .into_iter()
+                    .find(|slot| slot.node_id == target)
+                    .map(|slot| slot.bounds)
+                    .or_else(|| self.presented_node_bounds(target))
+                    .or_else(|| document.node(target).map(|node| node.bounds))?;
+                Some(direction.divide(bounds, gap).1)
+            }
+            runtime::PendingSplitMode::FirstCard => Some(workspace_bounds_for_index(
+                0,
+                area,
+                zoom,
+                self.effective_layout_strategy(area, zoom),
+            )),
+        }
+    }
+
     pub(crate) fn create_terminal(
         &mut self,
         split: Option<(NodeId, SplitDirection)>,

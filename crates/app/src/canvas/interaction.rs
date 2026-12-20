@@ -53,13 +53,16 @@ pub struct InteractionState {
     pub(crate) new_menu_activation_x: Option<f32>,
     /// 底部工具条布局配置菜单是否展开。
     pub layout_menu_open: bool,
+    pub split_flow: runtime::SplitFlowState,
 }
 
 impl InteractionState {
     /// 切换顶部 ✚ 弹出菜单的展开状态。
     pub fn toggle_new_menu(&mut self) {
         self.new_menu_open = !self.new_menu_open;
-        if !self.new_menu_open {
+        if self.new_menu_open {
+            self.split_flow.cancel();
+        } else {
             self.new_menu_activation_x = None;
         }
     }
@@ -83,12 +86,21 @@ impl InteractionState {
         self.layout_menu_open = !self.layout_menu_open;
         if self.layout_menu_open {
             self.close_new_menu();
+            self.split_flow.cancel();
         }
     }
 
     /// 关闭布局配置菜单（Esc / 画布点击 / 重新整理后调用）。
     pub fn close_layout_menu(&mut self) {
         self.layout_menu_open = false;
+    }
+
+    /// 退出待分屏选卡态；返回是否确实关闭了一个打开中的浮层。
+    pub fn close_split_flow(&mut self) -> bool {
+        matches!(
+            self.split_flow.cancel(),
+            runtime::SplitFlowOutcome::Cancelled
+        )
     }
 
     pub fn begin_text_selection(&mut self, node_id: NodeId, anchor: TextPoint) {

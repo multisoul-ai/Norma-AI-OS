@@ -1,6 +1,8 @@
 //! 快捷键录制的规范写法，以及想法派发使用的智能体类型稳定名字（数字与 `⌘2…9` 的创建顺序一致）。
 
+use super::ShortcutCommandId;
 use norma::protocol::AgentProfile;
+use runtime::SplitCardKind;
 
 #[cfg(test)]
 #[path = "../../tests/unit/idea_assign_shortcuts_tests.rs"]
@@ -45,6 +47,26 @@ pub(crate) fn canonical_source(keystroke: &gpui::Keystroke) -> String {
         }
         .unparse(gpui::OperatingSystem::Mac),
         None => keystroke.unparse(gpui::OperatingSystem::Mac),
+    }
+}
+
+/// 将已配置的新建卡片快捷键命令映射到分屏创建卡片类型，供待分屏态复用 `⌘1…⌘9` 与自定义绑定。
+pub(crate) fn split_card_kind_for_command(command: ShortcutCommandId) -> Option<SplitCardKind> {
+    use canvas::AgentProfile as Profile;
+    match command {
+        ShortcutCommandId::NewTerminal => Some(SplitCardKind::Terminal),
+        ShortcutCommandId::NewClaudeAgent => Some(SplitCardKind::Agent(Profile::Claude)),
+        ShortcutCommandId::NewCodexAgent => Some(SplitCardKind::Agent(Profile::Codex)),
+        ShortcutCommandId::NewCursorAgent => Some(SplitCardKind::Agent(Profile::Cursor)),
+        ShortcutCommandId::NewOpenCodeAgent => Some(SplitCardKind::Agent(Profile::OpenCode)),
+        ShortcutCommandId::NewInfCodeAgent => Some(SplitCardKind::Agent(Profile::InfCode)),
+        ShortcutCommandId::NewGrokAgent => Some(SplitCardKind::Agent(Profile::Grok)),
+        ShortcutCommandId::NewKimiAgent => Some(SplitCardKind::Agent(Profile::Kimi)),
+        ShortcutCommandId::NewZCodeAgent => Some(SplitCardKind::Agent(Profile::ZCode)),
+        ShortcutCommandId::NewPiAgent => Some(SplitCardKind::Agent(Profile::Pi)),
+        ShortcutCommandId::NewHermesAgent => Some(SplitCardKind::Agent(Profile::Hermes)),
+        ShortcutCommandId::NewAntigravityAgent => Some(SplitCardKind::Agent(Profile::Antigravity)),
+        _ => None,
     }
 }
 

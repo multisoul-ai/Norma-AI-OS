@@ -1,0 +1,106 @@
+{
+  "module": "voice",
+  "title": "语音指令、豆包直呼与实时通话",
+  "summary": "GPT-Live 实时通话与声学保护、豆包按名称/别名直呼派发、本地语音指令上下文预算及语音设置模式",
+  "code_paths": [
+    "crates/asr/",
+    "crates/tts/",
+    "crates/voice_input/",
+    "crates/voice_sherpa/",
+    "crates/live_voice/",
+    "crates/dialogue/",
+    "crates/app/src/app/voice/",
+    "crates/app/src/app/doubao/",
+    "crates/app/src/app/gpt_live/"
+  ],
+  "domains": [
+    {
+      "id": "voice-realtime-calls",
+      "title": "GPT-Live 实时通话与声学保护",
+      "behaviors": [
+        {
+          "id": "B-VOICE-LIVE-01",
+          "title": "GPT-Live 建立通话、麦克风静音恢复、挂断用量核对与无字幕停连保护",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["Live通话", "GPT-Live", "麦克风", "静音", "挂断", "声学"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-18-gpt-live-duplex-goal.md",
+              "section": "实时通话链路",
+              "status": "current"
+            },
+            {
+              "path": "docs/quality/2026-10-18-gpt-live-acceptance.md",
+              "section": "通话验收",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["voice-live-call", "voice-live-acoustic"]
+        }
+      ]
+    },
+    {
+      "id": "voice-dispatch-budget",
+      "title": "豆包直呼派发与语音指令预算",
+      "behaviors": [
+        {
+          "id": "B-VOICE-DOUBAO-01",
+          "title": "豆包双工按 Agent 名称或语音别名直呼派发，未命中才回落模型",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["豆包", "doubao", "直呼", "语音别名", "派发"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-09-29-SPEC-desktop-doubao-duplex-voice.md",
+              "section": "直呼路由",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-31-voice-dispatch-accuracy-goal.md",
+              "section": "直呼准确度",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["voice-doubao-direct"]
+        },
+        {
+          "id": "B-VOICE-BUDGET-01",
+          "title": "本地语音指令在长中文会话上下文下满足预算截断并正常回复",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["语音指令", "预算", "budget", "长会话", "ASR 转写"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-25-shared-context-layers.md",
+              "section": "上下文预算",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["voice-command-budget"]
+        }
+      ]
+    },
+    {
+      "id": "voice-settings-ui",
+      "title": "语音对话模式与高级分组呈现",
+      "behaviors": [
+        {
+          "id": "B-VOICE-MODES-01",
+          "title": "语音设置三种模式（语音指令/豆包 2.0/GPT-Live）切换及更多设置折叠分组",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["语音设置", "三种模式", "更多设置", "折叠分组", "凭据脱敏"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-08-voice-settings-redesign.md",
+              "section": "三模式与高级分组",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["voice-settings-modes", "voice-advanced-groups"]
+        }
+      ]
+    }
+  ]
+}

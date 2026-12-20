@@ -14,7 +14,7 @@ pub(super) struct OwnedHost {
     pub(super) host: CodexQuestionHost,
     unavailable: bool,
     blocked: bool,
-    attaching: bool,
+    pub(super) attaching: bool,
     pub(super) active_turn: Option<String>,
     pub(super) finished_turn: Option<String>,
 }
@@ -49,6 +49,24 @@ impl Runtime {
 
     /// Channel-only foreground drain. Provider IO and source/consumption parsing stay on the host.
     pub fn drain_native_question_hosts(&mut self, project_id: &str) -> bool {
+        self.drain_native_question_hosts_inner(project_id, false)
+    }
+
+    /// 供 App Hook 管线使用：把 Codex 原生 turn/completed 交给 CompletionJudge 统一确认。
+    pub fn drain_native_question_hosts_for_hooks(
+        &mut self,
+        project_id: &str,
+    ) -> (bool, Vec<AgentHookEvent>) {
+        let changed = self.drain_native_question_hosts_inner(project_id, true);
+        let turn_events = std::mem::take(&mut self.questions.native_turn_events);
+        (changed, turn_events)
+    }
+
+    fn drain_native_question_hosts_inner(
+        &mut self,
+        project_id: &str,
+        defer_turn_completion: bool,
+    ) -> bool {
         let cursor_changed = self.drain_cursor_question_hosts(project_id);
         let opencode_changed = self.drain_opencode_question_hosts(project_id);
         let ready: Vec<_> = self
@@ -89,7 +107,9 @@ impl Runtime {
                 continue;
             }
             changed |= match event {
-                CodexNativeEvent::Turn(turn) => self.observe_native_codex_turn(node, &turn),
+                CodexNativeEvent::Turn(turn) => {
+                    self.observe_native_codex_turn(node, &turn, defer_turn_completion)
+                }
                 CodexNativeEvent::Attached(attachment) => self
                     .attach_codex_questions(node, &process, project_id, &attachment)
                     .is_ok(),

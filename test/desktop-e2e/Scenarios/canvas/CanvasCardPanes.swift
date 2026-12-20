@@ -39,10 +39,12 @@ public enum CanvasCardPanes {
             try await typeLine(session, "printf 'LEFT%0120dEND\\n' 1")
             try await click(session, 368, 752)
             try await click(session, 572, 496)
+            try await session.shortcut(key: 36, modifiers: [])
             try await typeLine(session, "printf 'UPPER%s\\n' RIGHT")
             try await check(session, "right", "两张终端左右等宽，左侧保留 LEFT 长输出，右侧输出 UPPERRIGHT")
             try await click(session, 368, 752)
             try await click(session, 708, 496)
+            try await session.shortcut(key: 36, modifiers: [])
             try await typeLine(session, "printf 'LOWER%s\\n' RIGHT")
             try await check(session, "panes", "左侧单张终端的长输出从 LEFT 折行至 1END，右上和右下分别输出 UPPERRIGHT、LOWERRIGHT，菜单收起，卡片不重叠")
             return "右分再下分，三个独立输入目标"
@@ -53,6 +55,7 @@ public enum CanvasCardPanes {
             try await click(session, 960, 200)
             try await click(session, 368, 752)
             try await click(session, 708, 496)
+            try await session.shortcut(key: 36, modifiers: [])
             try await typeLine(session, "printf 'REOPEN%s\\n' ED")
             try await check(session, "reopened", "右侧再次上下分屏，右上保留 UPPERRIGHT，右下新终端收到输入并输出 REOPENED")
             return "关闭补位与重新分屏"

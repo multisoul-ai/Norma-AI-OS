@@ -59,7 +59,7 @@ push({ type: "session.status", data: { sessionID: "child", status: { type: "idle
 push({ type: "session.deleted", data: { sessionID: "child" } });
 push({ type: "session.status", data: { sessionID: "root", status: { type: "idle" } } });
 const deadline = Date.now() + 2000;
-while (posted.length < 4 && Date.now() < deadline) {
+while (posted.length < 6 && Date.now() < deadline) {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 controller.abort();
@@ -68,7 +68,7 @@ server.close();
 console.log(JSON.stringify(posted));
 "#;
 
-/// OpenCode 子 Agent 的子会话不得把父卡片打成 Ready / Done / Ended。
+/// OpenCode 子 Agent 的子会话不得把父卡片打成 Ready / Done / Ended，但须以 SubagentStart / SubagentStop 通知工作账本。
 ///
 /// 数据构造：OpenCode 2 事件包在 data 里，不再用 properties。
 ///   root 无 parentID；child.parentID=root。root 先 execution.started，child 再 tool.input.started。
@@ -77,7 +77,7 @@ console.log(JSON.stringify(posted));
 /// 执行过程：安装真实插件 → 以 { id, setup } 调用 setup → 订阅流推入上述 7 个事件 → 读取 POST 序列。
 ///
 /// 预期结果：
-///   - 正断言：序列恰为 SessionStart:root、UserPromptSubmit:root、PreToolUse:child、Stop:root。
+///   - 正断言：序列恰为 SessionStart:root、SubagentStart:child、UserPromptSubmit:root、PreToolUse:child、SubagentStop:child、Stop:root。
 ///   - 负断言：没有 SessionStart:child、UserPromptSubmit:child、Stop:child、SessionEnd:child。
 #[test]
 fn opencode_child_session_lifecycle_does_not_reach_parent_card() {
@@ -127,11 +127,13 @@ fn opencode_child_session_lifecycle_does_not_reach_parent_card() {
         posted,
         vec![
             "SessionStart:root",
+            "SubagentStart:child",
             "UserPromptSubmit:root",
             "PreToolUse:child",
+            "SubagentStop:child",
             "Stop:root"
         ],
-        "父会话应进入运行中，子会话只透出工具活动，其开始/空闲/结束不得改父卡片"
+        "父会话应进入运行中，子会话透出 SubagentStart/Stop 与工具活动，其生命周期事件不得改父卡片"
     );
 }
 
@@ -181,7 +183,7 @@ push({ type: "form.created", data: { form: { id: "frm_child", sessionID: "child"
 push({ type: "form.replied", data: { id: "frm_root", sessionID: "root", answer: { color: "Green" } } });
 push({ type: "form.cancelled", data: { id: "frm_child", sessionID: "child" } });
 const deadline = Date.now() + 2000;
-while (posted.length < 2 && Date.now() < deadline) {
+while (posted.length < 3 && Date.now() < deadline) {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 controller.abort();
@@ -193,7 +195,7 @@ console.log(JSON.stringify(posted));
 /// 场景：OpenCode 2 用 form 事件表示原生问题，而不是 1.19.3 的 HTTP question。
 /// 构造：root 创建表单后回复；child 已登记为子会话，也创建并取消一张表单。
 /// 执行：安装当前插件，把这 5 个事件推进订阅流，读取 POST 出的 provider_event。
-/// 预期：root 依次是 QuestionRequest 与 QuestionSettled。
+/// 预期：child 只报 SubagentStart，root 依次是 QuestionRequest 与 QuestionSettled。
 ///   负断言：子会话的 form.created / form.cancelled 不发到父卡片。
 #[test]
 fn opencode_v2_form_events_mark_question_on_parent_only() {
@@ -240,7 +242,11 @@ fn opencode_v2_form_events_mark_question_on_parent_only() {
         serde_json::from_slice(&output.stdout).expect("驱动脚本应输出 JSON 数组");
     assert_eq!(
         posted,
-        vec!["QuestionRequest:root", "QuestionSettled:root"],
+        vec![
+            "SubagentStart:child",
+            "QuestionRequest:root",
+            "QuestionSettled:root"
+        ],
         "父会话的 form 必须变成等待回答，子会话表单不得改父卡片"
     );
 }

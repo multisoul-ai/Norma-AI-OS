@@ -60,7 +60,12 @@ pub(super) async fn transmit(
                     pacer = AudioPacer::default();
                     generation = current.generation;
                 }
-                send_at = origin + pacer.reserve(origin.elapsed(), &frame.pcm)?;
+                send_at = origin
+                    + pacer.reserve_for_transmit(
+                        origin.elapsed(),
+                        &frame.pcm,
+                        !audio.is_empty(),
+                    )?;
                 pending = Some(frame);
                 continue;
             }

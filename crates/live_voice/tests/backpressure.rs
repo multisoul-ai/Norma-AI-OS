@@ -5,7 +5,7 @@ mod live_server;
 
 use audio::{PcmAudioChunk, PcmFormat};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use futures::SinkExt;
+use futures::{SinkExt, StreamExt};
 use live_voice::{connect_loopback, LiveConfig, LiveError};
 use serde_json::json;
 use std::time::Duration;
@@ -164,4 +164,81 @@ async fn control_event_overflow_still_fails_the_call() {
         assert!(!outcome.usage.finalized, "没有closed不能确认最终计费用量");
         server.await.expect("假上游应退出");
     }).await.expect("背压测试必须有界");
+}
+
+/// 上行多帧积压时须以略快于1x的节拍平滑排空，既消除永久滞后又防止瞬间突发。
+///
+/// 数据构造：10帧20ms PCM（每帧640B，总计200ms）；严格1x需9×20ms=180ms，1.25x需9×16ms=144ms。
+/// 执行过程：建连后暂停Tokio时钟→一次入队10帧→先推进100ms检查未发完→再推进至164ms检查全部送达。
+/// 预期结果：100ms时已发帧数小于10（不突发）；164ms内全部10帧送达并正常关闭。
+#[tokio::test]
+async fn queued_uplink_backlog_drains_faster_than_strict_realtime_without_bursting() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("应绑定");
+    let address = listener.local_addr().expect("应有端口");
+    let received = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let server_received = std::sync::Arc::clone(&received);
+    let server = tokio::spawn(async move {
+        let mut socket = live_server::ready(listener, "live_uplink_catchup").await;
+        while let Some(Ok(message)) = socket.next().await {
+            let text = message.to_text().expect("文本帧");
+            if text.contains("session.close") {
+                socket
+                    .send(Message::Text(
+                        json!({"type":"session.closed","reason":"close_requested","session":{"id":"live_uplink_catchup"},"usage":{"seconds":0.2}})
+                            .to_string()
+                            .into(),
+                    ))
+                    .await
+                    .expect("应返回closed");
+                break;
+            }
+            if text.contains("session.input_audio.append") {
+                server_received.fetch_add(1, std::sync::atomic::Ordering::Release);
+            }
+        }
+    });
+    let client = connect_loopback(
+        address,
+        LiveConfig::default(),
+        "fixture-key",
+        CancellationToken::new(),
+    )
+    .await
+    .expect("应ready");
+    let control = client.control();
+    tokio::time::pause();
+    for i in 0..10_u8 {
+        let chunk = PcmAudioChunk::new(PcmFormat::Pcm16, 16_000, 1, vec![i + 1; 640])
+            .expect("20ms PCM有效");
+        control.send_audio(chunk).expect("10帧200ms应在1秒预算内");
+    }
+    for _ in 0..25 {
+        tokio::time::advance(Duration::from_millis(4)).await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+    }
+    let at_100ms = received.load(std::sync::atomic::Ordering::Acquire);
+    assert!(
+        at_100ms < 10,
+        "100ms时不能无节流瞬间发完10帧（当前已收到 {at_100ms} 帧）"
+    );
+    for _ in 0..16 {
+        tokio::time::advance(Duration::from_millis(4)).await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+    }
+    let at_164ms = received.load(std::sync::atomic::Ordering::Acquire);
+    assert_eq!(
+        at_164ms, 10,
+        "积压10帧应在164ms内通过温和追赶排空，不能停留在严格180ms永久落后"
+    );
+    tokio::time::resume();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), client.finish())
+        .await
+        .expect("关闭应有界");
+    assert!(outcome.error.is_none(), "追赶排空后正常关闭不应报错");
+    assert!(outcome.usage.finalized, "应收到最终用量确认");
+    server.await.expect("假上游应退出");
 }

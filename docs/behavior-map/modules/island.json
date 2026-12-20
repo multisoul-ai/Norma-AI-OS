@@ -1,0 +1,179 @@
+{
+  "module": "island",
+  "title": "系统级灵动岛（悬浮审批、问答、成果与幕僚）",
+  "summary": "独立 NSPanel 窗口与全局热键、灵动岛 2.0 收起/展开形态、Hook 审批与多供应商问答、跨空间定位成果、幕僚提议及全局迁移设置",
+  "code_paths": [
+    "crates/app/src/island/",
+    "crates/norma/src/agent_hook/",
+    "crates/app/src/app/background_project.rs"
+  ],
+  "domains": [
+    {
+      "id": "island-shell-preferences",
+      "title": "独立窗口形态、系统热键、设置与全局迁移",
+      "behaviors": [
+        {
+          "id": "B-ISLAND-SHELL-01",
+          "title": "独立 NSPanel 灵动岛支持悬停展开三页签、固定、Esc 收起及全局热键（Ctrl+Opt+Cmd+Space）不抢前台",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["灵动岛", "NSPanel", "热键", "悬停展开", "不抢前台", "Esc"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-05-norma-dynamic-island.md",
+              "section": "独立面板与热键",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-window", "island-hotkey"]
+        },
+        {
+          "id": "B-ISLAND-REDESIGN-01",
+          "title": "灵动岛 2.0 按运行中/待处理人数动态收敛胶囊宽度与队列切换布局",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["灵动岛 2.0", "redesign", "收起宽度", "胶囊", "审批队列"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-07-norma-dynamic-island-2.md",
+              "section": "灵动岛 2.0 尺寸与状态",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-redesign"]
+        },
+        {
+          "id": "B-ISLAND-PREFS-01",
+          "title": "灵动岛显示开关与三类提醒独立持久化，首次启动将旧项目幕僚配置安全迁移至全局目录",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["灵动岛设置", "提醒开关", "隐藏开关", "全局迁移", "migration"],
+          "docs": [
+            {
+              "path": "docs/design-docs/2026-10-24-global-project-storage.md",
+              "section": "全局存储与迁移",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-11-05-norma-dynamic-island.md",
+              "section": "偏好设置",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-settings", "island-migration"]
+        }
+      ]
+    },
+    {
+      "id": "island-approvals-questions",
+      "title": "岛内审批与多供应商 Hook 问答",
+      "behaviors": [
+        {
+          "id": "B-ISLAND-APPROVAL-01",
+          "title": "灵动岛承接原生 PTY 权限审批、记住审批决策及原生菜单不可验证时兜底提醒且不激活主窗",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["审批", "approvals", "记住审批", "fallback", "权限菜单", "不激活 App"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-05-norma-dynamic-island-progress.md",
+              "section": "审批与兜底",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "island-approvals",
+            "island-remembered-approval",
+            "island-native-approval-fallback"
+          ]
+        },
+        {
+          "id": "B-ISLAND-QUESTION-01",
+          "title": "灵动岛支持无幕僚手动答题、Grok/Kimi/ZCode/InfCode Hook 选项与自由回复及终端作答自动收卡",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["问答", "questions", "Grok", "Kimi", "ZCode", "InfCode", "自由回复", "终端收卡"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-09-agent-question-coverage.md",
+              "section": "多供应商岛内问答",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-10-27-agent-question-answering.md",
+              "section": "问答回流协议",
+              "status": "current"
+            }
+          ],
+          "scenarios": [
+            "island-questions",
+            "island-hook-questions",
+            "island-hook-providers"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "island-artifacts-navigation",
+      "title": "跨空间成果消费与无窗项目重开定位",
+      "behaviors": [
+        {
+          "id": "B-ISLAND-NAV-01",
+          "title": "从其他工作空间定位冻结成果（已读不删源文件）并在关闭主窗口后重开复用同一运行 PTY 项目",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["成果", "artifacts", "跨空间定位", "关窗保留项目", "PTY 复用"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-06-norma-dynamic-island-handoff.md",
+              "section": "跨空间成果与跳转",
+              "status": "current"
+            },
+            {
+              "path": "docs/exec-plans/2026-09-12-mobile-background-projects.md",
+              "section": "关窗保留项目",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-artifacts", "island-navigation"]
+        }
+      ]
+    },
+    {
+      "id": "island-staff-proposals",
+      "title": "岛内幕僚对话、汇报与提议处理",
+      "behaviors": [
+        {
+          "id": "B-ISLAND-STAFF-01",
+          "title": "灵动岛幕僚页支持全局对话、跨空间一键汇报及语音播报（脚本与真实后端）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["岛内幕僚", "island staff", "汇报按钮", "全局对话", "语音"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-10-island-roster-input-and-tool.md",
+              "section": "岛内幕僚交互",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-staff", "island-staff-real", "island-staff-voice"]
+        },
+        {
+          "id": "B-ISLAND-PROPOSAL-01",
+          "title": "幕僚提议进入岛内「需要你处理」：未知 Agent 禁用派发、采用派发直达卡片、忽略持久生效",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["幕僚提议", "proposals", "需要你处理", "忽略", "派发"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-09-island-input-and-proposals.md",
+              "section": "岛内提议队列",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["island-proposals"]
+        }
+      ]
+    }
+  ]
+}

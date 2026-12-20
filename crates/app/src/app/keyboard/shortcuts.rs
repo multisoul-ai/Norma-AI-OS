@@ -87,6 +87,12 @@ impl MultisoulApp {
                 self.on_new_antigravity_agent(&crate::app::NewAntigravityAgent, window, cx)
             }
             ShortcutCommandId::DeleteCard => self.on_delete_card_shortcut(window, cx),
+            ShortcutCommandId::SplitRight => {
+                self.on_split_direction_shortcut(canvas::SplitDirection::Right, window, cx)
+            }
+            ShortcutCommandId::SplitDown => {
+                self.on_split_direction_shortcut(canvas::SplitDirection::Down, window, cx)
+            }
             ShortcutCommandId::ReflowLayout => {
                 self.on_reflow_layout(&crate::app::ReflowLayout, window, cx)
             }

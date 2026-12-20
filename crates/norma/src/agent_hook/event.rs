@@ -12,7 +12,7 @@ pub fn parse_hook_event(
         .or_else(|| string_field(&raw_json, "hookEventName"))
         .or_else(|| string_field(&raw_json, "event_name"))
         .ok_or(AgentHookError::MissingEventName)?;
-    let provider_event = normalize_provider_event(source, provider_event);
+    let provider_event = normalize_provider_event(source, provider_event, &raw_json);
     Ok(AgentHookEvent {
         control_run_id: string_field(&raw_json, "_norma_control_run_id"),
         node_id,
@@ -163,6 +163,8 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
             "preToolUse",
             "postToolUse",
             "postToolUseFailure",
+            "subagentStart",
+            "subagentStop",
             "stop",
             "sessionEnd",
         ],
@@ -195,8 +197,22 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
             "StopFailure",
             "Interrupt",
             "SessionEnd",
+            "SubagentStart",
+            "SubagentStop",
         ],
-        HookSource::OpenCode | HookSource::Pi => &[
+        HookSource::OpenCode => &[
+            "SessionStart",
+            "UserPromptSubmit",
+            "PreToolUse",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "Stop",
+            "StopFailure",
+            "SessionEnd",
+            "SubagentStart",
+            "SubagentStop",
+        ],
+        HookSource::Pi => &[
             "SessionStart",
             "UserPromptSubmit",
             "PreToolUse",
@@ -231,6 +247,8 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
             "Stop",
             "StopFailure",
             "SessionEnd",
+            "SubagentStart",
+            "SubagentStop",
         ],
         // agy 1.5.21 hooks.md：这 6 个事件。PreInvocation 对应提交提示，没有 UserPromptSubmit。
         HookSource::Antigravity => &[
@@ -254,9 +272,20 @@ pub fn hook_events_for_source(source: HookSource) -> &'static [&'static str] {
     }
 }
 
-fn normalize_provider_event(source: HookSource, provider_event: String) -> String {
-    // agy 用 PreInvocation 提交提示。标题、派活确认和账本都只认 UserPromptSubmit。
-    if source == HookSource::Antigravity && provider_event == "PreInvocation" {
+fn normalize_provider_event(
+    source: HookSource,
+    provider_event: String,
+    raw_json: &Value,
+) -> String {
+    // agy 仅在回合首次模型调用（invocationNum == 0 或 protojson 省略默认值 0）时视为
+    // UserPromptSubmit；工具续跑（invocationNum > 0）保持 PreInvocation，避免反复重开播报轮次。
+    if source == HookSource::Antigravity
+        && provider_event == "PreInvocation"
+        && raw_json
+            .get("invocationNum")
+            .and_then(Value::as_u64)
+            .is_none_or(|num| num == 0)
+    {
         return "UserPromptSubmit".to_string();
     }
     if source != HookSource::Cursor {
@@ -268,6 +297,8 @@ fn normalize_provider_event(source: HookSource, provider_event: String) -> Strin
         "preToolUse" => "PreToolUse",
         "postToolUse" => "PostToolUse",
         "postToolUseFailure" => "PostToolUseFailure",
+        "subagentStart" => "SubagentStart",
+        "subagentStop" => "SubagentStop",
         "stop" => "Stop",
         "sessionEnd" => "SessionEnd",
         _ => return provider_event,
@@ -312,177 +343,5 @@ fn string_field(raw: &Value, field: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// Agent 启动事件：Claude、Codex、Cursor、OpenCode 都必须归一化为 Ready。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
-    ///   provider 数 = 4；每个 provider 各构造 1 个启动事件；
-    ///   Claude/Codex/OpenCode 使用 `SessionStart`，Cursor 使用原生 `sessionStart`；
-    ///   node_id 依次为 1、2、3、4，避免不同 provider 的事件互相混淆。
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
-    ///   1. 分别解析四种 provider 的原生启动事件；
-    ///   2. Cursor 的小写事件名被归一化为 `SessionStart`；
-    ///   3. 将四个标准事件分别映射为 Agent task state。
-    ///
-    /// 预期结果：
-    ///   - 正断言：四种 provider 都分别得到 Ready；
-    ///   - 负断言：任何启动事件都不应误映射为 Thinking。
-    #[test]
-    fn session_start_from_every_agent_provider_maps_to_ready() {
-        let claude = parse_hook_event(
-            HookSource::Claude,
-            1,
-            json!({"hook_event_name": "SessionStart", "session_id": "claude-1"}),
-        )
-        .expect("Claude SessionStart 应可解析");
-        let codex = parse_hook_event(
-            HookSource::Codex,
-            2,
-            json!({"hook_event_name": "SessionStart", "session_id": "codex-2"}),
-        )
-        .expect("Codex SessionStart 应可解析");
-        let cursor = parse_hook_event(
-            HookSource::Cursor,
-            3,
-            json!({"hook_event_name": "sessionStart", "conversation_id": "cursor-3"}),
-        )
-        .expect("Cursor sessionStart 应可解析");
-        let opencode = parse_hook_event(
-            HookSource::OpenCode,
-            4,
-            json!({"hook_event_name": "SessionStart", "session_id": "opencode-4"}),
-        )
-        .expect("OpenCode SessionStart 应可解析");
-
-        assert_eq!(
-            task_state_for_provider_event(&claude),
-            Some(AgentHookTaskState::Ready),
-            "Claude SessionStart 应映射为 Ready"
-        );
-        assert_eq!(
-            task_state_for_provider_event(&codex),
-            Some(AgentHookTaskState::Ready),
-            "Codex SessionStart 应映射为 Ready"
-        );
-        assert_eq!(
-            task_state_for_provider_event(&cursor),
-            Some(AgentHookTaskState::Ready),
-            "Cursor sessionStart 应归一化并映射为 Ready"
-        );
-        assert_eq!(
-            task_state_for_provider_event(&opencode),
-            Some(AgentHookTaskState::Ready),
-            "OpenCode SessionStart 应映射为 Ready"
-        );
-        assert_ne!(
-            task_state_for_provider_event(&claude),
-            Some(AgentHookTaskState::Thinking),
-            "Claude 启动事件不得误映射为 Thinking"
-        );
-        assert_ne!(
-            task_state_for_provider_event(&codex),
-            Some(AgentHookTaskState::Thinking),
-            "Codex 启动事件不得误映射为 Thinking"
-        );
-        assert_ne!(
-            task_state_for_provider_event(&cursor),
-            Some(AgentHookTaskState::Thinking),
-            "Cursor 启动事件不得误映射为 Thinking"
-        );
-        assert_ne!(
-            task_state_for_provider_event(&opencode),
-            Some(AgentHookTaskState::Thinking),
-            "OpenCode 启动事件不得误映射为 Thinking"
-        );
-    }
-
-    /// extract_prompt_text: UserPromptSubmit raw_json 中有 "prompt" 字段时返回截断后的文本。
-    ///
-    /// 数据构造：
-    ///   raw_json = {"prompt": "帮我重构 user_service.rs 的错误处理逻辑"}（26字，< 60）
-    ///   raw_json_long: prompt 为 70 字的字符串
-    ///
-    /// 执行过程：
-    ///   1. 调用 extract_prompt_text(&raw_json)
-    ///   2. 调用 extract_prompt_text(&raw_json_long)
-    ///
-    /// 预期结果：
-    ///   - 正断言：短 prompt 原样返回
-    ///   - 正断言：长 prompt 截断到 60 字 + "…"
-    ///   - 负断言：长 prompt 不应返回完整 70 字
-    #[test]
-    fn test_extract_prompt_text_short_and_truncated() {
-        let short =
-            json!({"hook_event_name": "UserPromptSubmit", "prompt": "帮我重构 user_service.rs"});
-        let long_text = "A".repeat(70);
-        let long = json!({"hook_event_name": "UserPromptSubmit", "prompt": long_text});
-
-        let result_short = extract_prompt_text(&short);
-        let result_long = extract_prompt_text(&long);
-
-        assert_eq!(
-            result_short,
-            Some("帮我重构 user_service.rs".to_string()),
-            "短 prompt 应原样返回"
-        );
-        let long_result = result_long.expect("长 prompt 应返回 Some");
-        assert!(
-            long_result.ends_with('…'),
-            "长 prompt 应以 … 结尾，实际：{long_result}"
-        );
-        assert!(
-            long_result.chars().count() <= 61,
-            "截断后长度应 ≤ 61（60字 + …），实际：{}",
-            long_result.chars().count()
-        );
-        assert_ne!(
-            long_result.chars().count(),
-            70,
-            "长 prompt 不应原样返回完整 70 字"
-        );
-    }
-
-    /// extract_prompt_text: "message" 和 "user_message" 字段作为备选键；无任何已知键时返回 None。
-    ///
-    /// 数据构造：
-    ///   with_message = {"message": "hello"}
-    ///   with_user_message = {"user_message": "hey"}
-    ///   no_keys = {}（无任何已知 prompt 键）
-    ///
-    /// 执行过程：
-    ///   1. 调用 extract_prompt_text(&with_message) → 应返回 Some("hello")
-    ///   2. 调用 extract_prompt_text(&with_user_message) → 应返回 Some("hey")
-    ///   3. 调用 extract_prompt_text(&no_keys) → 应返回 None
-    ///
-    /// 预期结果：
-    ///   - 正断言：有 "message" 时返回 Some("hello")
-    ///   - 正断言：有 "user_message" 时返回 Some("hey")
-    ///   - 正断言：无任何已知键时返回 None
-    #[test]
-    fn test_extract_prompt_text_fallback_keys_and_none() {
-        let with_message = json!({"hook_event_name": "UserPromptSubmit", "message": "hello"});
-        let with_user_message =
-            json!({"hook_event_name": "UserPromptSubmit", "user_message": "hey"});
-        let no_keys = json!({"hook_event_name": "UserPromptSubmit"});
-
-        assert_eq!(
-            extract_prompt_text(&with_message),
-            Some("hello".to_string()),
-            "有 message 字段时应返回其值"
-        );
-        assert_eq!(
-            extract_prompt_text(&with_user_message),
-            Some("hey".to_string()),
-            "有 user_message 字段时应返回其值"
-        );
-        assert_eq!(
-            extract_prompt_text(&no_keys),
-            None,
-            "无已知 prompt 键时应返回 None"
-        );
-    }
-}
+#[path = "../../tests/unit/agent_hook_event_tests.rs"]
+mod tests;

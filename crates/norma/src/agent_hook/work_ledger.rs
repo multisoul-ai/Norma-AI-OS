@@ -1,14 +1,21 @@
-//! Claude / Grok 回合完成判定：工作账本 + 确认窗口。
+//! 全 CLI 回合完成判定：工作账本 + 确认窗口。
 //!
-//! `Stop` 只表示回合结束。后台 Bash / 子 Agent 未结清时保持 Thinking，
-//! 确认窗口安静结束后才发出可被下游当成 Done 的 `Stop`。
+//! `Stop` / `turn/completed` 只表示当前回合结束。后台任务、子 Agent 或 CLI 尚未完全空闲
+//! （如 Antigravity `fullyIdle=false`）时保持 Thinking，确认窗口安静结束后才发出可被下游当成 Done 的终态。
 
 use super::AgentHookEvent;
 use crate::protocol::{AgentProfile, NodeId};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+mod extract;
 mod grok;
+
+pub use extract::prompt_is_only_settled_task_notification;
+use extract::{
+    background_task_ids, first_string, is_completion_stop_event, is_immediate_terminal_event,
+    is_task_stop, prompt_text, provider_reports_not_idle, response_work_id, run_in_background,
+    settled_notification_ids, string_at, subagent_work_id, task_stop_id,
+};
 use grok::{is_grok_main_turn_event, is_idle_prompt, is_stale_turn_report};
 
 /// 空账本的 `Stop` 之后，还要安静这么久才确认完成。
@@ -21,11 +28,11 @@ pub const MAX_PROCESS_DEFERRALS: u8 = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum CompletionAction {
-    /// 按原始事件映射状态。Claude / Grok 以外的 `Stop` 仍立即是 Done。
+    /// 按原始事件映射状态（非完成型 Stop，或立即终态事件）。
     Forward(AgentHookEvent),
-    /// Claude / Grok 的 `Stop` 尚未确认。调用方把卡片保持在 Thinking，且不发完成副作用。
+    /// 回合结束尚未确认。调用方把卡片保持在 Thinking，且不发完成副作用。
     KeepThinking { event: AgentHookEvent },
-    /// 窗口结束，或后台等待超时。`event` 仍是原来的 `Stop`。
+    /// 窗口结束，或后台等待超时。`event` 仍是原来的完成事件。
     Confirm {
         event: AgentHookEvent,
         background_unsettled: bool,
@@ -41,7 +48,14 @@ struct PendingWindow {
 
 #[derive(Debug, Default)]
 struct NodeLedger {
-    open: HashSet<String>,
+    /// 后台命令/异步工具与 `background_tasks` 快照的开放 work id。
+    open_tasks: HashSet<String>,
+    /// `SubagentStart` 登记的活跃子 Agent，与 `open_tasks` 分桶，避免空快照误清并发子 Agent。
+    open_subagents: HashSet<String>,
+    /// 无可识别 ID 的 `SubagentStart` 计数，由无 ID `SubagentStop` 递减。
+    anonymous_subagents: u32,
+    /// CLI 在 Stop 中显式报告仍有后台任务未完成（如 Antigravity `fullyIdle=false`）。
+    provider_not_idle: bool,
     /// tool_use_id → 账本里的 work id。notification 两种 id 都能删。
     aliases: HashMap<String, String>,
     pending: Option<PendingWindow>,
@@ -51,10 +65,19 @@ struct NodeLedger {
     last_prompt_unix_ms: Option<u64>,
     deferrals: u8,
     stashed_stop: Option<AgentHookEvent>,
-    /// 已 UserPromptSubmit、尚未发出终态。Grok idle_prompt 兜底只作用于开放回合。
+    /// 已 UserPromptSubmit、尚未发出终态。Grok idle_prompt 兜底与繁忙判定都依赖此标志。
     turn_open: bool,
     /// Grok 当前回合的 promptId，用于丢弃上一回合迟到的结束报告。
     prompt_id: Option<String>,
+}
+
+impl NodeLedger {
+    fn has_open_work(&self) -> bool {
+        !self.open_tasks.is_empty()
+            || !self.open_subagents.is_empty()
+            || self.anonymous_subagents > 0
+            || self.provider_not_idle
+    }
 }
 
 #[derive(Debug, Default)]
@@ -71,19 +94,20 @@ impl CompletionJudge {
         if event.profile == AgentProfile::Grok && !is_grok_main_turn_event(event) {
             return Vec::new();
         }
-        if !matches!(event.profile, AgentProfile::Claude | AgentProfile::Grok) {
-            return vec![CompletionAction::Forward(event.clone())];
-        }
         if is_stale_turn_report(self.nodes.get(&event.node_id), event) {
             return Vec::new();
         }
+        if event.provider_event == "SessionEnd" {
+            return self.on_session_end(event);
+        }
+        if is_immediate_terminal_event(event) {
+            self.nodes.remove(&event.node_id);
+            return vec![CompletionAction::Forward(event.clone())];
+        }
+        if is_completion_stop_event(event) {
+            return self.on_stop(event, now_ms);
+        }
         match event.provider_event.as_str() {
-            "SessionEnd" => self.on_session_end(event),
-            "StopFailure" | "StopCancelled" => {
-                self.nodes.remove(&event.node_id);
-                vec![CompletionAction::Forward(event.clone())]
-            }
-            "Stop" => self.on_stop(event, now_ms),
             // 观察型事件不是回合活动：Grok 的 task_complete Notification 常晚于 Stop 到达，
             // 若作废确认窗口，卡片会永久停在运行中。
             "Notification" if is_idle_prompt(event) => self.on_idle_prompt(event),
@@ -124,7 +148,7 @@ impl CompletionJudge {
                 now_ms >= pending.since_ms.saturating_add(CONFIRMATION_WINDOW_MS)
             });
             let timeout_due = node.turn_ended
-                && !node.open.is_empty()
+                && node.has_open_work()
                 && node
                     .unsettled_since_ms
                     .is_some_and(|since| now_ms >= since.saturating_add(BACKGROUND_WAIT_LIMIT_MS));
@@ -167,7 +191,7 @@ impl CompletionJudge {
         }
     }
 
-    /// 进程退出：清空账本，不补发 Done。
+    /// 进程退出或主会话主动切换：清空账本，不补发 Done。
     pub fn abandon(&mut self, node_id: NodeId) {
         self.nodes.remove(&node_id);
     }
@@ -176,16 +200,25 @@ impl CompletionJudge {
         self.nodes.keys().copied().collect()
     }
 
+    /// 节点是否仍有开放工作、待确认窗口或进行中的回合。
+    pub fn is_node_busy(&self, node_id: NodeId) -> bool {
+        self.nodes
+            .get(&node_id)
+            .is_some_and(|node| node.has_open_work() || node.pending.is_some() || node.turn_open)
+    }
+
     fn on_stop(&mut self, event: &AgentHookEvent, now_ms: u64) -> Vec<CompletionAction> {
         let decision = {
             let node = self.ledger(event.node_id);
+            node.provider_not_idle = provider_reports_not_idle(event).unwrap_or(false);
             // stop_hook_active 的最后一次 Stop 也是 true；续跑轮次的活动会作废窗口。
+            // 快照只替换 open_tasks，绝不清掉 open_subagents，避免空数组误清并发子 Agent。
             if let Some(ids) = background_task_ids(&event.raw_json) {
-                replace_open(node, ids);
+                replace_open_tasks(node, ids);
             }
             node.turn_ended = true;
             node.stashed_stop = Some(event.clone());
-            if node.open.is_empty() {
+            if !node.has_open_work() {
                 node.unsettled_since_ms = None;
                 node.deferrals = 0;
                 node.pending = Some(PendingWindow { since_ms: now_ms });
@@ -227,13 +260,26 @@ impl CompletionJudge {
 
     fn on_subagent_stop(&mut self, event: &AgentHookEvent) -> Vec<CompletionAction> {
         let node = self.ledger(event.node_id);
-        if let Some(ids) = background_task_ids(&event.raw_json) {
-            replace_open(node, ids);
-        } else if let Some(agent_id) = first_string(&event.raw_json, &["agent_id", "agentId"]) {
-            remove_work(node, &agent_id);
+        let sub_id = subagent_work_id(event);
+        let snapshot = background_task_ids(&event.raw_json);
+        if let Some(id) = sub_id.as_deref() {
+            node.open_subagents.remove(id);
+            let still_in_snapshot = snapshot.as_ref().is_some_and(|ids| ids.contains(id));
+            if !still_in_snapshot {
+                remove_task_work(node, id);
+            }
+        } else {
+            node.anonymous_subagents = node.anonymous_subagents.saturating_sub(1);
+        }
+        if let Some(ids) = snapshot {
+            // 只并入仍在运行的后台任务，避免子代理附带的空快照误清兄弟子代理或父级后台任务。
+            node.open_tasks.extend(ids);
         }
         node.pending = None;
-        node.turn_ended = false;
+        if !node.has_open_work() {
+            node.turn_ended = false;
+            node.unsettled_since_ms = None;
+        }
         vec![CompletionAction::Forward(event.clone())]
     }
 
@@ -253,7 +299,7 @@ impl CompletionJudge {
         let Some(work_id) = work_id else {
             return;
         };
-        node.open.insert(work_id.clone());
+        node.open_tasks.insert(work_id.clone());
         if let Some(tool_use_id) = tool_use_id {
             if tool_use_id != work_id {
                 node.aliases.insert(tool_use_id, work_id);
@@ -265,6 +311,7 @@ impl CompletionJudge {
         let node = self.ledger(event.node_id);
         node.last_prompt_unix_ms = Some(now_ms);
         node.turn_open = true;
+        node.provider_not_idle = false;
         node.prompt_id = string_at(&event.raw_json, "promptId");
         if let Some(prompt) = prompt_text(&event.raw_json) {
             for id in settled_notification_ids(&prompt) {
@@ -279,7 +326,7 @@ impl CompletionJudge {
         let open_turn = self
             .nodes
             .get(&event.node_id)
-            .is_some_and(|node| node.turn_open && node.open.is_empty());
+            .is_some_and(|node| node.turn_open && !node.has_open_work());
         if !open_turn {
             return Vec::new();
         }
@@ -293,10 +340,12 @@ impl CompletionJudge {
     }
 
     fn register_subagent(&mut self, event: &AgentHookEvent) {
-        let Some(agent_id) = first_string(&event.raw_json, &["agent_id", "agentId"]) else {
-            return;
-        };
-        self.ledger(event.node_id).open.insert(agent_id);
+        let node = self.ledger(event.node_id);
+        if let Some(agent_id) = subagent_work_id(event) {
+            node.open_subagents.insert(agent_id);
+        } else {
+            node.anonymous_subagents = node.anonymous_subagents.saturating_add(1);
+        }
     }
 
     /// 空账本上的活动作废确认窗口。账本仍非空时保留「回合已结束」，
@@ -306,7 +355,7 @@ impl CompletionJudge {
             return;
         };
         node.pending = None;
-        if node.open.is_empty() {
+        if !node.has_open_work() {
             node.turn_ended = false;
             return;
         }
@@ -315,11 +364,11 @@ impl CompletionJudge {
         }
     }
 
-    /// `claude -p` 在最终空 Stop 后约 34ms 发 SessionEnd，落在 800ms 窗口内。
+    /// `claude -p` 等 CLI 在最终空 Stop 后很快发 SessionEnd，落在 800ms 窗口内。
     /// 账本已空时先确认成功，再转发结束。账本非空则只清空，不补成功。
     fn on_session_end(&mut self, event: &AgentHookEvent) -> Vec<CompletionAction> {
         let quiet = self.nodes.get(&event.node_id).is_some_and(|node| {
-            node.pending.is_some() && node.open.is_empty() && node.stashed_stop.is_some()
+            node.pending.is_some() && !node.has_open_work() && node.stashed_stop.is_some()
         });
         let mut actions = Vec::new();
         if quiet {
@@ -346,7 +395,10 @@ impl CompletionJudge {
         node.pending = None;
         node.turn_ended = false;
         node.unsettled_since_ms = None;
-        node.open.clear();
+        node.open_tasks.clear();
+        node.open_subagents.clear();
+        node.anonymous_subagents = 0;
+        node.provider_not_idle = false;
         node.aliases.clear();
         node.deferrals = 0;
         node.stashed_stop = None;
@@ -364,10 +416,26 @@ enum StopDecision {
     Timeout,
 }
 
-fn replace_open(node: &mut NodeLedger, ids: HashSet<String>) {
-    node.open = ids;
-    node.aliases.retain(|_, target| node.open.contains(target));
-    if node.open.is_empty() {
+fn replace_open_tasks(node: &mut NodeLedger, ids: HashSet<String>) {
+    node.open_tasks = ids;
+    node.aliases
+        .retain(|_, target| node.open_tasks.contains(target));
+    if !node.has_open_work() {
+        node.unsettled_since_ms = None;
+    }
+}
+
+fn remove_task_work(node: &mut NodeLedger, id: &str) {
+    let canonical = node
+        .aliases
+        .get(id)
+        .cloned()
+        .unwrap_or_else(|| id.to_string());
+    node.open_tasks.remove(&canonical);
+    node.open_tasks.remove(id);
+    node.aliases
+        .retain(|alias, target| alias != id && target != &canonical && target != id);
+    if !node.has_open_work() {
         node.unsettled_since_ms = None;
     }
 }
@@ -378,122 +446,7 @@ fn remove_work(node: &mut NodeLedger, id: &str) {
         .get(id)
         .cloned()
         .unwrap_or_else(|| id.to_string());
-    node.open.remove(&canonical);
-    node.open.remove(id);
-    node.aliases
-        .retain(|alias, target| alias != id && target != &canonical && target != id);
-    if node.open.is_empty() {
-        node.unsettled_since_ms = None;
-    }
-}
-
-fn run_in_background(raw: &Value) -> bool {
-    raw.get("tool_input")
-        .and_then(|input| input.get("run_in_background"))
-        .and_then(Value::as_bool)
-        == Some(true)
-}
-
-fn is_task_stop(tool_name: Option<&str>) -> bool {
-    matches!(tool_name, Some("TaskStop" | "KillShell" | "KillBash"))
-}
-
-fn task_stop_id(raw: &Value) -> Option<String> {
-    raw.get("tool_input")
-        .and_then(|input| string_at(input, "task_id"))
-        .or_else(|| {
-            raw.get("tool_response")
-                .and_then(|response| string_at(response, "task_id"))
-        })
-}
-
-fn response_work_id(raw: &Value) -> Option<String> {
-    let response = raw.get("tool_response")?;
-    string_at(response, "backgroundTaskId").or_else(|| string_at(response, "agentId"))
-}
-
-fn background_task_ids(raw: &Value) -> Option<HashSet<String>> {
-    // Grok 只发 camelCase 的 `backgroundTasks`。已结束的条目仍留在列表里，
-    // 不计为开放工作，否则回合结束后卡片会一直停在运行中。
-    let tasks = raw
-        .get("background_tasks")
-        .or_else(|| raw.get("backgroundTasks"))?
-        .as_array()?;
-    Some(
-        tasks
-            .iter()
-            .filter(|task| background_task_still_open(task))
-            .filter_map(|task| string_at(task, "id"))
-            .collect(),
-    )
-}
-
-fn background_task_still_open(task: &Value) -> bool {
-    // Grok 的 monitor 是常驻监视（可跑数小时），有事件才唤醒新回合，不算本回合未结清的工作。
-    string_at(task, "type").as_deref() != Some("monitor")
-        && !string_at(task, "status").is_some_and(|status| {
-            matches!(status.to_ascii_lowercase().as_str(), "completed" | "failed")
-        })
-}
-
-fn prompt_text(raw: &Value) -> Option<String> {
-    first_string(raw, &["prompt", "message", "user_message"])
-}
-
-/// 整段 prompt 只由已结清的 `<task-notification>` 组成时，它是 Claude 的自动回合。
-/// running 或不完整的通知块会让整段返回 false。
-pub fn prompt_is_only_settled_task_notification(prompt: &str) -> bool {
-    let mut rest = prompt.to_string();
-    let mut saw_settled = false;
-    while let Some(start) = rest.find("<task-notification>") {
-        let Some(relative_end) = rest[start..].find("</task-notification>") else {
-            return false;
-        };
-        let end = start + relative_end + "</task-notification>".len();
-        if settled_notification_ids(&rest[start..end]).is_empty() {
-            return false;
-        }
-        saw_settled = true;
-        rest.replace_range(start..end, "");
-    }
-    saw_settled && rest.trim().is_empty()
-}
-
-fn settled_notification_ids(prompt: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    for block in prompt.split("<task-notification>").skip(1) {
-        let Some(status) = tag_text(block, "status") else {
-            continue;
-        };
-        if status.is_empty() || status.eq_ignore_ascii_case("running") {
-            continue;
-        }
-        if let Some(id) = tag_text(block, "task-id") {
-            ids.push(id);
-        }
-        if let Some(id) = tag_text(block, "tool-use-id") {
-            ids.push(id);
-        }
-    }
-    ids
-}
-
-fn tag_text(block: &str, tag: &str) -> Option<String> {
-    let open = format!("<{tag}>");
-    let close = format!("</{tag}>");
-    let start = block.find(&open)? + open.len();
-    let rest = block.get(start..)?;
-    let end = rest.find(&close)?;
-    Some(rest[..end].trim().to_string())
-}
-
-fn first_string(raw: &Value, keys: &[&str]) -> Option<String> {
-    keys.iter().find_map(|key| string_at(raw, key))
-}
-
-fn string_at(raw: &Value, key: &str) -> Option<String> {
-    raw.get(key)
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
+    node.open_subagents.remove(&canonical);
+    node.open_subagents.remove(id);
+    remove_task_work(node, id);
 }

@@ -142,11 +142,11 @@ fn cursor_official_identity_fields_override_generic_compatibility_fields() {
 
 /// Cursor Hook 安装与清理应只修改 `~/.cursor/hooks.json` 的 Norma 命令。
 ///
-/// 数据构造（含关键数值的推导过程）：
-///   Cursor 追踪 7 个 lifecycle 事件；重复安装次数 = 2；existing stop hook="echo keep-me"。
-///   安装后命令数 = 事件数 = 7，卸载后该命令数 = 0。
+/// 数据构造：
+///   Cursor 追踪 9 个 lifecycle 事件（含 subagentStart/subagentStop）；重复安装次数 = 2；existing stop hook="echo keep-me"。
+///   安装后命令数 = 事件数 = 9，卸载后该命令数 = 0。
 ///
-/// 执行过程（逐步说明系统如何处理）：
+/// 执行过程：
 ///   1. 写入带用户 stop hook 的临时 Cursor hooks.json。
 ///   2. 对 Cursor 安装两次，读取结果验证每个事件只有 1 个 Norma 命令。
 ///   3. 卸载 Cursor，读取结果验证只移除 Norma 命令。

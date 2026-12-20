@@ -1,0 +1,122 @@
+{
+  "module": "content",
+  "title": "右侧内容工作台、文件预览与浏览器",
+  "summary": "文件编辑与 Git Diff 提交、空态磁贴、终端路径点击预览、外部文件与视频播放及多标签检索关闭",
+  "code_paths": [
+    "crates/app/src/workspace/desktop/drawers/content/",
+    "crates/app/src/cards/preview/",
+    "crates/app/src/cards/browser/",
+    "crates/app/src/preview/",
+    "crates/storage/src/desktop_content_tab_store.rs"
+  ],
+  "domains": [
+    {
+      "id": "content-workbench-home",
+      "title": "文件工作台与右抽屉空态",
+      "behaviors": [
+        {
+          "id": "B-CONTENT-WB-01",
+          "title": "右抽屉文件工作台支持文本浏览编辑、Diff 对比及暂存提交",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["文件工作台", "workbench", "编辑", "diff", "暂存", "提交"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-19-assistant-content-workbench.md",
+              "section": "文件工作台",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-workbench"]
+        },
+        {
+          "id": "B-CONTENT-HOME-01",
+          "title": "无标签时右抽屉空态磁贴展示、双语即时切换且保留输入草稿",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["空态", "工具磁贴", "语言切换", "草稿保留"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-10-19-assistant-content-prototype-alignment.md",
+              "section": "空态与双语",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-home"]
+        }
+      ]
+    },
+    {
+      "id": "content-links-external",
+      "title": "路径点击预览、外部文件与内嵌视频",
+      "behaviors": [
+        {
+          "id": "B-CONTENT-LINK-01",
+          "title": "点击终端中相对路径或含空格路径在右抽屉打开文件与 Markdown 预览",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["终端路径", "反引号路径", "Markdown 预览", "含空格路径"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-15-rich-text-open-in-drawer.md",
+              "section": "路径点击在右抽屉打开",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-terminal-path-link"]
+        },
+        {
+          "id": "B-CONTENT-EXT-01",
+          "title": "终端点击项目外路径按类型在右抽屉预览或移交系统应用，覆盖外部视频播放",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["外部文件", "external files", "视频预览", "系统应用打开"],
+          "docs": [
+            {
+              "path": "CONTEXT.md",
+              "section": "Agent 内容展示能力包（Skill）",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-external-files", "content-external-video"]
+        },
+        {
+          "id": "B-CONTENT-WEBVIEW-01",
+          "title": "右抽屉内嵌 WebView 交互与视频播放进度推进",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["webview", "浏览器", "视频播放", "video"],
+          "docs": [
+            {
+              "path": "docs/product-specs/2026-07-16-SPEC-browser-chrome-auth.md",
+              "section": "内嵌浏览器",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-webview-spike", "content-video-spike"]
+        }
+      ]
+    },
+    {
+      "id": "content-tabs",
+      "title": "多标签检索、重读与关闭控制",
+      "behaviors": [
+        {
+          "id": "B-CONTENT-TABS-01",
+          "title": "高密度标签栏支持搜索消歧、键盘定位、失败保底重读与关闭控制",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["标签搜索", "重读", "关闭标签", "tab controls", "窄栏"],
+          "docs": [
+            {
+              "path": "docs/exec-plans/2026-11-20-right-drawer-tab-controls.md",
+              "section": "右抽屉标签控制",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["content-tab-controls", "content-tab-controls-close"]
+        }
+      ]
+    }
+  ]
+}
