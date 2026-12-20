@@ -24,7 +24,12 @@ impl MultisoulApp {
             .as_deref()
             .and_then(|id| self.staff.ws.wishes.iter().find(|w| w.id == id))
             .cloned();
-        let can_send = !input.read(cx).value().trim().is_empty() || !self.staff.images.is_empty();
+        let can_send = super::images::staff_can_send(
+            false,
+            self.staff_image_uploads_active() > 0,
+            &input.read(cx).value(),
+            self.current_staff_images().len(),
+        );
         let projects = self.workspace_projects_summary(cx);
         let selected_area = self
             .staff
@@ -141,7 +146,7 @@ impl MultisoulApp {
                                         ),
                                     )
                                 })
-                                .when(!self.staff.images.is_empty(), |c| {
+                                .when(!self.current_staff_images().is_empty(), |c| {
                                     c.child(self.staff_image_chips(cx))
                                 })
                                 .capture_action(cx.listener(
@@ -184,7 +189,9 @@ impl MultisoulApp {
                                                         .rounded_full()
                                                         .icon(IconName::Plus)
                                                         .tooltip(t("staff.attach_image"))
-                                                        .disabled(self.staff.image_uploads > 0)
+                                                        .disabled(
+                                                            self.staff_image_uploads_active() > 0,
+                                                        )
                                                         .on_click(cx.listener(|app, _, _, cx| {
                                                             app.pick_staff_image(cx)
                                                         })),
@@ -366,6 +373,10 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.sync_staff_images_slot();
+        if self.staff_image_uploads_active() > 0 {
+            return;
+        }
         let Some(input) = self.staff.input.clone() else {
             return;
         };
@@ -373,8 +384,12 @@ impl MultisoulApp {
         if raw.is_empty() && self.staff.images.is_empty() {
             return;
         }
-        let images = std::mem::take(&mut self.staff.images);
-        let text = match super::images::staff_outgoing(&raw, &images) {
+        if self.desktop_workspace.active_id.is_none() {
+            self.staff.error = Some(error_message("island.staff_no_workspace".into()));
+            cx.notify();
+            return;
+        }
+        let text = match super::images::staff_outgoing(&raw, &self.staff.images) {
             Ok((combined, _)) => combined,
             Err(err) => {
                 self.staff.error = Some(error_message(err.to_owned()));
@@ -382,6 +397,7 @@ impl MultisoulApp {
                 return;
             }
         };
+        self.staff.images.clear();
         let attached_wish = self.staff.ws.attached_wish_id.take();
         let area_id = self
             .staff

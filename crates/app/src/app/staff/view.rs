@@ -147,6 +147,7 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        self.sync_staff_images_slot();
         self.load_staff_tasks(cx);
         self.ensure_staff_inputs(window, cx);
         let selected = self

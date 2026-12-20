@@ -5,10 +5,48 @@ use gpui::Context;
 use norma::protocol::BrainScope;
 
 impl MultisoulApp {
-    pub(super) fn brain_scope(&self) -> Option<BrainScope> {
+    /// 桌面工作空间宿主的作用域，与 `ensure_brain_client` 注册口径保持一致。
+    pub(crate) fn desktop_workspace_brain_scope(&self) -> Option<BrainScope> {
+        if self.desktop_host.is_some() {
+            return None;
+        }
+        let ws_id = self
+            .desktop_workspace
+            .active_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())?;
         Some(BrainScope {
-            workspace_id: self.workspace_id.clone()?,
-            route_id: self.workspace_route_id.clone()?,
+            workspace_id: format!("desktop-ws:{ws_id}"),
+            route_id: format!("staff-ws:{ws_id}"),
+        })
+    }
+
+    /// 幕僚附件所属的工作空间标识：桌面工作空间宿主用 `desktop-ws:<active_id>`，项目实体用 `workspace_id`。
+    pub(crate) fn staff_attachment_workspace(&self) -> Option<String> {
+        if let Some(scope) = self.desktop_workspace_brain_scope() {
+            return Some(scope.workspace_id);
+        }
+        self.workspace_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .map(str::to_owned)
+    }
+
+    pub(super) fn brain_scope(&self) -> Option<BrainScope> {
+        if let Some(scope) = self.desktop_workspace_brain_scope() {
+            return Some(scope);
+        }
+        Some(BrainScope {
+            workspace_id: self
+                .workspace_id
+                .as_deref()
+                .filter(|id| !id.trim().is_empty())?
+                .to_owned(),
+            route_id: self
+                .workspace_route_id
+                .as_deref()
+                .filter(|id| !id.trim().is_empty())?
+                .to_owned(),
         })
     }
 
@@ -29,6 +67,21 @@ impl MultisoulApp {
 
     /// Why this host cannot carry island chat to the brain right now, if it cannot.
     pub(crate) fn staff_ready(&self) -> Result<(), &'static str> {
+        self.staff_ready_for_settings(self.brain.settings.as_ref())
+    }
+
+    /// 结合全局共享幕僚配置判断就绪状态，避免窗口尚未同步本地缓存时误报 loading/disabled。
+    pub(crate) fn staff_ready_with_cx(&self, cx: &gpui::App) -> Result<(), &'static str> {
+        let shared = cx
+            .try_global::<super::owner::SharedBrain>()
+            .and_then(super::owner::SharedBrain::settings);
+        self.staff_ready_for_settings(shared.as_ref().or(self.brain.settings.as_ref()))
+    }
+
+    fn staff_ready_for_settings(
+        &self,
+        settings: Option<&super::config::BrainSettings>,
+    ) -> Result<(), &'static str> {
         if self.brain_scope().is_none() {
             return Err(if self.runtime.workspace_root().is_some() {
                 "staff.connection_unavailable"
@@ -36,7 +89,7 @@ impl MultisoulApp {
                 "island.staff_no_workspace"
             });
         }
-        match self.brain.settings.as_ref() {
+        match settings {
             None => Err("island.staff_loading"),
             Some(settings) if !settings.enabled => Err("island.staff_disabled"),
             Some(_) => Ok(()),

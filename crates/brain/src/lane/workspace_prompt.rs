@@ -173,6 +173,12 @@ impl PendingWakeQueue {
     pub fn queued_count(&self) -> usize {
         self.queued_inputs.len()
     }
+
+    pub fn contains_text(&self, needle: &str) -> bool {
+        self.queued_inputs
+            .iter()
+            .any(|item| item.text.contains(needle))
+    }
 }
 
 fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {

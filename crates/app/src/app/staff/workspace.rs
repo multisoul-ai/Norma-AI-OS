@@ -16,6 +16,8 @@ impl MultisoulApp {
         if self.staff.workspace_id != self.desktop_workspace.active_id {
             self.staff.workspace_id = self.desktop_workspace.active_id.clone();
             self.staff.selected = None;
+            self.sync_staff_images_slot();
+            self.staff.error = None;
             self.staff.project_filter = None;
             self.staff.target_project = None;
             self.staff.query.clear();

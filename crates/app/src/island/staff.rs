@@ -124,7 +124,7 @@ fn record(result: Result<(), &'static str>, cx: &mut App, on_ok: impl FnOnce(&mu
 pub(super) fn availability(cx: &App) -> Result<(), &'static str> {
     let mut reason = "island.staff_no_workspace";
     for host in super::actions::hosts(cx) {
-        match host.read(cx).staff_ready() {
+        match host.read(cx).staff_ready_with_cx(cx) {
             Ok(()) => return Ok(()),
             Err("island.staff_no_workspace") => {}
             Err(other) => reason = other,

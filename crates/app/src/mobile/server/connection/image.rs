@@ -42,7 +42,7 @@ pub(crate) fn accept_chat_image(
     store::save(&folder, &id, extension, bytes)
 }
 
-/// 桌面幕僚工作区是 `desktop:<工作空间>:<项目>`。冒号不能进手机那套 id 规则，目录名改成下划线。
+/// 桌面幕僚工作区是 `desktop-ws:<工作空间>` 或 `desktop:<工作空间>:<项目>`。冒号不能进手机那套 id 规则，目录名改成下划线。
 fn image_workspace_folder(workspace: &str) -> Result<String, &'static str> {
     if workspace.is_empty()
         || workspace.len() > 128

@@ -1,178 +1,161 @@
 //! 幕僚图片走既有聊天上传：PNG/JPEG、2 MiB、边长 2048、每条最多 4 张，写入 `.mobile-images`。
 use super::*;
 use gpui::{div, img, prelude::*, px, Context, ObjectFit};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::PathBuf};
 use ui::component::{
     button::{Button, ButtonVariants},
     Disableable, IconName, Sizable,
 };
 use ui::i18n::text as t;
 
-const IMAGE_LIMIT: u64 = 2 * 1024 * 1024;
-
-pub(super) fn staff_can_send(busy: bool, uploading: bool, text: &str, images: usize) -> bool {
-    !busy && !uploading && (!text.trim().is_empty() || images > 0)
-}
-
-pub(super) fn staff_outgoing(
-    text: &str,
-    images: &[String],
-) -> Result<(String, String), &'static str> {
-    let visible = text.trim();
-    if images.is_empty() {
-        if visible.is_empty() {
-            return Err("empty");
-        }
-        return Ok((visible.to_owned(), title_from(visible, images)));
-    }
-    if images.len() > norma::protocol::MAX_CHAT_IMAGES {
-        return Err("too_many_images");
-    }
-    Ok((
-        norma::protocol::compose_image_message(visible, images)?,
-        title_from(visible, images),
-    ))
-}
-
-fn title_from(visible: &str, images: &[String]) -> String {
-    let named = images
-        .first()
-        .and_then(|path| Path::new(path).file_name())
-        .and_then(|name| name.to_str())
-        .unwrap_or("image");
-    let source = visible
-        .lines()
-        .next()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .unwrap_or(named);
-    source.chars().take(60).collect()
-}
-
-pub(super) fn store_picked_image(
-    database: &Path,
-    workspace: &str,
-    path: &Path,
-) -> Result<String, &'static str> {
-    let meta = fs::symlink_metadata(path).map_err(|_| "invalid_image")?;
-    if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > IMAGE_LIMIT {
-        return Err("invalid_image");
-    }
-    let file = fs::File::open(path).map_err(|_| "invalid_image")?;
-    let mut bytes = Vec::new();
-    file.take(IMAGE_LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "invalid_image")?;
-    if bytes.is_empty() || bytes.len() as u64 > IMAGE_LIMIT {
-        return Err("invalid_image");
-    }
-    crate::mobile::accept_chat_image(database, workspace, &bytes)
-}
-
-const EDGE: u32 = 2048;
-
-/// 剪贴板同时有文件名和图片时收图片。纯文字返回 None，交给输入框。
-pub(super) fn staff_image_from_clipboard(
-    system: Option<gpui::Image>,
-    item: Option<&gpui::ClipboardItem>,
-) -> Option<gpui::Image> {
-    system.or_else(|| item.and_then(crate::app::clipboard_image::image_from_clipboard_item))
-}
-
-pub(super) fn prepare_staff_clipboard_image(image: &gpui::Image) -> Result<Vec<u8>, &'static str> {
-    if image.bytes().is_empty() {
-        return Err("invalid_image");
-    }
-    let format = match image.format() {
-        gpui::ImageFormat::Png => image::ImageFormat::Png,
-        gpui::ImageFormat::Jpeg => image::ImageFormat::Jpeg,
-        gpui::ImageFormat::Webp => image::ImageFormat::WebP,
-        gpui::ImageFormat::Gif => image::ImageFormat::Gif,
-        gpui::ImageFormat::Bmp => image::ImageFormat::Bmp,
-        gpui::ImageFormat::Tiff => image::ImageFormat::Tiff,
-        gpui::ImageFormat::Svg | gpui::ImageFormat::Ico | gpui::ImageFormat::Pnm => {
-            return Err("invalid_image");
-        }
-    };
-    let decoded =
-        image::load_from_memory_with_format(image.bytes(), format).map_err(|_| "invalid_image")?;
-    if decoded.width() == 0 || decoded.height() == 0 {
-        return Err("invalid_image");
-    }
-    let fits = decoded.width() <= EDGE
-        && decoded.height() <= EDGE
-        && image.bytes().len() <= IMAGE_LIMIT as usize;
-    if fits
-        && matches!(
-            image.format(),
-            gpui::ImageFormat::Png | gpui::ImageFormat::Jpeg
-        )
-    {
-        return Ok(image.bytes().to_vec());
-    }
-    encode_staff_image(&fit_staff_image(decoded))
-}
-
-fn fit_staff_image(image: image::DynamicImage) -> image::DynamicImage {
-    let (width, height) = (image.width(), image.height());
-    if width <= EDGE && height <= EDGE {
-        return image;
-    }
-    let scale = (EDGE as f32 / width as f32).min(EDGE as f32 / height as f32);
-    let fitted_width = ((width as f32) * scale).floor().max(1.0) as u32;
-    let fitted_height = ((height as f32) * scale).floor().max(1.0) as u32;
-    image.resize(
-        fitted_width.min(EDGE),
-        fitted_height.min(EDGE),
-        image::imageops::FilterType::Triangle,
-    )
-}
-
-fn encode_staff_image(image: &image::DynamicImage) -> Result<Vec<u8>, &'static str> {
-    let mut png = Vec::new();
-    image
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .map_err(|_| "invalid_image")?;
-    if png.len() <= IMAGE_LIMIT as usize {
-        return Ok(png);
-    }
-    let rgb = image.to_rgb8();
-    for quality in [85, 70, 50, 30] {
-        let mut jpeg = Vec::new();
-        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(
-            std::io::Cursor::new(&mut jpeg),
-            quality,
-        );
-        if encoder.encode_image(&rgb).is_ok()
-            && jpeg.len() <= IMAGE_LIMIT as usize
-            && !jpeg.is_empty()
-        {
-            return Ok(jpeg);
-        }
-    }
-    Err("invalid_image")
-}
+mod codec;
+pub(super) use codec::{
+    prepare_staff_clipboard_image, staff_can_send, staff_image_from_clipboard, staff_outgoing,
+    store_picked_image,
+};
 
 impl MultisoulApp {
-    pub(super) fn stash_staff_images(&mut self, next: Option<String>) {
-        let current = self.staff.selected.clone().unwrap_or_default();
-        let next = next.unwrap_or_default();
-        if current == next {
+    pub(super) fn current_staff_image_key(&self) -> Option<StaffImageDraftKey> {
+        Some(StaffImageDraftKey {
+            workspace: self.staff_attachment_workspace()?,
+            task: self.staff.selected.clone().unwrap_or_default(),
+        })
+    }
+
+    pub(super) fn current_staff_images(&self) -> &[String] {
+        if self.staff.images_key == self.current_staff_image_key() {
+            &self.staff.images
+        } else {
+            &[]
+        }
+    }
+
+    fn staff_image_upload_count(&self, workspace: &str) -> usize {
+        usize::from(
+            self.staff
+                .image_uploads
+                .get(workspace)
+                .copied()
+                .unwrap_or(0),
+        )
+    }
+
+    pub(super) fn staff_image_uploads_active(&self) -> usize {
+        self.staff_attachment_workspace()
+            .as_deref()
+            .map_or(0, |workspace| self.staff_image_upload_count(workspace))
+    }
+
+    fn increment_staff_image_upload(&mut self, workspace: &str) {
+        self.staff
+            .image_uploads
+            .entry(workspace.to_owned())
+            .and_modify(|count| *count = count.saturating_add(1))
+            .or_insert(1);
+    }
+
+    fn decrement_staff_image_upload(&mut self, workspace: &str) {
+        if let Some(count) = self.staff.image_uploads.get_mut(workspace) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.staff.image_uploads.remove(workspace);
+            }
+        }
+    }
+
+    pub(crate) fn sync_staff_images_slot(&mut self) {
+        let next_key = self.current_staff_image_key();
+        self.switch_staff_image_slot(next_key);
+    }
+
+    fn switch_staff_image_slot(&mut self, next_key: Option<StaffImageDraftKey>) {
+        if self.staff.images_key == next_key {
             return;
         }
+        let prev_key = self.staff.images_key.take();
+        let prev_images = std::mem::take(&mut self.staff.images);
+        if let Some(key) = prev_key {
+            if !prev_images.is_empty()
+                && !self
+                    .staff
+                    .discarded_image_workspaces
+                    .contains(&key.workspace)
+            {
+                self.staff.image_drafts.insert(key, prev_images);
+            }
+        }
+        self.staff.images = next_key
+            .as_ref()
+            .and_then(|key| self.staff.image_drafts.remove(key))
+            .unwrap_or_default();
+        self.staff.images_key = next_key;
+    }
+
+    pub(super) fn stash_staff_images(&mut self, next: Option<String>) {
+        self.sync_staff_images_slot();
+        let next_key = self
+            .staff_attachment_workspace()
+            .map(|workspace| StaffImageDraftKey {
+                workspace,
+                task: next.unwrap_or_default(),
+            });
+        self.switch_staff_image_slot(next_key);
+    }
+
+    pub(super) fn clear_sent_staff_images(&mut self, key: Option<&StaffImageDraftKey>) {
+        self.sync_staff_images_slot();
+        match key {
+            Some(key) if self.staff.images_key.as_ref() == Some(key) => {
+                self.staff.images.clear();
+            }
+            Some(key) => {
+                self.staff.image_drafts.remove(key);
+            }
+            None => {
+                self.staff.images.clear();
+            }
+        }
+    }
+
+    pub(crate) fn discard_staff_images_for_workspace(
+        &mut self,
+        workspace: &str,
+        cx: &mut Context<Self>,
+    ) {
         self.staff
+            .discarded_image_workspaces
+            .insert(workspace.to_owned());
+        let mut removed = Vec::new();
+        if self
+            .staff
+            .images_key
+            .as_ref()
+            .is_some_and(|key| key.workspace == workspace)
+        {
+            self.staff.images_key = None;
+            removed.extend(std::mem::take(&mut self.staff.images));
+        }
+        let keys: Vec<_> = self
+            .staff
             .image_drafts
-            .insert(current, std::mem::take(&mut self.staff.images));
-        self.staff.images = self.staff.image_drafts.remove(&next).unwrap_or_default();
+            .keys()
+            .filter(|key| key.workspace == workspace)
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(items) = self.staff.image_drafts.remove(&key) {
+                removed.extend(items);
+            }
+        }
+        for path in removed {
+            self.delete_unreferenced_staff_image(path, cx);
+        }
     }
 
     pub(super) fn staff_image_chips(&self, cx: &mut Context<Self>) -> gpui::Div {
         let mut row = div().flex().flex_none().flex_wrap().gap(px(10.)).pb(px(8.));
-        for (index, path) in self.staff.images.iter().cloned().enumerate() {
+        let uploading = self.staff_image_uploads_active() > 0;
+        for (index, path) in self.current_staff_images().iter().cloned().enumerate() {
             row = row.child(
                 div()
                     .id(("staff-image", index))
@@ -200,7 +183,7 @@ impl MultisoulApp {
                                 .rounded_full()
                                 .icon(IconName::Close)
                                 .tooltip(t("staff.remove_image"))
-                                .disabled(self.staff.busy || self.staff.image_uploads > 0)
+                                .disabled(self.staff.busy || uploading)
                                 .on_click(cx.listener(move |app, _, _, cx| {
                                     app.remove_staff_image(index, cx);
                                 })),
@@ -209,6 +192,27 @@ impl MultisoulApp {
             );
         }
         row
+    }
+
+    fn prepare_staff_image_upload(
+        &mut self,
+        cx: &gpui::App,
+    ) -> Result<StaffImageDraftKey, &'static str> {
+        self.sync_staff_images_slot();
+        self.staff_ready_with_cx(cx)?;
+        let workspace = self
+            .staff_attachment_workspace()
+            .ok_or("island.staff_no_workspace")?;
+        self.staff.discarded_image_workspaces.remove(&workspace);
+        if self.staff.images.len() + self.staff_image_upload_count(&workspace)
+            >= norma::protocol::MAX_CHAT_IMAGES
+        {
+            return Err("too_many_images");
+        }
+        Ok(StaffImageDraftKey {
+            workspace,
+            task: self.staff.selected.clone().unwrap_or_default(),
+        })
     }
 
     /// 有图片时吃掉粘贴，缩进既有上传限制后收成附件。没有图片时返回 false，文字照常进输入框。
@@ -220,29 +224,25 @@ impl MultisoulApp {
         ) else {
             return false;
         };
+        self.paste_staff_image_value(image, cx);
+        true
+    }
+
+    pub(super) fn paste_staff_image_value(&mut self, image: gpui::Image, cx: &mut Context<Self>) {
         if self.staff.busy {
-            return true;
+            return;
         }
-        if self.staff.images.len() + usize::from(self.staff.image_uploads)
-            >= norma::protocol::MAX_CHAT_IMAGES
-        {
-            self.staff.error = Some(super::error_message("too_many_images".into()));
-            self.notify_staff(cx);
-            return true;
-        }
-        if let Err(reason) = self.staff_ready() {
-            self.staff.error = Some(super::error_message(reason.to_owned()));
-            self.notify_staff(cx);
-            return true;
-        }
-        let Some(workspace) = self.workspace_id.clone() else {
-            self.staff.error = Some(super::error_message("island.staff_no_workspace".into()));
-            self.notify_staff(cx);
-            return true;
+        let key = match self.prepare_staff_image_upload(cx) {
+            Ok(key) => key,
+            Err(reason) => {
+                self.staff.error = Some(super::error_message(reason.to_owned()));
+                self.notify_staff(cx);
+                return;
+            }
         };
         let database = self.database_paths.app_db_path().to_path_buf();
-        let draft_key = self.staff.selected.clone().unwrap_or_default();
-        self.staff.image_uploads = self.staff.image_uploads.saturating_add(1);
+        let workspace = key.workspace.clone();
+        self.increment_staff_image_upload(&workspace);
         self.staff.error = None;
         self.notify_staff(cx);
         cx.spawn(async move |app, cx| {
@@ -253,48 +253,43 @@ impl MultisoulApp {
                     crate::mobile::accept_chat_image(&database, &workspace, &bytes)
                 })
                 .await;
-            let _ = app.update(cx, |app, cx| {
-                app.staff.image_uploads = app.staff.image_uploads.saturating_sub(1);
-                match saved {
-                    Ok(path) => app.attach_staff_image(draft_key, path),
-                    Err(error) => {
-                        app.staff.error = Some(super::error_message(error.to_owned()));
-                    }
-                }
-                app.notify_staff(cx);
-            });
+            let _ = app.update(cx, |app, cx| app.finish_staff_image_upload(key, saved, cx));
         })
         .detach();
-        true
     }
 
     pub(super) fn pick_staff_image(&mut self, cx: &mut Context<Self>) {
-        if self.staff.busy || self.staff.image_uploads > 0 {
+        let title = t("staff.attach_image").to_owned();
+        self.pick_staff_image_with(
+            async move { crate::app::file_picker::pick_chat_image(&title).await },
+            cx,
+        );
+    }
+
+    pub(super) fn pick_staff_image_with(
+        &mut self,
+        picker: impl std::future::Future<Output = Option<PathBuf>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_staff_images_slot();
+        if self.staff.busy || self.staff_image_uploads_active() > 0 {
             return;
         }
-        if self.staff.images.len() >= norma::protocol::MAX_CHAT_IMAGES {
-            self.staff.error = Some(super::error_message("too_many_images".into()));
-            self.notify_staff(cx);
-            return;
-        }
-        if let Err(reason) = self.staff_ready() {
-            self.staff.error = Some(super::error_message(reason.to_owned()));
-            self.notify_staff(cx);
-            return;
-        }
-        let Some(workspace) = self.workspace_id.clone() else {
-            self.staff.error = Some(super::error_message("island.staff_no_workspace".into()));
-            self.notify_staff(cx);
-            return;
+        let key = match self.prepare_staff_image_upload(cx) {
+            Ok(key) => key,
+            Err(reason) => {
+                self.staff.error = Some(super::error_message(reason.to_owned()));
+                self.notify_staff(cx);
+                return;
+            }
         };
         let database = self.database_paths.app_db_path().to_path_buf();
-        let draft_key = self.staff.selected.clone().unwrap_or_default();
-        let title = t("staff.attach_image").to_owned();
-        self.staff.image_uploads = self.staff.image_uploads.saturating_add(1);
+        let workspace = key.workspace.clone();
+        self.increment_staff_image_upload(&workspace);
         self.staff.error = None;
         self.notify_staff(cx);
         cx.spawn(async move |app, cx| {
-            let picked = crate::app::file_picker::pick_chat_image(&title).await;
+            let picked = picker.await;
             let saved = match picked {
                 Some(path) => {
                     cx.background_executor()
@@ -303,42 +298,83 @@ impl MultisoulApp {
                 }
                 None => Err("cancelled"),
             };
-            let _ = app.update(cx, |app, cx| {
-                app.staff.image_uploads = app.staff.image_uploads.saturating_sub(1);
-                match saved {
-                    Ok(path) => app.attach_staff_image(draft_key, path),
-                    Err("cancelled") => {}
-                    Err(error) => {
-                        app.staff.error = Some(super::error_message(error.to_owned()));
-                    }
-                }
-                app.notify_staff(cx);
-            });
+            let _ = app.update(cx, |app, cx| app.finish_staff_image_upload(key, saved, cx));
         })
         .detach();
     }
 
-    fn attach_staff_image(&mut self, draft_key: String, path: String) {
-        let current = self.staff.selected.clone().unwrap_or_default();
-        let slot = if current == draft_key {
-            &mut self.staff.images
-        } else {
-            self.staff.image_drafts.entry(draft_key).or_default()
-        };
-        if slot.len() >= norma::protocol::MAX_CHAT_IMAGES {
-            self.staff.error = Some(super::error_message("too_many_images".into()));
-            return;
+    fn finish_staff_image_upload(
+        &mut self,
+        key: StaffImageDraftKey,
+        saved: Result<String, &'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_staff_images_slot();
+        self.decrement_staff_image_upload(&key.workspace);
+        let same_workspace =
+            self.staff_attachment_workspace().as_deref() == Some(key.workspace.as_str());
+        match saved {
+            Ok(path) => {
+                if self
+                    .staff
+                    .discarded_image_workspaces
+                    .contains(&key.workspace)
+                {
+                    self.delete_unreferenced_staff_image(path, cx);
+                } else {
+                    self.attach_staff_image(key, path, same_workspace, cx);
+                }
+            }
+            Err("cancelled") => {}
+            Err(error) if same_workspace => {
+                self.staff.error = Some(super::error_message(error.to_owned()));
+            }
+            Err(_) => {}
         }
-        if slot.iter().all(|old| old != &path) {
-            slot.push(path);
+        self.notify_staff(cx);
+    }
+
+    fn attach_staff_image(
+        &mut self,
+        key: StaffImageDraftKey,
+        path: String,
+        same_workspace: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let exceeded = {
+            let slot = if self.staff.images_key.as_ref() == Some(&key) {
+                &mut self.staff.images
+            } else {
+                self.staff.image_drafts.entry(key).or_default()
+            };
+            if slot.len() >= norma::protocol::MAX_CHAT_IMAGES {
+                true
+            } else {
+                if slot.iter().all(|old| old != &path) {
+                    slot.push(path.clone());
+                }
+                false
+            }
+        };
+        if exceeded {
+            if same_workspace {
+                self.staff.error = Some(super::error_message("too_many_images".into()));
+            }
+            self.delete_unreferenced_staff_image(path, cx);
         }
     }
 
     pub(super) fn remove_staff_image(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.sync_staff_images_slot();
         if index >= self.staff.images.len() {
             return;
         }
         let path = self.staff.images.remove(index);
+        self.delete_unreferenced_staff_image(path, cx);
+        self.notify_staff(cx);
+    }
+
+    fn delete_unreferenced_staff_image(&self, path: String, cx: &mut Context<Self>) {
         if !self.staff_image_referenced(&path) {
             cx.background_executor()
                 .spawn(async move {
@@ -346,7 +382,6 @@ impl MultisoulApp {
                 })
                 .detach();
         }
-        self.notify_staff(cx);
     }
 
     fn staff_image_referenced(&self, path: &str) -> bool {
@@ -362,9 +397,23 @@ impl MultisoulApp {
                     _ => false,
                 })
             })
+            || self
+                .staff
+                .ws
+                .messages
+                .iter()
+                .any(|record| match &record.message {
+                    norma::protocol::TaskMessage::User { text } => text.contains(path),
+                    _ => false,
+                })
+            || self.staff.ws.pending_wake.contains_text(path)
     }
 }
 
 #[cfg(test)]
 #[path = "../../../tests/unit/staff_image_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/unit/staff_image_workspace_tests.rs"]
+mod workspace_tests;

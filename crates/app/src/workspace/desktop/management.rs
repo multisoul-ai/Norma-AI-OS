@@ -281,9 +281,15 @@ impl MultisoulApp {
                         }
                         match target {
                             DesktopDeleteTarget::Workspace { id, .. } => {
+                                app.discard_staff_images_for_workspace(
+                                    &format!("desktop-ws:{id}"),
+                                    cx,
+                                );
                                 app.desktop_workspace.expanded_by_workspace.remove(&id);
                                 if app.desktop_workspace.active_id.as_deref() == Some(&id) {
                                     app.desktop_workspace.active_id = None;
+                                    app.sync_staff_images_slot();
+                                    app.staff.error = None;
                                     app.desktop_workspace.areas.clear();
                                     app.desktop_workspace.expanded_area_id = None;
                                     app.screen = AppScreen::Launchpad;
