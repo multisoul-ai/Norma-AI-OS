@@ -38,6 +38,10 @@ impl MultisoulApp {
         let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
             return WorkspaceAreaCatalog::default();
         };
+        self.workspace_area_catalog_for(ws_id)
+    }
+
+    pub(super) fn workspace_area_catalog_for(&self, ws_id: &str) -> WorkspaceAreaCatalog {
         WorkspaceAreaCatalog::from_pairs(
             self.desktop_workspace
                 .areas
@@ -54,6 +58,10 @@ impl MultisoulApp {
         let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
             return Vec::new();
         };
+        self.workspace_projects_for(ws_id, cx)
+    }
+
+    fn workspace_projects_for(&self, ws_id: &str, cx: &gpui::App) -> Vec<WorkspaceProjectSummary> {
         self.desktop_workspace
             .areas
             .iter()
@@ -185,7 +193,11 @@ impl MultisoulApp {
                             .ws
                             .apply_wishes_snapshot(wishes_snap.wishes, wishes_snap.version);
                         app.staff.ws.maps = maps;
+                        // 加载期间收到的实时回执优先于磁盘快照。
+                        let mut runs = runs;
+                        runs.append(&mut app.staff.ws.map_worker_runs);
                         app.staff.ws.map_worker_runs = runs;
+                        app.staff.ws.refresh_worker_waiting_status();
                         app.staff.ws.map_worker_traces = traces;
                         app.staff.ws.decisions = decisions;
                         app.apply_loaded_workspace_model_preferences(prefs);
@@ -416,7 +428,7 @@ impl MultisoulApp {
         };
         match op {
             BrainOp::Projects => {
-                let projects = self.workspace_projects_summary(cx);
+                let projects = self.workspace_projects_for(&ws_id, cx);
                 let out =
                     json!({ "desktop_workspace_id": ws_id, "projects": projects }).to_string();
                 Ok(gpui::Task::ready(Ok(out)))

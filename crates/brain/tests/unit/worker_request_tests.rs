@@ -1,0 +1,88 @@
+use super::*;
+use crate::acp::hub::Pipe;
+use std::sync::mpsc;
+
+/// 一条越界读请求在原会话中等待，模拟截止时仍未收到回复。
+/// 只在过期时拒绝一次并按原请求 ID 收回卡片，随后不能再响应旧请求。
+#[test]
+fn worker_permission_expiry_closes_the_original_request() {
+    let pipe = Pipe::new();
+    let mut rpc = pipe.attach("worker");
+    let (tx, rx) = mpsc::channel();
+    let (closed, received) = mpsc::channel();
+    let mut host = PermissionHost::new(
+        "map",
+        Arc::new(move |req| {
+            let (answer, reply) = mpsc::channel();
+            tx.send((req.request_id, answer)).expect("收到请求");
+            reply
+        }),
+    )
+    .on_close(Arc::new(move |id, granted| {
+        closed.send((id, granted)).expect("记录过期");
+    }));
+    let params = json!({"options":[{"kind":"allow_once","optionId":"yes"},{"kind":"reject_once","optionId":"no"}]});
+    host.open(&json!(7), &params, "read", "external", "outside");
+    let (id, answer) = rx.try_recv().expect("原请求");
+    host.poll(&mut rpc, false).expect("等待");
+    assert!(
+        host.waiting() && pipe.sent().is_empty(),
+        "未过期时保留请求，不能替人决定"
+    );
+    host.poll(&mut rpc, true).expect("截止");
+    host.poll(&mut rpc, true).expect("重复检查");
+    assert_eq!(
+        received.try_recv().expect("回收卡片"),
+        (id, false),
+        "通知必须带原 ID 且标识未获准"
+    );
+    assert_eq!(pipe.sent().len(), 1, "同一请求只能响应一次");
+    assert_eq!(
+        pipe.sent()[0]["result"]["outcome"]["optionId"],
+        "no",
+        "超时不可放行"
+    );
+    assert!(
+        answer
+            .send(WorkerPermissionReply { allowed: true })
+            .is_err(),
+        "超时后放行不得生效"
+    );
+}
+
+/// 技术选择由 Worker 自行判断，登录才交给用户。两个表单都回复 decline，
+/// 但用户只跳过一次登录，只有这次应通知宿主停止自动续跑并关闭原卡片。
+#[test]
+fn worker_only_closes_questions_that_were_presented() {
+    let pipe = Pipe::new();
+    let mut rpc = pipe.attach("worker");
+    let (tx, shown) = mpsc::channel();
+    let (closed, received) = mpsc::channel();
+    let mut host = WorkspaceQuestionHost::new(
+        "map",
+        Arc::new(move |request| {
+            tx.send(request.question_id).expect("问题交给用户");
+            let (answer, reply) = mpsc::channel();
+            answer
+                .send(WorkerQuestionReply { answers: None })
+                .expect("跳过");
+            reply
+        }),
+    )
+    .on_close(Arc::new(move |id, answered| {
+        closed.send((id, answered)).expect("记录关闭");
+    }));
+    for (id, title) in [(1, "使用哪种测试框架？"), (2, "需要人工，请手动登录")] {
+        let params = json!({"mode":"form","toolCallId":"q","requestedSchema":{"properties":{"q1":{"type":"string","title":title}}}});
+        assert!(host.open(&json!(id), &params), "解析表单 {id}");
+        host.poll(&mut rpc, false).expect("完成问题");
+    }
+    let id = shown.try_recv().expect("仅人工登录显示卡片");
+    assert!(shown.try_recv().is_err(), "不能索要技术决定");
+    assert_eq!(
+        received.try_iter().collect::<Vec<_>>(),
+        [(id, false)],
+        "技术选择不是用户拒绝"
+    );
+    assert_eq!(pipe.sent().len(), 2, "两个表单都要得到回应");
+}

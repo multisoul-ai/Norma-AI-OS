@@ -17,6 +17,24 @@ use ui::icons::with_alpha;
 
 pub(super) type MapWorkerModelOption = (String, String, Vec<(String, String)>);
 
+pub(super) fn map_worker_badge(status: MapWorkerStatus, theme: &ui::Theme) -> (&'static str, u32) {
+    match status {
+        MapWorkerStatus::Idle => ("staff.map_worker.status_idle", theme.text_tertiary),
+        MapWorkerStatus::Running => ("staff.map_worker.status_running", theme.accent_cyan),
+        MapWorkerStatus::WaitingPermission => (
+            "staff.map_worker.status_waiting_permission",
+            theme.accent_warm,
+        ),
+        MapWorkerStatus::WaitingQuestion => (
+            "staff.map_worker.status_waiting_question",
+            theme.accent_warm,
+        ),
+        MapWorkerStatus::PausedHitl => ("staff.map_worker.status_paused", theme.accent_warm),
+        MapWorkerStatus::Failed => ("staff.map_worker.status_failed", theme.destructive),
+        MapWorkerStatus::Completed => ("staff.map_worker.status_completed", theme.success),
+    }
+}
+
 impl MultisoulApp {
     pub(super) fn ensure_map_worker_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.staff.ws.map_worker_input.is_some() {
@@ -108,21 +126,7 @@ impl MultisoulApp {
             .map(|r| r.status)
             .unwrap_or(MapWorkerStatus::Idle);
         let active = status.is_active();
-        let (status_key, status_color) = match status {
-            MapWorkerStatus::Idle => ("staff.map_worker.status_idle", theme.text_tertiary),
-            MapWorkerStatus::Running => ("staff.map_worker.status_running", theme.accent_cyan),
-            MapWorkerStatus::WaitingPermission => (
-                "staff.map_worker.status_waiting_permission",
-                theme.accent_warm,
-            ),
-            MapWorkerStatus::WaitingQuestion => (
-                "staff.map_worker.status_waiting_question",
-                theme.accent_warm,
-            ),
-            MapWorkerStatus::PausedHitl => ("staff.map_worker.status_paused", theme.accent_warm),
-            MapWorkerStatus::Failed => ("staff.map_worker.status_failed", theme.destructive),
-            MapWorkerStatus::Completed => ("staff.map_worker.status_completed", theme.success),
-        };
+        let (status_key, status_color) = map_worker_badge(status, &theme);
         let backend_slug = run
             .as_ref()
             .map(|r| r.backend.as_str())

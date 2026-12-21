@@ -83,6 +83,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             .map_or(0, |r| r.no_progress_continues),
         queued_messages: 0,
     };
+    let declined = Arc::new(AtomicBool::new(false));
     let mut session: Option<AcpSession> = None;
     let mut continuation = ContinuationTracker {
         no_progress_continues: run.no_progress_continues,
@@ -219,8 +220,9 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         run.pause_reason = None;
         run.last_activity_ms = now_ms();
         persist_and_emit_run(&spec, &run);
+        declined.store(false, Ordering::Relaxed);
         if session.is_none() {
-            match open_worker_session(&spec, &token, &turn_cancel) {
+            match open_worker_session(&spec, &token, &turn_cancel, declined.clone()) {
                 Ok(opened) => session = Some(opened),
                 Err(_) if shutdown.load(Ordering::Acquire) => break,
                 Err(_) if turn_cancel.load(Ordering::Acquire) => continue,
@@ -262,6 +264,11 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             fail_turn(&spec, &mut run, ERROR_MAP_LOAD.into());
             break;
         };
+        let kind = if declined.load(Ordering::Relaxed) {
+            TurnOutcomeKind::RequestDeclined
+        } else {
+            kind
+        };
         let outcome = continuation.decide_after_turn(&before, &latest, kind, &reply);
         run.no_progress_continues = continuation.no_progress_continues;
         if shutdown.load(Ordering::Acquire)
@@ -287,6 +294,7 @@ fn open_worker_session(
     spec: &MapWorkerLaunchSpec,
     token: &str,
     cancel: &AtomicBool,
+    declined: Arc<AtomicBool>,
 ) -> Result<AcpSession, AcpError> {
     let cwd = spec
         .project_roots
@@ -327,6 +335,17 @@ fn open_worker_session(
     let mut session = AcpSession::start_map_worker_cancellable(&options, policy, cancel)?;
     let store = spec.store.clone();
     let (ws, map) = (spec.ws_id.clone(), spec.map.id.clone());
+    let tx = spec.ui_tx.clone();
+    let ws_id = spec.ws_id.clone();
+    let on_close: brain::acp::worker_hosts::WorkerRequestClosed = Arc::new(move |id, accepted| {
+        if !accepted {
+            declined.store(true, Ordering::Relaxed);
+        }
+        let _ = tx.try_send(MapWorkerUiEvent::RequestClosed {
+            ws_id: ws_id.clone(),
+            id,
+        });
+    });
     let perm_tx = spec.ui_tx.clone();
     let perm_ws = spec.ws_id.clone();
     session.set_permission_host(Some(
@@ -342,24 +361,28 @@ fn open_worker_session(
                 reply_rx
             }),
         )
+        .on_close(on_close.clone())
         .with_reservation(Arc::new(move |key| {
             store.claim_worker_effect(&ws, &map, key).unwrap_or(false)
         })),
     ));
     let q_tx = spec.ui_tx.clone();
     let q_ws = spec.ws_id.clone();
-    session.set_workspace_question_host(Some(WorkspaceQuestionHost::new(
-        spec.map.id.clone(),
-        Arc::new(move |request| {
-            let (reply_tx, reply_rx) = mpsc::channel();
-            let _ = q_tx.try_send(MapWorkerUiEvent::QuestionRequested {
-                ws_id: q_ws.clone(),
-                request,
-                reply_tx,
-            });
-            reply_rx
-        }),
-    )));
+    session.set_workspace_question_host(Some(
+        WorkspaceQuestionHost::new(
+            spec.map.id.clone(),
+            Arc::new(move |request| {
+                let (reply_tx, reply_rx) = mpsc::channel();
+                let _ = q_tx.try_send(MapWorkerUiEvent::QuestionRequested {
+                    ws_id: q_ws.clone(),
+                    request,
+                    reply_tx,
+                });
+                reply_rx
+            }),
+        )
+        .on_close(on_close),
+    ));
     Ok(session)
 }
 

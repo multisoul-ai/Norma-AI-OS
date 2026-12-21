@@ -52,6 +52,10 @@ pub(super) enum MapWorkerUiEvent {
         request: WorkerQuestionRequest,
         reply_tx: Sender<WorkerQuestionReply>,
     },
+    RequestClosed {
+        ws_id: String,
+        id: String,
+    },
     TurnFinished {
         ws_id: String,
         map_id: String,

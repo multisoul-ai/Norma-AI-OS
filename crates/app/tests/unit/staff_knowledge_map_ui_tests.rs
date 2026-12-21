@@ -158,3 +158,109 @@ fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptanc
     assert_eq!(accept.0.id, "dest", "应命中终点验收节点 dest");
     assert!(accept.1, "终点节点必须标记为最终验收");
 }
+
+/// 目录外请求被拒绝后，会话仍保活。让同一张图依次处于执行、审批、提问、暂停、失败和完成，
+/// 雷达每次必须保留一张准确标注的卡片，只有实际执行时才能计入在跑数量。
+#[test]
+fn map_worker_radar_preserves_status_after_permission_denial() {
+    use super::MultisoulApp;
+    use norma::protocol::MapWorkerStatus;
+    let dir = tempfile::tempdir().expect("隔离目录");
+    let mut test = gpui::TestAppContext::single();
+    let (host, cx) = test.add_window_view(|_, cx| {
+        MultisoulApp::new_with_pty_factory_and_database_paths(
+            cx,
+            Box::new(|_, _, _, tx| Ok(Box::new(terminal::TestPtyBackend::echo(tx)))),
+            storage::DatabasePaths::isolated_test(dir.path()),
+        )
+    });
+    host.update(cx, |app, cx| {
+        app.desktop_workspace.active_id = Some("ws".into());
+        app.staff.ws.reset_for_workspace(Some("ws".into()));
+        let map = sample_map();
+        app.staff.ws.maps.insert(map.id.clone(), map);
+        for (status, label) in [
+            (MapWorkerStatus::Running, "staff.map_worker.status_running"),
+            (
+                MapWorkerStatus::WaitingPermission,
+                "staff.map_worker.status_waiting_permission",
+            ),
+            (
+                MapWorkerStatus::WaitingQuestion,
+                "staff.map_worker.status_waiting_question",
+            ),
+            (
+                MapWorkerStatus::PausedHitl,
+                "staff.map_worker.status_paused",
+            ),
+            (MapWorkerStatus::Failed, "staff.map_worker.status_failed"),
+            (
+                MapWorkerStatus::Completed,
+                "staff.map_worker.status_completed",
+            ),
+        ] {
+            let run = serde_json::from_value(serde_json::json!({
+                "map_id":"m-1", "run_id":"test", "backend":"claude", "status":status,
+                "started_at_ms":1, "last_activity_ms":2
+            }))
+            .expect("还原 Worker 状态");
+            app.staff.ws.map_worker_runs.insert("m-1".into(), run);
+            let cards = app.collect_workspace_active_workers(cx);
+            assert_eq!(cards.len(), 1, "每张图只保留一张卡片");
+            let activity = cards[0].activity;
+            assert_eq!(
+                activity.is_running(),
+                status == MapWorkerStatus::Running,
+                "{status:?} 的在跑数量错误"
+            );
+            assert_eq!(
+                activity.appearance(&app.staff_theme()).0,
+                label,
+                "{status:?} 必须与推进图的状态一致"
+            );
+        }
+    });
+}
+
+/// 后台目录外审批切回前若切换语言，审批原因、权限轨迹和回合结束耗时都应按当前语言展示。
+/// 模拟英文界面读取中文诊断记录，不得改写工具路径、模型正文或已持久化的原始记录。
+#[test]
+fn map_worker_approval_and_turn_labels_follow_ui_language() {
+    use super::map_worker_copy::{permission_reason, trace_copy};
+    use norma::protocol::{MapWorkerTraceEntry, MapWorkerTraceKind};
+    use ui::i18n::Locale;
+    let reason = "读取路径超出本项目白名单目录";
+    let mut entry = MapWorkerTraceEntry {
+        seq: 1,
+        at_ms: 1,
+        kind: MapWorkerTraceKind::Permission,
+        title: "权限请求：等待用户确认".into(),
+        detail: format!("Read：/tmp/合同.txt\n原因：{reason}"),
+        status: None,
+    };
+    let (title, detail) = trace_copy(&entry, Locale::En);
+    assert_eq!(title, "Awaiting approval", "状态标题随界面语言切换");
+    assert!(
+        detail.contains("/tmp/合同.txt") && detail.contains(&permission_reason(reason, Locale::En)),
+        "原路径和审批原因应在执行流中保留"
+    );
+    assert_eq!(
+        permission_reason(reason, Locale::ZhCn),
+        reason,
+        "切回中文恢复审批原因"
+    );
+    entry.kind = MapWorkerTraceKind::TurnEnd;
+    entry.title = "本轮结束".into();
+    entry.detail = "stopReason=end_turn，用时 134 毫秒".into();
+    let (_, timing) = trace_copy(&entry, Locale::En);
+    assert_eq!(
+        timing, "stopReason=end_turn · 134 ms",
+        "保留停止原因和毫秒数"
+    );
+    entry.kind = MapWorkerTraceKind::Message;
+    assert_eq!(
+        trace_copy(&entry, Locale::En),
+        (entry.title, entry.detail),
+        "模型正文即便与系统诊断相同也不翻译"
+    );
+}

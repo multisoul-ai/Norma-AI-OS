@@ -122,7 +122,9 @@ impl MultisoulApp {
             MapWorkerTraceKind::TurnEnd => theme.success,
             MapWorkerTraceKind::System => theme.text_tertiary,
         };
-        let title_label = match entry.title.as_str() {
+        let (title, detail) =
+            super::map_worker_copy::trace_copy(entry, ui::i18n::Locale::current());
+        let title_label = match title.as_str() {
             "staff.map_worker.allowed" => ui::i18n::text("staff.map_worker.allowed").to_string(),
             "staff.map_worker.once_only" => {
                 ui::i18n::text("staff.map_worker.once_only").to_string()
@@ -136,7 +138,7 @@ impl MultisoulApp {
             "staff.map_worker.continuing" => {
                 ui::i18n::text("staff.map_worker.continuing").to_string()
             }
-            _ => entry.title.clone(),
+            _ => title,
         };
         let has_title = !entry.title.trim().is_empty();
         let has_detail = !entry.detail.trim().is_empty();
@@ -185,7 +187,7 @@ impl MultisoulApp {
                                 } else {
                                     theme.text_primary
                                 }))
-                                .child(entry.detail.clone()),
+                                .child(detail),
                         )
                     }),
             )

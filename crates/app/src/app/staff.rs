@@ -31,6 +31,7 @@ mod knowledge_map_view;
 mod legacy_archive;
 mod map_worker_bar;
 mod map_worker_cards;
+mod map_worker_copy;
 mod map_worker_pickers;
 mod messages;
 mod modals;
@@ -295,7 +296,7 @@ pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
     })
 }
 
-fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
+pub(super) fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
     let (code, detail) = reason.split_once('\n').unwrap_or((reason, ""));
     let key = match code {
         "staff.proposal_superseded" => "staff.proposal_superseded",
@@ -339,6 +340,7 @@ fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
         "staff.proposal_unavailable" => "staff.proposal_unavailable",
         "staff.approval_required" => "staff.approval_required",
         "staff.worker_not_ready" | "staff.worker_needs_attention" => "staff.worker_needs_attention",
+        "staff.map_worker.request_declined" => "staff.map_worker.request_declined",
         "staff.worker_failed" => "staff.worker_failed",
         "staff.worker_cancelled" => "staff.worker_cancelled",
         "staff.connection_unavailable" => "staff.connection_unavailable",

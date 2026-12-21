@@ -93,6 +93,7 @@ impl MapProgressSnapshot {
 pub enum TurnOutcomeKind {
     Completed,
     UserCancelled,
+    RequestDeclined,
     RemoteCancelled,
 }
 
@@ -184,6 +185,11 @@ impl ContinuationTracker {
             return TurnSettlement::Paused {
                 reason_code: PAUSE_REASON_HITL,
                 detail: None,
+            };
+        }
+        if outcome == TurnOutcomeKind::RequestDeclined {
+            return TurnSettlement::Failed {
+                reason_code: "staff.map_worker.request_declined",
             };
         }
         let after_snap = MapProgressSnapshot::from_map(after_map);
