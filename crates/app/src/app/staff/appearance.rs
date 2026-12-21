@@ -10,7 +10,12 @@ pub(super) fn workspace_panel(color: u32) -> u32 {
 }
 
 pub(super) fn workspace_scrim(theme: ui::Theme) -> u32 {
-    with_alpha(theme.graphite, if theme.is_light() { 64 } else { 172 })
+    if theme.is_light() {
+        with_alpha(theme.graphite, 64)
+    } else {
+        // 纯白壁纸最亮处降至 #3d3d3d，六套深色主题的小字对比度均达到 4.5:1。
+        0x000000c2
+    }
 }
 
 pub(super) fn reply_style(theme: ui::Theme) -> ui::component::text::TextViewStyle {

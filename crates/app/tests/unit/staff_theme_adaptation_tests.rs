@@ -5,6 +5,29 @@ use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
 use std::collections::HashSet;
 use ui::ThemeId;
 
+/// 场景：愿望清单小字直接叠在遮罩上。对六套深色主题用最亮的纯白壁纸合成，
+/// 按 WCAG 的 sRGB 相对亮度公式检查普通字号的最低对比度 4.5:1。
+#[test]
+fn staff_small_text_stays_legible_on_white_wallpaper() {
+    fn luminance(color: u32) -> f32 {
+        let [r, g, b, _] = color.to_be_bytes().map(|value| {
+            let c = f32::from(value) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for id in ThemeId::ALL {
+        let theme = derive_staff_theme(ui::Theme::for_id(id));
+        let base = composite_opaque(0xffffffff, workspace_scrim(theme));
+        let ratio = (luminance(theme.text_tertiary) + 0.05) / (luminance(base) + 0.05);
+        assert!(ratio >= 4.5, "{id:?} 纯白壁纸下小字对比度仅 {ratio:.2}:1");
+    }
+}
+
 /// 场景：壁纸应透过幕僚常驻面板，卡片仍须遮住其下的内容。
 /// 数据与执行：对现行主题和旧浅色主题，分别在纯黑、纯白壁纸上叠加阅读层和面板。
 /// 预期：两种壁纸产生不同的面板颜色，覆盖卡片后颜色一致。
