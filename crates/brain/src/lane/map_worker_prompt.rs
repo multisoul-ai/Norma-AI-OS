@@ -1,5 +1,6 @@
 //! 推进图唯一 ACP Worker（Subagent）的初始/续跑提示词构造，以及 1 步极简图自动直启判定。
 
+use super::staff::MAP_GRANULARITY;
 use crate::staff::policy::risk_categories;
 use norma::protocol::{
     KnowledgeMap, MapNodeCategory, NodeActor, NodeStatus, Wish, WorkspaceProjectSummary,
@@ -95,7 +96,8 @@ pub fn build_map_worker_initial_prompt(input: &MapWorkerPromptInput<'_>) -> Stri
    - 开始某（些）AI 节点前：`{bin} brain map set-node-status {map_id} --rev <rev> --node <node_id> --status running`\n\
    - 完成后立刻结案：`{bin} brain map set-node-status {map_id} --rev <rev> --node <node_id> --status done --summary '<1句结果与验证证据>' [--artifacts-json '[\"/path/a\"]']`\n\
    - 失败无法继续：`{bin} brain map set-node-status {map_id} --rev <rev> --node <node_id> --status failed --reason '<原因>'`\n\
-   - 需要新增/调整步骤或拨开迷雾：`{bin} brain map patch {map_id} --rev <rev> --json '...'` 或 `{bin} brain map expand-fog {map_id} --rev <rev> --fog <fog_id> --json '...'`\n\
+   - {MAP_GRANULARITY}\n\
+   - 仅在发现新成果、关键依赖或迷雾有了结论时修图。迷雾无需新增工作时，传 `nodes=[]`、`exit_node_ids=[]` 和 `resolution_summary` 结案。命令：`{bin} brain map patch {map_id} --rev <rev> --json '...'` 或 `{bin} brain map expand-fog {map_id} --rev <rev> --fog <fog_id> --json '...'`\n\
    - 读取最新图与 rev：`{bin} brain map get {map_id}`\n\
 4. **权限、自主推进与红线**：\n{guidance}\n仅在确需本人登录、实物操作、用户独占信息或额外授权时才用原生提问，问题以「需要人工」开头。普通技术选择自行处理，先做所有不依赖阻塞项的工作。\n\
    - 本推进图已获派出授权：关联项目目录内的常规检索、读写编辑、构建、测试及连续可执行 `actor=ai` 步骤必须自主一做到底，**不得逐项请示或中途反复询问确认**。{worktree_hint}\
@@ -119,7 +121,7 @@ pub fn build_map_worker_followup_prompt(
         .map(|id| format!("请重点聚焦节点 `{id}`。"))
         .unwrap_or_default();
     format!(
-        "【续跑/补充指令】（推进图 `{}` 当前最新 rev={}）{focus}\n{}\n\n请先核对最新 rev（如有需要可调 `norma brain map get {}`），在授权范围内自主连续推进所有就绪 AI 节点并自行安全处理可恢复问题，不逐项请示；仅在真正受阻、需额外授权或到达人工关卡/全部完成后集中交卷。",
+        "【续跑/补充指令】（推进图 `{}` 当前最新 rev={}）{focus}\n{}\n\n{MAP_GRANULARITY}\n请先核对最新 rev（如有需要可调 `norma brain map get {}`），在授权范围内自主连续推进所有就绪 AI 节点并自行安全处理可恢复问题，不逐项请示；仅在真正受阻、需额外授权或到达人工关卡/全部完成后集中交卷。",
         map.id, map.revision, text, map.id
     )
 }
@@ -171,7 +173,7 @@ mod tests {
     /// 场景：验证 1 步极简图直启判定与 Worker 初始提示词核心约束。
     /// 数据构造：安全 1 步 AI 图、高危 1 步图、含迷雾 1 步图。
     /// 执行过程：分别调用 `is_auto_start_eligible_simple_map` 与 `build_map_worker_initial_prompt`。
-    /// 预期结果：正断言安全 1 步图允许直启且提示词包含 `set-node-status`、`--status running`、`git worktree` 与 `focus_node_id`；负断言高危词与迷雾图不得自动直启。
+    /// 安全图允许直启，高危与迷雾图不直启。首轮和续跑都要把工序留在执行流，防止修图时拆碎成果。
     #[test]
     fn simple_map_auto_start_and_worker_prompt_rules() {
         let safe = make_simple_map("修复文案拼写", NodeActor::Ai, MapNodeCategory::Execution);
@@ -229,6 +231,13 @@ mod tests {
             );
         }
         let followup = build_map_worker_followup_prompt(&safe, "继续推进", Some("n1"));
+        for turn in [&prompt, &followup] {
+            assert!(
+                turn.contains("独立验收") && turn.contains("执行流"),
+                "初始与续跑都要区分独立成果和执行细节"
+            );
+            assert!(!turn.contains("需要新增/调整步骤"), "不能按执行步骤扩图");
+        }
         for required in ["rev=", "自主连续推进", "可恢复问题", "不逐项请示", "`n1`"]
         {
             assert!(

@@ -419,7 +419,7 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
                 .and_then(|w| w.area_id.as_deref())
                 .unwrap_or("多项目/未指定");
             Some(format!(
-                "## 本轮操作意图（ChartMap）\n用户要求为愿望 `{wish_id}`（项目：{area}）拆解推进图。若目标明确请直接调用 `norma brain map create --wish {wish_id}`；若关键边界不清，先用原生提问工具澄清 1–2 个问题。"
+                "## 本轮操作意图（ChartMap）\n用户要求为愿望 `{wish_id}`（项目：{area}）绘制推进图。单一成果且无中间关卡或关键未知时，只画 1 个 AI 成果节点和依赖它的验收终点。目标明确请直接调用 `norma brain map create --wish {wish_id}`；若关键边界不清，先用原生提问工具澄清 1–2 个问题。"
             ))
         }
         MessageIntent::ExpandFog {
@@ -433,7 +433,7 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
                 .find(|m| m.id == *map_id)
                 .map_or(1, |m| m.revision);
             Some(format!(
-                "## 本轮操作意图（ExpandFog）\n用户请求拨开愿望 `{wish_id}` 的地图 `{map_id}`（当前 rev={rev}）中的迷雾节点 `{fog_node_id}`。结合上游已决结论调研/澄清后调用 `norma brain map expand-fog {map_id} --rev {rev} --fog {fog_node_id}`。"
+                "## 本轮操作意图（ExpandFog）\n用户请求拨开愿望 `{wish_id}` 的地图 `{map_id}`（当前 rev={rev}）中的迷雾节点 `{fog_node_id}`。结合上游结论只展开新确定的独立成果、关键问题和人工关卡。无需新增工作时用 `nodes=[]`、`exit_node_ids=[]` 和 `resolution_summary` 直接结案。调用 `norma brain map expand-fog {map_id} --rev {rev} --fog {fog_node_id}`。"
             ))
         }
         MessageIntent::AttachWish { wish_id } => Some(format!(
