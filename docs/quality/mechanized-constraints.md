@@ -83,7 +83,7 @@ bash scripts/test-check-agent-guide-lines.sh
 | | |
 |---|---|
 | Script | [`scripts/check-performance-guardrails.sh`](../../scripts/check-performance-guardrails.sh) |
-| Scope | Canvas mouse/render files, session snapshot save path, and persistence flush ordering |
+| Scope | GPUI render paths, canvas mouse handlers, session snapshots, and persistence flush ordering |
 | Rule | Drag/pan/render/no-op shutdown paths must not perform SQLite work, session directory scans, or unthrottled repaint loops. |
 | Failure signal | `ERROR: performance guardrail violations found.` |
 | Fix | Cache data from hooks/events, write persistence only after explicit dirty state, coalesce pointer repaint notifications, and cull invisible nodes before cloning or rendering card bodies. |
@@ -122,6 +122,21 @@ fn collect_node_sessions(agent_session_ids: &HashMap<NodeId, String>) -> Vec<Nod
     // ...
 }
 ```
+
+### R4.1 · GPUI rendering must not wait for external commands
+
+The performance script runs [the render lint](../../scripts/check-render-blocking.py).
+The pre-commit hook checks the full Git index for this rule, including unchanged callers.
+CI checks the working tree and runs `python3 scripts/test-check-render-blocking.py`.
+
+- The check starts at `render`, `render_*`, `request_layout`, `prepaint` and `paint`
+  in the app and UI crates. It reports the call path to `Command::new`, `thread::sleep`
+  or `backend::detect`. Listeners and GPUI foreground tasks count as foreground code.
+- Start probes on a background executor or a worker thread. Publish the result to
+  the UI once and read the cached snapshot from each card and menu.
+- This source check follows unambiguous names, preferring the same file. It cannot
+  resolve arbitrary Rust types, dynamic dispatch, macro expansion or all aliases.
+  When extending the rule, add a failing example and a valid background example.
 
 ## R5 · Live Video Wallpaper Stays Low-Copy
 

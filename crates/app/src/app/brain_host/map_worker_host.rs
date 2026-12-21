@@ -20,25 +20,23 @@ pub(crate) struct MapWorkerStartArgs {
 }
 
 impl MultisoulApp {
-    /// 检测当前环境已安装的一期强风控 ACP MapWorker 引擎（Claude Code / Codex / Antigravity）。
-    pub(crate) fn detected_map_worker_backends(&self) -> Vec<Backend> {
-        let Some(state_dir) = config::state_dir() else {
-            return Vec::new();
-        };
-        let adapter_dir = state_dir.join("adapters");
-        brain::backend::detect(&adapter_dir, &config::search_dirs())
-            .into_iter()
+    /// 卡片、状态栏与派发共享同一份后台快照，避免每次重绘都启动 CLI 探测。
+    pub(crate) fn installed_map_worker_backends(&self) -> impl Iterator<Item = &Backend> {
+        self.brain
+            .installed_backends()
+            .iter()
             .filter(|b| b.kind.is_map_worker_supported())
-            .collect()
     }
 
-    /// 返回一期支持列表及各引擎是否已安装，供推进决策卡与换引擎菜单渲染。
-    pub(crate) fn map_worker_backend_availability(&self) -> Vec<(BackendKind, bool)> {
-        let found = self.detected_map_worker_backends();
-        PHASE1_MAP_WORKER_BACKENDS
-            .into_iter()
-            .map(|kind| (kind, found.iter().any(|b| b.kind == kind)))
-            .collect()
+    pub(crate) fn map_worker_backend_availability(
+        &self,
+    ) -> [(BackendKind, bool); PHASE1_MAP_WORKER_BACKENDS.len()] {
+        PHASE1_MAP_WORKER_BACKENDS.map(|kind| {
+            (
+                kind,
+                self.installed_map_worker_backends().any(|b| b.kind == kind),
+            )
+        })
     }
 
     /// 解析当前推进图生效的 ACP Worker 配置（优先级：显式覆盖 > 地图已保存配置 > 全局幕僚偏好 > 首个已安装一期后端）。
@@ -50,10 +48,13 @@ impl MultisoulApp {
         effort_override: Option<String>,
         cx: &gpui::App,
     ) -> Result<(Backend, Option<String>, Option<String>), String> {
-        let installed = self.detected_map_worker_backends();
-        if installed.is_empty() {
-            return Err("staff.map_worker.no_acp_backend".to_owned());
+        if self.brain.installed.is_none() {
+            return Err("island.staff_loading".to_owned());
         }
+        let first = self
+            .installed_map_worker_backends()
+            .next()
+            .ok_or_else(|| "staff.map_worker.no_acp_backend".to_owned())?;
         let saved_cfg = self
             .staff
             .ws
@@ -86,11 +87,11 @@ impl MultisoulApp {
             Some(kind) if !kind.is_map_worker_supported() => {
                 return Err("staff.map_worker.backend_unsupported".to_owned());
             }
-            Some(kind) => installed
-                .into_iter()
+            Some(kind) => self
+                .installed_map_worker_backends()
                 .find(|b| b.kind == kind)
                 .ok_or_else(|| "staff.map_worker.backend_not_installed".to_owned())?,
-            None => installed.into_iter().next().expect("non-empty"),
+            None => first,
         };
         let model = model_override.or_else(|| {
             saved_cfg
@@ -104,7 +105,7 @@ impl MultisoulApp {
                 .filter(|c| BackendKind::from_slug(&c.backend) == Some(backend.kind))
                 .and_then(|c| c.effort.clone())
         });
-        Ok((backend, model, effort))
+        Ok((backend.clone(), model, effort))
     }
 
     /// 汇总本张推进图（及未排除节点）关联的全部项目绝对路径，供多项目白名单放行。
@@ -199,9 +200,6 @@ impl MultisoulApp {
             .cloned();
         let projects = self.workspace_projects_summary(cx);
         let project_roots = self.map_project_roots(&ws_id, &saved_map);
-        let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
-        let route_id = format!("map-worker:{ws_id}:{map_id}");
-        let base_env = config::adapter_env("", &ws_id, &route_id);
         let (ui_tx, ui_rx) = async_channel::unbounded::<MapWorkerUiEvent>();
 
         let bg_store = store.clone();
@@ -224,9 +222,8 @@ impl MultisoulApp {
             effort,
             focus_node_id,
             prompt_override,
-            norma_bin,
+            norma_bin: paths.bundled_cli,
             state_dir,
-            base_env,
             store,
             tokens,
             ui_tx,

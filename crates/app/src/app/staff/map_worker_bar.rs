@@ -343,7 +343,10 @@ impl MultisoulApp {
                 div()
                     .text_size(px(11.))
                     .text_color(rgba(theme.destructive))
-                    .child(error_message(err.to_owned())),
+                    .child(
+                        known_error_message(err)
+                            .unwrap_or_else(|| ui::i18n::message("staff.operation_failed", &[])),
+                    ),
             );
         }
         if shared_repo {

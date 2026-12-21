@@ -157,6 +157,11 @@ impl MultisoulApp {
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };
+        if self.brain.installed.is_none() {
+            self.staff.error = Some(ui::i18n::message("island.staff_loading", &[]));
+            cx.notify();
+            return;
+        }
         let agent = if default_agent.trim().is_empty() {
             "claude".to_owned()
         } else {
@@ -257,6 +262,11 @@ impl MultisoulApp {
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };
+        if self.brain.installed.is_none() {
+            self.staff.error = Some(ui::i18n::message("island.staff_loading", &[]));
+            cx.notify();
+            return;
+        }
         let Some(proposal) = self.staff.ws.session_meta.as_mut().and_then(|meta| {
             let p = meta
                 .active_proposals

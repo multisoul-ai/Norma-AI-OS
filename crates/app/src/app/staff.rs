@@ -288,7 +288,14 @@ impl MultisoulApp {
 }
 
 pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
-    let (code, engines) = reason.split_once('\n').unwrap_or((reason.as_str(), ""));
+    known_error_message(&reason).unwrap_or_else(|| {
+        tracing::warn!(%reason, "staff operation failed");
+        ui::i18n::message("staff.operation_failed", &[])
+    })
+}
+
+fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
+    let (code, engines) = reason.split_once('\n').unwrap_or((reason, ""));
     let key = match code {
         "staff.proposal_superseded" => "staff.proposal_superseded",
         "staff.question_invalid" | "incomplete_answers" | "invalid_answer_cardinality" => {
@@ -341,18 +348,15 @@ pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
         "island.staff_loading" => "island.staff_loading",
         "island.staff_disabled" => "island.staff_disabled",
         "island.staff_no_workspace" => "island.staff_no_workspace",
-        _ => {
-            tracing::warn!(%reason, "staff operation failed");
-            "staff.operation_failed"
-        }
+        _ => return None,
     };
     if key == "staff.agent_unavailable" && !engines.is_empty() {
-        return ui::i18n::message(
+        return Some(ui::i18n::message(
             "staff.agent_unavailable_choices",
             &[("engines", engines.to_owned())],
-        );
+        ));
     }
-    ui::i18n::message(key, &[])
+    Some(ui::i18n::message(key, &[]))
 }
 
 #[cfg(test)]

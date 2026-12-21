@@ -70,7 +70,12 @@ impl MultisoulApp {
         BrainSettingsView {
             settings: self.brain.settings.clone().unwrap_or_default(),
             running: self.brain.is_running() || self.brain.overview.running,
-            installed: self.brain.installed.clone(),
+            installed: self
+                .brain
+                .installed_backends()
+                .iter()
+                .map(|b| b.kind)
+                .collect(),
             installing: self.brain.installing,
             install_error: self.brain.install_error.clone(),
             model_lists: self.brain.model_lists.clone(),
@@ -134,8 +139,8 @@ impl MultisoulApp {
                         &[("reason", reason)],
                     ));
                 }
-                app.brain.installed = backends.iter().map(|backend| backend.kind).collect();
-                app.discover_brain_models(backends, cx);
+                app.brain.installed = Some(backends);
+                app.discover_brain_models(cx);
                 cx.notify();
             });
         })

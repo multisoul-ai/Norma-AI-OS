@@ -37,7 +37,7 @@ pub(super) struct WorkerThreadCtx {
 
 pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
     let WorkerThreadCtx {
-        spec,
+        mut spec,
         run_id,
         token,
         inbox_rx,
@@ -46,6 +46,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         queued,
         shared_repo,
     } = ctx;
+    spec.norma_bin = super::config::shell_safe_bin(&spec.state_dir, spec.norma_bin);
     let ws_id = spec.ws_id.clone();
     let map_id = spec.map.id.clone();
     let started_at = now_ms();
@@ -296,12 +297,14 @@ fn open_worker_session(
         .first()
         .cloned()
         .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let route_id = format!("map-worker:{}:{}", spec.ws_id, spec.map.id);
+    let base_env = super::config::adapter_env("", &spec.ws_id, &route_id);
     let options = SessionOptions {
         kind: spec.backend.kind,
         program: spec.backend.program.clone(),
         args: spec.backend.args.clone(),
         cwd,
-        env: map_worker_env(&spec.base_env, token, &spec.ws_id),
+        env: map_worker_env(&base_env, token, &spec.ws_id),
         meta: brain::backend::map_worker_session_meta(
             spec.backend.kind,
             spec.model.as_deref(),

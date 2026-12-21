@@ -79,7 +79,6 @@ pub(super) struct MapWorkerLaunchSpec {
     pub prompt_override: Option<String>,
     pub norma_bin: PathBuf,
     pub state_dir: PathBuf,
-    pub base_env: Vec<(String, String)>,
     pub store: Arc<WorkspaceSessionStore>,
     pub tokens: Tokens,
     pub ui_tx: async_channel::Sender<MapWorkerUiEvent>,
