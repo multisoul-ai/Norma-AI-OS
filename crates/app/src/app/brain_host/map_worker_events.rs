@@ -18,6 +18,9 @@ struct WorkerTurnReport {
 impl MultisoulApp {
     pub(super) fn spawn_map_worker_event_pump(
         &mut self,
+        ws_id: String,
+        map_id: String,
+        run_id: String,
         ui_rx: async_channel::Receiver<MapWorkerUiEvent>,
         cx: &mut Context<Self>,
     ) {
@@ -25,6 +28,9 @@ impl MultisoulApp {
             while let Ok(event) = ui_rx.recv().await {
                 let ok = app
                     .update(cx, |app, cx| {
+                        if !app.worker_event_current(&ws_id, &map_id, &run_id) {
+                            return;
+                        }
                         app.handle_map_worker_ui_event(event, cx);
                         // 同一次 GPUI 更新内的 notify 会合并，保持权限、提问和执行记录的到达顺序。
                         for _ in 1..64 {
@@ -102,6 +108,7 @@ impl MultisoulApp {
                         });
                     cx.notify();
                 } else {
+                    tracing::warn!(%ws_id, map_id = %request.map_id, tool = %request.tool, "map worker permission rejected because workspace is inactive");
                     let _ = reply_tx.send(WorkerPermissionReply { allowed: false });
                 }
             }
@@ -134,6 +141,7 @@ impl MultisoulApp {
                         });
                     cx.notify();
                 } else {
+                    tracing::warn!(%ws_id, map_id = %request.map_id, "map worker question declined because workspace is inactive");
                     let _ = reply_tx.send(WorkerQuestionReply { answers: None });
                 }
             }
@@ -184,6 +192,7 @@ impl MultisoulApp {
             error,
             leftover_running_nodes,
         } = report;
+        let run_id = run.run_id.clone();
         let outcome = if error.is_some() {
             WorkerOutcome::Failed
         } else {
@@ -195,6 +204,9 @@ impl MultisoulApp {
                 "\n注意：Worker 结束时仍有未结算的 running 节点：{}（请核对后补标 done/failed 或续推）。",
                 leftover_running_nodes.join(", ")
             ));
+        }
+        if let Some(reason) = run.pause_reason.as_deref().filter(|s| !s.trim().is_empty()) {
+            report_text.push_str(&format!("\n暂停原因：{reason}"));
         }
         if let Some(err) = error {
             tracing::warn!(%map_id, reason = %err, "map worker turn failed");
@@ -228,7 +240,16 @@ impl MultisoulApp {
                 if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
                     return;
                 }
-                if let Some(map) = refreshed_map {
+                if !app.worker_event_current(&ws_id, &map_id, &run_id) {
+                    return;
+                }
+                if let Some(map) = refreshed_map.filter(|map| {
+                    app.staff
+                        .ws
+                        .maps
+                        .get(&map_id)
+                        .is_none_or(|current| current.revision <= map.revision)
+                }) {
                     app.staff.ws.maps.insert(map.id.clone(), map);
                 }
                 if let Some(rec) = record {

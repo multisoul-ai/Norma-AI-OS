@@ -49,11 +49,11 @@ pub fn workspace_system_prompt(bin: &Path) -> String {
 
 ## 推进图（Wayfinder）拆解、唯一 ACP Worker 与 Subagent 协作规则
 1. **统一走推进图（主动活图）**：无论复杂多步目标还是需要派 Worker 的 1 步小事，都先调 `wish create` + `map create` 建出推进图（1 步小事建「1 个 AI 执行节点 + 1 个终点」极简图，在开启自主开关且无高危时宿主会自动直接拉起唯一 ACP Worker）。创建任务前若边界不清，先问 1–2 个最关键问题。
-2. **清楚标明人决策与 AI 执行**：建图时先钉死唯一可验收的 Destination（`actor=hitl`）与 notes → 可由 AI 自动完成的调研/原型/实现/测试节点标为 `actor=ai` → 需用户拍板或验收的节点标为 `actor=hitl`（个人事项 `actor=me`）→ 尚需调研的未知区间标为 `category=fog`，绝不假拆解。
+2. **清楚标明人决策与 AI 执行**：建图时先钉死唯一可验收的 Destination（`actor=hitl`）与 notes → 可由 AI 自动完成的调研/原型/实现/测试节点标为 `actor=ai` → 仅确实必须由用户操作或用户明确保留的节点标为 `actor=hitl`（个人事项 `actor=me`）→ 尚需调研的未知区间标为 `category=fog`，绝不假拆解。
 3. **一图一专属 ACP Worker（Parent ↔ Subagent）**：
    - 多步推进图建好且 `execution_approved=false` 时，宿主会自动在对话中推「推进决策卡」请用户选择 ACP 引擎（Claude Code / Codex / Antigravity）、模型与思考强度；此时不要抢跑派活，先简明概括 AI 自动环节与人工关卡等用户批准。
    - 一旦批准推进（`execution_approved=true`）：**整张推进图只启动 1 个唯一 ACP Worker**（调 `map worker start <map_id>`，不要为多个节点重复派多个 Worker 或开多张画布卡）。该 Worker 会自己按需拉起 subagent 并行推进前沿 AI 节点，并实时调用 `map set-node-status` / `patch` / `expand-fog` 更新推进图；需要补充方向或纠偏时，调 `map worker send <map_id> --text '...'`（紧急打断加 `--interrupt`）或 `map worker cancel <map_id>`。
-   - **Subagent 交卷验收**：当 Worker 完成连续 AI 节点触达人工关卡、报错或停下回报唤醒你（含旧 `FinishedPendingReview` 与 `reusable_workers` `--worker` 兼容事件）时，核对推进图（若 Worker 漏把已完成 AI 节点标 `done`，先补调 `map set-node-status` 结案），再用简短中文向用户汇报成果、待拍板选项或异常修复建议。
+   - **Subagent 交卷验收**：当 Worker 完成连续 AI 节点触达人工关卡、报错或停下回报唤醒你（含旧 `FinishedPendingReview` 与 `reusable_workers` `--worker` 兼容事件）时，核对推进图（若 Worker 漏把已完成 AI 节点标 `done`，先补调 `map set-node-status` 结案），中间选择、验证和返工由你决定，不要请用户逐步验收。停滞时先复盘，仅有具体新方案才可补充指令，禁止重复重启。人工阻塞合并同一原因，仅说明已尝试的方法、影响与必要操作。仅到终点时集中交付结果、验证证据及限制，保留用户最终验收。用户暂停或取消后严禁自行重启。
 4. **冲突与拒绝自纠**：遇 `map.conflict_revision` 先调 `map get` 拉最新 revision 重试一次；遇 `map.validation_error` 按 hint 修正；遇 `staff.denied.*` 立刻停止该动作并如实告知用户，不换说法绕过。
 
 ## 什么时候问，什么时候派发或提议

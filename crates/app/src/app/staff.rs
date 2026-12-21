@@ -296,7 +296,7 @@ pub(crate) fn error_message(reason: String) -> ui::i18n::LocalizedText {
 }
 
 fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
-    let (code, engines) = reason.split_once('\n').unwrap_or((reason, ""));
+    let (code, detail) = reason.split_once('\n').unwrap_or((reason, ""));
     let key = match code {
         "staff.proposal_superseded" => "staff.proposal_superseded",
         "staff.question_invalid" | "incomplete_answers" | "invalid_answer_cardinality" => {
@@ -349,15 +349,30 @@ fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedText> {
         "island.staff_loading" => "island.staff_loading",
         "island.staff_disabled" => "island.staff_disabled",
         "island.staff_no_workspace" => "island.staff_no_workspace",
+        "staff.map_worker.interrupted_on_restart" => "staff.map_worker.interrupted_on_restart",
+        "staff.map_worker.pause_hitl" => "staff.map_worker.pause_hitl",
+        "staff.map_worker.pause_user" => "staff.map_worker.pause_user",
+        "staff.map_worker.pause_stalled_no_progress" => {
+            "staff.map_worker.pause_stalled_no_progress"
+        }
+        "staff.map_worker.pause_review" => "staff.map_worker.pause_review",
+        "staff.map_worker.map_load_failed" => "staff.map_worker.map_load_failed",
+        "staff.map_worker.pause_unapproved" => "staff.map_worker.pause_unapproved",
+        "staff.map_worker.pause_node_failed" => "staff.map_worker.pause_node_failed",
+        "staff.map_worker.remote_cancelled" => "staff.map_worker.remote_cancelled",
         _ => return None,
     };
-    if key == "staff.agent_unavailable" && !engines.is_empty() {
+    if key == "staff.agent_unavailable" && !detail.is_empty() {
         return Some(ui::i18n::message(
             "staff.agent_unavailable_choices",
-            &[("engines", engines.to_owned())],
+            &[("engines", detail.to_owned())],
         ));
     }
-    Some(ui::i18n::message(key, &[]))
+    let msg = ui::i18n::message(key, &[]);
+    if !detail.is_empty() {
+        return Some(format!("{msg}\n{detail}").into());
+    }
+    Some(msg)
 }
 
 #[cfg(test)]

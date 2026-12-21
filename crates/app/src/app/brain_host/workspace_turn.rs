@@ -25,6 +25,7 @@ impl MultisoulApp {
         area_id: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        self.apply_worker_restriction(&text, intent.as_ref(), area_id.as_deref(), cx);
         self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
     }
 

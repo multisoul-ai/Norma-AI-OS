@@ -5,12 +5,24 @@ use serde::{Deserialize, Serialize};
 /// 推进图选定的唯一 ACP Worker 配置（随 `KnowledgeMap` 静态落盘，不因高频运行态变动而改 revision）。
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct MapWorkerConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant: Option<MapWorkerGrant>,
     /// 一期支持 `claude`、`codex`、`antigravity`。
     pub backend: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+}
+
+/// 由宿主在用户确认目标时冻结，不从可变节点、Worker 报告或幕僚补充指令派生。
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MapWorkerGrant {
+    pub confirmed_goal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    pub project_roots: Vec<std::path::PathBuf>,
+    pub confirmed_at_ms: i64,
 }
 
 /// 推进图唯一 ACP Worker 的生命周期状态。
@@ -57,6 +69,10 @@ pub struct MapWorkerRun {
     pub last_summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_reason: Option<String>,
+    #[serde(default)]
+    pub no_progress_continues: u32,
     #[serde(default)]
     pub queued_messages: usize,
 }

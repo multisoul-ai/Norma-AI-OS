@@ -1,21 +1,27 @@
 //! 推进图唯一 ACP Worker 的专用后台线程循环：
 //! 持有保活 `AcpSession`，消费信箱队列、处理显式打断、落盘 `.worker.json`/`.trace.jsonl` 与 10 分钟闲置退出。
 
+#[path = "map_worker_settle.rs"]
+mod settle;
+
 use super::map_worker_runtime::{
     remove_if_matching, MapWorkerLaunchSpec, MapWorkerUiEvent, WorkerCommand,
 };
 use brain::acp::client::{AcpError, AcpSession, SessionOptions};
 use brain::acp::trace::{TraceItem, TraceKind};
 use brain::acp::worker_hosts::{PermissionHost, WorkerPermissionPolicy, WorkspaceQuestionHost};
+use brain::acp::worker_scope::WorkerScope;
+use brain::lane::map_worker_continuation::ERROR_MAP_LOAD;
+use brain::lane::map_worker_continuation::{
+    ContinuationTracker, MapProgressSnapshot, TurnOutcomeKind, PAUSE_REASON_USER,
+};
 use brain::lane::map_worker_prompt::{
     build_map_worker_followup_prompt, build_map_worker_initial_prompt, MapWorkerPromptInput,
 };
 use brain::session_store::now_ms;
 use brain::staff::gate::map_worker_env;
-use norma::protocol::{
-    KnowledgeMap, MapNodeCategory, MapWorkerRun, MapWorkerStatus, MapWorkerTraceEntry,
-    MapWorkerTraceKind, NodeStatus,
-};
+use norma::protocol::{MapWorkerRun, MapWorkerStatus, MapWorkerTraceEntry, MapWorkerTraceKind};
+use settle::{settle_turn, truncate_summary};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -68,214 +74,204 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         last_activity_ms: started_at,
         last_summary: None,
         last_error: None,
+        pause_reason: None,
+        no_progress_continues: spec
+            .store
+            .load_worker_run(&ws_id, &map_id)
+            .ok()
+            .flatten()
+            .map_or(0, |r| r.no_progress_continues),
         queued_messages: 0,
     };
-    persist_and_emit_run(&spec, &run);
-
     let mut session: Option<AcpSession> = None;
-    let mut next_prompt = Some((
-        build_map_worker_initial_prompt(&MapWorkerPromptInput {
-            map: &spec.map,
-            wish: spec.wish.as_ref(),
-            projects: &spec.projects,
-            norma_bin: &spec.norma_bin,
-            focus_node_id: spec.focus_node_id.as_deref(),
-            extra_instruction: spec.prompt_override.as_deref(),
-            shared_repo_warning: shared_repo,
-        }),
+    let mut continuation = ContinuationTracker {
+        no_progress_continues: run.no_progress_continues,
+        ..Default::default()
+    };
+    let mut next = Some((
+        spec.prompt_override.clone().unwrap_or_default(),
         spec.focus_node_id.clone(),
     ));
-
+    let mut first = true;
     loop {
-        if shutdown.load(Ordering::Relaxed) {
+        if shutdown.load(Ordering::Acquire) {
             break;
         }
-        let Some((prompt_text, focus_node)) = next_prompt.take() else {
+        let incoming = if next.is_some() {
+            inbox_rx.try_recv().ok()
+        } else {
             match inbox_rx.recv_timeout(WORKER_IDLE_TIMEOUT) {
-                Ok(WorkerCommand::Prompt {
-                    text,
-                    focus_node_id,
-                    ..
-                }) => {
-                    let rem = queued.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
-                    run.queued_messages = rem;
-                    let latest_map = spec
-                        .store
-                        .load_map(&ws_id, &map_id)
-                        .ok()
-                        .flatten()
-                        .unwrap_or_else(|| spec.map.clone());
-                    let body = if session.is_some() {
-                        build_map_worker_followup_prompt(
-                            &latest_map,
-                            &text,
-                            focus_node_id.as_deref(),
-                        )
-                    } else {
-                        build_map_worker_initial_prompt(&MapWorkerPromptInput {
-                            map: &latest_map,
-                            wish: spec.wish.as_ref(),
-                            projects: &spec.projects,
-                            norma_bin: &spec.norma_bin,
-                            focus_node_id: focus_node_id.as_deref(),
-                            extra_instruction: Some(&text),
-                            shared_repo_warning: shared_repo,
-                        })
-                    };
-                    next_prompt = Some((body, focus_node_id));
-                    continue;
-                }
-                Ok(WorkerCommand::Shutdown)
-                | Err(RecvTimeoutError::Timeout)
-                | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(cmd) => Some(cmd),
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
             }
         };
-
-        turn_cancel.store(false, Ordering::Relaxed);
+        let tail = super::map_worker_runtime::drain_commands(&inbox_rx, &turn_cancel);
+        // 暂停是信箱中的屏障，丢弃此前排队的指令；后续显式指令保留顺序。
+        let mut messages = Vec::new();
+        let mut paused = false;
+        let mut focus = None;
+        for command in incoming.into_iter().chain(tail) {
+            match command {
+                WorkerCommand::Shutdown => break,
+                WorkerCommand::Pause => {
+                    paused = true;
+                    messages.clear();
+                    focus = None;
+                }
+                WorkerCommand::Prompt {
+                    text,
+                    focus_node_id,
+                } => {
+                    queued.fetch_sub(1, Ordering::Relaxed);
+                    paused = false;
+                    messages.push(text);
+                    if focus_node_id.is_some() {
+                        focus = focus_node_id;
+                    }
+                }
+            }
+        }
+        if shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        run.queued_messages = queued.load(Ordering::Relaxed);
+        if paused {
+            next = None;
+            run.status = MapWorkerStatus::PausedHitl;
+            run.pause_reason = Some(PAUSE_REASON_USER.into());
+            persist_and_emit_run(&spec, &run);
+            continue;
+        }
+        if !messages.is_empty() {
+            if first {
+                if let Some((original, _)) = next.take() {
+                    messages.insert(0, original);
+                }
+            }
+            next = Some((messages.join("\n"), focus));
+        }
+        let Some((text, focus)) = next.take() else {
+            continue;
+        };
+        if shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        if first && spec.project_roots.len() == 1 {
+            let bound = WorkerScope::for_map(&spec.map).bind(&spec.project_roots[0]);
+            if let Some(grant) = spec
+                .map
+                .worker_config
+                .as_mut()
+                .and_then(|cfg| cfg.grant.as_mut())
+            {
+                if grant.repository.is_none() {
+                    grant.repository = bound.repository;
+                }
+            }
+        }
+        let current = if first {
+            spec.store.install_worker_config(&ws_id, &spec.map)
+        } else {
+            spec.store.load_active_map(&ws_id, &map_id)
+        };
+        let Ok(map) = current else {
+            fail_turn(&spec, &mut run, ERROR_MAP_LOAD.into());
+            break;
+        };
+        if first {
+            spec.map = map.clone();
+        }
+        first = false;
+        if !map.execution_approved || map.worker_config != spec.map.worker_config {
+            run.status = MapWorkerStatus::PausedHitl;
+            run.pause_reason =
+                Some(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
+            persist_and_emit_run(&spec, &run);
+            break;
+        }
+        if map
+            .nodes
+            .iter()
+            .any(|n| n.id == map.destination_id && n.status == norma::protocol::NodeStatus::Done)
+        {
+            run.status = MapWorkerStatus::Completed;
+            run.pause_reason = None;
+            persist_and_emit_run(&spec, &run);
+            break;
+        }
+        let before = MapProgressSnapshot::from_map(&map);
+        let prompt = if session.is_some() {
+            build_map_worker_followup_prompt(&map, &text, focus.as_deref())
+        } else {
+            build_map_worker_initial_prompt(&MapWorkerPromptInput {
+                map: &map,
+                wish: spec.wish.as_ref(),
+                projects: &spec.projects,
+                norma_bin: &spec.norma_bin,
+                focus_node_id: focus.as_deref(),
+                extra_instruction: Some(&text),
+                shared_repo_warning: shared_repo,
+            })
+        };
         run.status = MapWorkerStatus::Running;
-        run.active_focus_node_id = focus_node;
+        run.active_focus_node_id = focus;
         run.last_error = None;
+        run.pause_reason = None;
         run.last_activity_ms = now_ms();
         persist_and_emit_run(&spec, &run);
-
         if session.is_none() {
             match open_worker_session(&spec, &token, &turn_cancel) {
-                Ok(opened) => {
-                    session = Some(opened);
-                    emit_trace(
-                        &spec,
-                        &mut trace_seq,
-                        MapWorkerTraceKind::System,
-                        format!("ACP Worker 已启动（{}）", spec.backend.kind.label()),
-                        spec.model.clone().unwrap_or_default(),
-                        None,
-                    );
-                }
+                Ok(opened) => session = Some(opened),
+                Err(_) if shutdown.load(Ordering::Acquire) => break,
+                Err(_) if turn_cancel.load(Ordering::Acquire) => continue,
                 Err(err) => {
-                    let msg = err.to_string();
-                    run.status = MapWorkerStatus::Failed;
-                    run.last_error = Some(msg.clone());
-                    run.last_activity_ms = now_ms();
-                    persist_and_emit_run(&spec, &run);
-                    emit_trace(
-                        &spec,
-                        &mut trace_seq,
-                        MapWorkerTraceKind::System,
-                        "ACP Worker 启动失败".into(),
-                        msg.clone(),
-                        Some("failed".into()),
-                    );
-                    let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
-                        ws_id: ws_id.clone(),
-                        map_id: map_id.clone(),
-                        run: run.clone(),
-                        summary: String::new(),
-                        error: Some(msg),
-                        leftover_running_nodes: Vec::new(),
-                    });
+                    fail_turn(&spec, &mut run, err.to_string());
                     break;
                 }
             }
         }
-
-        let live = session.as_mut().expect("session initialized");
+        let live = session.as_mut().expect("opened above");
         let outcome = live.prompt_observed(
-            &prompt_text,
+            &prompt,
             &[],
             &turn_cancel,
             None,
-            &mut |item| {
-                record_acp_trace(&spec, &mut trace_seq, &item);
-            },
+            &mut |item| record_acp_trace(&spec, &mut trace_seq, &item),
             &mut |_| {},
         );
-
-        let preempted =
-            drain_interrupt_command(&inbox_rx, &queued, &spec, &ws_id, &map_id, &mut run);
-        match outcome {
-            Ok(reply) => {
-                if let Some(next) = preempted {
-                    next_prompt = Some(next);
-                    continue;
-                }
-                if shutdown.load(Ordering::Relaxed) {
-                    break;
-                }
-                let latest_map = spec
-                    .store
-                    .load_map(&ws_id, &map_id)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| spec.map.clone());
-                let leftover = running_node_ids(&latest_map);
-                run.status = classify_settled_status(&latest_map);
-                run.last_summary = Some(truncate_summary(&reply));
-                run.last_activity_ms = now_ms();
-                persist_and_emit_run(&spec, &run);
-                let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
-                    ws_id: ws_id.clone(),
-                    map_id: map_id.clone(),
-                    run: run.clone(),
-                    summary: reply,
-                    error: None,
-                    leftover_running_nodes: leftover,
-                });
-            }
-            Err(AcpError::Cancelled) => {
-                if shutdown.load(Ordering::Relaxed) {
-                    break;
-                }
-                if let Some(next) = preempted {
-                    next_prompt = Some(next);
-                    continue;
-                }
-                let latest_map = spec
-                    .store
-                    .load_map(&ws_id, &map_id)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| spec.map.clone());
-                let leftover = running_node_ids(&latest_map);
-                run.status = MapWorkerStatus::PausedHitl;
-                run.last_activity_ms = now_ms();
-                persist_and_emit_run(&spec, &run);
-                let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
-                    ws_id: ws_id.clone(),
-                    map_id: map_id.clone(),
-                    run: run.clone(),
-                    summary: "用户已暂停本轮执行".into(),
-                    error: None,
-                    leftover_running_nodes: leftover,
-                });
-            }
-            Err(err) => {
-                if matches!(err, AcpError::Closed | AcpError::Timeout) {
-                    session = None;
-                }
-                let msg = err.to_string();
-                let latest_map = spec
-                    .store
-                    .load_map(&ws_id, &map_id)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| spec.map.clone());
-                let leftover = running_node_ids(&latest_map);
-                run.status = MapWorkerStatus::Failed;
-                run.last_error = Some(msg.clone());
-                run.last_activity_ms = now_ms();
-                persist_and_emit_run(&spec, &run);
-                let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
-                    ws_id: ws_id.clone(),
-                    map_id: map_id.clone(),
-                    run: run.clone(),
-                    summary: String::new(),
-                    error: Some(msg),
-                    leftover_running_nodes: leftover,
-                });
-            }
+        if shutdown.load(Ordering::Acquire) {
+            break;
         }
+        if matches!(outcome, Err(AcpError::Closed | AcpError::Timeout)) {
+            session = None;
+        }
+        if turn_cancel.load(Ordering::Acquire) || queued.load(Ordering::Acquire) > 0 {
+            continue;
+        }
+        let (kind, reply) = match outcome {
+            Ok(text) => (TurnOutcomeKind::Completed, text),
+            Err(
+                AcpError::Cancelled | AcpError::Transient(_) | AcpError::Closed | AcpError::Timeout,
+            ) => (TurnOutcomeKind::RemoteCancelled, String::new()),
+            Err(err) => {
+                fail_turn(&spec, &mut run, err.to_string());
+                continue;
+            }
+        };
+        let Ok(latest) = spec.store.load_active_map(&ws_id, &map_id) else {
+            fail_turn(&spec, &mut run, ERROR_MAP_LOAD.into());
+            break;
+        };
+        let outcome = continuation.decide_after_turn(&before, &latest, kind, &reply);
+        run.no_progress_continues = continuation.no_progress_continues;
+        if shutdown.load(Ordering::Acquire)
+            || turn_cancel.load(Ordering::Acquire)
+            || queued.load(Ordering::Acquire) > 0
+        {
+            continue;
+        }
+        next = settle_turn(&spec, &mut trace_seq, &mut run, &latest, outcome, &reply);
     }
-
     if let Some(mut live) = session {
         live.terminate();
     }
@@ -321,26 +317,35 @@ fn open_worker_session(
         staff_sandbox: None,
         deny_all_permissions: false,
     };
+    let scope = WorkerScope::for_map(&spec.map);
     let policy = WorkerPermissionPolicy {
+        scope,
         norma_bin: spec.norma_bin.clone(),
         project_roots: spec.project_roots.clone(),
         brain_state_root: Some(spec.state_dir.clone()),
     };
     let mut session = AcpSession::start_map_worker_cancellable(&options, policy, cancel)?;
+    let store = spec.store.clone();
+    let (ws, map) = (spec.ws_id.clone(), spec.map.id.clone());
     let perm_tx = spec.ui_tx.clone();
     let perm_ws = spec.ws_id.clone();
-    session.set_permission_host(Some(PermissionHost::new(
-        spec.map.id.clone(),
-        Arc::new(move |request| {
-            let (reply_tx, reply_rx) = mpsc::channel();
-            let _ = perm_tx.try_send(MapWorkerUiEvent::PermissionRequested {
-                ws_id: perm_ws.clone(),
-                request,
-                reply_tx,
-            });
-            reply_rx
-        }),
-    )));
+    session.set_permission_host(Some(
+        PermissionHost::new(
+            spec.map.id.clone(),
+            Arc::new(move |request| {
+                let (reply_tx, reply_rx) = mpsc::channel();
+                let _ = perm_tx.try_send(MapWorkerUiEvent::PermissionRequested {
+                    ws_id: perm_ws.clone(),
+                    request,
+                    reply_tx,
+                });
+                reply_rx
+            }),
+        )
+        .with_reservation(Arc::new(move |key| {
+            store.claim_worker_effect(&ws, &map, key).unwrap_or(false)
+        })),
+    ));
     let q_tx = spec.ui_tx.clone();
     let q_ws = spec.ws_id.clone();
     session.set_workspace_question_host(Some(WorkspaceQuestionHost::new(
@@ -358,43 +363,28 @@ fn open_worker_session(
     Ok(session)
 }
 
-fn drain_interrupt_command(
-    inbox_rx: &Receiver<WorkerCommand>,
-    queued: &AtomicUsize,
-    spec: &MapWorkerLaunchSpec,
-    ws_id: &str,
-    map_id: &str,
-    run: &mut MapWorkerRun,
-) -> Option<(String, Option<String>)> {
-    let mut latest = None;
-    while let Ok(cmd) = inbox_rx.try_recv() {
-        match cmd {
-            WorkerCommand::Prompt {
-                text,
-                focus_node_id,
-                ..
-            } => {
-                let rem = queued.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
-                run.queued_messages = rem;
-                latest = Some((text, focus_node_id));
-            }
-            WorkerCommand::Shutdown => return None,
-        }
-    }
-    let (text, focus) = latest?;
-    let map = spec
-        .store
-        .load_map(ws_id, map_id)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| spec.map.clone());
-    Some((
-        build_map_worker_followup_prompt(&map, &text, focus.as_deref()),
-        focus,
-    ))
+fn fail_turn(spec: &MapWorkerLaunchSpec, run: &mut MapWorkerRun, error: String) {
+    run.status = MapWorkerStatus::Failed;
+    run.pause_reason = None;
+    run.last_error = Some(error.clone());
+    run.last_activity_ms = now_ms();
+    persist_and_emit_run(spec, run);
+    let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
+        ws_id: spec.ws_id.clone(),
+        map_id: spec.map.id.clone(),
+        run: run.clone(),
+        summary: String::new(),
+        error: Some(error),
+        leftover_running_nodes: Vec::new(),
+    });
 }
 
 fn persist_and_emit_run(spec: &MapWorkerLaunchSpec, run: &MapWorkerRun) {
+    if super::map_worker_runtime::active_run_id(&spec.ws_id, &spec.map.id).as_deref()
+        != Some(&run.run_id)
+    {
+        return;
+    }
     let _ = spec.store.save_worker_run(&spec.ws_id, run);
     let _ = spec.ui_tx.try_send(MapWorkerUiEvent::RunUpdated {
         ws_id: spec.ws_id.clone(),
@@ -451,35 +441,4 @@ fn record_acp_trace(spec: &MapWorkerLaunchSpec, seq: &mut u64, item: &TraceItem)
         truncate_summary(&item.text),
         status,
     );
-}
-
-fn running_node_ids(map: &KnowledgeMap) -> Vec<String> {
-    map.nodes
-        .iter()
-        .filter(|n| n.status == NodeStatus::Running)
-        .map(|n| n.id.clone())
-        .collect()
-}
-
-fn classify_settled_status(map: &KnowledgeMap) -> MapWorkerStatus {
-    let dest_done = map
-        .nodes
-        .iter()
-        .any(|n| n.category == MapNodeCategory::Destination && n.status == NodeStatus::Done);
-    if dest_done {
-        MapWorkerStatus::Completed
-    } else {
-        MapWorkerStatus::PausedHitl
-    }
-}
-
-fn truncate_summary(text: &str) -> String {
-    let trimmed = text.trim();
-    if trimmed.chars().count() <= 360 {
-        trimmed.to_owned()
-    } else {
-        let mut s: String = trimmed.chars().take(360).collect();
-        s.push('…');
-        s
-    }
 }

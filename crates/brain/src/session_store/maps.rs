@@ -96,6 +96,64 @@ impl WorkspaceSessionStore {
         Ok(out)
     }
 
+    /// 只更新派发配置，避免启动时把 UI 的旧图覆盖到刚完成的节点上。
+    pub fn install_worker_config(
+        &self,
+        ws: &str,
+        requested: &KnowledgeMap,
+    ) -> Result<KnowledgeMap, MapError> {
+        let lock = self.lock_workspace(ws);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut current = self.require_active_map_unlocked(ws, &requested.id)?;
+        if current.destination_summary != requested.destination_summary
+            || current.wish_id != requested.wish_id
+        {
+            return Err(MapError::new(
+                "map.conflict_revision",
+                "Goal changed",
+                "Reload map",
+            ));
+        }
+        current.execution_approved = requested.execution_approved;
+        let pinned = current
+            .worker_config
+            .as_ref()
+            .and_then(|cfg| cfg.grant.clone());
+        let next = requested
+            .worker_config
+            .as_ref()
+            .and_then(|cfg| cfg.grant.as_ref());
+        if pinned.as_ref().is_some_and(|old| {
+            next.is_none_or(|g| {
+                g.confirmed_at_ms < old.confirmed_at_ms
+                    || (g.confirmed_at_ms == old.confirmed_at_ms
+                        && (g.confirmed_goal != old.confirmed_goal
+                            || g.project_roots != old.project_roots))
+            })
+        }) {
+            return Err(MapError::new(
+                "map.conflict_revision",
+                "Authorization changed",
+                "Reload map",
+            ));
+        }
+        current.worker_config = requested.worker_config.clone();
+        if let Some(grant) = current
+            .worker_config
+            .as_mut()
+            .and_then(|cfg| cfg.grant.as_mut())
+        {
+            if let Some(old) = pinned.filter(|p| p.confirmed_at_ms == grant.confirmed_at_ms) {
+                *grant = old;
+            }
+        }
+        current.default_agent = requested.default_agent.clone();
+        current.updated_at_ms = now_ms();
+        self.save_map(ws, &current)
+            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+        Ok(current)
+    }
+
     pub fn save_map(&self, desktop_workspace_id: &str, map: &KnowledgeMap) -> io::Result<()> {
         let path = self.map_path(desktop_workspace_id, &map.id)?;
         let bytes = serde_json::to_vec_pretty(map)
@@ -322,6 +380,21 @@ impl WorkspaceSessionStore {
         let receipt = update(&mut map)?;
         self.save_map(desktop_workspace_id, &map)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+        if map
+            .nodes
+            .iter()
+            .any(|n| n.id == map.destination_id && n.status == norma::protocol::NodeStatus::Done)
+        {
+            if let Ok(Some(mut run)) = self.load_worker_run(desktop_workspace_id, &map.id) {
+                run.status = norma::protocol::MapWorkerStatus::Completed;
+                run.pause_reason = None;
+                run.last_error = None;
+                run.queued_messages = 0;
+                run.last_activity_ms = now_ms();
+                self.save_worker_run(desktop_workspace_id, &run)
+                    .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+            }
+        }
         Ok((map, receipt))
     }
 }

@@ -195,6 +195,8 @@ pub(crate) struct WorkspaceStaffState {
     /// 推进决策卡或顶部换引擎菜单暂选的思考强度（key 为 `map_id`）。
     pub approval_effort_draft: HashMap<String, Option<String>>,
     /// 每张推进图独立落盘的唯一 ACP Worker 运行态缓存（来自 `.worker.json` 与实时事件）。
+    pub user_paused_workers: std::collections::BTreeSet<String>,
+    pub worker_event_runs: BTreeMap<String, String>,
     pub map_worker_runs: BTreeMap<String, norma::protocol::MapWorkerRun>,
     /// 每张推进图独立落盘的轻量 ACP 执行轨迹缓存（来自 `.trace.jsonl` 与实时事件）。
     pub(super) trace_view: Option<Entity<super::trace_list::TraceList>>,
@@ -291,6 +293,8 @@ impl Default for WorkspaceStaffState {
             approval_agent_draft: HashMap::new(),
             approval_model_draft: HashMap::new(),
             approval_effort_draft: HashMap::new(),
+            user_paused_workers: Default::default(),
+            worker_event_runs: Default::default(),
             map_worker_runs: BTreeMap::new(),
             trace_view: None,
             map_worker_traces: BTreeMap::new(),

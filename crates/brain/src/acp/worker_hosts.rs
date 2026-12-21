@@ -31,7 +31,10 @@ pub struct WorkerPermissionReply {
 pub type PermissionBroker =
     Arc<dyn Fn(WorkerPermissionRequest) -> Receiver<WorkerPermissionReply> + Send + Sync>;
 
+type Reservation = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 struct PendingPermission {
+    fingerprint: String,
     rpc_id: Value,
     allow_option: Option<String>,
     reject_option: Option<String>,
@@ -44,6 +47,9 @@ pub struct PermissionHost {
     map_id: String,
     broker: PermissionBroker,
     pending: Vec<PendingPermission>,
+    rejected: std::collections::BTreeSet<String>,
+    claimed: std::collections::BTreeSet<String>,
+    reserve: Option<Reservation>,
 }
 
 impl PermissionHost {
@@ -52,7 +58,19 @@ impl PermissionHost {
             map_id: map_id.into(),
             broker,
             pending: Vec::new(),
+            rejected: Default::default(),
+            claimed: Default::default(),
+            reserve: None,
         }
+    }
+
+    pub fn with_reservation(mut self, reserve: Reservation) -> Self {
+        self.reserve = Some(reserve);
+        self
+    }
+
+    pub(super) fn claim(&mut self, key: &str) -> bool {
+        self.claimed.insert(key.to_owned()) && self.reserve.as_ref().is_none_or(|save| save(key))
     }
 
     pub(crate) fn open(
@@ -62,24 +80,50 @@ impl PermissionHost {
         tool: &str,
         summary: &str,
         reason: &str,
-    ) {
+    ) -> bool {
+        use sha2::{Digest, Sha256};
+        let fingerprint = format!(
+            "{:x}",
+            Sha256::digest(super::worker_policy::denied_request_key(
+                &params["toolCall"]["rawInput"],
+                &params["toolCall"]["locations"]
+            ))
+        );
+        if self.rejected.contains(&fingerprint)
+            || self.pending.iter().any(|p| p.fingerprint == fingerprint)
+            || pick_option_id(params, &["allow_once"]).is_none()
+        {
+            return false;
+        }
         let req_id = format!("perm-{}", uuid::Uuid::new_v4().simple());
         let rx = (self.broker)(WorkerPermissionRequest {
             request_id: req_id,
             map_id: self.map_id.clone(),
             tool: tool.to_owned(),
             summary: summary.to_owned(),
-            reason: reason.to_owned(),
+            reason: if reason.contains("无法解析") || reason.contains("工作目录不明确") {
+                "staff.map_worker.command_review"
+            } else if reason.contains("路径")
+                || reason.contains("白名单")
+                || reason.contains("目录外")
+            {
+                "staff.map_worker.path_review"
+            } else {
+                "staff.map_worker.scope_review"
+            }
+            .to_owned(),
         });
-        let allow_option = pick_option_id(params, &["allow_once", "allow_always"]);
-        let reject_option = pick_option_id(params, &["reject_once", "reject_always"]);
+        let allow_option = pick_option_id(params, &["allow_once"]);
+        let reject_option = pick_option_id(params, &["reject_once"]);
         self.pending.push(PendingPermission {
+            fingerprint,
             rpc_id: rpc_id.clone(),
             allow_option,
             reject_option,
             rx,
             deadline: Instant::now() + HOST_WAIT_TIMEOUT,
         });
+        true
     }
 
     pub(crate) fn waiting(&self) -> bool {
@@ -104,6 +148,9 @@ impl PermissionHost {
                 continue;
             };
             let item = self.pending.remove(idx);
+            if !allowed && !expire {
+                self.rejected.insert(item.fingerprint);
+            }
             let outcome = if allowed {
                 match item.allow_option {
                     Some(opt) => json!({"outcome": "selected", "optionId": opt}),
@@ -164,11 +211,18 @@ impl WorkspaceQuestionHost {
             return false;
         };
         let question_id = format!("wq-{}", uuid::Uuid::new_v4().simple());
-        let rx = (self.broker)(WorkerQuestionRequest {
-            question_id,
-            map_id: self.map_id.clone(),
-            items: items.clone(),
-        });
+        // 技术选择退回 Worker，不弹出用户表单，也不冒充用户代答。
+        let rx = if items.iter().any(|item| requires_human(&item.prompt)) {
+            (self.broker)(WorkerQuestionRequest {
+                question_id,
+                map_id: self.map_id.clone(),
+                items: items.clone(),
+            })
+        } else {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = tx.send(WorkerQuestionReply { answers: None });
+            rx
+        };
         self.pending.push(PendingWorkspaceQuestion {
             rpc_id: rpc_id.clone(),
             items,
@@ -247,4 +301,22 @@ fn pick_option_id(params: &Value, kinds: &[&str]) -> Option<String> {
                 .flatten()
         })
     })
+}
+
+fn requires_human(prompt: &str) -> bool {
+    let prompt = prompt.to_ascii_lowercase();
+    [
+        "需要人工",
+        "必须由你",
+        "手动登录",
+        "需要你登录",
+        "本人操作",
+        "额外授权",
+        "用户独占",
+        "human required",
+        "manual sign-in",
+        "additional authorization",
+    ]
+    .iter()
+    .any(|word| prompt.contains(word))
 }

@@ -58,7 +58,7 @@ impl MultisoulApp {
         let Some(map_id) = self.staff.ws.focused_map().map(|m| m.id.clone()) else {
             return;
         };
-        if let Err(err) = self.send_map_worker_instruction(map_id, text, interrupt, None, cx) {
+        if let Err(err) = self.user_send_worker_instruction(map_id, text, interrupt, cx) {
             self.staff.error = Some(error_message(err));
         }
         input.update(cx, |state, cx| state.set_value("", window, cx));
@@ -334,10 +334,22 @@ impl MultisoulApp {
                                     })),
                             )
                             .child(engine_btn)
-                            .child(run_ctrl_btn),
+                            .when(status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn)),
                     ),
             );
 
+        if status == MapWorkerStatus::PausedHitl {
+            if let Some(reason) = run.as_ref().and_then(|r| r.pause_reason.as_deref()) {
+                wrap = wrap.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgba(theme.accent_warm))
+                        .child(known_error_message(reason).unwrap_or_else(|| {
+                            ui::i18n::message("staff.map_worker.pause_hitl", &[])
+                        })),
+                );
+            }
+        }
         if let Some(err) = run.as_ref().and_then(|r| r.last_error.as_deref()) {
             wrap = wrap.child(
                 div()

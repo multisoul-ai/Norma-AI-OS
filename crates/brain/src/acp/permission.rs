@@ -45,16 +45,28 @@ pub(super) fn answer(
     }
     let call = &params["toolCall"];
     let raw = &call["rawInput"];
-    let wanted = raw["command"]
+    let argv = raw["command"]
+        .as_array()
+        .map(|v| Value::Array(v.clone()).to_string());
+    let wanted = raw
         .as_str()
+        .or_else(|| raw["normaShellCommand"].as_str())
+        .or_else(|| raw["command"].as_str())
+        .or_else(|| raw["command"]["normaShellCommand"].as_str())
+        .or(argv.as_deref())
         .or_else(|| raw["CommandLine"].as_str())
         .or_else(|| raw["file_path"].as_str())
+        .or_else(|| raw["filePath"].as_str())
         .or_else(|| raw["path"].as_str())
         .or_else(|| raw["Path"].as_str())
         .or_else(|| raw["TargetFile"].as_str())
         .or_else(|| raw["AbsolutePath"].as_str())
         .or_else(|| raw["SearchPath"].as_str())
+        .or_else(|| raw["SearchDirectory"].as_str())
         .or_else(|| raw["DirectoryPath"].as_str())
+        .or_else(|| raw["dir"].as_str())
+        .or_else(|| raw["directory"].as_str())
+        .or_else(|| raw["root"].as_str())
         .unwrap_or_default();
     let tool = call["name"]
         .as_str()
@@ -62,23 +74,30 @@ pub(super) fn answer(
         .unwrap_or("tool");
     let tool_kind = call["kind"].as_str().unwrap_or_default();
     if let Some(worker_policy) = worker {
-        match worker_policy.evaluate(tool, tool_kind, raw, &call["locations"], cwd) {
-            WorkerPermissionDecision::AutoAllow => {
-                let approval = pick_kind(params, &["allow_once", "allow_always"]);
+        let decision = worker_policy.evaluate(tool, tool_kind, raw, &call["locations"], cwd);
+        match decision {
+            WorkerPermissionDecision::AutoAllow | WorkerPermissionDecision::AllowOnce { .. } => {
+                let approval = pick_kind(params, &["allow_once"]).filter(|_| match &decision {
+                    WorkerPermissionDecision::AllowOnce { key } => {
+                        permission_host.is_some_and(|host| host.claim(key))
+                    }
+                    _ => true,
+                });
+                let title = if approval.is_some() {
+                    "staff.map_worker.allowed"
+                } else {
+                    "staff.map_worker.once_only"
+                };
                 let outcome = match approval {
                     Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
                     None => json!({"outcome": "cancelled"}),
                 };
-                let mut item = TraceItem::new(
-                    TraceKind::Permission,
-                    "权限请求：放行",
-                    format!("{tool}：{wanted}"),
-                );
+                let mut item = TraceItem::new(TraceKind::Permission, title, tool.to_owned());
                 item.tool = call["toolCallId"].as_str().map(|tid| {
                     Box::new(ToolTrace {
                         id: tid.into(),
                         name: Some(tool.into()),
-                        input: Some(wanted.into()),
+                        input: None,
                         description: None,
                         status: Some("in_progress".into()),
                         path: None,
@@ -90,23 +109,23 @@ pub(super) fn answer(
                     .map_err(|_| AcpError::Closed);
             }
             WorkerPermissionDecision::AskUser { reason } => {
-                if let Some(host) = permission_host {
-                    host.open(id, params, tool, wanted, &reason);
+                if permission_host.is_some_and(|host| host.open(id, params, tool, wanted, &reason))
+                {
                     sink(TraceItem::new(
                         TraceKind::Permission,
-                        "权限请求：等待用户确认",
-                        format!("{tool}：{wanted}\n原因：{reason}"),
+                        "staff.map_worker.permission_pending",
+                        tool.to_owned(),
                     ));
                     return Ok(());
                 }
-                let outcome = match pick_kind(params, &["reject_once", "reject_always"]) {
+                let outcome = match pick_kind(params, &["reject_once"]) {
                     Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
                     None => json!({"outcome": "cancelled"}),
                 };
                 sink(TraceItem::new(
                     TraceKind::Permission,
-                    "权限请求：拒绝",
-                    format!("{tool}：{wanted}\n原因：{reason}"),
+                    "staff.map_worker.permission_declined",
+                    tool.to_owned(),
                 ));
                 return conn
                     .respond(id, json!({"outcome": outcome}))
@@ -247,3 +266,7 @@ fn pick_kind(params: &Value, kinds: &[&str]) -> Option<String> {
         })
     })
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/worker_permission_tests.rs"]
+mod worker_permission_tests;
