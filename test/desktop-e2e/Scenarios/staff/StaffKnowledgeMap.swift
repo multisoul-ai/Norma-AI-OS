@@ -9,8 +9,9 @@ public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
     public nonisolated static let englishName = "staff-knowledge-map-en"
 
-    public static func run(_ session: Session, english: Bool = false) async throws {
+    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false) async throws {
         let root = try StaffKnowledgeMapFixture.install()
+        if autonomy { try Data().write(to: root.appendingPathComponent("autonomy-test")) }
         var project: URL?
         let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
@@ -90,11 +91,15 @@ public enum StaffKnowledgeMap {
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见推进图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、一期 ACP 引擎选择胶囊如 Claude Code/Codex/Antigravity 及模型下拉、AI 自动推进与人工决策项数摘要）。"),
-                VisualCriterion(id: "human-vs-ai-map", text: "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章、下方紧贴唯一 ACP Worker 状态条（含引擎与启动/执行流按钮），卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签，连线收敛指向底部 ★ 终点。")
+                VisualCriterion(id: "human-vs-ai-map", text: autonomy ? "右侧推进图显示三步 AI 任务与终点，等待授权。中间决策卡可见授权项目路径。" : "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章、下方紧贴唯一 ACP Worker 状态条（含引擎与启动/执行流按钮），卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签，连线收敛指向底部 ★ 终点。")
             ]), "02-map-created-approval-card.png")
             return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
+        if autonomy {
+            try await StaffWorkerAutonomy.verify(session, root: root, approve: approveBtn, english: english)
+            return
+        }
         try await session.step("点击同意并持续推进：验证一图一专属 ACP Worker 零开卡连推两步 AI、权限隔离、独立轨迹持久化、Super 回报唤醒与保活续跑") {
             try await session.visualClick("点击中间聊天流决策卡上的「\(approveBtn)」蓝色主按钮")
             let deadline = Date().addingTimeInterval(45)

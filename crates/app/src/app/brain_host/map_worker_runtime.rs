@@ -28,6 +28,7 @@ pub(super) enum WorkerCommand {
         text: String,
         focus_node_id: Option<String>,
     },
+    Pause,
     Shutdown,
 }
 
@@ -91,6 +92,7 @@ struct LiveHandle {
     model: Option<String>,
     effort: Option<String>,
     project_roots: Vec<PathBuf>,
+    grant: Option<norma::protocol::MapWorkerGrant>,
     inbox_tx: Sender<WorkerCommand>,
     turn_cancel: Arc<AtomicBool>,
     shutdown: Arc<AtomicBool>,
@@ -148,6 +150,16 @@ pub(crate) fn has_other_active_worker_sharing_repo(
     })
 }
 
+/// 与发信方共用注册表锁，使读取信箱与重置打断标记不可分割。迟到的打断会作用于下一次 prompt。
+pub(super) fn drain_commands(
+    inbox: &mpsc::Receiver<WorkerCommand>,
+    cancel: &AtomicBool,
+) -> Vec<WorkerCommand> {
+    let _guard = registry().lock().unwrap_or_else(|e| e.into_inner());
+    cancel.store(false, Ordering::Release);
+    inbox.try_iter().collect()
+}
+
 pub(super) fn send_to_live(
     ws_id: &str,
     map_id: &str,
@@ -161,14 +173,14 @@ pub(super) fn send_to_live(
     };
     let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
     let handle = guard.get(&key)?;
-    if interrupt {
-        handle.turn_cancel.store(true, Ordering::Relaxed);
-    }
     let queued = handle.queued.fetch_add(1, Ordering::Relaxed) + 1;
     let _ = handle.inbox_tx.send(WorkerCommand::Prompt {
         text,
         focus_node_id,
     });
+    if interrupt {
+        handle.turn_cancel.store(true, Ordering::Release);
+    }
     Some((handle.run_id.clone(), queued))
 }
 
@@ -179,7 +191,8 @@ pub(super) fn cancel_current_turn(ws_id: &str, map_id: &str) -> Option<String> {
     };
     let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
     let handle = guard.get(&key)?;
-    handle.turn_cancel.store(true, Ordering::Relaxed);
+    let _ = handle.inbox_tx.send(WorkerCommand::Pause);
+    handle.turn_cancel.store(true, Ordering::Release);
     Some(handle.run_id.clone())
 }
 
@@ -214,11 +227,24 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         ws_id: spec.ws_id.clone(),
         map_id: spec.map.id.clone(),
     };
+    let grant = spec
+        .map
+        .worker_config
+        .as_ref()
+        .and_then(|c| c.grant.clone());
     let same_config = {
         let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
         guard.get(&key).map(|h| {
-            let matches =
-                h.backend == spec.backend.kind && h.model == spec.model && h.effort == spec.effort;
+            let matches = h.backend == spec.backend.kind
+                && h.model == spec.model
+                && h.effort == spec.effort
+                && h.grant
+                    .as_ref()
+                    .map(|g| (&g.confirmed_goal, g.confirmed_at_ms))
+                    == grant
+                        .as_ref()
+                        .map(|g| (&g.confirmed_goal, g.confirmed_at_ms))
+                && h.project_roots == spec.project_roots;
             (matches, h.run_id.clone())
         })
     };
@@ -258,6 +284,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         model: spec.model.clone(),
         effort: spec.effort.clone(),
         project_roots: spec.project_roots.clone(),
+        grant,
         inbox_tx,
         turn_cancel: turn_cancel.clone(),
         shutdown: shutdown.clone(),

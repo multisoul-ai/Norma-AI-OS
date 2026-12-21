@@ -238,6 +238,7 @@ impl MultisoulApp {
             }));
         };
         let backend_arg = (!spec.agent.trim().is_empty()).then_some(spec.agent);
+        self.require_worker_wake_allowed(&mref.map_id)?;
         let (status, run_id) = self.start_or_resume_map_worker(
             mref.map_id.clone(),
             super::map_worker_host::MapWorkerStartArgs {

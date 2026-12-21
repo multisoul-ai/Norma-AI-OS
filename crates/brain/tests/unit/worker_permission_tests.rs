@@ -1,0 +1,187 @@
+//! 端到端校验 `permission::answer` + `WorkerPermissionPolicy` + `PermissionHost` 协作行为。
+
+use super::{answer, PermissionCtx};
+use crate::acp::wire::{Incoming, Rpc};
+use crate::acp::worker_hosts::{PermissionHost, WorkerPermissionPolicy, WorkerPermissionReply};
+use crate::backend::BackendKind;
+use serde_json::{json, Value};
+use std::io;
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Default)]
+struct CaptureRpc {
+    responses: Vec<(Value, Value)>,
+}
+
+impl Rpc for CaptureRpc {
+    fn send_request(&mut self, _: &str, _: Value) -> io::Result<u64> {
+        Ok(1)
+    }
+
+    fn respond(&mut self, id: &Value, result: Value) -> io::Result<()> {
+        self.responses.push((id.clone(), result));
+        Ok(())
+    }
+
+    fn respond_error(&mut self, _: &Value, _: i64, _: &str) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn recv(&mut self, _: Duration) -> Result<Incoming, mpsc::RecvTimeoutError> {
+        Err(mpsc::RecvTimeoutError::Timeout)
+    }
+}
+
+/// 场景：验证真实 `permission::answer` 路径下，项目内 `rg '/acode/v[0-9]' .` 与 Codex 多行检索直接放行且零次触发 `PermissionHost`；
+/// 而真实越界搜索与高危命令触发 `PermissionHost` 并带出完整 `summary` 与 `reason`，拒绝后原路回传 `reject_once`。
+/// 数据构造：临时项目目录 `repo_a` 与外部目录 `outside`，构造带记录器的 `PermissionHost` 与 `CaptureRpc`。
+/// 执行过程：依次对 4 条 `session/request_permission` 调用 `permission::answer`，并轮询 `PermissionHost` 完成回传。
+/// 预期结果：正断言 2 条合法命令直接回 `allow` 且未进 `PermissionHost`；负断言 2 条危险命令进 `PermissionHost`、摘要与原因非空、拒绝后回传 `deny`。
+#[test]
+fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
+    let base = tempfile::tempdir().expect("tempdir");
+    let repo_a = base.path().join("repo-a");
+    let outside = base.path().join("outside");
+    std::fs::create_dir_all(repo_a.join("src")).expect("mkdir src");
+    std::fs::create_dir_all(&outside).expect("mkdir outside");
+
+    let seen_prompts: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_clone = seen_prompts.clone();
+    let mut host = PermissionHost::new(
+        "map-perm-e2e",
+        Arc::new(move |req| {
+            seen_clone
+                .lock()
+                .expect("lock")
+                .push((req.summary.clone(), req.reason.clone()));
+            let (tx, rx) = mpsc::channel();
+            let _ = tx.send(WorkerPermissionReply { allowed: false });
+            rx
+        }),
+    );
+    let policy = WorkerPermissionPolicy {
+        scope: Default::default(),
+        norma_bin: PathBuf::from("/usr/local/bin/norma"),
+        project_roots: vec![repo_a.clone()],
+        brain_state_root: None,
+    };
+    let options = json!([
+        {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+        {"optionId": "deny", "name": "Deny", "kind": "reject_once"}
+    ]);
+    let mut rpc = CaptureRpc::default();
+    let outside_cmd = format!("rg '/acode/v[0-9]' {}", outside.display());
+    let calls = [
+        (
+            1,
+            json!({"name": "Bash", "kind": "execute", "rawInput": {"command": "rg '/acode/v[0-9]' ."}}),
+        ),
+        (
+            2,
+            json!({"name": "exec_command", "kind": "execute", "rawInput": {"command": {"normaShellCommand": "/bin/zsh -lc \"echo start\\nrg -n '/acode/v[0-9]' src\""}}}),
+        ),
+        (
+            3,
+            json!({"name": "Bash", "kind": "execute", "rawInput": {"command": outside_cmd}}),
+        ),
+        (
+            4,
+            json!({"name": "Bash", "kind": "execute", "rawInput": {"command": "git push --force origin dev"}}),
+        ),
+    ];
+    for (id, call) in calls {
+        answer(
+            &mut rpc,
+            &json!(id),
+            "session/request_permission",
+            &json!({"options": options, "toolCall": call}),
+            PermissionCtx {
+                staff: None,
+                worker: Some(&policy),
+                permission_host: Some(&mut host),
+                cwd: &repo_a,
+                deny_all: false,
+                backend: BackendKind::Antigravity,
+            },
+            &mut |_| {},
+        )
+        .expect("answer succeeds");
+    }
+    host.poll(&mut rpc, false).expect("poll host");
+
+    for (id, expected, msg) in [
+        (1, "allow", "项目内 rg 搜索 /acode/v[0-9] 必须自动放行"),
+        (2, "allow", "Codex 嵌套多行检索必须自动放行"),
+        (3, "deny", "外部目录搜索经用户拒绝后必须回传 deny"),
+        (4, "deny", "高危 git push --force 经用户拒绝后必须回传 deny"),
+    ] {
+        let (_, res) = rpc
+            .responses
+            .iter()
+            .find(|(rid, _)| rid == &json!(id))
+            .expect("response exists");
+        assert_eq!(res["outcome"]["optionId"], expected, "{msg}");
+    }
+    let prompts = seen_prompts.lock().expect("lock");
+    assert_eq!(
+        prompts.len(),
+        2,
+        "合法命令不得触发 PermissionHost，仅 2 条越界/高危请求应进入审批"
+    );
+    assert!(
+        prompts[0].0.contains(&outside_cmd) && !prompts[0].1.is_empty(),
+        "越界搜索审批卡必须带完整命令摘要与原因"
+    );
+    assert!(
+        prompts[1].0.contains("git push --force") && !prompts[1].1.is_empty(),
+        "高危命令审批卡必须带完整命令摘要与原因"
+    );
+}
+
+/// 重放两次同一授权删除，以及两次已拒绝的越界请求。只允许一次，引擎只提供永久权限时取消。
+#[test]
+fn worker_limits_one_shot_and_refused_calls() {
+    let dir = tempfile::tempdir().expect("project");
+    let mut rpc = CaptureRpc::default();
+    let mut host = PermissionHost::new(
+        "m1",
+        Arc::new(|_| {
+            let (tx, rx) = mpsc::channel();
+            tx.send(WorkerPermissionReply { allowed: false })
+                .expect("拒绝");
+            rx
+        }),
+    );
+    let policy = WorkerPermissionPolicy {
+        scope: crate::acp::worker_scope::WorkerScope::confirmed("m1", "删除文件 old.txt"),
+        norma_bin: PathBuf::from("/usr/local/bin/norma"),
+        project_roots: vec![dir.path().to_owned()],
+        brain_state_root: None,
+    };
+    for (id, cmd) in [
+        (1, "rm old.txt"),
+        (2, "rm -- old.txt"),
+        (3, "cat ../private"),
+        (4, "/bin/zsh -lc 'cat ../private'"),
+        (5, "rg ok ."),
+    ] {
+        let opts = if id == 5 {
+            json!([{"optionId":"always","kind":"allow_always"}])
+        } else {
+            json!([{"optionId":"allow","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}])
+        };
+        answer(&mut rpc,&json!(id),"session/request_permission",&json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":cmd}}}),PermissionCtx{
+            staff:None,worker:Some(&policy),permission_host:Some(&mut host),cwd:dir.path(),deny_all:false,backend:BackendKind::ClaudeCode,
+        },&mut |_|{}).expect("成功回传");
+        assert_eq!(host.waiting(), id == 3, "只有首次越界需要用户，id={id}");
+        host.poll(&mut rpc, false).expect("poll");
+    }
+    assert_eq!(rpc.responses.len(), 5, "每条请求恰好响应一次");
+    for (id, result) in rpc.responses {
+        let choice = &result["outcome"]["optionId"];
+        assert_eq!(choice == "allow", id == 1, "仅首次删除应放行，id={id}");
+        assert_ne!(choice, "always", "不得升级永久授权");
+    }
+}

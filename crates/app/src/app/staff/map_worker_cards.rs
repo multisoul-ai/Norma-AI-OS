@@ -29,6 +29,11 @@ impl MultisoulApp {
             .gap(px(6.));
 
         for perm in &self.staff.ws.pending_worker_permissions {
+            let reason_label = match perm.reason.as_str() {
+                "staff.map_worker.path_review" => t("staff.map_worker.path_review"),
+                "staff.map_worker.command_review" => t("staff.map_worker.command_review"),
+                _ => t("staff.map_worker.scope_review"),
+            };
             let allow_id = perm.request_id.clone();
             let deny_id = perm.request_id.clone();
             let allow_btn = format!("staff-mw-perm-allow-{}", perm.request_id);
@@ -102,7 +107,7 @@ impl MultisoulApp {
                         div()
                             .text_size(px(11.))
                             .text_color(rgba(theme.accent_warm))
-                            .child(perm.reason.clone()),
+                            .child(reason_label),
                     )
                     .child(
                         div()

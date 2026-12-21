@@ -80,6 +80,7 @@ public enum StaffKnowledgeMapFixture {
     import json, os, re, shlex, subprocess, sys, time
 
     root = os.environ['NORMA_BRAIN_DIR']
+    autonomy = os.path.exists(os.path.join(root,'autonomy-test'))
 
     def send(val):
         print(json.dumps(val), flush=True)
@@ -209,6 +210,44 @@ public enum StaffKnowledgeMapFixture {
 
             if is_map_worker:
                 worker_turn += 1
+                if autonomy:
+                    if worker_turn == 1:
+                        snap = extract_worker_map_json(text)
+                        worker_map_id = snap['map_id']
+                        rev = snap['revision']
+                        search = "echo '=== routes ==='\nrg -n '/acode/v[0-9]' . --glob '*.ts'"
+                        ok = req_perm(sid, {'name':'run_command','kind':'execute','rawInput':{'CommandLine':search}})
+                        record('autonomy.jsonl', {'search':ok})
+                        if not ok:
+                            raise RuntimeError('project search denied')
+                    if worker_turn == 2:
+                        send({'jsonrpc':'2.0','id':700,'method':'elicitation/create','params':{
+                            'mode':'form','toolCallId':'implementation','requestedSchema':{'properties':{
+                            'q1':{'type':'string','title':'使用哪种单测框架？'}}}}})
+                        answer = read()
+                        record('autonomy.jsonl', {'question':answer.get('result',{}).get('action')})
+                        # 模拟修复后重跑同一检查，验证失败与恢复都留在当前 Worker 回合。
+                        for actual in ['broken','fixed']:
+                            with open('fixture-result.txt', 'w') as fixture:
+                                fixture.write(actual)
+                            result = run_cmd(sid, ['/usr/bin/grep','-q','fixed','fixture-result.txt'])
+                            if result is None:
+                                raise RuntimeError('test unexpectedly required permission')
+                            record('autonomy.jsonl', {'test_exit':result.returncode})
+                    if worker_turn <= 3:
+                        node = ['n_research','n_proto','n_exec'][worker_turn-1]
+                        for status in ['running','done']:
+                            argv = [cached_bin,'brain','map','set-node-status', worker_map_id,'--rev',str(rev),'--node',node,'--status',status]
+                            if status == 'done':
+                                argv.extend(['--summary','Checked ' + node])
+                            result = run_cmd(sid,argv)
+                            if not result or result.returncode:
+                                raise RuntimeError('node update failed')
+                            rev = unwrap_brain_output(result.stdout).get('revision',rev+1)
+                    record('autonomy.jsonl', {'turn':worker_turn})
+                    stream_reply(sid,['Step complete'],delay=0.04)
+                    send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                    continue
                 if worker_turn == 1:
                     snap = extract_worker_map_json(text)
                     worker_map_id = snap.get('map_id')
@@ -280,7 +319,7 @@ public enum StaffKnowledgeMapFixture {
                     if is_en else
                     ['已拨开战争迷雾，展开为 **验证边界方案（⚡ AI）** 与 **确认验收清单（👤 人决策）**。']
                 )
-            elif chart_m:
+            elif chart_m and not (autonomy and '回合交卷' in text):
                 wish_id = chart_m.group(1)
                 emit_plan(sid, [
                     {'status':'in_progress','content':'Search workspace & chart Progress Map' if is_en else '检索项目并拆解推进图'}
@@ -298,11 +337,14 @@ public enum StaffKnowledgeMapFixture {
                         {'id':'n_research','title':'Audit codebase' if is_en else '调研现有实现','question_or_goal':'Map boundaries & dependencies' if is_en else '梳理模块边界与依赖','category':'research','actor':'ai','area_id':project_name,'blocked_by':[]},
                         {'id':'n_proto','title':'Build prototype' if is_en else '实现核心原型','question_or_goal':'Implement core flow & tests' if is_en else '按调研结果落地原型与校验','category':'prototype','actor':'ai','area_id':project_name,'blocked_by':['n_research']},
                         {'id':'n_design','title':'Approve protocol' if is_en else '拍板接口方案','question_or_goal':'Confirm schema & interaction gate' if is_en else '确认协议与核心交互决策后继续','category':'grilling','actor':'hitl','area_id':project_name,'blocked_by':['n_proto']},
-                        {'id':'n_fog','title':'TBD: migration' if is_en else '待定：迁移细节','question_or_goal':'Expand once audit completes' if is_en else '待调研后展开具体迁移步骤','category':'fog','actor':'ai','area_id':project_name,'blocked_by':['n_research']},
+                        {'id':'n_fog','title':'TBD: migration' if is_en else '待定：迁移细节','question_or_goal':'Expand once audit completes' if is_en else '待调研后展开具体迁移步骤','category':'fog','actor':'ai','area_id':project_name,'blocked_by':['n_design']},
                         {'id':'n_exec','title':'Implement core' if is_en else '实现核心代码','question_or_goal':'Deliver code & unit tests' if is_en else '按方案落地并补齐单测','category':'execution','actor':'ai','area_id':project_name,'blocked_by':['n_design','n_fog']},
                         {'id':'dest','title':'Ship & verify' if is_en else '验收上线','question_or_goal':'Pass all checks & visual QA' if is_en else '通过全部检查并最终验收','category':'destination','actor':'hitl','area_id':project_name,'blocked_by':['n_exec']}
                     ]
                 }
+                if autonomy:
+                    payload['nodes']=[n for n in payload['nodes'] if n['id'] not in ['n_design','n_fog']]
+                    payload['nodes'][2]['blocked_by']=['n_proto']
                 tmp = os.path.join(os.getcwd(), '.tmp-chart.json')
                 with open(tmp, 'w') as f:
                     json.dump(payload, f, ensure_ascii=False)
@@ -332,6 +374,8 @@ public enum StaffKnowledgeMapFixture {
                     ['专属 ACP Worker 已完成「调研现有实现」与「实现核心原型」并更新推进图，现抵达 **👤 人工决策关卡（拍板接口方案）**，请在下方决策卡拍板确认。']
                 )
 
+            if autonomy and ('回合交卷' in text or (fmap and fmap.get('execution_approved'))):
+                chunks=['All three steps verified.' if is_en else '已核对三步结果，请验收。']
             stream_reply(sid, chunks, delay=0.10)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
         elif mid is not None:

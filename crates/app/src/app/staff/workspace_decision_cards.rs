@@ -105,6 +105,14 @@ impl MultisoulApp {
             .cloned()
             .flatten()
             .or_else(|| map.worker_config.as_ref().and_then(|c| c.effort.clone()));
+        let approved_goal = map.destination_summary.clone();
+        let ws = self.desktop_workspace.active_id.clone()?;
+        let approved_roots = self.map_project_roots(&ws, map);
+        let roots_label = approved_roots
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(" · ");
         let approve_wish = wish_id.to_owned();
         let approve_map = map_id.to_owned();
         let approve_agent = selected_agent.clone();
@@ -147,6 +155,18 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_primary))
                             .child(t("staff.card.goal_approve_title")),
                     ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgba(theme.text_primary))
+                    .child(approved_goal.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(tf("staff.card.goal_projects", &[("roots", roots_label)])),
             )
             .child(
                 div()
@@ -225,6 +245,14 @@ impl MultisoulApp {
                             .rounded_full()
                             .label(t("staff.card.goal_approve_cta"))
                             .on_click(cx.listener(move |app, _, _, cx| {
+                                if app.staff.ws.maps.get(&approve_map).is_none_or(|m| {
+                                    m.destination_summary != approved_goal
+                                        || m.wish_id != approve_wish
+                                        || app.desktop_workspace.active_id.as_ref() != Some(&ws)
+                                        || app.map_project_roots(&ws, m) != approved_roots
+                                }) {
+                                    return;
+                                }
                                 app.user_approve_map_execution(
                                     approve_wish.clone(),
                                     approve_map.clone(),
@@ -258,6 +286,19 @@ impl MultisoulApp {
     pub(super) fn render_hitl_checkpoint_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
         let map = self.staff.ws.focused_map()?;
         if !map.execution_approved {
+            return None;
+        }
+        if self
+            .staff
+            .ws
+            .map_worker_runs
+            .get(&map.id)
+            .is_some_and(|run| {
+                run.status.is_active()
+                    || run.pause_reason.as_deref()
+                        == Some(brain::lane::map_worker_continuation::PAUSE_REASON_USER)
+            })
+        {
             return None;
         }
         let (node, is_dest) = actionable_human_checkpoint(map)?;
@@ -375,6 +416,9 @@ impl MultisoulApp {
 }
 
 pub(super) fn actionable_human_checkpoint(map: &KnowledgeMap) -> Option<(&MapNode, bool)> {
+    if !brain::lane::map_worker_continuation::actionable_ai_node_ids(map).is_empty() {
+        return None;
+    }
     if let Some(node) = map.nodes.iter().find(|n| {
         matches!(n.actor, NodeActor::Hitl | NodeActor::Me)
             && n.category != MapNodeCategory::Destination
@@ -384,7 +428,10 @@ pub(super) fn actionable_human_checkpoint(map: &KnowledgeMap) -> Option<(&MapNod
         return Some((node, false));
     }
     let metrics = compute_metrics(map);
-    if metrics.remaining_count == 0 && metrics.fog_count == 0 {
+    if metrics.remaining_count == 0
+        && metrics.fog_count == 0
+        && brain::lane::map_worker_continuation::ready_for_review(map)
+    {
         if let Some(dest) = map.nodes.iter().find(|n| {
             n.id == map.destination_id
                 && n.status != NodeStatus::Done

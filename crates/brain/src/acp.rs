@@ -20,5 +20,8 @@ pub mod trace;
 pub mod wire;
 pub mod worker_hosts;
 pub mod worker_policy;
+pub mod worker_scope;
+mod worker_shell;
+mod worker_shell_lex;
 
 pub use content::PromptImage;

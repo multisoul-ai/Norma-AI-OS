@@ -164,6 +164,7 @@ fn map_worker_protocol_backward_compatible_and_active_states() {
     );
 
     let cfg = MapWorkerConfig {
+        grant: None,
         backend: "claude".into(),
         model: Some("opus".into()),
         effort: None,
@@ -180,6 +181,8 @@ fn map_worker_protocol_backward_compatible_and_active_states() {
         last_activity_ms: 20,
         last_summary: None,
         last_error: None,
+        pause_reason: None,
+        no_progress_continues: 2,
         queued_messages: 1,
     };
     let roundtrip: MapWorkerRun =

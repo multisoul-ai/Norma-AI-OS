@@ -51,6 +51,22 @@ impl WorkspaceSessionStore {
         crate::persistence::atomic_write(&path, &bytes)
     }
 
+    /// 在回传执行许可前原子占位。崩溃后写入结果未知也不能自动重放。
+    pub fn claim_worker_effect(&self, ws: &str, map_id: &str, key: &str) -> io::Result<bool> {
+        use sha2::{Digest, Sha256};
+        let dir = self.worker_run_path(ws, map_id)?.with_extension("effects");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{:x}", Sha256::digest(key)));
+        match OpenOptions::new().create_new(true).write(true).open(path) {
+            Ok(file) => {
+                file.sync_all()?;
+                Ok(true)
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn load_worker_run(
         &self,
         desktop_workspace_id: &str,

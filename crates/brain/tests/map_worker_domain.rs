@@ -356,6 +356,8 @@ fn worker_store_isolation_and_orphan_running_recovery() {
         last_activity_ms: 2005,
         last_summary: None,
         last_error: None,
+        pause_reason: None,
+        no_progress_continues: 0,
         queued_messages: 0,
     };
     store.save_worker_run("ws-1", &run).expect("保存运行态");
@@ -419,4 +421,79 @@ fn worker_store_isolation_and_orphan_running_recovery() {
         reconcile_orphaned_running_nodes(&mut pure_map, 3000).is_empty(),
         "无 Running 节点时自愈函数不得无故改动 revision"
     );
+}
+
+/// 模拟 PR 创建已发出但回包前退出。重建存储后阻止同图再次创建，另一图仍有独立机会。
+#[test]
+fn worker_effect_claim_survives_restart_and_is_scoped() {
+    let dir = tempfile::tempdir().expect("store");
+    let store = || WorkspaceSessionStore::new(dir.path().to_owned());
+    let claim = |map: &str| {
+        store()
+            .claim_worker_effect("ws-1", map, "pr:branch")
+            .expect("claim")
+    };
+    assert!(claim("map-a"), "首次可发起");
+    assert!(!claim("map-a"), "恢复时必须先核实结果，不能重复创建");
+    assert!(claim("map-b"), "其他图独立");
+}
+
+/// 模拟用户收窄授权后迟到的旧启动请求。覆盖旧配置会让已经撤销的提交权限复活。
+#[test]
+fn late_relaunch_cannot_replace_a_newer_grant() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().to_path_buf());
+    let mut map = sample_parallel_map();
+    map.execution_approved = true;
+    map.worker_config = Some(norma::protocol::MapWorkerConfig {
+        grant: Some(norma::protocol::MapWorkerGrant {
+            confirmed_goal: "只查原因".into(),
+            repository: None,
+            project_roots: vec![],
+            confirmed_at_ms: 20,
+        }),
+        ..Default::default()
+    });
+    store.save_map("ws", &map).unwrap();
+    let grant = map.worker_config.as_mut().unwrap().grant.as_mut().unwrap();
+    grant.confirmed_at_ms = 10;
+    grant.confirmed_goal = "修复并提 PR".into();
+    assert!(
+        store.install_worker_config("ws", &map).is_err(),
+        "更早的授权不能覆盖新授权"
+    );
+    map.worker_config = None;
+    assert!(
+        store.install_worker_config("ws", &map).is_err(),
+        "旧版无授权请求不可抹除只读限制"
+    );
+}
+
+/// 所有前置已经完成，用户验收最后一个节点。重新从磁盘读取时，不能再次显示待验收。
+#[test]
+fn final_acceptance_closes_the_saved_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().to_path_buf());
+    let mut map = sample_parallel_map();
+    map.execution_approved = true;
+    for n in &mut map.nodes {
+        n.status = if n.id == map.destination_id {
+            NodeStatus::Ready
+        } else {
+            NodeStatus::Done
+        };
+    }
+    store.save_map("ws", &map).unwrap();
+    let run: MapWorkerRun = serde_json::from_value(serde_json::json!({
+        "map_id":map.id,"run_id":"run1","backend":"codex","status":"paused_hitl",
+        "started_at_ms":1,"last_activity_ms":2,"queued_messages":0,"pause_reason":"review"
+    }))
+    .unwrap();
+    store.save_worker_run("ws", &run).unwrap();
+    store
+        .user_complete_map_node("ws", &map.id, &map.destination_id, Some("验收通过".into()))
+        .unwrap();
+    let after = store.load_worker_run("ws", &map.id).unwrap().unwrap();
+    assert_eq!(after.status, MapWorkerStatus::Completed, "验收完成必须落盘");
+    assert_eq!(after.pause_reason, None, "不保留待验收原因");
 }

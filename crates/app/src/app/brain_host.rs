@@ -17,6 +17,7 @@ mod events;
 mod history;
 mod lifecycle;
 mod log;
+mod map_worker_control;
 mod map_worker_events;
 pub(crate) mod map_worker_host;
 mod map_worker_loop;

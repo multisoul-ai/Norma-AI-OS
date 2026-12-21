@@ -1,45 +1,38 @@
 //! 推进图唯一 ACP Worker 的分级工具权限策略：多项目目录内自动放行，目录外/高危命令交用户确认。
 
 use super::staff_path_guard::{path_allowed_for_write, path_allowed_in_roots};
-use super::staff_shell::{staff_command_allowed, StaffSandboxPolicy};
+use super::staff_shell::StaffSandboxPolicy;
+use super::worker_scope::{External, WorkerScope};
+use super::worker_shell::{evaluate_shell_script, expand_tilde};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// 高危破坏性 Shell 特征：即使在项目目录内，也必须经用户确认。
-const DANGEROUS_SHELL_PATTERNS: [&str; 16] = [
-    "rm -rf /",
-    "rm -fr /",
-    "rm -rf ~",
-    "rm -fr ~",
-    "rm -rf ..",
-    "git push --force",
-    "git push -f",
-    "git reset --hard",
-    "git clean -fd",
-    "git clean -xfd",
-    "drop database",
-    "drop table",
-    "sudo ",
-    "| sh",
-    "| bash",
-    "/etc/",
-];
-
-const PATH_FIELDS: [&str; 10] = [
+const PATH_FIELDS: [&str; 18] = [
     "file_path",
     "path",
     "Path",
+    "filePath",
+    "notebook_path",
     "TargetFile",
     "AbsolutePath",
     "SearchPath",
     "DirectoryPath",
+    "SearchDirectory",
     "target_file",
     "file",
+    "dir",
     "directory",
+    "root",
+    "folder",
+    "target_directory",
+    "workspace",
 ];
+
+const COMMAND_KEYS: [&str; 3] = ["normaShellCommand", "command", "CommandLine"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WorkerPermissionPolicy {
+    pub scope: WorkerScope,
     pub norma_bin: PathBuf,
     pub project_roots: Vec<PathBuf>,
     pub brain_state_root: Option<PathBuf>,
@@ -48,6 +41,7 @@ pub struct WorkerPermissionPolicy {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WorkerPermissionDecision {
     AutoAllow,
+    AllowOnce { key: String },
     AskUser { reason: String },
 }
 
@@ -62,7 +56,7 @@ impl WorkerPermissionPolicy {
                 .unwrap_or_else(|| PathBuf::from("/")),
             project_roots: self.project_roots.clone(),
             brain_state_root: self.brain_state_root.clone(),
-            allow_write: true,
+            allow_write: !self.scope.read_only,
         }
     }
 
@@ -79,12 +73,45 @@ impl WorkerPermissionPolicy {
     ) -> WorkerPermissionDecision {
         let lower_tool = tool.to_ascii_lowercase();
         let lower_kind = kind.to_ascii_lowercase();
-        if is_subagent_tool(&lower_tool) {
+        if !raw["additionalPermissions"].is_null()
+            || !raw["url"].is_null()
+            || !raw["env"].is_null()
+            || !raw["command"]["env"].is_null()
+            || !raw["command"]["additionalPermissions"].is_null()
+        {
+            return WorkerPermissionDecision::AskUser {
+                reason: "请求附带额外权限或环境覆盖".into(),
+            };
+        }
+        if is_subagent_tool(&lower_tool)
+            && !has_command_smuggling(raw)
+            && !matches!(lower_kind.as_str(), "execute" | "edit" | "delete")
+        {
             return WorkerPermissionDecision::AutoAllow;
         }
         let sandbox = self.as_sandbox();
         if is_shell_tool(&lower_tool) || lower_kind == "execute" {
             return self.evaluate_shell(raw, cwd, &sandbox);
+        }
+        if has_command_smuggling(raw) {
+            return WorkerPermissionDecision::AskUser {
+                reason: "读写工具请求夹带命令字段".into(),
+            };
+        }
+        let Some(request_dir) =
+            extract_workdir(raw, cwd).filter(|dir| path_allowed_in_roots(".", dir, &sandbox))
+        else {
+            return WorkerPermissionDecision::AskUser {
+                reason: "工作目录超出项目白名单".into(),
+            };
+        };
+        let cwd = &request_dir;
+        if lower_kind == "delete"
+            || (self.scope.read_only && (is_write_tool(&lower_tool) || lower_kind == "edit"))
+        {
+            return WorkerPermissionDecision::AskUser {
+                reason: "超出当前任务的写入范围".into(),
+            };
         }
         if is_write_tool(&lower_tool) || lower_kind == "edit" {
             let paths = extract_paths(raw, locations);
@@ -95,7 +122,7 @@ impl WorkerPermissionPolicy {
             }
             if paths
                 .iter()
-                .all(|p| path_allowed_for_write(p, cwd, &sandbox))
+                .all(|p| check_tool_path(p, cwd, &sandbox, true))
             {
                 return WorkerPermissionDecision::AutoAllow;
             }
@@ -116,7 +143,7 @@ impl WorkerPermissionPolicy {
             }
             if paths
                 .iter()
-                .all(|p| path_allowed_in_roots(p, cwd, &sandbox))
+                .all(|p| check_tool_path(p, cwd, &sandbox, false))
             {
                 return WorkerPermissionDecision::AutoAllow;
             }
@@ -135,49 +162,70 @@ impl WorkerPermissionPolicy {
         cwd: &Path,
         sandbox: &StaffSandboxPolicy,
     ) -> WorkerPermissionDecision {
-        if staff_command_allowed(raw, &self.norma_bin) {
-            return WorkerPermissionDecision::AutoAllow;
-        }
-        if !raw["additionalPermissions"].is_null() || !raw["url"].is_null() {
+        let Some(cmd_dir) = extract_workdir(raw, cwd) else {
             return WorkerPermissionDecision::AskUser {
-                reason: "命令请求额外权限或外部 URL".into(),
+                reason: "工作目录不明确".into(),
             };
-        }
-        let cmd_dir = extract_workdir(raw).unwrap_or_else(|| cwd.to_path_buf());
+        };
         if !path_allowed_in_roots(&cmd_dir.to_string_lossy(), cwd, sandbox) {
             return WorkerPermissionDecision::AskUser {
                 reason: "命令工作目录超出项目白名单".into(),
             };
         }
-        let commands = extract_commands(raw);
-        if commands.is_empty() {
+        let Ok(commands) = extract_commands(raw) else {
+            return WorkerPermissionDecision::AskUser {
+                reason: "无法解析待执行命令内容".into(),
+            };
+        };
+        if commands.is_empty() || commands.windows(2).any(|w| w[0] != w[1]) {
             return WorkerPermissionDecision::AskUser {
                 reason: "无法解析待执行命令内容".into(),
             };
         }
-        for cmd in &commands {
-            let lowered = cmd.to_ascii_lowercase();
-            if let Some(pat) = DANGEROUS_SHELL_PATTERNS
-                .iter()
-                .find(|pat| lowered.contains(**pat))
+        if let Some(effect) = self
+            .scope
+            .external(&commands[0], &cmd_dir, &self.project_roots)
+        {
+            if !matches!(&effect, External::Once(key) if key.starts_with("delete:") && !path_allowed_for_write(&key[7..], &cmd_dir, sandbox))
             {
-                return WorkerPermissionDecision::AskUser {
-                    reason: format!("命中高危命令模式：{pat}"),
+                return match effect {
+                    External::Once(key) => WorkerPermissionDecision::AllowOnce { key },
+                    _ => WorkerPermissionDecision::AutoAllow,
                 };
             }
-            if lowered.contains("~/.ssh") || lowered.contains(".norma/brain") {
-                return WorkerPermissionDecision::AskUser {
-                    reason: "命令涉及敏感目录".into(),
-                };
-            }
-            if let Some(outside) = find_outside_absolute_path(cmd, &cmd_dir, sandbox) {
-                return WorkerPermissionDecision::AskUser {
-                    reason: format!("命令引用项目目录外路径：{outside}"),
-                };
+        }
+        for cmd in &commands {
+            if let Err(reason) = evaluate_shell_script(cmd, &cmd_dir, sandbox) {
+                return WorkerPermissionDecision::AskUser { reason };
             }
         }
         WorkerPermissionDecision::AutoAllow
     }
+}
+
+fn check_tool_path(raw: &str, cwd: &Path, sandbox: &StaffSandboxPolicy, for_write: bool) -> bool {
+    let candidate = if raw.starts_with('~') {
+        let Some(expanded) = expand_tilde(raw) else {
+            return false;
+        };
+        expanded
+    } else {
+        raw.to_owned()
+    };
+    if for_write {
+        path_allowed_for_write(&candidate, cwd, sandbox)
+    } else {
+        path_allowed_in_roots(&candidate, cwd, sandbox)
+    }
+}
+
+fn has_command_smuggling(raw: &Value) -> bool {
+    let Some(obj) = raw.as_object() else {
+        return false;
+    };
+    COMMAND_KEYS
+        .iter()
+        .any(|key| obj.get(*key).is_some_and(|v| !v.is_null()))
 }
 
 fn is_subagent_tool(tool: &str) -> bool {
@@ -188,9 +236,21 @@ fn is_subagent_tool(tool: &str) -> bool {
             | "subagent"
             | "invoke_subagent"
             | "dispatch_agent"
+            | "define_subagent"
+            | "manage_subagents"
             | "todowrite"
             | "todo_write"
             | "update_plan"
+            | "update_steps"
+            | "exit_plan_mode"
+            | "enter_plan_mode"
+            | "taskcreate"
+            | "taskupdate"
+            | "tasklist"
+            | "taskget"
+            | "taskoutput"
+            | "taskstop"
+            | "skill"
             | "plan"
     )
 }
@@ -198,7 +258,14 @@ fn is_subagent_tool(tool: &str) -> bool {
 fn is_shell_tool(tool: &str) -> bool {
     matches!(
         tool,
-        "bash" | "execute" | "terminal" | "powershell" | "run_command"
+        "bash"
+            | "execute"
+            | "exec_command"
+            | "shell"
+            | "shell_command"
+            | "terminal"
+            | "powershell"
+            | "run_command"
     )
 }
 
@@ -208,11 +275,17 @@ fn is_read_tool(tool: &str) -> bool {
         "read"
             | "read file"
             | "read_file"
+            | "read_many_files"
             | "glob"
             | "grep"
+            | "ripgrep"
+            | "rg"
             | "search"
             | "find"
+            | "find_files"
             | "list"
+            | "ls"
+            | "list_directory"
             | "search_files"
             | "file_search"
             | "code_search"
@@ -239,6 +312,8 @@ fn is_write_tool(tool: &str) -> bool {
             | "replace_file_content"
             | "multi_replace_file_content"
             | "apply_patch"
+            | "notebookedit"
+            | "notebook_edit"
     )
 }
 
@@ -254,6 +329,18 @@ fn extract_paths(raw: &Value, locations: &Value) -> Vec<String> {
                 out.push(s.to_owned());
             }
         }
+        for arr_key in ["paths", "files"] {
+            if let Some(arr) = obj.get(arr_key).and_then(Value::as_array) {
+                for item in arr {
+                    out.push(
+                        item.as_str()
+                            .or_else(|| item["path"].as_str())
+                            .unwrap_or_default()
+                            .to_owned(),
+                    );
+                }
+            }
+        }
     }
     if let Some(arr) = locations.as_array() {
         for item in arr {
@@ -265,71 +352,129 @@ fn extract_paths(raw: &Value, locations: &Value) -> Vec<String> {
     out
 }
 
-fn extract_workdir(raw: &Value) -> Option<PathBuf> {
-    let obj = raw.as_object()?;
-    for key in ["Cwd", "cwd", "workdir", "workingDirectory"] {
-        if let Some(s) = obj
-            .get(key)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-        {
-            return Some(PathBuf::from(s));
+fn extract_workdir(raw: &Value, cwd: &Path) -> Option<PathBuf> {
+    let mut dir = None;
+    for obj in [raw, &raw["command"]] {
+        for key in [
+            "Cwd",
+            "cwd",
+            "workdir",
+            "workingDirectory",
+            "working_directory",
+            "workingDir",
+        ] {
+            if obj[key].is_null() {
+                continue;
+            }
+            let candidate = cwd.join(obj[key].as_str()?);
+            if dir.as_ref().is_some_and(|prev| prev != &candidate) {
+                return None;
+            }
+            dir = Some(candidate);
         }
     }
-    None
+    Some(dir.unwrap_or_else(|| cwd.to_path_buf()))
 }
 
-fn extract_commands(raw: &Value) -> Vec<String> {
+/// 同一命令的外层 shell 和引号不是新授权。只用于抑制重复询问，不用于放行。
+pub(super) fn denied_request_key(raw: &Value, locations: &Value) -> String {
+    let base = Path::new(".");
+    if let (Ok(commands), Some(dir)) = (extract_commands(raw), extract_workdir(raw, base)) {
+        if let [command] = commands.as_slice() {
+            if let Some(argv) = plain_arguments(command, 0) {
+                return serde_json::json!([dir, argv]).to_string();
+            }
+        }
+    }
+    serde_json::json!([raw, locations]).to_string()
+}
+
+fn plain_arguments(command: &str, depth: usize) -> Option<Vec<String>> {
+    if depth > 2 || command.len() > 65536 || command.contains(['\0', '\r']) {
+        return None;
+    }
+    let parts = super::worker_shell_lex::parse_shell(command).ok()?;
+    let [part] = parts.as_slice() else {
+        return None;
+    };
+    if !part.env_assignments.is_empty()
+        || !part.redirects.is_empty()
+        || !part.heredocs.is_empty()
+        || part.argv.is_empty()
+    {
+        return None;
+    }
+    let args = part
+        .argv
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect::<Vec<_>>();
+    if let ["sh" | "bash" | "zsh" | "/bin/sh" | "/bin/bash" | "/bin/zsh", "-c" | "-lc", script] =
+        args.as_slice()
+    {
+        return plain_arguments(script, depth + 1);
+    }
+    Some(args.into_iter().map(str::to_owned).collect())
+}
+
+fn extract_commands(raw: &Value) -> Result<Vec<String>, ()> {
+    if let Some(s) = raw.as_str() {
+        return Ok(if s.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![s.to_owned()]
+        });
+    }
+    let obj = raw.as_object().ok_or(())?;
     let mut out = Vec::new();
-    if let Some(obj) = raw.as_object() {
-        for key in ["normaShellCommand", "command", "CommandLine"] {
-            if let Some(s) = obj
-                .get(key)
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
+    for key in COMMAND_KEYS {
+        let Some(val) = obj.get(key) else { continue };
+        if val.is_null() {
+            continue;
+        }
+        if key == "command" {
+            if let Some(s) = val.as_str() {
+                if !s.trim().is_empty() {
+                    out.push(s.to_owned());
+                }
+            } else if let Some(inner) = val.get("normaShellCommand").and_then(Value::as_str) {
+                if !inner.trim().is_empty() {
+                    out.push(inner.to_owned());
+                }
+            } else if let Some(arr) = val.as_array() {
+                let mut parts = Vec::new();
+                for item in arr {
+                    parts.push(item.as_str().ok_or(())?.to_owned());
+                }
+                if !parts.is_empty() {
+                    out.push(shell_join(&parts));
+                }
+            } else {
+                return Err(());
+            }
+        } else {
+            let s = val.as_str().ok_or(())?;
+            if !s.trim().is_empty() {
                 out.push(s.to_owned());
             }
         }
     }
-    out
+    Ok(out)
 }
 
-fn find_outside_absolute_path(
-    cmd: &str,
-    workdir: &Path,
-    sandbox: &StaffSandboxPolicy,
-) -> Option<String> {
-    const SAFE_SYS_PREFIXES: [&str; 6] = [
-        "/dev/null",
-        "/bin/",
-        "/usr/bin/",
-        "/usr/local/bin/",
-        "/opt/homebrew/",
-        "/System/",
-    ];
-    for raw_token in cmd.split_whitespace() {
-        let token =
-            raw_token.trim_matches(|c: char| matches!(c, '\'' | '"' | ';' | ')' | '(' | ',' | '`'));
-        let candidate = token
-            .split_once('=')
-            .map_or(token, |(_, rhs)| rhs)
-            .trim_matches(|c: char| matches!(c, '\'' | '"'));
-        if !candidate.starts_with('/') || candidate.len() <= 1 {
-            continue;
-        }
-        if SAFE_SYS_PREFIXES
-            .iter()
-            .any(|prefix| candidate == *prefix || candidate.starts_with(prefix))
-        {
-            continue;
-        }
-        if candidate == sandbox.norma_bin.to_string_lossy() {
-            continue;
-        }
-        if !path_allowed_in_roots(candidate, workdir, sandbox) {
-            return Some(candidate.to_owned());
-        }
-    }
-    None
+fn shell_join(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|p| {
+            if !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_./:@%+=,".contains(c))
+            {
+                p.clone()
+            } else {
+                format!("'{}'", p.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

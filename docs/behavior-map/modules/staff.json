@@ -42,7 +42,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en"]
+          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en"]
         },
         {
           "id": "B-STAFF-LIST-01",

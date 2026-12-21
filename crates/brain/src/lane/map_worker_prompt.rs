@@ -49,6 +49,7 @@ pub fn build_map_worker_initial_prompt(input: &MapWorkerPromptInput<'_>) -> Stri
         input.norma_bin.display().to_string().replace('\'', "'\\''")
     );
     let map = input.map;
+    let guidance = crate::acp::worker_scope::WorkerScope::for_map(map).guidance();
     let wish_title = input
         .wish
         .map(|w| w.title.as_str())
@@ -96,10 +97,12 @@ pub fn build_map_worker_initial_prompt(input: &MapWorkerPromptInput<'_>) -> Stri
    - 失败无法继续：`{bin} brain map set-node-status {map_id} --rev <rev> --node <node_id> --status failed --reason '<原因>'`\n\
    - 需要新增/调整步骤或拨开迷雾：`{bin} brain map patch {map_id} --rev <rev> --json '...'` 或 `{bin} brain map expand-fog {map_id} --rev <rev> --fog <fog_id> --json '...'`\n\
    - 读取最新图与 rev：`{bin} brain map get {map_id}`\n\
-4. **权限与红线**：\n\
-   - 本推进图关联项目目录内的读写与常规开发/测试命令已自动放行；目录外读写与高危命令会转交用户审批；需要用户明确决策时可用原生提问工具。{worktree_hint}\
-   - 严禁尝试修改/完成 `actor=hitl`、`actor=me` 或 `category=destination` 节点，严禁操作其他推进图。\n\
-5. **交卷汇报**：在停下前务必核对已完成的 AI 节点都已标为 `done`，并在最终回复中用简洁中文列出：① 已完成节点与关键产物/测试证据，② 接下来待用户拍板或验收的关卡，③ 若有失败或阻塞说明具体原因。\n\n\
+4. **权限、自主推进与红线**：\n{guidance}\n仅在确需本人登录、实物操作、用户独占信息或额外授权时才用原生提问，问题以「需要人工」开头。普通技术选择自行处理，先做所有不依赖阻塞项的工作。\n\
+   - 本推进图已获派出授权：关联项目目录内的常规检索、读写编辑、构建、测试及连续可执行 `actor=ai` 步骤必须自主一做到底，**不得逐项请示或中途反复询问确认**。{worktree_hint}\
+   - 遇到授权内可自行安全恢复的问题（如编译错误、单测失败、命令参数调整、`map.conflict_revision` 等），先在本地排查修复并重跑验证，不要中断打扰用户。\n\
+   - 仅在真正无法继续时（如关键需求歧义无法安全假设、需超出项目目录或高危额外授权、环境硬阻塞）才停下一次性集中说明阻碍、已尝试方案与所需授权/决策；常规实现细节不发起原生提问。\n\
+   - 保留真实越界、敏感目录和高危命令防护：超出用户已确认目标的操作才转交用户审批，严禁绕过或代替用户批准高危动作；严禁尝试修改/完成 `actor=hitl`、`actor=me` 或 `category=destination` 节点，严禁操作其他推进图。\n\
+5. **交卷汇报**：在停下前务必核对已完成的 AI 节点都已标为 `done`，成果统一交由用户验收；并在最终回复中用简洁中文列出：① 已完成节点与关键产物/测试证据，② 接下来待用户拍板或验收的关卡，③ 若有失败或阻塞说明具体原因。\n\n\
 ## 本推进图关联项目目录\n{projects_json}\n{focus_section}\n## 当前推进图完整快照\n```json\n{map_json}\n```",
         map_id = map.id,
     )
@@ -116,7 +119,7 @@ pub fn build_map_worker_followup_prompt(
         .map(|id| format!("请重点聚焦节点 `{id}`。"))
         .unwrap_or_default();
     format!(
-        "【续跑/补充指令】（推进图 `{}` 当前最新 rev={}）{focus}\n{}\n\n请先核对最新 rev（如有需要可调 `norma brain map get {}`），继续推进所有就绪 AI 节点并实时更新推进图；遇到人工关卡或全部完成后总结交卷。",
+        "【续跑/补充指令】（推进图 `{}` 当前最新 rev={}）{focus}\n{}\n\n请先核对最新 rev（如有需要可调 `norma brain map get {}`），在授权范围内自主连续推进所有就绪 AI 节点并自行安全处理可恢复问题，不逐项请示；仅在真正受阻、需额外授权或到达人工关卡/全部完成后集中交卷。",
         map.id, map.revision, text, map.id
     )
 }
@@ -214,10 +217,23 @@ mod tests {
             "优先跑单测",
             "`n1`",
             "/tmp/alpha",
+            "不得逐项请示",
+            "可自行安全恢复",
+            "真正无法继续",
+            "统一交由用户验收",
+            "严禁绕过或代替用户批准高危动作",
         ] {
             assert!(
                 prompt.contains(required),
                 "Worker 提示词必须包含 {required}"
+            );
+        }
+        let followup = build_map_worker_followup_prompt(&safe, "继续推进", Some("n1"));
+        for required in ["rev=", "自主连续推进", "可恢复问题", "不逐项请示", "`n1`"]
+        {
+            assert!(
+                followup.contains(required),
+                "Worker 续跑提示词必须包含 {required}"
             );
         }
     }

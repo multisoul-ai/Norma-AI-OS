@@ -114,20 +114,15 @@ impl MultisoulApp {
         ws_id: &str,
         map: &norma::protocol::KnowledgeMap,
     ) -> Vec<PathBuf> {
-        let mut area_ids = Vec::new();
-        if let Some(a) = map.area_id.as_deref() {
-            area_ids.push(a.to_owned());
-        }
-        for node in &map.nodes {
-            if node.status == norma::protocol::NodeStatus::Excluded {
-                continue;
-            }
-            if let Some(a) = node.area_id.as_deref() {
-                if !area_ids.iter().any(|x| x == a) {
-                    area_ids.push(a.to_owned());
-                }
-            }
-        }
+        // 有明确项目时不从模型新增的跨项目节点扩权。多项目范围在确认卡上完整展示。
+        let area_id = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .find(|w| w.id == map.wish_id)
+            .and_then(|w| w.area_id.as_deref())
+            .or(map.area_id.as_deref());
         let mut roots = Vec::new();
         for area in self
             .desktop_workspace
@@ -135,9 +130,7 @@ impl MultisoulApp {
             .iter()
             .filter(|a| a.desktop_workspace_id == ws_id)
         {
-            if (area_ids.is_empty() || area_ids.iter().any(|id| id == &area.id))
-                && !roots.contains(&area.root)
-            {
+            if area_id.is_none_or(|id| id == area.id) && !roots.contains(&area.root) {
                 roots.push(area.root.clone());
             }
         }
@@ -182,9 +175,18 @@ impl MultisoulApp {
         let Some(map) = self.staff.ws.maps.get_mut(&map_id) else {
             return Err("map.not_found".to_owned());
         };
+        if !map.execution_approved
+            && map
+                .worker_config
+                .as_ref()
+                .is_some_and(|c| c.grant.is_some())
+        {
+            return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
+        }
         map.execution_approved = true;
         map.default_agent = Some(backend.kind.slug().to_owned());
         map.worker_config = Some(MapWorkerConfig {
+            grant: map.worker_config.as_ref().and_then(|c| c.grant.clone()),
             backend: backend.kind.slug().to_owned(),
             model: model.clone(),
             effort: effort.clone(),
@@ -198,18 +200,21 @@ impl MultisoulApp {
             .iter()
             .find(|w| w.id == saved_map.wish_id)
             .cloned();
-        let projects = self.workspace_projects_summary(cx);
-        let project_roots = self.map_project_roots(&ws_id, &saved_map);
+        let mut projects = self.workspace_projects_summary(cx);
+        let mut project_roots = self.map_project_roots(&ws_id, &saved_map);
+        if let Some(grant) = saved_map
+            .worker_config
+            .as_ref()
+            .and_then(|c| c.grant.as_ref())
+        {
+            project_roots.retain(|p| grant.project_roots.contains(p));
+        }
+        projects.retain(|project| {
+            project_roots
+                .iter()
+                .any(|p| p.as_path() == std::path::Path::new(&project.root))
+        });
         let (ui_tx, ui_rx) = async_channel::unbounded::<MapWorkerUiEvent>();
-
-        let bg_store = store.clone();
-        let bg_ws = ws_id.clone();
-        let bg_map = saved_map.clone();
-        cx.background_executor()
-            .spawn(async move {
-                let _ = bg_store.save_map(&bg_ws, &bg_map);
-            })
-            .detach();
 
         let (status, run_id) = map_worker_runtime::start_or_resume(MapWorkerLaunchSpec {
             ws_id: ws_id.clone(),
@@ -228,7 +233,15 @@ impl MultisoulApp {
             tokens,
             ui_tx,
         });
-        self.spawn_map_worker_event_pump(ui_rx, cx);
+        self.staff.ws.user_paused_workers.remove(&map_id);
+        self.staff
+            .ws
+            .worker_event_runs
+            .insert(map_id.clone(), run_id.clone());
+        if status == "started" {
+            self.clear_worker_requests(&map_id);
+            self.spawn_map_worker_event_pump(ws_id, map_id, run_id.clone(), ui_rx, cx);
+        }
         cx.notify();
         Ok((status, run_id))
     }
@@ -254,7 +267,12 @@ impl MultisoulApp {
             interrupt,
             focus_node_id.clone(),
         ) {
+            self.staff.ws.user_paused_workers.remove(&map_id);
+            if interrupt {
+                self.clear_worker_requests(&map_id);
+            }
             if let Some(run) = self.staff.ws.map_worker_runs.get_mut(&map_id) {
+                run.pause_reason = None;
                 run.queued_messages = queued;
             }
             cx.notify();
@@ -276,8 +294,13 @@ impl MultisoulApp {
             return;
         };
         if map_worker_runtime::cancel_current_turn(ws_id, map_id).is_some() {
+            tracing::info!(%ws_id, %map_id, "map worker paused manually");
+            self.staff.ws.user_paused_workers.insert(map_id.to_owned());
+            self.clear_worker_requests(map_id);
             if let Some(run) = self.staff.ws.map_worker_runs.get_mut(map_id) {
                 run.status = MapWorkerStatus::PausedHitl;
+                run.pause_reason =
+                    Some(brain::lane::map_worker_continuation::PAUSE_REASON_USER.to_owned());
             }
             cx.notify();
         }
@@ -288,16 +311,14 @@ impl MultisoulApp {
             return;
         };
         map_worker_runtime::terminate_map_worker(ws_id, map_id);
+        self.clear_worker_requests(map_id);
         self.staff
             .ws
-            .pending_worker_permissions
-            .retain(|p| p.map_id != map_id);
-        self.staff
-            .ws
-            .pending_worker_questions
-            .retain(|q| q.map_id != map_id);
+            .worker_event_runs
+            .insert(map_id.to_owned(), String::new());
         if let Some(run) = self.staff.ws.map_worker_runs.get_mut(map_id) {
             run.status = MapWorkerStatus::Idle;
+            run.pause_reason = None;
             run.queued_messages = 0;
         }
         cx.notify();
@@ -357,6 +378,11 @@ impl MultisoulApp {
         action: MapWorkerAction,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        if let MapWorkerAction::Start { map_id, .. } | MapWorkerAction::Send { map_id, .. } =
+            &action
+        {
+            self.require_worker_wake_allowed(map_id)?;
+        }
         let out = match action {
             MapWorkerAction::Start {
                 map_id,
