@@ -26,6 +26,11 @@ impl MultisoulApp {
                 let ok = app
                     .update(cx, |app, cx| {
                         app.handle_map_worker_ui_event(event, cx);
+                        // 同一次 GPUI 更新内的 notify 会合并，保持权限、提问和执行记录的到达顺序。
+                        for _ in 1..64 {
+                            let Ok(event) = ui_rx.try_recv() else { break };
+                            app.handle_map_worker_ui_event(event, cx);
+                        }
                     })
                     .is_ok();
                 if !ok {
@@ -53,13 +58,18 @@ impl MultisoulApp {
                 entry,
             } => {
                 if self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                    let list = self.staff.ws.map_worker_traces.entry(map_id).or_default();
+                    let list = self
+                        .staff
+                        .ws
+                        .map_worker_traces
+                        .entry(map_id.clone())
+                        .or_default();
                     list.push(entry);
                     if list.len() > 200 {
                         let drop_n = list.len() - 200;
                         list.drain(0..drop_n);
                     }
-                    cx.notify();
+                    self.notify_worker_trace(&map_id, cx);
                 }
             }
             MapWorkerUiEvent::PermissionRequested {

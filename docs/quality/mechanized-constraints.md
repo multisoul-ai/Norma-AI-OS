@@ -123,7 +123,7 @@ fn collect_node_sessions(agent_session_ids: &HashMap<NodeId, String>) -> Vec<Nod
 }
 ```
 
-### R4.1 · GPUI rendering must not wait for external commands
+### R4.1 · GPUI rendering must avoid blocking calls and bulk trace processing
 
 The performance script runs [the render lint](../../scripts/check-render-blocking.py).
 The pre-commit hook checks the full Git index for this rule, including unchanged callers.
@@ -132,6 +132,8 @@ CI checks the working tree and runs `python3 scripts/test-check-render-blocking.
 - The check starts at `render`, `render_*`, `request_layout`, `prepaint` and `paint`
   in the app and UI crates. It reports the call path to `Command::new`, `thread::sleep`
   or `backend::detect`. Listeners and GPUI foreground tasks count as foreground code.
+- Worker trace drawers must fetch visible rows by index. The lint flags bulk copies and
+  iteration directly chained to `map_worker_traces` or its map lookup during rendering.
 - Start probes on a background executor or a worker thread. Publish the result to
   the UI once and read the cached snapshot from each card and menu.
 - This source check follows unambiguous names, preferring the same file. It cannot

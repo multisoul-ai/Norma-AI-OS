@@ -13,6 +13,21 @@ SPEC.loader.exec_module(guard)
 
 
 class RenderGuardTests(unittest.TestCase):
+    def test_trace_drawer_requires_lazy_rows(self):
+        """执行流在历史表中保留 200 条，渲染只能借用可见行，复制与遍历整批都要失败。"""
+        for expr in ("map_worker_traces.clone()", "map_worker_traces.get(id).cloned()",
+                     "map_worker_traces.get(id).unwrap().iter().rev().take(40)"):
+            with self.subTest(expr=expr):
+                code = f"fn render_trace() {{ self.ws.{expr}; }}"
+                self.assertTrue(guard.check({"a.rs": code}), "渲染不得批量复制或遍历执行流")
+        eager = """fn render_trace() {
+            let rows = self.ws.map_worker_traces.get(id).map(Vec::as_slice).unwrap_or_default();
+            for row in rows.iter().rev().take(40) { draw(row); }
+        }"""
+        self.assertTrue(guard.check({"a.rs": eager}), "借用切片也不能逐条预建行")
+        code = "fn render_trace() { self.ws.map_worker_traces.get(id)?.get(ix); }"
+        self.assertFalse(guard.check({"a.rs": code}), "按可见索引借用允许通过")
+
     def test_cross_file_probe(self):
         """模拟状态栏与选择器共用两层助手，检查两条调用链均能定位到探测行。"""
         errors = guard.check({

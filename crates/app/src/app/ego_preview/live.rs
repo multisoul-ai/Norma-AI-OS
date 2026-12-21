@@ -15,7 +15,6 @@ use {
     screencapturekit::sc_content_filter::{InitParams, SCContentFilter},
     screencapturekit::sc_error_handler::StreamErrorHandler,
     screencapturekit::sc_output_handler::{SCStreamOutputType, StreamOutput},
-    screencapturekit::sc_shareable_content::SCShareableContent,
     screencapturekit::sc_stream::SCStream,
     screencapturekit::sc_stream_configuration::{PixelFormat, SCStreamConfiguration},
     screencapturekit::sc_types::base::{CMTime, CMTIME_FLAGS_VALID},
@@ -451,9 +450,7 @@ fn run_capture_worker(
 
 #[cfg(not(feature = "e2e-test-support"))]
 fn select_stream_window(task_space_name: &str) -> Result<SCWindow, String> {
-    let content = SCShareableContent::try_current().map_err(|error| {
-        format!("无法读取 Ego 窗口：{error}。请在系统设置中允许 Norma OS 录制屏幕。")
-    })?;
+    let content = super::snapshot::window_content()?;
     let windows: Vec<SCWindow> = content
         .windows
         .into_iter()

@@ -54,6 +54,8 @@ pub(crate) struct EgoPreviewStore {
     #[cfg(not(feature = "e2e-test-support"))]
     live: live::EgoLivePreviewStore,
     #[cfg(not(feature = "e2e-test-support"))]
+    window_access: WindowAccess,
+    #[cfg(not(feature = "e2e-test-support"))]
     screencast: screencast::EgoScreencastStore,
 }
 
@@ -137,6 +139,7 @@ impl EgoPreviewStore {
         self.generation = self.generation.wrapping_add(1);
         #[cfg(not(feature = "e2e-test-support"))]
         {
+            self.window_access = WindowAccess::Unknown;
             self.live.clear();
             self.screencast.clear();
         }
@@ -162,13 +165,74 @@ pub(super) fn render_ego_preview_from_rgba(rgba: RgbaImage) -> Arc<RenderImage> 
     Arc::new(RenderImage::new(vec![Frame::new(buffer)]))
 }
 
+#[cfg(any(test, not(feature = "e2e-test-support")))]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum WindowAccess {
+    #[default]
+    Unknown,
+    Checking(u64),
+    Denied,
+    Granted,
+}
+
+#[cfg(any(test, not(feature = "e2e-test-support")))]
+impl WindowAccess {
+    fn complete(&mut self, generation: u64, granted: bool) {
+        if *self == Self::Checking(generation) {
+            *self = if granted { Self::Granted } else { Self::Denied };
+        }
+    }
+
+    fn live_targets(
+        self,
+        targets: &[(NodeId, Option<String>, String)],
+        primary_is_active: impl FnMut(NodeId) -> bool,
+    ) -> Vec<(NodeId, Option<String>, String)> {
+        if self == Self::Granted {
+            secondary_capture_targets(targets, primary_is_active)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn can_snapshot(self, page: Option<&str>) -> bool {
+        page.is_some() || self == Self::Granted
+    }
+
+    fn snapshot_window(self, title: &str) -> Option<&str> {
+        (self == Self::Granted).then_some(title)
+    }
+}
+
 impl MultisoulApp {
+    // ScreenCaptureKit 枚举窗口就可能弹出系统授权框。每次激活画布只在后台静默检查一次。
+    #[cfg(not(feature = "e2e-test-support"))]
+    fn check_ego_window_access(&mut self, cx: &mut Context<Self>) {
+        if self.ego_previews.window_access != WindowAccess::Unknown {
+            return;
+        }
+        let generation = self.ego_previews.generation.wrapping_add(1);
+        self.ego_previews.generation = generation;
+        self.ego_previews.window_access = WindowAccess::Checking(generation);
+        let check = cx
+            .background_executor()
+            .spawn(async { objc2_core_graphics::CGPreflightScreenCaptureAccess() });
+        cx.spawn(async move |this, cx| {
+            let granted = check.await;
+            let _ = this.update(cx, |app, _| {
+                app.ego_previews.window_access.complete(generation, granted);
+            });
+        })
+        .detach();
+    }
+
     #[cfg(not(feature = "e2e-test-support"))]
     pub(super) fn refresh_due_ego_previews(&mut self, cx: &mut Context<Self>) {
         if !matches!(self.screen, AppScreen::Canvas)
             || !self.window_active
             || self.settings_panel.open
         {
+            self.ego_previews.window_access = WindowAccess::Unknown;
             self.ego_previews.live.pause();
             self.ego_previews.screencast.pause();
             return;
@@ -203,11 +267,16 @@ impl MultisoulApp {
             cx.notify();
         }
 
-        let live_targets = secondary_capture_targets(&preview_targets, |node_id| {
+        if !preview_targets.is_empty() {
+            self.check_ego_window_access(cx);
+        }
+        let access = self.ego_previews.window_access;
+        let live_targets = access.live_targets(&preview_targets, |node_id| {
             self.ego_previews.screencast.is_active(node_id)
         });
         let retained_live_nodes = preview_targets
             .iter()
+            .filter(|_| access != WindowAccess::Denied)
             .map(|(node_id, _, _)| *node_id)
             .collect::<HashSet<_>>();
         let live_report =
@@ -238,7 +307,8 @@ impl MultisoulApp {
             cx.notify();
         }
         for (node_id, task_space_id, task_space_name) in preview_targets {
-            if self.ego_previews.live.has_frame(node_id)
+            if !access.can_snapshot(task_space_id.as_deref())
+                || self.ego_previews.live.has_frame(node_id)
                 || self.ego_previews.screencast.is_active(node_id)
             {
                 continue;
@@ -252,7 +322,7 @@ impl MultisoulApp {
                     node_id,
                     generation,
                     task_space_id.as_deref(),
-                    &task_space_name,
+                    access.snapshot_window(&task_space_name),
                 )
             });
             cx.spawn(async move |this, cx| {

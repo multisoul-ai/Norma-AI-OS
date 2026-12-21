@@ -13,6 +13,31 @@ use ui::component::{
 use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
 
+// 让 GPUI 在输入框独立刷新时复用消息区。消息、决策、筛选等仍由宿主通知失效。
+pub(super) struct StaffMessages(gpui::WeakEntity<MultisoulApp>);
+
+impl Render for StaffMessages {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().children(
+            self.0
+                .update(cx, |app, cx| {
+                    #[cfg(test)]
+                    {
+                        app.staff.ws.message_render_count += 1;
+                    }
+                    list(
+                        app.staff.ws.list_state.clone(),
+                        cx.processor(|app, ix, window, cx| {
+                            app.render_workspace_message_item(ix, window, cx)
+                        }),
+                    )
+                    .size_full()
+                })
+                .ok(),
+        )
+    }
+}
+
 impl MultisoulApp {
     pub(super) fn render_workspace_staff_chat(
         &mut self,
@@ -191,7 +216,18 @@ impl MultisoulApp {
         }
 
         if has_messages {
-            let state = self.staff.ws.list_state.clone();
+            let messages = self
+                .staff
+                .ws
+                .message_view
+                .get_or_insert_with(|| {
+                    let host = cx.entity();
+                    cx.new(|cx| {
+                        cx.observe(&host, |_, _, cx| cx.notify()).detach();
+                        StaffMessages(host.downgrade())
+                    })
+                })
+                .clone();
             let top_fade_start = theme.panel;
             let top_fade_end = with_alpha(theme.panel, 0);
             col = col.child(
@@ -202,15 +238,7 @@ impl MultisoulApp {
                     .flex_1()
                     .min_h_0()
                     .px(px(20.))
-                    .child(
-                        list(
-                            state,
-                            cx.processor(|app, ix, window, cx| {
-                                app.render_workspace_message_item(ix, window, cx)
-                            }),
-                        )
-                        .size_full(),
-                    )
+                    .child(messages.cached(gpui::StyleRefinement::default().size_full()))
                     .child(div().absolute().top_0().left_0().right_0().h(px(20.)).bg(
                         linear_gradient(
                             180.,

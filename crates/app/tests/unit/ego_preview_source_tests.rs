@@ -147,3 +147,66 @@ fn test_live_frame_retention_uses_all_preview_nodes_during_source_handoff() {
         "全部预览目标为空时不得继续保留 node 7 的过期窗口帧"
     );
 }
+
+/// 画布自动恢复时还没授权。分别模拟待检查、拒绝、已授权，检查窗口流及单帧回退两条路径。
+/// 只有已授权能选中窗口；没有窗口权限时仍允许用 Task Space ID 读取页面。
+#[test]
+fn automatic_preview_requires_existing_access_for_both_window_paths() {
+    let targets = vec![(7, Some("task".to_owned()), "Ego".to_owned())];
+    for access in [
+        WindowAccess::Unknown,
+        WindowAccess::Checking(1),
+        WindowAccess::Denied,
+    ] {
+        assert!(
+            access.live_targets(&targets, |_| false).is_empty(),
+            "未知或拒绝时不能启动窗口流"
+        );
+        assert_eq!(
+            access.snapshot_window("Ego"),
+            None,
+            "页面失败后不能调用窗口截图"
+        );
+        assert!(access.can_snapshot(Some("task")), "页面截图不需要录屏权限");
+        assert!(!access.can_snapshot(None), "没有页面 ID 时不应轮询窗口");
+    }
+    let allowed = WindowAccess::Granted;
+    assert_eq!(
+        allowed.live_targets(&targets, |_| false),
+        targets,
+        "已有权限时保留窗口流"
+    );
+    assert!(
+        allowed.live_targets(&targets, |_| true).is_empty(),
+        "CDP 已活跃时不启动窗口流"
+    );
+    assert_eq!(
+        allowed.snapshot_window("Ego"),
+        Some("Ego"),
+        "已有权限的窗口允许回退"
+    );
+    assert!(allowed.can_snapshot(None), "已有权限时可以只按标题取帧");
+}
+
+/// 模拟窗口两次激活，第二次检查开始后才收到第一次的授权结果。
+/// 旧结果必须作废，本次拒绝后，已排队的窗口捕获也不能调用系统 API。
+#[test]
+fn stale_grant_cannot_restart_automatic_capture() {
+    let mut access = WindowAccess::Checking(2);
+    access.complete(1, true);
+    assert!(
+        matches!(access, WindowAccess::Checking(2)),
+        "旧激活的授权不能改变新检查"
+    );
+    access.complete(2, false);
+    assert!(matches!(access, WindowAccess::Denied), "应用本次拒绝");
+    let denied = snapshot::with_existing_access(false, || -> Result<(), String> {
+        panic!("权限撤销后禁止枚举或截图")
+    });
+    assert!(denied.is_err(), "拒绝必须在进入系统 API 前返回");
+    assert_eq!(
+        snapshot::with_existing_access(true, || Ok(7)),
+        Ok(7),
+        "已授权才调用窗口操作"
+    );
+}
