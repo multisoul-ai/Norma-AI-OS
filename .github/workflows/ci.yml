@@ -35,6 +35,11 @@ jobs:
       - name: Agent guide lint tests
         run: bash scripts/test-check-agent-guide-lines.sh
 
+      - name: Foreground rendering and interaction guardrails
+        run: |
+          python3 scripts/test-check-render-blocking.py
+          bash scripts/check-performance-guardrails.sh
+
       - name: Video wallpaper performance guardrail
         run: python3 scripts/check-video-wallpaper-performance.py
 

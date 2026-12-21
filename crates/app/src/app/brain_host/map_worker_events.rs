@@ -187,6 +187,7 @@ impl MultisoulApp {
             ));
         }
         if let Some(err) = error {
+            tracing::warn!(%map_id, reason = %err, "map worker turn failed");
             report_text.push_str(&format!("\n错误：{err}"));
         } else if !summary.trim().is_empty() {
             report_text.push_str(&format!("\n摘要：{}", summary.trim()));

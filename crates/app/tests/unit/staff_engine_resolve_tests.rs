@@ -344,3 +344,65 @@ fn speech_alias_selects_the_person_but_engine_ids_are_unnamed() {
         );
     });
 }
+
+/// 两张提案卡和一个状态栏会连续查询三次。用仅含 OpenCode 与 Codex 的快照，
+/// 从尚未加载、空列表到可用，再模拟刷新为仅有 Antigravity。查询和派发都应只反映最新快照。
+#[test]
+fn map_worker_render_uses_only_the_latest_backend_snapshot() {
+    use brain::BackendKind::{Antigravity, ClaudeCode, Codex, OpenCode};
+
+    let dir = tempfile::tempdir().expect("isolated app directory");
+    let mut test = TestAppContext::single();
+    let (host, cx) = test.add_window_view(|_, cx| {
+        MultisoulApp::new_with_pty_factory_and_database_paths(
+            cx,
+            Box::new(|_, _, _, tx| Ok(Box::new(terminal::TestPtyBackend::echo(tx)))),
+            storage::DatabasePaths::isolated_test(dir.path()),
+        )
+    });
+    host.update(cx, |app, cx| {
+        app.brain.installed = None;
+        assert_eq!(
+            app.resolve_map_worker_config("map", None, None, None, cx)
+                .unwrap_err(),
+            "island.staff_loading",
+            "首次检测尚未结束时不应回退到前台探测"
+        );
+        app.set_brain_installed_for_test(vec![]);
+        assert_eq!(
+            app.resolve_map_worker_config("map", None, None, None, cx)
+                .unwrap_err(),
+            "staff.map_worker.no_acp_backend",
+            "空快照表示已经完成检测，不应继续等待"
+        );
+        app.set_brain_installed_for_test(vec![OpenCode, Codex]);
+        for _ in 0..3 {
+            assert_eq!(
+                app.map_worker_backend_availability(),
+                [(ClaudeCode, false), (Codex, true), (Antigravity, false)],
+                "每处选择器只启用快照内且允许派发的 Codex"
+            );
+        }
+        let (backend, _, _) = app
+            .resolve_map_worker_config("map", Some("codex"), None, None, cx)
+            .expect("从后台快照解析 Codex");
+        assert_eq!(
+            backend.program,
+            std::path::Path::new("codex"),
+            "启动须复用缓存的程序路径"
+        );
+        app.set_brain_installed_for_test(vec![Antigravity]);
+        assert_eq!(
+            app.resolve_map_worker_config("map", Some("codex"), None, None, cx)
+                .unwrap_err(),
+            "staff.map_worker.backend_not_installed",
+            "旧引擎移除后不得继续派发或擅自换引擎"
+        );
+        assert_eq!(
+            app.map_worker_backend_availability(),
+            [(ClaudeCode, false), (Codex, false), (Antigravity, true)],
+            "刷新后撤掉旧引擎，立即显示新引擎"
+        );
+    });
+    test.quit();
+}

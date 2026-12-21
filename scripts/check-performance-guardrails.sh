@@ -101,4 +101,4 @@ if [ -n "$failures" ]; then
   exit 1
 fi
 
-exit 0
+python3 scripts/check-render-blocking.py "$@"
