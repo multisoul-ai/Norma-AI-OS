@@ -121,7 +121,11 @@ impl MultisoulApp {
             .flex_none()
             .h_full()
             .rounded(px(20.))
-            .bg(rgba(self.staff_panel_subtle()))
+            .bg(rgba(if narrow {
+                self.staff_panel_subtle()
+            } else {
+                appearance::workspace_panel(self.staff_panel_subtle())
+            }))
             .border_1()
             .border_color(rgba(self.staff_line()))
             .overflow_hidden()

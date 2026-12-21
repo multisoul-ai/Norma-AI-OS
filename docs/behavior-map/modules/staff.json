@@ -34,15 +34,20 @@
           "title": "工作空间幕僚的愿望清单、单会话与推进图三栏布局（双语）",
           "phase": "phase1",
           "priority": "P1",
-          "keywords": ["愿望清单", "单会话", "推进图"],
+          "keywords": ["愿望清单", "单会话", "推进图", "幕僚壁纸", "背景图片"],
           "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-trace-input.checks.md",
+              "section": "幕僚执行流与长表格输入",
+              "status": "current"
+            },
             {
               "path": "test/desktop-e2e/checks/staff/staff-knowledge-map.checks.md",
               "section": "幕僚 V2 工作空间单会话与推进图验收清单",
               "status": "current"
             }
           ],
-          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en"]
+          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en", "staff-trace-input"]
         },
         {
           "id": "B-STAFF-LIST-01",

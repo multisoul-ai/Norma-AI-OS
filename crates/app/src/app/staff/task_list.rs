@@ -187,7 +187,6 @@ impl MultisoulApp {
             .flex()
             .flex_col()
             .rounded(px(16.))
-            .bg(rgba(theme.graphite))
             .child(
                 div().px(px(8.)).pt(px(8.)).pb(px(12.)).child(
                     Button::new("staff-new-task")

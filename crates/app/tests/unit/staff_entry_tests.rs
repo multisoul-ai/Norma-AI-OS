@@ -8,7 +8,7 @@ use gpui::{px, size, AppContext, Modifiers, TestAppContext};
 ///   读取返回按钮 → 点击返回 → 再次绘制。
 /// 预期结果：
 ///   - 正断言：头像在底栏所有控件之左；点击后 staff.enabled 为 true；返回按钮位于窗口右半边且在顶栏内；
-///     点击返回后回到画布并重新出现底栏。
+///     进入幕僚时保留同位置、同尺寸的工作空间背景，点击返回后重新出现底栏。
 ///   - 负断言：顶栏不再有旧的「画布/幕僚」双按钮；幕僚页没有画布底栏；返回按钮不在窗口正中。
 #[test]
 fn dock_avatar_enters_staff_and_top_right_button_returns() {
@@ -49,6 +49,9 @@ fn dock_avatar_enters_staff_and_top_right_button_returns() {
         .debug_bounds("toolbar-workspace")
         .expect("应有工作空间入口");
     let dock = cx.debug_bounds("workspace-command-dock").expect("应有底栏");
+    let backdrop = cx
+        .debug_bounds("workspace-backdrop")
+        .expect("画布应显示工作空间背景");
     assert!(
         avatar.right() <= workspace_button.left() && avatar.left() < dock.left() + px(16.0),
         "头像应插在底栏最左：avatar={avatar:?} workspace={workspace_button:?} dock={dock:?}"
@@ -70,6 +73,11 @@ fn dock_avatar_enters_staff_and_top_right_button_returns() {
         );
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        cx.debug_bounds("workspace-backdrop"),
+        Some(backdrop),
+        "进入幕僚后工作空间壁纸应保留相同的位置和尺寸"
+    );
     assert!(
         cx.debug_bounds("workspace-command-dock").is_none(),
         "幕僚页不显示画布底栏"

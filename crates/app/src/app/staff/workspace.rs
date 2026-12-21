@@ -303,7 +303,7 @@ impl MultisoulApp {
             .flex()
             .flex_col()
             .rounded(px(20.))
-            .bg(rgba(self.staff_theme().panel));
+            .bg(rgba(appearance::workspace_panel(self.staff_theme().panel)));
         if self.staff.selected.is_none() {
             center = center.child(
                 div()

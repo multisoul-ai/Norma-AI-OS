@@ -3,9 +3,7 @@
 use super::messages::staff_avatar_badge;
 use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
-use gpui::{
-    div, linear_color_stop, linear_gradient, list, prelude::*, px, rgba, Div, Stateful, Window,
-};
+use gpui::{div, list, prelude::*, px, rgba, Div, Stateful, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
     Disableable, Sizable, StyledExt,
@@ -67,7 +65,7 @@ impl MultisoulApp {
             .min_w(px(320.))
             .h_full()
             .rounded(px(20.))
-            .bg(rgba(theme.panel))
+            .bg(rgba(appearance::workspace_panel(theme.panel)))
             .border_1()
             .border_color(rgba(self.staff_line()))
             .flex()
@@ -228,24 +226,14 @@ impl MultisoulApp {
                     })
                 })
                 .clone();
-            let top_fade_start = theme.panel;
-            let top_fade_end = with_alpha(theme.panel, 0);
             col = col.child(
                 div()
                     .id("staff-ws-messages")
                     .debug_selector(|| "staff-ws-messages".into())
-                    .relative()
                     .flex_1()
                     .min_h_0()
                     .px(px(20.))
-                    .child(messages.cached(gpui::StyleRefinement::default().size_full()))
-                    .child(div().absolute().top_0().left_0().right_0().h(px(20.)).bg(
-                        linear_gradient(
-                            180.,
-                            linear_color_stop(rgba(top_fade_start), 0.),
-                            linear_color_stop(rgba(top_fade_end), 1.),
-                        ),
-                    )),
+                    .child(messages.cached(gpui::StyleRefinement::default().size_full())),
             );
         } else {
             col = col.child(self.render_workspace_chat_empty(cx));

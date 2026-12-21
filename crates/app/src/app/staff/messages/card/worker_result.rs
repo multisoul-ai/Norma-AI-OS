@@ -101,6 +101,7 @@ impl MessageBlock for WorkerResult<'_> {
                                     )),
                                     crate::preview::rich_link::linkify_inline_paths(&body),
                                 )
+                                .style(crate::app::staff::appearance::reply_style(theme))
                                 .on_link_click(crate::app::staff::handle_link_click)
                                 .selectable(true)
                                 .h_auto()

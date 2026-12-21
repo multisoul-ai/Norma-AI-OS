@@ -1,7 +1,36 @@
-use super::appearance::{derive_staff_theme, map_node_palette};
+use super::appearance::{
+    composite_opaque, derive_staff_theme, map_node_palette, workspace_panel, workspace_scrim,
+};
 use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
 use std::collections::HashSet;
 use ui::ThemeId;
+
+/// 场景：壁纸应透过幕僚常驻面板，卡片仍须遮住其下的内容。
+/// 数据与执行：对现行主题和旧浅色主题，分别在纯黑、纯白壁纸上叠加阅读层和面板。
+/// 预期：两种壁纸产生不同的面板颜色，覆盖卡片后颜色一致。
+#[test]
+fn staff_panels_show_wallpaper_but_cards_stay_opaque() {
+    for id in ThemeId::ALL.into_iter().chain([
+        ThemeId::PaperBlue,
+        ThemeId::LinenSage,
+        ThemeId::SilverViolet,
+    ]) {
+        let theme = derive_staff_theme(ui::Theme::for_id(id));
+        let [dark, light] = [0x000000ff, 0xffffffff].map(|wallpaper| {
+            let backdrop = theme
+                .wallpaper_veil()
+                .map_or(wallpaper, |(veil, _)| composite_opaque(wallpaper, veil));
+            let base = composite_opaque(backdrop, workspace_scrim(theme));
+            composite_opaque(base, workspace_panel(theme.panel))
+        });
+        assert_ne!(dark, light, "{id:?} 常驻面板不应完全遮挡壁纸");
+        assert_eq!(
+            composite_opaque(dark, theme.panel_high),
+            composite_opaque(light, theme.panel_high),
+            "{id:?} 输入卡片不应透出壁纸"
+        );
+    }
+}
 
 /// 场景：验证幕僚表面色动态映射 `ThemeId::ALL` 全部 6 套深色主题，不再回退硬编码单色板。
 /// 数据构造：遍历 `ThemeId::ALL`（InkBlack/Graphite/WarmObsidian/SapphireNight/Moonstone/DeepPetrol）。

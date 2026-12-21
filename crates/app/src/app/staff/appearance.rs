@@ -1,8 +1,25 @@
 use super::MultisoulApp;
-use gpui::rgba;
+use gpui::{rgba, StyleRefinement, Styled};
 use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
 use ui::component::button::ButtonCustomVariant;
 use ui::icons::with_alpha;
+
+// 仅常驻面板透出壁纸，浮层和卡片沿用不透明主题色。
+pub(super) fn workspace_panel(color: u32) -> u32 {
+    with_alpha(color, 48)
+}
+
+pub(super) fn workspace_scrim(theme: ui::Theme) -> u32 {
+    with_alpha(theme.graphite, if theme.is_light() { 64 } else { 172 })
+}
+
+pub(super) fn reply_style(theme: ui::Theme) -> ui::component::text::TextViewStyle {
+    ui::component::text::TextViewStyle::default().table_head(
+        StyleRefinement::default()
+            .bg(rgba(theme.panel_high))
+            .text_color(rgba(theme.text_primary)),
+    )
+}
 
 /// 知识地图节点的完整语义色组（全部由当前 6 套深色主题推导，无单色板硬编码）。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
