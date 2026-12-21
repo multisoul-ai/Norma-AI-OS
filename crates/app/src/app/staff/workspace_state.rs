@@ -91,6 +91,27 @@ pub(crate) struct PresentToast {
     pub created_at: Instant,
 }
 
+/// 推进图 ACP Worker 发起的目录外/高危权限挂起请求（在幕僚聊天流展示，点允许/拒绝原路回传）。
+pub(crate) struct PendingMapWorkerPermission {
+    pub request_id: String,
+    pub map_id: String,
+    pub map_title: String,
+    pub tool: String,
+    pub summary: String,
+    pub reason: String,
+    pub reply_tx: std::sync::mpsc::Sender<brain::acp::worker_hosts::WorkerPermissionReply>,
+}
+
+/// 推进图 ACP Worker 发起的原生提问挂起请求（在幕僚聊天流展示，提交答案原路回传）。
+pub(crate) struct PendingMapWorkerQuestion {
+    pub question_id: String,
+    pub map_id: String,
+    pub map_title: String,
+    pub items: Vec<norma::protocol::QuestionItem>,
+    pub selected: BTreeMap<String, Vec<String>>,
+    pub reply_tx: std::sync::mpsc::Sender<brain::acp::worker_hosts::WorkerQuestionReply>,
+}
+
 pub(crate) struct WorkspaceStaffState {
     pub loaded_workspace_id: Option<String>,
     pub loading: bool,
@@ -166,6 +187,22 @@ pub(crate) struct WorkspaceStaffState {
     pub pending_dispatch_after_load: Vec<NodeDispatchConfirm>,
     /// 建图推进决策卡或提案卡上用户暂选的智能体类型（key 为 `map_id` 或 `proposal:<id>`）。
     pub approval_agent_draft: HashMap<String, String>,
+    /// 推进决策卡或顶部换引擎菜单暂选的模型（key 为 `map_id`）。
+    pub approval_model_draft: HashMap<String, Option<String>>,
+    /// 推进决策卡或顶部换引擎菜单暂选的思考强度（key 为 `map_id`）。
+    pub approval_effort_draft: HashMap<String, Option<String>>,
+    /// 每张推进图独立落盘的唯一 ACP Worker 运行态缓存（来自 `.worker.json` 与实时事件）。
+    pub map_worker_runs: BTreeMap<String, norma::protocol::MapWorkerRun>,
+    /// 每张推进图独立落盘的轻量 ACP 执行轨迹缓存（来自 `.trace.jsonl` 与实时事件）。
+    pub map_worker_traces: BTreeMap<String, Vec<norma::protocol::MapWorkerTraceEntry>>,
+    /// 推进图顶部唯一 Worker 实时执行流抽屉是否展开。
+    pub map_worker_drawer_open: bool,
+    /// 执行流抽屉底部的补充指令输入框。
+    pub map_worker_input: Option<Entity<InputState>>,
+    /// 多图并行时各 ACP Worker 转发到幕僚聊天流的待审批权限卡。
+    pub pending_worker_permissions: Vec<PendingMapWorkerPermission>,
+    /// 多图并行时各 ACP Worker 转发到幕僚聊天流的待回答提问卡。
+    pub pending_worker_questions: Vec<PendingMapWorkerQuestion>,
 }
 
 impl Default for WorkspaceStaffState {
@@ -245,6 +282,14 @@ impl Default for WorkspaceStaffState {
             highlighted_nodes: HashMap::new(),
             pending_dispatch_after_load: Vec::new(),
             approval_agent_draft: HashMap::new(),
+            approval_model_draft: HashMap::new(),
+            approval_effort_draft: HashMap::new(),
+            map_worker_runs: BTreeMap::new(),
+            map_worker_traces: BTreeMap::new(),
+            map_worker_drawer_open: false,
+            map_worker_input: None,
+            pending_worker_permissions: Vec::new(),
+            pending_worker_questions: Vec::new(),
         }
     }
 }
@@ -261,6 +306,7 @@ impl WorkspaceStaffState {
         *self = Self {
             loaded_workspace_id: workspace_id,
             wish_input: self.wish_input.take(),
+            map_worker_input: self.map_worker_input.take(),
             wish_op_running: self.wish_op_running.take(),
             pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
             model_preferences_saving: self.model_preferences_saving.take(),

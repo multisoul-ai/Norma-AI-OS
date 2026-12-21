@@ -110,14 +110,15 @@ impl MultisoulApp {
             return;
         };
         if stop_workers {
+            self.stop_wish_map_worker(wish_id, cx);
             for (area_id, _dispatch, card_id) in self.staff.ws.active_workers_for_wish(wish_id) {
-                if let Some(session) = self
+                if let Some(s) = self
                     .desktop_workspace
                     .sessions
                     .get(&(ws_id.clone(), area_id))
                     .cloned()
                 {
-                    session.update(cx, |app, _| app.interrupt_agent_by_user(card_id));
+                    s.update(cx, |app, _| app.interrupt_agent_by_user(card_id));
                 }
             }
         }

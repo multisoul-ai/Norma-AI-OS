@@ -6,6 +6,29 @@ use norma::protocol::{
     DecisionActor, KnowledgeMap, MapNodeCategory, NodeActor, NodeStatus, NodeWorkerState,
 };
 
+/// 判定推进图是否存在可由专属 ACP MapWorker 立即续推的 AI 工作：
+/// 1) 存在 `Ready` 状态的非终点 AI 节点；或
+/// 2) 存在所有前置依赖均已 `Done`/`Excluded` 的 AI 迷雾节点（MapWorker 拥有 `expand-fog` 权限）。
+pub fn has_actionable_ai_work(map: &KnowledgeMap) -> bool {
+    let dep_satisfied = |dep: &str| {
+        map.nodes
+            .iter()
+            .find(|n| n.id == dep)
+            .is_some_and(|n| matches!(n.status, NodeStatus::Done | NodeStatus::Excluded))
+    };
+    map.nodes.iter().any(|n| {
+        if n.actor != NodeActor::Ai || n.category == MapNodeCategory::Destination {
+            return false;
+        }
+        if n.category == MapNodeCategory::Fog {
+            matches!(n.status, NodeStatus::Pending | NodeStatus::Ready)
+                && n.blocked_by.iter().all(|dep| dep_satisfied(dep))
+        } else {
+            n.status == NodeStatus::Ready
+        }
+    })
+}
+
 /// 校验节点是否允许派发 Worker：仅 `Ai` 节点、非迷雾/终点、且处于 `Ready` 或 `Failed`。
 pub fn validate_dispatchable(map: &KnowledgeMap, node_id: &str) -> Result<(), MapError> {
     let node = map.nodes.iter().find(|n| n.id == node_id).ok_or_else(|| {
@@ -329,3 +352,27 @@ pub fn mark_worker_failed(
     map.updated_at_ms = now_ms;
     Ok(MapReceipt::from_map(map, vec![node_id.to_owned()]))
 }
+
+/// 启动自愈：当本推进图不存在活跃 Worker 时，把意外残留的孤儿 `Running` 节点退回 `Pending` 并重算就绪态，
+/// 避免 App 崩溃重启后因 `protects_wish_from_deletion` 锁死愿望删除。
+pub fn reconcile_orphaned_running_nodes(map: &mut KnowledgeMap, now_ms: i64) -> Vec<String> {
+    let mut recovered = Vec::new();
+    for node in &mut map.nodes {
+        if node.status == NodeStatus::Running {
+            node.status = NodeStatus::Pending;
+            node.worker_state = None;
+            node.updated_by = DecisionActor::Runtime;
+            recovered.push(node.id.clone());
+        }
+    }
+    if !recovered.is_empty() {
+        recompute_readiness(map);
+        map.revision += 1;
+        map.updated_at_ms = now_ms;
+    }
+    recovered
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/knowledge_map_actionable_tests.rs"]
+mod tests;

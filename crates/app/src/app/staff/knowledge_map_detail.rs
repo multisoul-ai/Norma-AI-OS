@@ -197,8 +197,8 @@ impl MultisoulApp {
                     .py(px(7.))
                     .rounded(px(8.))
                     .bg(rgba(blend_rgb(theme.panel, theme.success, 0.12)))
-                    .border_l_2()
-                    .border_color(rgba(theme.success))
+                    .border_1()
+                    .border_color(rgba(with_alpha(theme.success, 96)))
                     .text_size(px(11.5))
                     .text_color(rgba(theme.success))
                     .child(format!("{}: {res}", t("staff.map.resolution"))),

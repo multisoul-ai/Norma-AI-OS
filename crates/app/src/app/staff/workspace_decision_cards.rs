@@ -14,76 +14,6 @@ use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
 
 impl MultisoulApp {
-    /// 收集当前工作空间可选的智能体类型（保留内置引擎并追加已启用的具名智能体）。
-    pub(super) fn workspace_selectable_agents(&self, cx: &gpui::App) -> Vec<String> {
-        let mut out: Vec<String> = ["claude", "codex", "opencode", "antigravity"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
-            return out;
-        };
-        for ((s_ws, _), entity) in &self.desktop_workspace.sessions {
-            if s_ws != ws_id {
-                continue;
-            }
-            for entry in entity.read(cx).agent_roster_for_provider() {
-                if entry.enabled && !out.iter().any(|a| a.eq_ignore_ascii_case(&entry.name)) {
-                    out.push(entry.name);
-                }
-            }
-        }
-        out
-    }
-
-    pub(super) fn render_agent_choice_pills(
-        &self,
-        draft_key: String,
-        selected: &str,
-        id_prefix: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let theme = self.staff_theme();
-        let agents = self.workspace_selectable_agents(cx);
-        let mut row = div().flex().items_center().flex_wrap().gap(px(5.)).child(
-            div()
-                .text_size(px(11.))
-                .text_color(rgba(theme.text_secondary))
-                .child(t("staff.card.agent_picker")),
-        );
-        for agent in agents {
-            let is_selected = agent.eq_ignore_ascii_case(selected);
-            let key = draft_key.clone();
-            let chosen = agent.clone();
-            let btn_id = format!("{id_prefix}-agent-{}", agent.to_lowercase());
-            let sel = btn_id.clone();
-            row = row.child(
-                Button::new(gpui::SharedString::from(btn_id))
-                    .debug_selector(move || sel.clone())
-                    .custom(self.staff_button_style(is_selected, cx))
-                    .xsmall()
-                    .h(px(23.))
-                    .px(px(8.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rgba(if is_selected {
-                        self.staff_selected_line()
-                    } else {
-                        self.staff_line()
-                    }))
-                    .label(agent)
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff
-                            .ws
-                            .approval_agent_draft
-                            .insert(key.clone(), chosen.clone());
-                        cx.notify();
-                    })),
-            );
-        }
-        row
-    }
-
     /// 拆解知识地图后紧跟在聊天流中的决策卡：确认是否同意由 Norma 持续自动推进，并可先选智能体类型。
     pub(super) fn render_goal_approval_card(
         &self,
@@ -151,11 +81,35 @@ impl MultisoulApp {
             .approval_agent_draft
             .get(map_id)
             .cloned()
+            .or_else(|| map.worker_config.as_ref().map(|c| c.backend.clone()))
             .or_else(|| map.default_agent.clone())
+            .or_else(|| {
+                self.detected_map_worker_backends()
+                    .first()
+                    .map(|b| b.kind.slug().to_owned())
+            })
             .unwrap_or_else(|| "claude".to_owned());
+        let selected_model = self
+            .staff
+            .ws
+            .approval_model_draft
+            .get(map_id)
+            .cloned()
+            .flatten()
+            .or_else(|| map.worker_config.as_ref().and_then(|c| c.model.clone()));
+        let selected_effort = self
+            .staff
+            .ws
+            .approval_effort_draft
+            .get(map_id)
+            .cloned()
+            .flatten()
+            .or_else(|| map.worker_config.as_ref().and_then(|c| c.effort.clone()));
         let approve_wish = wish_id.to_owned();
         let approve_map = map_id.to_owned();
         let approve_agent = selected_agent.clone();
+        let approve_model = selected_model;
+        let approve_effort = selected_effort;
         let id_prefix = format!("staff-goal-approve-{index}-{pos}");
 
         let mut card = div()
@@ -275,6 +229,8 @@ impl MultisoulApp {
                                     approve_wish.clone(),
                                     approve_map.clone(),
                                     approve_agent.clone(),
+                                    approve_model.clone(),
+                                    approve_effort.clone(),
                                     cx,
                                 );
                             })),

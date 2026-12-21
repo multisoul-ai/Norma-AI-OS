@@ -1,6 +1,5 @@
 //! 知识地图选中节点的分状态动作条（D23 去聊天回答、拨开迷雾、派发/重派、待验收兜底确认、排除/复原）。
 
-use super::workspace_state::NodeDispatchConfirm;
 use super::*;
 use crate::app::brain_host::workspace_user_ops::UserMapNodeAction;
 use gpui::{div, prelude::*, px, Div};
@@ -129,23 +128,6 @@ impl MultisoulApp {
             );
         }
 
-        if let Some((area_id, card_id)) = node.card_ref.clone() {
-            row = row.child(
-                Button::new("staff-node-locate")
-                    .custom(self.staff_neutral_style(cx))
-                    .xsmall()
-                    .h(px(28.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .label(t("staff.map.action_locate_canvas"))
-                    .on_click(cx.listener(move |app, _, window, cx| {
-                        app.staff.ws.map_expanded = false;
-                        app.set_staff_mode(false, window, cx);
-                        app.locate_desktop_agent(&area_id, card_id, window, cx);
-                    })),
-            );
-        }
-
         if node.status == NodeStatus::Excluded {
             let (m_id, n_id) = (map_id, node_id);
             row = row.child(
@@ -212,28 +194,15 @@ impl MultisoulApp {
                 }));
         }
         let is_failed = node.status == NodeStatus::Failed;
-        let default_area = node
-            .area_id
-            .clone()
-            .or_else(|| self.desktop_workspace.areas.first().map(|a| a.id.clone()))
-            .unwrap_or_default();
-        let confirm = NodeDispatchConfirm {
-            map_id: map.id.clone(),
-            node_id: node.id.clone(),
-            node_title: node.title.clone(),
-            area_id: default_area,
-            agent: map
-                .default_agent
-                .clone()
-                .unwrap_or_else(|| "claude".to_owned()),
-            model: None,
-            prompt: if node.question_or_goal.trim().is_empty() {
-                node.title.clone()
-            } else {
-                format!("{}\n\n{}", node.title, node.question_or_goal)
-            },
-            reuse_worker_dispatch_id: None,
-            autonomous: false,
+        let map_id = map.id.clone();
+        let node_id = node.id.clone();
+        let focus_prompt = if node.question_or_goal.trim().is_empty() {
+            format!("请聚焦处理节点「{}」并更新推进图状态。", node.title)
+        } else {
+            format!(
+                "请聚焦处理节点「{}」：{}。完成后更新推进图状态并继续推进后续就绪 AI 节点。",
+                node.title, node.question_or_goal
+            )
         };
         Button::new("staff-node-dispatch")
             .debug_selector(|| "staff-node-dispatch".into())
@@ -243,12 +212,23 @@ impl MultisoulApp {
             .px(px(12.))
             .rounded_full()
             .label(if is_failed {
-                t("staff.map.action_redispatch")
+                t("staff.map_worker.action_retry_node")
             } else {
-                t("staff.map.action_dispatch")
+                t("staff.map_worker.action_focus_node")
             })
             .on_click(cx.listener(move |app, _, _, cx| {
-                app.staff.ws.node_dispatch_confirm = Some(confirm.clone());
+                // D5/D10 收口：单节点不再独立开画布卡，直接显式打断并引导本图唯一 ACP Worker 聚焦此节点。
+                if let Err(err) = app.send_map_worker_instruction(
+                    map_id.clone(),
+                    focus_prompt.clone(),
+                    true,
+                    Some(node_id.clone()),
+                    cx,
+                ) {
+                    app.staff.error = Some(error_message(err));
+                } else {
+                    app.staff.ws.map_worker_drawer_open = true;
+                }
                 cx.notify();
             }))
     }

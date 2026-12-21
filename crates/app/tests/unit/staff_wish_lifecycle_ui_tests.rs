@@ -42,6 +42,7 @@ fn mk_map(map_id: &str, wish_id: &str, node_status: NodeStatus) -> KnowledgeMap 
         decisions_so_far: Vec::new(),
         execution_approved: false,
         default_agent: None,
+        worker_config: None,
         updated_at_ms: 100,
         nodes: vec![
             MapNode {

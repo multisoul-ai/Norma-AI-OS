@@ -19,7 +19,10 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let workers = self.collect_workspace_active_workers(cx);
-        let running_workers = workers.iter().filter(|w| !w.waiting_question).count();
+        let running_workers = workers
+            .iter()
+            .filter(|w| !w.waiting_question && !w.pending_review && !w.completed)
+            .count();
         let open_wishes = self
             .staff
             .ws
@@ -282,7 +285,13 @@ impl MultisoulApp {
                 let area = wk.area_id.clone();
                 let card_id = wk.card_id;
                 let map_ref = wk.map_ref.clone();
-                let (status_key, status_col, mood) = if wk.waiting_question {
+                let (status_key, status_col, mood) = if wk.completed {
+                    (
+                        "staff.map_worker.status_completed",
+                        theme.success,
+                        Mood::Responded,
+                    )
+                } else if wk.waiting_question {
                     (
                         "staff.map.status_waiting_hitl",
                         theme.accent_warm,
@@ -321,6 +330,7 @@ impl MultisoulApp {
                             } else if let Some((mid, nid)) = map_ref.clone() {
                                 app.staff.ws.focused_map_id = Some(mid);
                                 app.staff.ws.selected_node_id = Some(nid);
+                                app.staff.ws.map_worker_drawer_open = true;
                                 app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                                 cx.notify();
                             }

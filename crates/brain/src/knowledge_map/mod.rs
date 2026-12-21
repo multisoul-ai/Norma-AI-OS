@@ -14,11 +14,12 @@ use std::collections::BTreeMap;
 pub use dag::{compute_metrics, recompute_readiness, validate_dag, MapMetrics};
 pub use ops::{apply_patch, create_map};
 pub use runtime_sync::{
-    attach_proposal, bind_worker, clear_proposal, clear_worker_question, mark_worker_failed,
-    mark_worker_finished_pending_review, recover_unconfirmed_worker, set_worker_question,
-    user_complete_node, user_exclude_node, user_restore_node, validate_dispatchable,
+    attach_proposal, bind_worker, clear_proposal, clear_worker_question, has_actionable_ai_work,
+    mark_worker_failed, mark_worker_finished_pending_review, reconcile_orphaned_running_nodes,
+    recover_unconfirmed_worker, set_worker_question, user_complete_node, user_exclude_node,
+    user_restore_node, validate_dispatchable,
 };
-pub use transitions::{expand_fog, set_node_status, NodeStatusUpdate};
+pub use transitions::{expand_fog, set_node_status, set_node_status_as_worker, NodeStatusUpdate};
 
 /// 当前桌面工作空间内所有项目画布（包含休眠未加载项目）的 `area_id -> 显示名称` 索引。
 #[derive(Clone, Debug, Default)]

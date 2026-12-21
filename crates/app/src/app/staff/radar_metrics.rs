@@ -17,6 +17,7 @@ pub(super) struct ActiveWorkerCard {
     pub staff_owned: bool,
     pub waiting_question: bool,
     pub pending_review: bool,
+    pub completed: bool,
 }
 
 impl MultisoulApp {
@@ -126,11 +127,57 @@ impl MultisoulApp {
                     staff_owned,
                     waiting_question: matches!(state, AgentTaskState::WaitingQuestion),
                     pending_review: false,
+                    completed: false,
                 });
             }
         }
         let projects = self.workspace_projects_summary(cx);
+        let mut seen_maps = std::collections::HashSet::new();
+        for run in self.staff.ws.map_worker_runs.values() {
+            if run.status == norma::protocol::MapWorkerStatus::Idle
+                || self.staff.ws.is_map_wish_archived(&run.map_id)
+            {
+                continue;
+            }
+            let Some(map) = self.staff.ws.maps.get(&run.map_id) else {
+                continue;
+            };
+            seen_maps.insert(map.id.clone());
+            let area_id = map.area_id.clone().unwrap_or_default();
+            let project_name = projects
+                .iter()
+                .find(|p| p.area_id == area_id)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| t("staff.wishes.multi_project").to_owned());
+            let engine_label = brain::BackendKind::from_slug(&run.backend)
+                .map(|k| k.label().to_owned())
+                .unwrap_or_else(|| run.backend.clone());
+            let focus_node = run
+                .active_focus_node_id
+                .clone()
+                .unwrap_or_else(|| map.destination_id.clone());
+            out.push(ActiveWorkerCard {
+                area_id,
+                project_name,
+                card_id: None,
+                map_ref: Some((map.id.clone(), focus_node)),
+                name: engine_label,
+                step_hint: map.destination_summary.clone(),
+                staff_owned: true,
+                waiting_question: matches!(
+                    run.status,
+                    norma::protocol::MapWorkerStatus::WaitingPermission
+                        | norma::protocol::MapWorkerStatus::WaitingQuestion
+                        | norma::protocol::MapWorkerStatus::PausedHitl
+                ),
+                pending_review: false,
+                completed: run.status == norma::protocol::MapWorkerStatus::Completed,
+            });
+        }
         for map in self.staff.ws.maps.values() {
+            if seen_maps.contains(&map.id) {
+                continue;
+            }
             for node in &map.nodes {
                 if !matches!(node.status, NodeStatus::Running | NodeStatus::WaitingHitl) {
                     continue;
@@ -160,6 +207,7 @@ impl MultisoulApp {
                     waiting_question: node.status == NodeStatus::WaitingHitl,
                     pending_review: node.worker_state
                         == Some(NodeWorkerState::FinishedPendingReview),
+                    completed: false,
                 });
             }
         }

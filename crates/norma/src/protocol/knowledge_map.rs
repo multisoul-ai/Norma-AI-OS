@@ -182,9 +182,12 @@ pub struct KnowledgeMap {
     /// 用户是否已同意由 Norma 持续自动推进本张知识地图（默认 false：建图后先在对话中推决策卡请用户同意）。
     #[serde(default)]
     pub execution_approved: bool,
-    /// 用户批准本目标时选定的默认执行智能体（如 `claude` / `codex` / 名册名）。
+    /// 用户批准本目标时选定的默认执行智能体（如 `claude` / `codex` / `antigravity`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_agent: Option<String>,
+    /// 本推进图绑定的唯一 ACP Worker 静态配置（引擎、模型、思考强度）；高频运行态独立存于 `.worker.json`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_config: Option<super::MapWorkerConfig>,
     pub updated_at_ms: i64,
 }
 
@@ -267,6 +270,10 @@ pub enum MessageIntent {
         map_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default_agent: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
     },
 }
 
@@ -450,5 +457,9 @@ pub enum StaffMapOp {
         artifact_refs: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+    },
+    /// Super 操控本张推进图唯一 ACP Worker（启动、发信/打断、暂停、查状态）。
+    Worker {
+        action: super::MapWorkerAction,
     },
 }

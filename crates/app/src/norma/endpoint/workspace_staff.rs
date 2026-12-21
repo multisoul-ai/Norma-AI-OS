@@ -46,6 +46,11 @@ pub(super) fn resolve_host(
             return Some(app.clone());
         }
     }
+    if let CardCommand::Brain { token, .. } = &request.command {
+        if crate::app::MultisoulApp::is_valid_brain_token(token, cx) {
+            return host.desktop_hosts.values().next().cloned();
+        }
+    }
     None
 }
 
@@ -79,20 +84,23 @@ pub(super) fn dispatch(
         return;
     };
     let op = *op;
-    let authorized = target
+    let caller = match target
         .update(cx, |app, cx| {
             app.authorize_workspace_brain_op(&token, &op, cx)
         })
-        .unwrap_or_else(|_| Err("staff.invalid_source".to_owned()));
-    if let Err(code) = authorized {
-        let _ = response.send(WireResponse::new(
-            id,
-            Err(CardCommandError::Unsupported {
-                message: crate::app::staff::error_message(code).to_string(),
-            }),
-        ));
-        return;
-    }
+        .unwrap_or_else(|_| Err("staff.invalid_source".to_owned()))
+    {
+        Ok(caller) => caller,
+        Err(code) => {
+            let _ = response.send(WireResponse::new(
+                id,
+                Err(CardCommandError::Unsupported {
+                    message: crate::app::staff::error_message(code).to_string(),
+                }),
+            ));
+            return;
+        }
+    };
     let window_handle = target
         .upgrade()
         .and_then(|entity| entity.read(cx).project_window)
@@ -102,14 +110,16 @@ pub(super) fn dispatch(
             .update(cx, |_, window, cx| {
                 target
                     .update(cx, |app, cx| {
-                        app.execute_workspace_staff_op(op, Some(window), cx)
+                        app.execute_workspace_staff_op_for_caller(caller, op, Some(window), cx)
                     })
                     .map_err(|_| "staff.invalid_source".to_owned())
                     .and_then(|res| res)
             })
             .unwrap_or_else(|_| Err("staff.invalid_source".to_owned())),
         None => target
-            .update(cx, |app, cx| app.execute_workspace_staff_op(op, None, cx))
+            .update(cx, |app, cx| {
+                app.execute_workspace_staff_op_for_caller(caller, op, None, cx)
+            })
             .map_err(|_| "staff.invalid_source".to_owned())
             .and_then(|res| res),
     };

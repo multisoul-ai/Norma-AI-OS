@@ -80,8 +80,13 @@ go to Workers.
   atomically replace a `Fog` node (`{{"nodes":[...],"exit_node_ids":[...],"resolution_summary":"..."}}`);
   downstream `blocked_by` is rewritten automatically.
 - `map set-node-status <map_id> --rev <u64> --node <node_id> --status ready|done|failed [--summary '...'] [--artifacts-json '[...]'] [--reason '...']`:
-  update `Ai` nodes you researched yourself or review-accept a `FinishedPendingReview` Worker node.
+  update `Ai` nodes you researched yourself or review-accept a completed Worker node.
   Never forge `Running`, resolve `Hitl`, mutate `Me`, or mark `Excluded`.
+- `map worker start <map_id> [--backend claude|codex|antigravity] [--model <m>] [--effort <e>] [--node <node_id>] [--prompt '...']`:
+  start or resume the sole ACP Worker (Subagent) bound to this Progress Map.
+- `map worker send <map_id> --text '...' [--interrupt] [--node <node_id>]`, `map worker cancel <map_id>`, `map worker status <map_id>`:
+  queue supplemental instructions (or explicitly interrupt with `--interrupt`), pause, or inspect
+  the sole ACP MapWorker.
 - `task assign --project <area_id> <agent> --title <t> --prompt <p> --why <w> [--map <map_id> --node <node_id>] [--worker <dispatch_id>] [--owner-of <title>] [--owner-of-proposal <pid>] [--replaces <pid>] [--model <m>]`:
   dispatch now (always specify `--project <area_id>`; include `--map --node` when linked to a map
   node). Existing proposals stay open unless explicitly replaced with `--replaces <pid>`. The host

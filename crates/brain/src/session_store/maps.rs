@@ -2,8 +2,9 @@
 
 use super::{now_ms, WishListSnapshot, WorkspaceSessionStore};
 use crate::knowledge_map::{
-    apply_patch, create_map, expand_fog, set_node_status, user_complete_node, user_exclude_node,
-    user_restore_node, MapError, MapReceipt, NodeStatusUpdate, WorkspaceAreaCatalog,
+    apply_patch, create_map, expand_fog, set_node_status, set_node_status_as_worker,
+    user_complete_node, user_exclude_node, user_restore_node, MapError, MapReceipt,
+    NodeStatusUpdate, WorkspaceAreaCatalog,
 };
 use norma::protocol::{ChartMapPayload, ExpandFogPayload, KnowledgeMap, MapPatchOp, WishStatus};
 use std::fs;
@@ -77,6 +78,13 @@ impl WorkspaceSessionStore {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            if path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|name| name.ends_with(".worker.json"))
+            {
                 continue;
             }
             if let Ok(bytes) = fs::read(&path) {
@@ -203,6 +211,22 @@ impl WorkspaceSessionStore {
         self.update_active_map(desktop_workspace_id, map_id, |map| {
             set_node_status(map, update)
         })
+    }
+
+    /// 供 `BrainRole::MapWorker` 更新节点状态（允许并发标记 `Running`）。
+    pub fn worker_set_node_status(
+        &self,
+        desktop_workspace_id: &str,
+        map_id: &str,
+        update: NodeStatusUpdate,
+    ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.require_active_map_unlocked(desktop_workspace_id, map_id)?;
+        let receipt = set_node_status_as_worker(&mut map, update)?;
+        self.save_map(desktop_workspace_id, &map)
+            .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
+        Ok((map, receipt))
     }
 
     pub fn user_complete_map_node(

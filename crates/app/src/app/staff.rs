@@ -29,6 +29,9 @@ mod knowledge_map_paint;
 mod knowledge_map_sections;
 mod knowledge_map_view;
 mod legacy_archive;
+mod map_worker_bar;
+mod map_worker_cards;
+mod map_worker_pickers;
 mod messages;
 mod modals;
 pub(crate) mod model_settings;
@@ -145,6 +148,7 @@ pub(crate) struct StaffToast {
     pub undo_task: Option<String>,
     /// 提示条上「撤销」恢复的 Worker：(任务号, dispatch_id)。
     pub undo_worker: Option<(String, String)>,
+    /// 提示条上「恢复」还原的愿望 ID。
     pub undo_wish: Option<String>,
     pub generation: u64,
 }

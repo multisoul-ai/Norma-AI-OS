@@ -375,6 +375,8 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
             wish_id: "w-auto".into(),
             map_id: "m-auto".into(),
             default_agent: Some("codex".into()),
+            model: None,
+            effort: None,
         }),
         area_id: Some("a1".into()),
     }];

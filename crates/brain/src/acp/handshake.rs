@@ -17,14 +17,32 @@ pub(crate) fn handshake(
     initialize: bool,
     on_initialized: &mut dyn FnMut(),
 ) -> Result<(String, Value), AcpError> {
+    let role = if staff {
+        super::antigravity_config::AcpSessionRole::Staff
+    } else {
+        super::antigravity_config::AcpSessionRole::Main
+    };
+    handshake_role(conn, options, cancel, role, initialize, on_initialized)
+}
+
+pub(crate) fn handshake_role(
+    conn: &mut dyn Rpc,
+    options: &SessionOptions,
+    cancel: &AtomicBool,
+    role: super::antigravity_config::AcpSessionRole,
+    initialize: bool,
+    on_initialized: &mut dyn FnMut(),
+) -> Result<(String, Value), AcpError> {
+    use super::antigravity_config::AcpSessionRole;
     if cancel.load(Ordering::Relaxed) {
         return Err(AcpError::Cancelled);
     }
+    let interactive = matches!(role, AcpSessionRole::Staff | AcpSessionRole::MapWorker);
     let deadline = Instant::now() + options.handshake_timeout;
     if initialize {
         let mut capabilities =
             json!({"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false});
-        if staff {
+        if interactive {
             capabilities["elicitation"] = json!({"form": {}});
         }
         call(
@@ -37,13 +55,13 @@ pub(crate) fn handshake(
         // 连接只能初始化一次；之后 session/new 失败也不能再来一遍。
         on_initialized();
     }
-    let codex_staff = staff && options.kind == crate::backend::BackendKind::Codex;
-    let agy_staff = staff && options.kind == crate::backend::BackendKind::Antigravity;
+    let codex_interactive = interactive && options.kind == crate::backend::BackendKind::Codex;
+    let agy_interactive = interactive && options.kind == crate::backend::BackendKind::Antigravity;
     let mut params = json!({"cwd": options.cwd, "mcpServers": []});
     if let Some(meta) = &options.meta {
         params["_meta"] = meta.clone();
     }
-    if codex_staff {
+    if codex_interactive {
         // Default 协作模式也要能通过原生问题卡请用户补充信息。
         params["_meta"]["norma"]["config"]["features"]["default_mode_request_user_input"] =
             json!(true);
@@ -64,10 +82,9 @@ pub(crate) fn handshake(
         .as_str()
         .ok_or_else(|| AcpError::Remote("session/new 没有返回 sessionId".into()))?
         .to_string();
-    // 有多项目沙盒策略时启用 workspace-write（真实边界由 permission.rs 按 project_roots 逐次审核）；
-    // 旧单任务模式无 staff_sandbox 时保持 read-only。
-    let mode = if codex_staff {
-        if options.staff_sandbox.is_some() {
+    // MapWorker 与多项目沙盒 Staff 均用 workspace-write；旧单任务无沙盒 Staff 保持 read-only。
+    let mode = if codex_interactive {
+        if role == AcpSessionRole::MapWorker || options.staff_sandbox.is_some() {
             Some("workspace-write")
         } else {
             Some("read-only")
@@ -83,13 +100,11 @@ pub(crate) fn handshake(
             deadline,
             cancel,
         ) {
-            // Codex 幕僚须确认只读沙箱、Antigravity 幕僚须确认 default 模式；断连/超时/取消一律中止。
-            if codex_staff {
-                // 共用连接会继续运行，不能留下已创建但不可用的会话。
+            if codex_interactive {
                 let _ = conn.send_request("session/close", json!({"sessionId": session_id}));
                 return Err(error);
             }
-            if agy_staff
+            if agy_interactive
                 || matches!(
                     error,
                     AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
@@ -100,7 +115,7 @@ pub(crate) fn handshake(
             tracing::warn!(%error, mode, "大脑会话模式设置失败");
         }
     }
-    let collaboration = codex_staff.then(|| "default".to_owned());
+    let collaboration = codex_interactive.then(|| "default".to_owned());
     let default_effort_config = match options.kind {
         crate::backend::BackendKind::Antigravity => "thought_level",
         _ => "reasoning_effort",
@@ -125,7 +140,7 @@ pub(crate) fn handshake(
         ) {
             let strict = (config_id == "model" && options.strict_model)
                 || (config_id == effort_config && options.strict_effort);
-            if codex_staff
+            if codex_interactive
                 && (config_id == "collaboration_mode"
                     || strict
                     || matches!(
@@ -135,7 +150,7 @@ pub(crate) fn handshake(
             {
                 let _ = conn.send_request("session/close", json!({"sessionId": session_id}));
             }
-            if codex_staff && config_id == "collaboration_mode" {
+            if codex_interactive && config_id == "collaboration_mode" {
                 return Err(error);
             }
             if matches!(

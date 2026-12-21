@@ -9,6 +9,7 @@ static STORES: OnceLock<Mutex<BTreeMap<PathBuf, Weak<TaskStore>>>> = OnceLock::n
 mod assign;
 mod delivery;
 pub mod gate;
+pub mod map_worker_gate;
 pub mod naming;
 pub mod policy;
 mod proposals;

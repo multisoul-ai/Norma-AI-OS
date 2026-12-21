@@ -9,6 +9,14 @@ use std::process::Command;
 
 pub(super) const STAFF_CLI_DIR_NAME: &str = "norma-staff";
 pub(super) const BRAIN_CLI_DIR_NAME: &str = "norma-brain";
+pub(super) const WORKER_CLI_DIR_NAME: &str = "norma-worker";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AcpSessionRole {
+    Main,
+    Staff,
+    MapWorker,
+}
 
 const PRESERVED_KEYS: [&str; 6] = [
     "modelProvider",
@@ -22,7 +30,28 @@ const PRESERVED_KEYS: [&str; 6] = [
 /// 为 Antigravity 会话准备受控的 `--cli_dir_name` 配置目录，隔离用户日常模式与权限规则。
 /// 幕僚会话额外硬拒绝写文件、网络访问与 MCP，并要求所有命令和读文件进入权限回调；
 /// 主大脑/审批会话只隔离模式、要求命令走权限回调并禁用用户 MCP。
+#[cfg(test)]
 pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -> io::Result<()> {
+    configure_role(
+        command,
+        kind,
+        if staff {
+            AcpSessionRole::Staff
+        } else {
+            AcpSessionRole::Main
+        },
+    )
+}
+
+/// 按会话角色准备受控 `--cli_dir_name` 配置目录：
+/// - `Staff`：只读隔离（`norma-staff`）；
+/// - `MapWorker`：开放写与跨工作区后统一进 `ask` 回调，由宿主 `WorkerPermissionPolicy` + `PermissionHost` 裁决（`norma-worker`）；
+/// - `Main`：主大脑隔离（`norma-brain`）。
+pub(super) fn configure_role(
+    command: &mut Command,
+    kind: BackendKind,
+    role: AcpSessionRole,
+) -> io::Result<()> {
     if kind != BackendKind::Antigravity {
         return Ok(());
     }
@@ -38,18 +67,21 @@ pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -
         })?;
     let app_dir = home.join(".gemini").join("antigravity-cli");
     let mut settings = read_preserved_auth(&app_dir.join("settings.json"))?;
-    let cli_dir_name = if staff {
-        STAFF_CLI_DIR_NAME
-    } else {
-        BRAIN_CLI_DIR_NAME
+    let cli_dir_name = match role {
+        AcpSessionRole::Staff => STAFF_CLI_DIR_NAME,
+        AcpSessionRole::Main => BRAIN_CLI_DIR_NAME,
+        AcpSessionRole::MapWorker => WORKER_CLI_DIR_NAME,
     };
     // 权限规则按 Deny > Ask > Allow 生效。
     settings.insert("agentMode".into(), json!(""));
     settings.insert("toolPermission".into(), json!("request-review"));
-    settings.insert("allowNonWorkspaceAccess".into(), json!(false));
+    settings.insert(
+        "allowNonWorkspaceAccess".into(),
+        json!(role == AcpSessionRole::MapWorker),
+    );
     settings.insert("enableTerminalSandbox".into(), json!(false));
-    let permissions = if staff {
-        json!({
+    let permissions = match role {
+        AcpSessionRole::Staff => json!({
             "allow": [],
             "ask": ["command(*)", "read_file(*)"],
             "deny": [
@@ -59,13 +91,17 @@ pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -
                 "download_url(*)",
                 "mcp(*)"
             ]
-        })
-    } else {
-        json!({
+        }),
+        AcpSessionRole::MapWorker => json!({
+            "allow": [],
+            "ask": ["command(*)", "write_file(*)", "read_file(*)"],
+            "deny": ["mcp(*)"]
+        }),
+        AcpSessionRole::Main => json!({
             "allow": [],
             "ask": ["command(*)"],
             "deny": ["mcp(*)"]
-        })
+        }),
     };
     settings.insert("permissions".into(), permissions);
     let rendered = serde_json::to_string_pretty(&Value::Object(settings))

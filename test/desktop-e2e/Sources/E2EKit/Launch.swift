@@ -82,6 +82,14 @@ public final class Session {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: appPath)
         var environment = ProcessInfo.processInfo.environment
+        // 清理父终端可能继承的 Norma 卡片身份变量，避免被测进程启动时连带清掉隔离 NORMA_SOCKET。
+        for key in [
+            "NORMA_NODE_ID", "NORMA_AGENT_PROFILE", "NORMA_HOOK_ENDPOINT", "NORMA_HOOK_TOKEN",
+            "NORMA_WORKSPACE_ID", "NORMA_WORKSPACE_ROUTE_ID", "NORMA_PATH_CONVENTION",
+            "NORMA_CONTROL_RUN_ID", "NORMA_DISPATCH_ID",
+        ] {
+            environment.removeValue(forKey: key)
+        }
         // Provider 安装夹具仅重定向子进程的用户目录，驱动和用户的真实 HOME 不变。
         if let homeDirectory { environment["HOME"] = homeDirectory.path }
         environment["NORMA_TEST_DATA_ROOT"] = dataRoot.path

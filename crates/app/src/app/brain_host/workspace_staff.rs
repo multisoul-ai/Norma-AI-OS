@@ -5,8 +5,15 @@ use brain::knowledge_map::WorkspaceAreaCatalog;
 use brain::session_store::legacy_archive::{read_workspace_legacy_archive, LegacyProjectRef};
 use brain::session_store::{segments, WorkspaceSessionStore};
 use brain::staff::gate::{
-    authorize_workspace_staff, BrainRole, StaffBinding, WorkspaceGateContext,
+    authorize_map_worker, authorize_workspace_staff, BrainRole, MapWorkerBinding,
+    WorkspaceGateContext,
 };
+
+pub(crate) enum WorkspaceBrainCaller {
+    Main,
+    Staff,
+    MapWorker(MapWorkerBinding),
+}
 use brain::staff::policy::Verdict;
 use norma::protocol::{BrainOp, ProjectQueryKind, WorkspaceProjectSummary};
 use serde_json::json;
@@ -16,9 +23,9 @@ use std::sync::Arc;
 const INITIAL_MESSAGE_PAGE: usize = 60;
 
 impl MultisoulApp {
-    pub(crate) fn is_valid_brain_token(token: &str, cx: &mut gpui::App) -> bool {
-        owner::shared(cx)
-            .tokens()
+    pub(crate) fn is_valid_brain_token(token: &str, cx: &gpui::App) -> bool {
+        owner::try_shared(cx)
+            .and_then(|shared| shared.tokens())
             .and_then(|t| t.role(token))
             .is_some()
     }
@@ -116,16 +123,27 @@ impl MultisoulApp {
         };
         self.staff.ws.loading = true;
         let load_ws = ws_id.clone();
+        let active_maps = super::map_worker_runtime::active_map_ids(&load_ws);
         let work = cx.background_executor().spawn(async move {
             let meta = store.load_or_init_session(&load_ws)?;
             let dir = store.workspace_dir(&load_ws);
             let messages = segments::read_page(&dir, None, INITIAL_MESSAGE_PAGE)?;
             let has_more = messages.first().is_some_and(|first| first.seq > 1);
             let wishes_snap = store.list_wishes_versioned(&load_ws)?;
-            let maps: BTreeMap<_, _> = store
-                .list_maps(&load_ws)?
+            let (raw_maps, raw_runs) =
+                store.reconcile_orphaned_running_maps(&load_ws, &active_maps)?;
+            let mut traces = BTreeMap::new();
+            for m in &raw_maps {
+                if let Ok(items) = store.read_worker_traces(&load_ws, &m.id, 120) {
+                    if !items.is_empty() {
+                        traces.insert(m.id.clone(), items);
+                    }
+                }
+            }
+            let maps: BTreeMap<_, _> = raw_maps.into_iter().map(|m| (m.id.clone(), m)).collect();
+            let runs: BTreeMap<_, _> = raw_runs
                 .into_iter()
-                .map(|m| (m.id.clone(), m))
+                .map(|r| (r.map_id.clone(), r))
                 .collect();
             let decisions = store.read_decisions(&load_ws)?;
             let prefs = store.load_preferences(&load_ws);
@@ -135,6 +153,8 @@ impl MultisoulApp {
                 has_more,
                 wishes_snap,
                 maps,
+                runs,
+                traces,
                 decisions,
                 prefs,
             ))
@@ -147,7 +167,17 @@ impl MultisoulApp {
                 }
                 app.staff.ws.loading = false;
                 match result {
-                    Ok((meta, messages, has_more, wishes_snap, maps, decisions, prefs)) => {
+                    Ok((
+                        meta,
+                        messages,
+                        has_more,
+                        wishes_snap,
+                        maps,
+                        runs,
+                        traces,
+                        decisions,
+                        prefs,
+                    )) => {
                         app.staff.ws.session_meta = Some(meta);
                         app.staff.ws.messages = messages;
                         app.staff.ws.has_more_messages = has_more;
@@ -155,6 +185,8 @@ impl MultisoulApp {
                             .ws
                             .apply_wishes_snapshot(wishes_snap.wishes, wishes_snap.version);
                         app.staff.ws.maps = maps;
+                        app.staff.ws.map_worker_runs = runs;
+                        app.staff.ws.map_worker_traces = traces;
                         app.staff.ws.decisions = decisions;
                         app.apply_loaded_workspace_model_preferences(prefs);
                         if app.staff.ws.focused_wish_id.is_none() {
@@ -300,7 +332,7 @@ impl MultisoulApp {
         token: &str,
         op: &BrainOp,
         cx: &mut gpui::App,
-    ) -> Result<Option<StaffBinding>, String> {
+    ) -> Result<WorkspaceBrainCaller, String> {
         let Some(tokens) = owner::shared(cx).tokens() else {
             return Err("staff.invalid_source".to_owned());
         };
@@ -308,7 +340,22 @@ impl MultisoulApp {
             return Err("staff.invalid_source".to_owned());
         };
         if role == BrainRole::Main {
-            return Ok(None);
+            return Ok(WorkspaceBrainCaller::Main);
+        }
+        if role == BrainRole::MapWorker {
+            let binding = tokens
+                .map_worker_binding(token)
+                .ok_or_else(|| "staff.invalid_source".to_owned())?;
+            let active_run = super::map_worker_runtime::active_run_id(
+                &binding.desktop_workspace_id,
+                &binding.map_id,
+            );
+            if let Verdict::Denied { code } =
+                authorize_map_worker(op, &binding, active_run.as_deref())
+            {
+                return Err(code.to_owned());
+            }
+            return Ok(WorkspaceBrainCaller::MapWorker(binding));
         }
         let binding = tokens
             .staff_binding(token)
@@ -347,20 +394,26 @@ impl MultisoulApp {
         if let Verdict::Denied { code } = verdict {
             return Err(code.to_owned());
         }
-        Ok(Some(binding))
+        Ok(WorkspaceBrainCaller::Staff)
     }
 
-    pub(crate) fn execute_workspace_staff_op(
+    pub(crate) fn execute_workspace_staff_op_for_caller(
         &mut self,
+        caller: WorkspaceBrainCaller,
         op: BrainOp,
         window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
-        let ws_id = self
-            .desktop_workspace
-            .active_id
-            .clone()
-            .ok_or_else(|| "island.staff_no_workspace".to_owned())?;
+        let (ws_id, is_map_worker) = match caller {
+            WorkspaceBrainCaller::MapWorker(binding) => (binding.desktop_workspace_id, true),
+            WorkspaceBrainCaller::Main | WorkspaceBrainCaller::Staff => (
+                self.desktop_workspace
+                    .active_id
+                    .clone()
+                    .ok_or_else(|| "island.staff_no_workspace".to_owned())?,
+                false,
+            ),
+        };
         match op {
             BrainOp::Projects => {
                 let projects = self.workspace_projects_summary(cx);
@@ -390,7 +443,7 @@ impl MultisoulApp {
                 Ok(gpui::Task::ready(Ok(out.to_string())))
             }
             BrainOp::Wish { op } => self.execute_workspace_wish_op(ws_id, op, cx),
-            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, cx),
+            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, is_map_worker, cx),
             BrainOp::Task { op } => self.execute_workspace_task_op(ws_id, op, window, cx),
             BrainOp::Propose {
                 agent,
@@ -418,71 +471,5 @@ impl MultisoulApp {
             BrainOp::Report { text, .. } => self.execute_workspace_report(text, cx),
             _ => Err("staff.invalid_source".to_owned()),
         }
-    }
-
-    fn project_query_json(
-        &self,
-        ws_id: &str,
-        kind: ProjectQueryKind,
-        area_id: &str,
-        cx: &gpui::App,
-    ) -> serde_json::Value {
-        let mut items = Vec::new();
-        for area in
-            self.desktop_workspace.areas.iter().filter(|a| {
-                a.desktop_workspace_id == ws_id && (area_id.is_empty() || a.id == area_id)
-            })
-        {
-            let Some(entity) = self
-                .desktop_workspace
-                .sessions
-                .get(&(ws_id.to_owned(), area.id.clone()))
-            else {
-                continue;
-            };
-            let project = entity.read(cx);
-            match kind {
-                ProjectQueryKind::Agents => {
-                    for a in project.agent_roster_for_provider() {
-                        items.push(json!({
-                            "area_id": area.id,
-                            "project_name": area.display_name,
-                            "name": a.name,
-                            "profile": format!("{:?}", a.profile),
-                            "enabled": a.enabled,
-                            "busy": a.busy,
-                            "running": a.active_node_id.is_some(),
-                        }));
-                    }
-                }
-                ProjectQueryKind::Approvals => {
-                    for (id, t) in &project.brain.tracked {
-                        items.push(json!({
-                            "area_id": area.id,
-                            "project_name": area.display_name,
-                            "id": id,
-                            "agent": t.agent,
-                            "tool": t.subject.tool_name,
-                            "escalated": t.escalated,
-                        }));
-                    }
-                }
-                ProjectQueryKind::Questions => {
-                    for q in project.runtime.questions() {
-                        items.push(json!({
-                            "area_id": area.id,
-                            "project_name": area.display_name,
-                            "question": q,
-                        }));
-                    }
-                }
-            }
-        }
-        let field = match kind {
-            ProjectQueryKind::Agents => "agents",
-            ProjectQueryKind::Approvals => "approvals",
-            ProjectQueryKind::Questions => "questions",
-        };
-        json!({ field: items })
     }
 }

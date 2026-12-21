@@ -443,13 +443,26 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
             wish_id,
             map_id,
             default_agent,
+            model,
+            effort,
         } => {
-            let agent_hint = default_agent
-                .as_deref()
-                .map(|a| format!("，默认执行智能体为 `{a}`"))
-                .unwrap_or_default();
+            let mut spec_parts = Vec::new();
+            if let Some(a) = default_agent.as_deref() {
+                spec_parts.push(format!("引擎 `{a}`"));
+            }
+            if let Some(m) = model.as_deref() {
+                spec_parts.push(format!("模型 `{m}`"));
+            }
+            if let Some(e) = effort.as_deref() {
+                spec_parts.push(format!("思考强度 `{e}`"));
+            }
+            let agent_hint = if spec_parts.is_empty() {
+                String::new()
+            } else {
+                format!("（{}）", spec_parts.join(" / "))
+            };
             Some(format!(
-                "## 本轮操作意图（ApproveMap）\n用户已同意按推进图 `{map_id}`（愿望 `{wish_id}`）持续自动推进整个目标{agent_hint}。请立即推进所有就绪的 `actor=ai` 前沿节点（直接 `task assign` 关联 `--map {map_id} --node <node_id>`，优先复用空闲 `reusable_workers` 或在多节点可并行时并行派发），AI 节点不必逐步询问；仅在遇到 `actor=hitl`/`me` 或终点验收关卡时停下请用户决策。"
+                "## 本轮操作意图（ApproveMap）\n用户已批准推进图 `{map_id}`（愿望 `{wish_id}`）{agent_hint}。请立即调用 `norma brain map worker start {map_id}` 启动本推进图唯一专属 ACP Worker（若已由宿主自动启动则确认状态并告知用户）；该 Worker 将自行按需拉起 subagent 并行推进全部就绪 `actor=ai` 节点并实时更新推进图，遇到 `actor=hitl`/`me` 或终点关卡时停下向你交卷回报。"
             ))
         }
     }

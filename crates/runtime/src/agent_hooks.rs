@@ -25,8 +25,16 @@ pub const INHERITED_AGENT_IDENTITY_ENV: &[&str] = &[
 ];
 
 /// 清掉从父进程继承的 Norma 卡片身份。必须在任何其他线程启动前调用。
+/// 仅当进程确实携带来源卡片身份变量时才连带移除 `NORMA_SOCKET`，
+/// 保留外部显式传入的隔离 socket（如桌面 E2E 或多实例开发启动）。
 pub fn clear_inherited_agent_identity() {
+    let has_card_identity = INHERITED_AGENT_IDENTITY_ENV
+        .iter()
+        .any(|key| *key != "NORMA_SOCKET" && std::env::var_os(key).is_some());
     for key in INHERITED_AGENT_IDENTITY_ENV {
+        if *key == "NORMA_SOCKET" && !has_card_identity {
+            continue;
+        }
         std::env::remove_var(key);
     }
 }
@@ -153,12 +161,10 @@ mod tests {
     use super::*;
 
     /// OpenCode Agent nodes should receive the same hook bridge environment as Claude/Codex.
-    ///
     /// Data setup:
     ///   node_id = 77, representing one OpenCode Agent card.
     ///   profile = OpenCode, so NORMA_AGENT_PROFILE should be "opencode".
     ///   endpoint/token come from AgentHookRuntimeConfig started by the app-local hook server.
-    ///
     /// Execution:
     ///   1. Create Runtime and set AgentHookRuntimeConfig.
     ///   2. Request agent_hook_env(node_id, OpenCode).
@@ -245,14 +251,12 @@ mod tests {
     }
 
     /// Agent 启动上下文必须显式绑定所属 Norma socket，不能依赖全局安装 CLI 的构建类型。
-    ///
-    /// 数据构造（含关键数值的推导过程）：
+    /// 数据构造：
     ///   Agent node = Codex/42(1)
     ///   owning socket = /tmp/multisoul-norma-dev.sock(1)
     ///   foreign socket = /tmp/multisoul-norma.sock(1)
     ///   workspace identity = workspace-alpha + route-alpha-7(2 fields)
-    ///
-    /// 执行过程（逐步说明系统如何处理）：
+    /// 执行过程：
     ///   1. 为开发版 Workspace 构造包含所属 socket 的 AgentHookRuntimeConfig。
     ///   2. 从 Runtime 解析 Codex AgentHookEnv。
     ///   3. 将该环境应用到实际 PtyCommand，并检查最终进程环境。
@@ -307,13 +311,30 @@ mod tests {
         );
     }
 
+    fn env_test_guard() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+        LOCK.get_or_init(|| std::sync::Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    struct EnvRestore(Vec<(String, Option<String>)>);
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            for (key, previous) in &self.0 {
+                match previous {
+                    Some(value) => std::env::set_var(key, value),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
+    }
+
     /// 启动时清掉继承身份后，普通子进程也不得再看到来源卡片的变量。
     /// macOS 的 `ps eww` 仍显示 exec 时的环境，不能用来判断 `remove_var`。
-    ///
     /// 数据构造：
-    ///   `INHERITED_AGENT_IDENTITY_ENV` 的每个键都写成哨兵 `900001`（9 个键）。
+    ///   `INHERITED_AGENT_IDENTITY_ENV` 的每个键都写成哨兵 `900001`（10 个键）。
     ///   探测命令是 `/bin/sh`，按同一顺序打印 `${KEY-unset}`。
-    ///
     /// 执行过程：
     ///   1. 写入哨兵，先 spawn 一次，确认子进程看得到 `900001`。
     ///   2. 调用 `clear_inherited_agent_identity`。
@@ -321,22 +342,12 @@ mod tests {
     ///   4. Drop 恢复测试前的环境。
     ///
     /// 预期结果：
-    ///   - 正断言：清除后 9 个键在子进程里都是 `unset`。
+    ///   - 正断言：清除后全部键在子进程里都是 `unset`。
     ///   - 负断言：清除前 `NORMA_NODE_ID` 必须是 `900001`，否则没有证明清除生效。
     #[test]
     fn clear_inherited_agent_identity_hides_vars_from_child_processes() {
-        struct Restore(Vec<(String, Option<String>)>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                for (key, previous) in &self.0 {
-                    match previous {
-                        Some(value) => std::env::set_var(key, value),
-                        None => std::env::remove_var(key),
-                    }
-                }
-            }
-        }
-        let _restore = Restore(
+        let _guard = env_test_guard();
+        let _restore = EnvRestore(
             INHERITED_AGENT_IDENTITY_ENV
                 .iter()
                 .map(|key| ((*key).to_string(), std::env::var(key).ok()))
@@ -369,6 +380,43 @@ mod tests {
             after.first().map(String::as_str),
             "清除前后的 NORMA_NODE_ID 必须不同"
         );
+    }
+
+    /// 外部显式注入隔离 `NORMA_SOCKET`（无来源卡片身份变量）时，启动清理必须保留该 socket。
+    /// 数据构造：
+    ///   清空 `INHERITED_AGENT_IDENTITY_ENV` 中除 `NORMA_SOCKET` 外的 9 个键，
+    ///   仅将 `NORMA_SOCKET` 设为 `/tmp/norma-e2e-isolated.sock`。
+    /// 执行过程：
+    ///   1. 调用 `clear_inherited_agent_identity()`。
+    ///   2. 读取子进程可见的 `NORMA_SOCKET` 与其他键。
+    ///
+    /// 预期结果：
+    ///   - 正断言：`NORMA_SOCKET` 仍为 `/tmp/norma-e2e-isolated.sock`。
+    ///   - 负断言：`NORMA_NODE_ID` 等卡片身份键保持未设置（`unset`）。
+    #[test]
+    fn clear_inherited_agent_identity_preserves_explicit_norma_socket() {
+        let _guard = env_test_guard();
+        let _restore = EnvRestore(
+            INHERITED_AGENT_IDENTITY_ENV
+                .iter()
+                .map(|key| ((*key).to_string(), std::env::var(key).ok()))
+                .collect(),
+        );
+        for key in INHERITED_AGENT_IDENTITY_ENV {
+            std::env::remove_var(key);
+        }
+        std::env::set_var("NORMA_SOCKET", "/tmp/norma-e2e-isolated.sock");
+
+        clear_inherited_agent_identity();
+        let socket = std::env::var("NORMA_SOCKET").ok();
+        let node_id = std::env::var(ENV_NODE_ID).ok();
+
+        assert_eq!(
+            socket.as_deref(),
+            Some("/tmp/norma-e2e-isolated.sock"),
+            "无卡片继承身份时，显式传入的隔离 NORMA_SOCKET 必须保留"
+        );
+        assert_eq!(node_id, None, "卡片身份变量不应被误注入，实际：{node_id:?}");
     }
 
     fn child_identity_env() -> Vec<String> {

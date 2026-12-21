@@ -1,5 +1,6 @@
 //! 主会话与审批会话。
 
+pub mod map_worker_prompt;
 pub mod prompt;
 mod session;
 pub mod staff;

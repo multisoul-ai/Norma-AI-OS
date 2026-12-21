@@ -2,12 +2,9 @@
 
 use super::workspace_map_ops::build_map_milestone;
 use super::*;
-use crate::app::staff::workspace_state::NodeDispatchConfirm;
 use brain::knowledge_map::clear_proposal;
 use brain::session_store::now_ms;
-use norma::protocol::{
-    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, MessageIntent,
-};
+use norma::protocol::{DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef};
 use ui::i18n::format as tf;
 
 pub(crate) enum UserMapNodeAction {
@@ -88,12 +85,8 @@ impl MultisoulApp {
                     Ok((map, receipt, milestone)) => {
                         let should_continue = is_complete
                             && map.execution_approved
-                            && map.nodes.iter().any(|n| {
-                                n.actor == norma::protocol::NodeActor::Ai
-                                    && n.category != norma::protocol::MapNodeCategory::Fog
-                                    && n.category != norma::protocol::MapNodeCategory::Destination
-                                    && n.status == norma::protocol::NodeStatus::Ready
-                            });
+                            && brain::knowledge_map::has_actionable_ai_work(&map);
+                        let continue_map_id = should_continue.then(|| map.id.clone());
                         app.staff
                             .ws
                             .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
@@ -101,9 +94,13 @@ impl MultisoulApp {
                         if let Some(m) = milestone {
                             app.staff.ws.decisions.insert(0, m);
                         }
-                        if should_continue {
-                            app.start_workspace_staff_turn(
-                                norma::protocol::ReplyTrigger::Event,
+                        if let Some(mid) = continue_map_id {
+                            let _ = app.send_map_worker_instruction(
+                                mid,
+                                "用户已完成人工关卡拍板，请继续推进推进图上所有新解锁的 AI 节点。"
+                                    .to_owned(),
+                                false,
+                                None,
                                 cx,
                             );
                         }
@@ -144,12 +141,14 @@ impl MultisoulApp {
         .detach();
     }
 
-    /// 用户在建图决策卡上点击「同意并持续推进」：解锁持续自动推进并立刻唤醒幕僚派发前沿 AI 节点。
+    /// 用户在建图决策卡上点击「同意并持续推进」：持久化选定的 ACP 引擎/模型/思考强度并直接启动本推进图唯一 ACP Worker。
     pub(crate) fn user_approve_map_execution(
         &mut self,
         wish_id: String,
         map_id: String,
         default_agent: String,
+        model: Option<String>,
+        effort: Option<String>,
         cx: &mut Context<Self>,
     ) {
         if self.staff.ws.is_map_wish_archived(&map_id) {
@@ -167,6 +166,11 @@ impl MultisoulApp {
             Some(map) => {
                 map.execution_approved = true;
                 map.default_agent = Some(agent.clone());
+                map.worker_config = Some(norma::protocol::MapWorkerConfig {
+                    backend: agent.clone(),
+                    model: model.clone(),
+                    effort: effort.clone(),
+                });
                 map.updated_at_ms = now_ms();
                 (
                     map.clone(),
@@ -215,20 +219,28 @@ impl MultisoulApp {
                 })
                 .detach();
         }
-        let msg = tf(
-            "staff.card.approve_user_message",
-            &[("agent", agent.clone())],
-        );
-        self.send_workspace_staff_message(
-            msg,
-            Some(MessageIntent::ApproveMap {
-                wish_id,
-                map_id,
-                default_agent: Some(agent),
-            }),
-            area_id,
+        // 直接拉起本推进图唯一 ACP Worker；仅在无可用 ACP 后端时记录错误提示。
+        match self.start_or_resume_map_worker(
+            map_id.clone(),
+            super::map_worker_host::MapWorkerStartArgs {
+                backend: Some(agent.clone()),
+                model: model.clone(),
+                effort: effort.clone(),
+                ..Default::default()
+            },
             cx,
-        );
+        ) {
+            Ok(_) => {
+                self.staff.ws.focused_wish_id = Some(wish_id);
+                self.staff.ws.focused_map_id = Some(map_id);
+                self.staff.ws.map_worker_drawer_open = true;
+                cx.notify();
+            }
+            Err(err) => {
+                self.staff.error = Some(crate::app::staff::error_message(err));
+                cx.notify();
+            }
+        }
     }
 
     /// 用户在聊天决策卡上采用单条工作空间提案（支持改选智能体类型）。
@@ -261,49 +273,34 @@ impl MultisoulApp {
         }) else {
             return;
         };
-        let Some(area_id) = self.resolve_workspace_dispatch_area(
-            proposal.area_id.as_deref(),
-            proposal.map_ref.as_ref(),
-            proposal.target_worker.as_deref(),
-        ) else {
+        let _ = window;
+        let Some(mref) = proposal.map_ref.as_ref() else {
             self.staff.error = Some(crate::app::staff::error_message(
-                "map.invalid_area".to_owned(),
+                "map.required_for_worker".to_owned(),
             ));
             cx.notify();
             return;
         };
-        let req = NodeDispatchConfirm {
-            map_id: proposal
-                .map_ref
-                .as_ref()
-                .map(|r| r.map_id.clone())
-                .unwrap_or_default(),
-            node_id: proposal
-                .map_ref
-                .as_ref()
-                .map(|r| r.node_id.clone())
-                .unwrap_or_default(),
-            node_title: proposal.title.clone(),
-            area_id,
-            agent: proposal.agent.clone(),
-            model: proposal.model.clone(),
-            prompt: proposal.prompt.clone(),
-            reuse_worker_dispatch_id: proposal.target_worker.clone(),
-            autonomous: false,
-        };
-        match self.dispatch_or_reuse_workspace_worker(req, Some(window), cx) {
-            Ok(out) => {
+        let backend_arg = (!proposal.agent.trim().is_empty()).then(|| proposal.agent.clone());
+        match self.start_or_resume_map_worker(
+            mref.map_id.clone(),
+            super::map_worker_host::MapWorkerStartArgs {
+                backend: backend_arg,
+                model: proposal.model.clone(),
+                focus_node_id: Some(mref.node_id.clone()),
+                prompt: Some(proposal.prompt.clone()),
+                ..Default::default()
+            },
+            cx,
+        ) {
+            Ok((_status, run_id)) => {
                 let updated_meta = self.staff.ws.session_meta.as_mut().map(|meta| {
                     if let Some(p) = meta
                         .active_proposals
                         .iter_mut()
                         .find(|p| p.id == proposal_id)
                     {
-                        p.dispatch_id = Some(if out.dispatch_id.is_empty() {
-                            "queued".to_owned()
-                        } else {
-                            out.dispatch_id.clone()
-                        });
+                        p.dispatch_id = Some(run_id.clone());
                     }
                     meta.updated_at_ms = now_ms();
                     meta.clone()

@@ -59,6 +59,7 @@ fn sample_map() -> KnowledgeMap {
         updated_at_ms: 0,
         execution_approved: false,
         default_agent: None,
+        worker_config: None,
     }
 }
 

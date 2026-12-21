@@ -3,6 +3,7 @@
 
 pub mod decisions;
 pub mod legacy_archive;
+pub mod map_worker_store;
 pub mod maps;
 pub mod preferences;
 pub mod segments;

@@ -1,14 +1,21 @@
 //! 宿主按 token 认出调用者，再决定它能不能执行某条命令。纯函数，不依赖 UI。
+use super::map_worker_gate::MapWorkerTokens;
 use super::policy::{authorize_staff, authorize_workspace_staff_op, Verdict};
 use norma::protocol::{BrainOp, StaffMapOp, StaffOp, StaffWishOp, Worker};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
+
+pub use super::map_worker_gate::{
+    authorize_map_worker, map_worker_env, MapWorkerBinding, MapWorkerTokens as MapWorkerTokenStore,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BrainRole {
     /// 主大脑和审批助手共用的身份。
     Main,
     Staff,
+    /// 单张推进图唯一 ACP Worker 的隔离身份（仅限本 map_id 写图）。
+    MapWorker,
 }
 
 /// 幕僚 token 的强绑定身份：归属哪个桌面工作空间及其常驻单会话（或旧任务）。
@@ -73,11 +80,12 @@ impl StaffTokens {
     }
 }
 
-/// 一次大脑启动里下发的 token：一个主大脑 token，加按会话铸造的幕僚 token。
+/// 一次大脑启动里下发的 token：一个主大脑 token，加按会话铸造的幕僚与推进图 Worker token。
 #[derive(Clone, Debug)]
 pub struct Tokens {
     main: String,
     staff: StaffTokens,
+    map_workers: MapWorkerTokens,
 }
 
 impl Tokens {
@@ -89,6 +97,7 @@ impl Tokens {
         Self {
             main: main.into(),
             staff,
+            map_workers: MapWorkerTokens::default(),
         }
     }
 
@@ -103,6 +112,27 @@ impl Tokens {
 
     pub fn revoke_staff(&self, token: &str) {
         self.staff.revoke(token);
+    }
+
+    pub fn mint_for_map_worker(
+        &self,
+        desktop_workspace_id: &str,
+        map_id: &str,
+        run_id: &str,
+    ) -> String {
+        self.map_workers.mint(desktop_workspace_id, map_id, run_id)
+    }
+
+    pub fn revoke_map_worker(&self, token: &str) {
+        self.map_workers.revoke(token);
+    }
+
+    pub fn map_worker_binding(&self, token: &str) -> Option<MapWorkerBinding> {
+        if token.is_empty() {
+            None
+        } else {
+            self.map_workers.binding_of(token)
+        }
     }
 
     /// 幕僚 token 对应的任务/会话 id；主大脑、陌生和空 token 都没有。
@@ -131,6 +161,8 @@ impl Tokens {
             Some(BrainRole::Main)
         } else if self.staff.binding_of(token).is_some() {
             Some(BrainRole::Staff)
+        } else if self.map_workers.binding_of(token).is_some() {
+            Some(BrainRole::MapWorker)
         } else {
             None
         }
@@ -231,6 +263,9 @@ pub fn authorize(role: BrainRole, op: &BrainOp, context: &GateContext) -> Verdic
                 _ => Verdict::Allow,
             }
         }
+        BrainRole::MapWorker => Verdict::Denied {
+            code: "staff.denied.map_worker_scope",
+        },
     }
 }
 
