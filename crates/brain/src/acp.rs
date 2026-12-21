@@ -7,6 +7,7 @@ pub mod client;
 mod client_types;
 mod codex_compat;
 mod content;
+pub mod discover;
 mod handshake;
 pub mod hub;
 mod permission;

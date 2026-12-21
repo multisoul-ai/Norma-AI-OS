@@ -108,11 +108,13 @@ impl MultisoulApp {
         };
         if self.staff.ws.loaded_workspace_id.as_deref() != Some(ws_id.as_str()) {
             self.staff.ws.reset_for_workspace(Some(ws_id.clone()));
+            self.staff.model_picker.close_immediate();
             self.sync_staff_images_slot();
             self.staff.error = None;
             self.staff.toast = None;
             crate::norma::endpoint::register_desktop_host(&ws_id, cx.weak_entity(), cx);
         }
+        self.ensure_active_staff_model_catalog(cx);
         if self.staff.ws.loading || self.staff.ws.session_meta.is_some() {
             return;
         }
@@ -144,6 +146,7 @@ impl MultisoulApp {
                 .map(|r| (r.map_id.clone(), r))
                 .collect();
             let decisions = store.read_decisions(&load_ws)?;
+            let prefs = store.load_preferences(&load_ws);
             Ok::<_, std::io::Error>((
                 meta,
                 messages,
@@ -153,6 +156,7 @@ impl MultisoulApp {
                 runs,
                 traces,
                 decisions,
+                prefs,
             ))
         });
         cx.spawn(async move |app, cx| {
@@ -163,7 +167,17 @@ impl MultisoulApp {
                 }
                 app.staff.ws.loading = false;
                 match result {
-                    Ok((meta, messages, has_more, wishes_snap, maps, runs, traces, decisions)) => {
+                    Ok((
+                        meta,
+                        messages,
+                        has_more,
+                        wishes_snap,
+                        maps,
+                        runs,
+                        traces,
+                        decisions,
+                        prefs,
+                    )) => {
                         app.staff.ws.session_meta = Some(meta);
                         app.staff.ws.messages = messages;
                         app.staff.ws.has_more_messages = has_more;
@@ -174,6 +188,7 @@ impl MultisoulApp {
                         app.staff.ws.map_worker_runs = runs;
                         app.staff.ws.map_worker_traces = traces;
                         app.staff.ws.decisions = decisions;
+                        app.apply_loaded_workspace_model_preferences(prefs);
                         if app.staff.ws.focused_wish_id.is_none() {
                             app.staff.ws.focused_wish_id =
                                 app.staff.ws.focused_wish().map(|w| w.id.clone());

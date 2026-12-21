@@ -89,7 +89,9 @@ extension Session {
         try encoder.encode(request).write(to: requestURL, options: .atomic)
         recordDriverEvent("visual", "requested", requestURL.path)
         fflush(stdout)
+        recording?.pause(on: captured == nil ? frame : nil)
         let response = try await awaitVisualResponse(at: responseURL, ensureRunning: { try self.ensureRunning() })
+        recording?.resume(in: self)
         recordDriverEvent("visual", "response", "id=\(id) reviewer=\(response.reviewer) " + response.findings.map { "\($0.id)=\($0.verdict): \($0.observation)" }.joined(separator: "；"))
         guard try validateVisualResponse(response, for: request) else { return nil }
         let window = try await currentWindow()

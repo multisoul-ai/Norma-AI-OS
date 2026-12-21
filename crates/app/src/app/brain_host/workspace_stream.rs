@@ -98,3 +98,69 @@ pub(crate) fn format_hhmm(at_ms: i64) -> String {
     let minute = (day_secs % 3_600) / 60;
     format!("{hour:02}:{minute:02}")
 }
+
+impl super::MultisoulApp {
+    /// 达到增量摘要步长后在后台拉起独立无权限摘要器（不跟随工作空间高阶模型覆写）。
+    pub(super) fn maybe_spawn_workspace_summarizer(
+        &mut self,
+        ws_id: String,
+        backend: brain::Backend,
+        sandbox_dir: std::path::PathBuf,
+        base_env: Vec<(String, String)>,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        use brain::lane::summarizer::{
+            run_incremental_summary, should_summarize, summarizer_session_options,
+            DEFAULT_SUMMARY_STRIDE,
+        };
+        use brain::session_store::segments;
+        use std::sync::{atomic::AtomicBool, Arc};
+        use std::time::Duration;
+
+        if self.staff.ws.summarizing {
+            return;
+        }
+        let Some(meta) = self.staff.ws.session_meta.clone() else {
+            return;
+        };
+        if !should_summarize(&meta, DEFAULT_SUMMARY_STRIDE) {
+            return;
+        }
+        let Some(store) = self.workspace_session_store() else {
+            return;
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.staff.ws.summarizing = true;
+        self.staff.ws.summary_cancel = Some(cancel.clone());
+        let opts = summarizer_session_options(&backend, None, sandbox_dir, &base_env);
+        let watermark = meta.summary_watermark_seq;
+        let existing = meta.memory_summary.clone();
+        let bg_ws = ws_id.clone();
+        let work = cx.background_executor().spawn(async move {
+            let dir = store.workspace_dir(&bg_ws);
+            let delta = segments::read_after_seq(&dir, watermark).ok()?;
+            let (summary, new_watermark) =
+                run_incremental_summary(&opts, &existing, &delta, &cancel, Duration::from_secs(45))
+                    .ok()??;
+            let mut latest = store.load_or_init_session(&bg_ws).ok()?;
+            latest.memory_summary = summary;
+            latest.summary_watermark_seq = new_watermark;
+            store.save_session(&latest).ok()?;
+            Some(latest)
+        });
+        cx.spawn(async move |app, cx| {
+            let updated = work.await;
+            let _ = app.update(cx, |app, cx| {
+                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
+                    app.staff.ws.summarizing = false;
+                    app.staff.ws.summary_cancel = None;
+                    if let Some(meta) = updated {
+                        app.staff.ws.session_meta = Some(meta);
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+}

@@ -26,6 +26,7 @@ impl MultisoulApp {
             self.toggle_staff_fullscreen(window, cx);
         }
         self.staff.ws.legacy_archive_trigger = None;
+        self.staff.model_picker.close_immediate();
         self.staff.enabled = enabled;
         self.staff.sidebar_open = false;
         if enabled {
@@ -47,6 +48,7 @@ impl MultisoulApp {
 
     pub(crate) fn toggle_staff_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.staff.sidebar_open = false;
+        self.staff.model_picker.close_immediate();
         // The task search may disappear here; move focus before its dispatch path is removed.
         self.focus_handle.focus(window, cx);
         self.staff.fullscreen = !self.staff.fullscreen;
@@ -69,11 +71,6 @@ impl MultisoulApp {
         {
             return;
         }
-        if self.staff.ws.legacy_archive_trigger.is_some() {
-            self.close_legacy_archive(window, cx);
-            cx.stop_propagation();
-            return;
-        }
         if self.staff.ws.wish_complete_confirm.is_some()
             || self.staff.ws.wish_delete_confirm.is_some()
             || self.staff.ws.node_dispatch_confirm.is_some()
@@ -84,6 +81,15 @@ impl MultisoulApp {
             }
             self.staff.ws.node_dispatch_confirm = None;
             cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.dismiss_staff_model_menu(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self.staff.ws.legacy_archive_trigger.is_some() {
+            self.close_legacy_archive(window, cx);
             cx.stop_propagation();
             return;
         }

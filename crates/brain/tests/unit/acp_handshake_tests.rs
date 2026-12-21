@@ -82,6 +82,9 @@ fn options() -> SessionOptions {
         mode: session_mode(BackendKind::Codex).map(str::to_owned),
         model: None,
         effort: None,
+        effort_config_id: None,
+        strict_model: false,
+        strict_effort: false,
         handshake_timeout: Duration::from_secs(1),
         staff_shell: Some("/tmp/norma".into()),
         staff_sandbox: None,
@@ -229,6 +232,9 @@ fn antigravity_handshake_sets_default_mode_model_and_thought_level() {
         mode: session_mode(BackendKind::Antigravity).map(str::to_owned),
         model: Some("gemini-4-hydrogen".into()),
         effort: Some("low".into()),
+        effort_config_id: None,
+        strict_model: false,
+        strict_effort: false,
         handshake_timeout: Duration::from_secs(1),
         staff_shell: Some("/tmp/norma".into()),
         staff_sandbox: None,
@@ -279,5 +285,45 @@ fn antigravity_handshake_sets_default_mode_model_and_thought_level() {
             Err(crate::acp::client::AcpError::Closed)
         ),
         "握手期间适配器断开连接不得被吞掉"
+    );
+}
+
+/// 场景：工作空间显式覆写模型或强度被适配器拒绝时（strict=true），握手必须显式返回 ConfigRejected，不得静默忽略。
+/// 数据构造：AntigravityRpc 拒绝 thought_level；将 strict_effort 设为 true 后调用 handshake。
+/// 预期结果：返回 Err(AcpError::ConfigRejected { config_id: "thought_level", value: "high", .. })。
+#[test]
+fn strict_effort_override_surfaces_config_rejected_error() {
+    let opts = SessionOptions {
+        kind: BackendKind::Antigravity,
+        program: "agy".into(),
+        args: vec!["acp".into()],
+        cwd: "/tmp".into(),
+        env: vec![],
+        meta: None,
+        mode: session_mode(BackendKind::Antigravity).map(str::to_owned),
+        model: Some("orchestrator".into()),
+        effort: Some("high".into()),
+        effort_config_id: Some("thought_level".into()),
+        strict_model: false,
+        strict_effort: true,
+        handshake_timeout: Duration::from_secs(1),
+        staff_shell: Some("/tmp/norma".into()),
+        staff_sandbox: None,
+        deny_all_permissions: false,
+    };
+    let cancel = AtomicBool::new(false);
+    let mut rpc = AntigravityRpc::new(true);
+    let err = handshake(&mut rpc, &opts, &cancel, true, true, &mut || {})
+        .expect_err("显式工作空间强度覆写被拒绝时必须报错");
+    assert!(
+        matches!(
+            err,
+            crate::acp::client::AcpError::ConfigRejected {
+                ref config_id,
+                ref value,
+                ..
+            } if config_id == "thought_level" && value == "high"
+        ),
+        "错误必须是带精确字段的 ConfigRejected，实际：{err:?}"
     );
 }

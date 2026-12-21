@@ -10,6 +10,7 @@ pub mod history;
 pub mod knowledge_map;
 pub mod lane;
 pub mod migration;
+pub mod model_config;
 pub mod persistence;
 pub mod preferences;
 pub mod risk;
@@ -22,10 +23,15 @@ pub mod task_outline;
 pub mod triage;
 
 pub use acp::client::discover_models;
+pub use acp::discover::discover_backend_catalog;
 pub use backend::{Backend, BackendKind, ModelChoice, Strategy};
 pub use event::{
     ApprovalRequest, BrainEvent, BrainEventKind, BrainStatus, BrainStatusKind, DeliveryPhase,
     Outcome, Trigger, TriggerKind,
+};
+pub use model_config::{
+    BackendConfigCatalog, EffectiveSource, EffectiveStaffConfig, EffortChoice, ModelCapability,
+    SelectionValidationError,
 };
 pub use risk::ApprovalSubject;
 pub use router::{Action, Lane, Router, RouterConfig};

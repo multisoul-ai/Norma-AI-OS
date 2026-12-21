@@ -40,7 +40,7 @@ public enum StaffWorkflow {
         try session.launch(language: language)
 
         guard let output = session.output else { throw E2EError.env("缺少录像目录") }
-        let recording = try StaffRecording(session: session, first: try await session.capturePixels(), url: output.appendingPathComponent("staff-conversation.mp4"))
+        let recording = try WindowRecording(session: session, first: try await session.capturePixels(), url: output.appendingPathComponent("staff-conversation.mp4"))
         do {
         try await session.step("进入项目并准备一个可派活的 Agent 名称") {
             try await session.visualClick("点击 Staff M1 工作空间卡片进入")

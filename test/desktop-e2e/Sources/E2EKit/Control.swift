@@ -92,6 +92,7 @@ extension Session {
                     }
                     throw E2EError.product("App 控制通道拒绝 \(payload["op"] ?? "")：\(reason)")
                 }
+                recording?.accepted(payload, in: self)
                 return response
             }
             if Date() >= deadline {

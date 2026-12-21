@@ -52,6 +52,16 @@ pub(crate) enum DecisionFilter {
 
 pub(crate) use super::wish_state::PendingWishOp;
 
+/// 跨工作空间安全排空的幕僚模型偏好写盘任务（切换工作空间后继续按序落盘）。
+#[derive(Clone, Debug)]
+pub(crate) struct PendingModelPreferenceSave {
+    pub ws_id: String,
+    pub epoch: u64,
+    pub kind: brain::BackendKind,
+    pub selection: brain::session_store::preferences::WorkspaceModelOverride,
+    pub store: Arc<brain::session_store::WorkspaceSessionStore>,
+}
+
 /// 勾选含在跑 Worker 愿望时的二选一确认弹窗状态（D12）。
 #[derive(Clone, Debug)]
 pub(crate) struct WishCompleteConfirm {
@@ -155,6 +165,14 @@ pub(crate) struct WorkspaceStaffState {
     pub node_dispatch_confirm: Option<NodeDispatchConfirm>,
     pub attached_wish_id: Option<String>,
     pub pending_wake: PendingWakeQueue,
+    pub queued_model_snapshots:
+        VecDeque<brain::session_store::preferences::WorkspaceStaffPreferences>,
+    pub model_preferences: brain::session_store::preferences::WorkspaceStaffPreferences,
+    pub model_preferences_persisted: brain::session_store::preferences::WorkspaceStaffPreferences,
+    pub model_preferences_touched: std::collections::HashSet<&'static str>,
+    pub model_preferences_saving: Option<Arc<()>>,
+    pub model_preferences_pending_saves: VecDeque<PendingModelPreferenceSave>,
+    pub workspace_epoch: u64,
     pub prompt_cursor: Option<WorkspacePromptCursor>,
     pub generating: bool,
     pub summarizing: bool,
@@ -242,6 +260,15 @@ impl Default for WorkspaceStaffState {
             node_dispatch_confirm: None,
             attached_wish_id: None,
             pending_wake: PendingWakeQueue::default(),
+            queued_model_snapshots: VecDeque::new(),
+            model_preferences:
+                brain::session_store::preferences::WorkspaceStaffPreferences::default(),
+            model_preferences_persisted:
+                brain::session_store::preferences::WorkspaceStaffPreferences::default(),
+            model_preferences_touched: std::collections::HashSet::new(),
+            model_preferences_saving: None,
+            model_preferences_pending_saves: VecDeque::new(),
+            workspace_epoch: 0,
             prompt_cursor: None,
             generating: false,
             summarizing: false,
@@ -282,6 +309,11 @@ impl WorkspaceStaffState {
             map_worker_input: self.map_worker_input.take(),
             wish_op_running: self.wish_op_running.take(),
             pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
+            model_preferences_saving: self.model_preferences_saving.take(),
+            model_preferences_pending_saves: std::mem::take(
+                &mut self.model_preferences_pending_saves,
+            ),
+            workspace_epoch: self.workspace_epoch.wrapping_add(1),
             ..Self::default()
         };
     }

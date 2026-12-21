@@ -48,7 +48,7 @@ impl MultisoulApp {
         backend_override: Option<&str>,
         model_override: Option<String>,
         effort_override: Option<String>,
-        _cx: &gpui::App,
+        cx: &gpui::App,
     ) -> Result<(Backend, Option<String>, Option<String>), String> {
         let installed = self.detected_map_worker_backends();
         if installed.is_empty() {
@@ -79,10 +79,7 @@ impl MultisoulApp {
                     .and_then(BackendKind::from_slug)
             })
             .or_else(|| {
-                self.brain
-                    .settings
-                    .as_ref()
-                    .and_then(|s| s.backend)
+                self.brain_active_backend(cx)
                     .filter(|k| k.is_map_worker_supported())
             });
         let backend = match wanted_kind {

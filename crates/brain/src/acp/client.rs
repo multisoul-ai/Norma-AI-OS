@@ -195,6 +195,30 @@ impl AcpSession {
         crate::backend::model_choices(&self.created)
     }
 
+    pub(crate) fn created_payload(&self) -> &Value {
+        &self.created
+    }
+
+    pub(crate) fn set_config_option(
+        &mut self,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+    ) -> Result<Value, AcpError> {
+        let cancel = AtomicBool::new(false);
+        super::handshake::call(
+            &mut self.conn,
+            "session/set_config_option",
+            json!({
+                "sessionId": self.session_id,
+                "configId": config_id,
+                "value": value,
+            }),
+            Instant::now() + timeout,
+            &cancel,
+        )
+    }
+
     /// 发一条 prompt，返回助手的文字回复。期间的权限请求一律放行。
     pub fn prompt(
         &mut self,
@@ -439,20 +463,5 @@ pub fn discover_models(
     cwd: PathBuf,
     env: Vec<(String, String)>,
 ) -> Result<Vec<crate::backend::ModelChoice>, AcpError> {
-    let options = SessionOptions {
-        kind: backend.kind,
-        program: backend.program.clone(),
-        args: backend.args.clone(),
-        cwd,
-        env,
-        meta: crate::backend::session_meta(backend.kind, None, false),
-        mode: None,
-        staff_shell: None,
-        staff_sandbox: None,
-        deny_all_permissions: false,
-        model: None,
-        effort: None,
-        handshake_timeout: Duration::from_secs(60),
-    };
-    Ok(AcpSession::start(&options)?.model_choices())
+    Ok(super::discover::discover_backend_catalog(backend, cwd, env)?.model_choices())
 }

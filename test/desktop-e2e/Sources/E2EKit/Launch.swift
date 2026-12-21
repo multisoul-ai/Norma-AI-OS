@@ -39,6 +39,7 @@ public final class Session {
     public let artifactRoot: URL
     public let visualReview: Bool
     var visualCheckCount = 0
+    var recording: WindowRecording?
     /// 为真时鼠标/键盘/文字改走 AppKit `NSWindow.sendEvent`，能到达原生 WKWebView（GPUI 合成事件到不了）。
     public var appKitInputOverride = false
     public private(set) var output: URL?
@@ -108,12 +109,14 @@ public final class Session {
         try process.run()
         app = process
         self.channel = channel
+        recording?.startOnNextCommand = true
         logHandle = handle
         try OwnedProcess.write(pid: process.processIdentifier, executable: appPath, root: artifactRoot)
         print("已启动隔离 Norma，PID \(process.processIdentifier)，数据 \(dataRoot.path)")
     }
 
     public func stop() {
+        recording?.pause()
         guard let process = app else { return }
         if process.isRunning {
             process.terminate()

@@ -1,8 +1,9 @@
 //! 推进图顶部唯一 ACP Worker 状态条、切换引擎菜单与可展开实时执行流/补充指令抽屉。
 
 use super::*;
-use crate::app::brain_host::map_worker_runtime;
+use crate::app::brain_host::{map_worker_runtime, BackendCatalog};
 use brain::backend::BackendKind;
+use brain::model_config::claude_fallback_catalog;
 use gpui::{div, prelude::*, px, rgba, Div, Entity, Stateful, Window};
 use norma::protocol::{KnowledgeMap, MapWorkerStatus};
 use ui::component::{
@@ -69,35 +70,26 @@ impl MultisoulApp {
         &self,
         kind: BackendKind,
     ) -> Vec<MapWorkerModelOption> {
-        let standard_efforts = || {
-            vec![
-                ("low".to_owned(), "Low".to_owned()),
-                ("medium".to_owned(), "Medium".to_owned()),
-                ("high".to_owned(), "High".to_owned()),
-            ]
+        let fallback;
+        let catalog = match self.brain_backend_catalog(kind) {
+            Some(BackendCatalog::Ready(cat)) if !cat.models.is_empty() => cat,
+            _ if kind == BackendKind::ClaudeCode => {
+                fallback = claude_fallback_catalog();
+                &fallback
+            }
+            _ => return Vec::new(),
         };
-        if kind == BackendKind::ClaudeCode {
-            return vec![
-                (
-                    "sonnet".to_owned(),
-                    "Claude Sonnet".to_owned(),
-                    standard_efforts(),
-                ),
-                (
-                    "opus".to_owned(),
-                    "Claude Opus".to_owned(),
-                    standard_efforts(),
-                ),
-                ("haiku".to_owned(), "Claude Haiku".to_owned(), Vec::new()),
-            ];
-        }
-        let efforts = match kind {
-            BackendKind::Codex | BackendKind::Antigravity => standard_efforts(),
-            _ => Vec::new(),
-        };
-        self.brain_model_choices(kind)
-            .into_iter()
-            .map(|(id, name)| (id, name, efforts.clone()))
+        catalog
+            .models
+            .iter()
+            .map(|m| {
+                let efforts = m
+                    .efforts
+                    .iter()
+                    .map(|e| (e.id.clone(), e.name.clone()))
+                    .collect();
+                (m.id.clone(), m.name.clone(), efforts)
+            })
             .collect()
     }
 

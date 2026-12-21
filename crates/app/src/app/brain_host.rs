@@ -48,9 +48,11 @@ pub(crate) mod workspace_user_ops;
 pub(crate) mod workspace_wish_ops;
 
 mod user_actions;
+#[cfg(test)]
+pub(crate) use config::ModelPair;
 pub(crate) use config::{BrainSettings, SlowReminder, SummaryEvery};
 pub(crate) use log::{ask_key, AutoAction, AutoKind, ASSIGN_KEY};
-pub(crate) use model_lists::ModelList;
+pub(crate) use model_lists::{BackendCatalog, ModelList};
 pub(crate) use settings::{adapter_package, BrainSettingsView};
 
 use crate::app::MultisoulApp;
@@ -127,6 +129,10 @@ pub(crate) struct BrainHostState {
     installing: Option<brain::BackendKind>,
     /// 设置页列出的 Codex、OpenCode、Antigravity 模型。
     model_lists: HashMap<brain::BackendKind, ModelList>,
+    /// 各后端通过 ACP 真实探测到的完整模型与按模型推理强度目录。
+    model_catalogs: HashMap<brain::BackendKind, BackendCatalog>,
+    /// 已触发过进入幕僚自动探测的后端集合，防止渲染周期重复探测且不阻塞设置页刷新。
+    catalog_probed: std::collections::HashSet<brain::BackendKind>,
     install_error: Option<(brain::BackendKind, String)>,
     /// 工作空间窗口汇总各项目后的快照，概览渲染读它。
     pub(crate) overview: OverviewSnapshot,
@@ -177,6 +183,8 @@ impl BrainHostState {
             installed: Vec::new(),
             installing: None,
             model_lists: HashMap::new(),
+            model_catalogs: HashMap::new(),
+            catalog_probed: std::collections::HashSet::new(),
             install_error: None,
             overview: OverviewSnapshot::default(),
             overview_at: now,
