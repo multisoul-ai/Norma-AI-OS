@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find synchronous process probes and sleeps reachable from GPUI rendering."""
+"""Find blocking calls and bulk trace processing reachable from GPUI rendering."""
 
 import argparse
 from collections import defaultdict, deque
@@ -57,9 +57,44 @@ def background(tokens, pairs, i):
     return False
 
 
+TRACE_BULK = {"clone", "cloned", "to_vec", "to_owned", "iter", "into_iter", "values", "values_mut"}
+
+
+def trace_lookup_end(tokens, pairs, i):
+    """Skip one map lookup and optional slice conversions, never a row index."""
+    j = i + 1
+    if tokens[j:j + 3] == [".", "get", "("]:
+        j = pairs[j + 2] + 1
+    while tokens[j:j + 1] == ["."] and tokens[j + 2:j + 3] == ["("]:
+        if tokens[j + 1] == "map" and tokens[j + 3:j + 7] == ["Vec", "::", "as_slice", ")"]:
+            j = pairs[j + 2] + 1
+        elif tokens[j + 1] in ("unwrap", "unwrap_or_default", "as_slice", "as_deref"):
+            j = pairs[j + 2] + 1
+        else:
+            break
+    return j + int(tokens[j:j + 1] == ["?"])
+
+
 def calls(tokens, pairs, start, end, aliases):
+    trace_vars = set()
     i = start
     while i < end:
+        if tokens[i] == "let":
+            trace_vars.discard(tokens[i + 1])
+        if tokens[i] == "map_worker_traces" or tokens[i] in trace_vars:
+            j = i + 1
+            if tokens[i] == "map_worker_traces":
+                j = trace_lookup_end(tokens, pairs, i)
+                if tokens[j:j + 1] == [";"]:
+                    k = i - 1
+                    while k >= start and (tokens[k] in (".", "&") or tokens[k].isidentifier()):
+                        k -= 1
+                    if k >= start + 2 and tokens[k] == "=" and tokens[k - 2] == "let":
+                        trace_vars.add(tokens[k - 1])
+            if j + 2 < end and tokens[j] == "." and tokens[j + 2] == "(" and tokens[j + 1] in TRACE_BULK:
+                yield i, f"map_worker_traces.{tokens[j + 1]}", True
+        elif tokens[i] == "in" and tokens[i + 1] in trace_vars and tokens[i + 2] == "{":
+            yield i, "map_worker_traces loop", True
         if tokens[i + 1] == "(" and tokens[i].isidentifier():
             if background(tokens, pairs, i):
                 i = pairs[i + 1] + 1
@@ -159,7 +194,7 @@ def main():
     for error in errors:
         print(f"ERROR: {error}", file=sys.stderr)
     if errors:
-        print("Move probes to background_executor and read cached results during render.", file=sys.stderr)
+        print("Move probes to background_executor and render trace rows by visible index.", file=sys.stderr)
     return bool(errors)
 
 

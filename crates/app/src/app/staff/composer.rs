@@ -18,9 +18,21 @@ impl MultisoulApp {
                     ui::i18n::input_placeholder("staff.message_placeholder", window, cx),
                 )
             });
-            cx.subscribe_in(&input, window, |app, _, _: &InputEvent, _, cx| {
-                app.notify_staff(cx)
-            })
+            let mut has_text = false;
+            cx.subscribe_in(
+                &input,
+                window,
+                move |app, input, event: &InputEvent, _, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        let next = !input.read(cx).value().trim().is_empty();
+                        if next == has_text {
+                            return;
+                        }
+                        has_text = next;
+                    }
+                    app.notify_staff(cx);
+                },
+            )
             .detach();
             self.staff.input = Some(input);
         }

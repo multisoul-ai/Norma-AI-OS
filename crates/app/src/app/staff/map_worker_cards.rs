@@ -2,7 +2,7 @@
 
 use super::*;
 use gpui::{div, prelude::*, px, rgba, Div, Focusable, Window};
-use norma::protocol::{MapWorkerTraceKind, QuestionAnswer};
+use norma::protocol::QuestionAnswer;
 use ui::component::{
     button::{Button, ButtonVariants},
     input::Input,
@@ -313,7 +313,7 @@ impl MultisoulApp {
     }
 
     pub(super) fn render_map_worker_trace_drawer(
-        &self,
+        &mut self,
         map_id: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -324,12 +324,12 @@ impl MultisoulApp {
             .ws
             .map_worker_traces
             .get(map_id)
-            .cloned()
+            .map(Vec::as_slice)
             .unwrap_or_default();
         let mut list = div()
             .id("staff-map-worker-trace-list")
             .max_h(px(96.))
-            .overflow_y_scroll()
+            .overflow_hidden()
             .p(px(6.))
             .rounded(px(9.))
             .bg(rgba(theme.panel))
@@ -346,63 +346,7 @@ impl MultisoulApp {
                     .child(t("staff.map_worker.trace_empty")),
             );
         } else {
-            for entry in traces.iter().rev().take(40) {
-                let dot = match entry.kind {
-                    MapWorkerTraceKind::Thinking => theme.accent_violet,
-                    MapWorkerTraceKind::Tool => theme.accent_cyan,
-                    MapWorkerTraceKind::Permission | MapWorkerTraceKind::Question => {
-                        theme.accent_warm
-                    }
-                    MapWorkerTraceKind::Message => theme.accent,
-                    MapWorkerTraceKind::TurnEnd => theme.success,
-                    MapWorkerTraceKind::System => theme.text_tertiary,
-                };
-                let has_title = !entry.title.trim().is_empty();
-                let has_detail = !entry.detail.trim().is_empty();
-                list = list.child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .mt(px(5.))
-                                .size(px(5.))
-                                .flex_none()
-                                .rounded_full()
-                                .bg(rgba(dot)),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(1.))
-                                .when(has_title, |col| {
-                                    col.child(
-                                        div()
-                                            .text_size(px(11.))
-                                            .font_medium()
-                                            .text_color(rgba(theme.text_primary))
-                                            .child(entry.title.clone()),
-                                    )
-                                })
-                                .when(has_detail, |col| {
-                                    col.child(
-                                        div()
-                                            .text_size(px(10.5))
-                                            .text_color(rgba(if has_title {
-                                                theme.text_secondary
-                                            } else {
-                                                theme.text_primary
-                                            }))
-                                            .child(entry.detail.clone()),
-                                    )
-                                }),
-                        ),
-                );
-            }
+            list = list.h(px(96.)).child(self.trace_view(map_id, cx));
         }
 
         let mut drawer = div().flex().flex_col().gap(px(5.)).child(list);

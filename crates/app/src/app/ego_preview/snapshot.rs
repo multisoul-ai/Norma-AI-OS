@@ -20,24 +20,30 @@ pub(super) fn capture_ego_preview_frame(
     node_id: NodeId,
     generation: u64,
     task_space_id: Option<&str>,
-    task_space_name: &str,
+    window: Option<&str>,
 ) -> Result<Arc<RenderImage>, String> {
-    let Some(task_space_id) = task_space_id else {
-        return capture_ego_window_preview(node_id, generation, task_space_name);
+    let page_error = if let Some(id) = task_space_id {
+        let page = capture_ego_task_space_rgba(id).and_then(|rgba| {
+            validate_ego_preview_rgba("Ego 页面捕获", &rgba)?;
+            Ok(render_ego_preview_from_rgba(rgba))
+        });
+        match page {
+            Ok(frame) => return Ok(frame),
+            Err(error) => error,
+        }
+    } else {
+        return capture_ego_window_preview(
+            node_id,
+            generation,
+            window.ok_or_else(|| std::io::ErrorKind::PermissionDenied.to_string())?,
+        );
     };
-    match capture_ego_task_space_rgba(task_space_id) {
-        Ok(rgba) => match validate_ego_preview_rgba("Ego 页面捕获", &rgba) {
-            Ok(_) => Ok(render_ego_preview_from_rgba(rgba)),
-            Err(page_error) => capture_ego_window_preview(node_id, generation, task_space_name)
-                .map_err(|window_error| {
-                    format!("Ego 页面捕获失败：{page_error}；macOS 窗口捕获也失败：{window_error}")
-                }),
-        },
-        Err(page_error) => capture_ego_window_preview(node_id, generation, task_space_name)
-            .map_err(|window_error| {
-                format!("Ego 页面捕获失败：{page_error}；macOS 窗口捕获也失败：{window_error}")
-            }),
-    }
+    let Some(name) = window else {
+        return Err(page_error);
+    };
+    capture_ego_window_preview(node_id, generation, name).map_err(|window_error| {
+        format!("Ego 页面捕获失败：{page_error}；macOS 窗口捕获也失败：{window_error}")
+    })
 }
 
 fn capture_ego_window_preview(
@@ -85,10 +91,27 @@ fn capture_window_rgba(
     capture_result
 }
 
+// 页面取帧或后台排队期间用户可能撤回授权，进入系统 API 前再检查一次。
+pub(super) fn with_existing_access<T>(
+    allowed: bool,
+    capture: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if !allowed {
+        return Err(std::io::ErrorKind::PermissionDenied.to_string());
+    }
+    capture()
+}
+
+pub(super) fn window_content() -> Result<SCShareableContent, String> {
+    with_existing_access(
+        objc2_core_graphics::CGPreflightScreenCaptureAccess(),
+        SCShareableContent::try_current,
+    )
+    .map_err(|error| format!("无法读取 Ego 窗口：{error}。请在系统设置中允许 Norma OS 录制屏幕。"))
+}
+
 fn list_ego_window_candidates() -> Result<Vec<EgoWindowCandidate>, String> {
-    let content = SCShareableContent::try_current().map_err(|error| {
-        format!("无法读取 Ego 窗口：{error}。请在系统设置中允许 Norma OS 录制屏幕。")
-    })?;
+    let content = window_content()?;
     Ok(content
         .windows
         .into_iter()
@@ -108,13 +131,18 @@ fn list_ego_window_candidates() -> Result<Vec<EgoWindowCandidate>, String> {
 }
 
 fn capture_window_to_path(window_id: u32, path: &Path) -> Result<(), String> {
-    let output = Command::new("/usr/sbin/screencapture")
-        .arg("-x")
-        .arg("-l")
-        .arg(window_id.to_string())
-        .arg(path)
-        .output()
-        .map_err(|error| format!("无法启动 macOS 窗口捕获：{error}"))?;
+    let output = with_existing_access(
+        objc2_core_graphics::CGPreflightScreenCaptureAccess(),
+        || {
+            Command::new("/usr/sbin/screencapture")
+                .arg("-x")
+                .arg("-l")
+                .arg(window_id.to_string())
+                .arg(path)
+                .output()
+                .map_err(|error| format!("无法启动 macOS 窗口捕获：{error}"))
+        },
+    )?;
     if !output.status.success() {
         return Err(format!(
             "无法捕获 Ego 窗口：{}。请在系统设置中允许 Norma OS 录制屏幕。",

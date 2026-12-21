@@ -22,6 +22,8 @@
 
 ## staff
 
+`staff-trace-input --visual` 用三项目、两张长表格和 120 条执行记录验收展开执行流后逐字输入的完整性、最新记录与耗时。
+
 `staff-wish-history --visual` 用英文蓝宝石之夜与中文墨黑验收愿望清单标题历史入口、只读浮层、空态、长文折行、滚动与窄栏分层关闭，核对旧版备份原始字节。
 
 `staff-knowledge-map` / `staff-knowledge-map-en` 用 `--visual` 验收工作空间单会话幕僚 V2 重构：顶部项目脉冲条、左侧愿望清单与只读归档、中栏单会话与地图更新胶囊、右栏知识地图（真实 `map create` 与 `map expand-fog`）、全屏横向放大图、决策记录、全局雷达及 `<1180px` 窄窗浮层抽屉，分别使用中文墨黑与英文蓝宝石之夜。

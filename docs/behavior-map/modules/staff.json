@@ -248,7 +248,7 @@
           "title": "含长路径表格与列表的长富文本回复贴底末行完整可见且表格可读换行",
           "phase": "phase1",
           "priority": "P1",
-          "keywords": ["长回复", "long reply", "表格换行", "贴底可见"],
+          "keywords": ["长回复", "long reply", "表格换行", "贴底可见", "执行流", "输入卡顿"],
           "docs": [
             {
               "path": "docs/exec-plans/2026-11-15-staff-turn-rendering.md",
@@ -256,7 +256,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-long-reply"]
+          "scenarios": ["staff-long-reply", "staff-trace-input"]
         }
       ]
     },

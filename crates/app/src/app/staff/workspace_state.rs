@@ -120,6 +120,9 @@ pub(crate) struct WorkspaceStaffState {
     pub has_more_messages: bool,
     pub loading_more_messages: bool,
     pub list_state: ListState,
+    #[cfg(test)]
+    pub message_render_count: usize,
+    pub(super) message_view: Option<Entity<super::workspace_chat::StaffMessages>>,
     pub wishes: Vec<Wish>,
     pub wishes_store_version: u64,
     pub wish_turn: super::wish_state::WishTurn,
@@ -194,6 +197,7 @@ pub(crate) struct WorkspaceStaffState {
     /// 每张推进图独立落盘的唯一 ACP Worker 运行态缓存（来自 `.worker.json` 与实时事件）。
     pub map_worker_runs: BTreeMap<String, norma::protocol::MapWorkerRun>,
     /// 每张推进图独立落盘的轻量 ACP 执行轨迹缓存（来自 `.trace.jsonl` 与实时事件）。
+    pub(super) trace_view: Option<Entity<super::trace_list::TraceList>>,
     pub map_worker_traces: BTreeMap<String, Vec<norma::protocol::MapWorkerTraceEntry>>,
     /// 推进图顶部唯一 Worker 实时执行流抽屉是否展开。
     pub map_worker_drawer_open: bool,
@@ -214,6 +218,9 @@ impl Default for WorkspaceStaffState {
             messages: Vec::new(),
             has_more_messages: false,
             loading_more_messages: false,
+            message_view: None,
+            #[cfg(test)]
+            message_render_count: 0,
             list_state: ListState::new(0, ListAlignment::Bottom, gpui::px(600.)),
             wishes: Vec::new(),
             wishes_store_version: 0,
@@ -285,6 +292,7 @@ impl Default for WorkspaceStaffState {
             approval_model_draft: HashMap::new(),
             approval_effort_draft: HashMap::new(),
             map_worker_runs: BTreeMap::new(),
+            trace_view: None,
             map_worker_traces: BTreeMap::new(),
             map_worker_drawer_open: false,
             map_worker_input: None,

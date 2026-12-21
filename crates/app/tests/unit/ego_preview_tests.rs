@@ -398,7 +398,7 @@ fn l3_real_ego_window_capture_returns_non_blank_page_pixels() {
     let task_space_name = std::env::var("NORMA_EGO_L3_TASK_SPACE_NAME")
         .expect("L3 必须通过 NORMA_EGO_L3_TASK_SPACE_NAME 指定只读目标窗口");
 
-    let preview = capture_ego_preview_frame(7, 1, Some(&task_space_id), &task_space_name)
+    let preview = capture_ego_preview_frame(7, 1, Some(&task_space_id), Some(&task_space_name))
         .expect("L3 必须从精确 Ego Task Space 抓取并解码一帧");
     let size = preview.size(0);
     let bytes = preview
@@ -459,7 +459,7 @@ fn l3_real_ego_preview_rejects_transient_white_page() {
     let task_space_name = std::env::var("NORMA_EGO_L3_BLANK_TASK_SPACE_NAME")
         .expect("白帧 L3 必须通过 NORMA_EGO_L3_BLANK_TASK_SPACE_NAME 指定窗口");
 
-    let result = capture_ego_preview_frame(7, 2, Some(&task_space_id), &task_space_name);
+    let result = capture_ego_preview_frame(7, 2, Some(&task_space_id), Some(&task_space_name));
     let message = result.expect_err("纯白页面与纯白窗口都不得生成可显示 Ego 预览帧");
 
     assert!(
