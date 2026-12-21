@@ -24,7 +24,7 @@ fn sample_meta() -> StaffSessionMeta {
 }
 
 /// 场景：新会话注入低分辨率愿望索引与单张聚焦地图全貌，续轮仅按单调 `seq` 发送新增消息，并展开 `MessageIntent`。
-/// 数据构造：2 个项目（含 1 个休眠项目）、2 条带地图愿望；第 1 轮无游标带 ChartMap，第 2 轮追加 AI 自回复与用户新消息。
+/// 数据构造：2 个项目（含 1 个休眠项目）、2 条带地图愿望；分别用全量和增量展开 ChartMap，再追加 AI 自回复与用户新消息。
 /// 预期结果：
 ///   - 正断言：第 1 轮含休眠项目、`memory_summary`、两张图的低分辨率索引但仅 1 张完整 `focused_map`；第 2 轮仅含 seq=3 新消息，不回灌 AI 自回复。
 ///   - 负断言：未聚焦地图的内部详情节点不内联进 `focused_map`；合并唤醒存在用户输入时升级为 User 且停止生成可归还队列。
@@ -176,6 +176,11 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
             recent_records: &records,
             norma_bin: Path::new("/bin/norma"),
         };
+        let (delta, _) = build_workspace_prompt(&input, Some(&WorkspacePromptCursor::default()));
+        assert!(
+            delta.contains("1 个 AI") && delta.contains("终点"),
+            "增量建图也要提醒单成果的默认粒度"
+        );
         build_workspace_prompt(&input, None)
     };
     assert!(full.contains("既有长期背景摘要"), "首轮应带入长期记忆摘要");
@@ -242,7 +247,7 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
 }
 
 /// 场景：首轮用户触发 `ExpandFog` 意图并收到幕僚完成回复后，下一轮发送不带意图的自由对话并走全量 prompt 重建（`previous = None`）。
-/// 预期：全量 prompt 包含本轮自由对话，绝不重复注入上一轮已消费的 `## 本轮操作意图（ExpandFog）`。
+/// 预期：首轮可空展开迷雾，次轮全量 prompt 包含本轮自由对话且不重复注入 `## 本轮操作意图（ExpandFog）`。
 #[test]
 fn full_prompt_does_not_leak_previous_turn_intent() {
     let meta = sample_meta();
@@ -280,15 +285,21 @@ fn full_prompt_does_not_leak_previous_turn_intent() {
             area_id: None,
         },
     ];
-    let input = WorkspacePromptInput {
+    let mut input = WorkspacePromptInput {
         meta: &meta,
         projects: &[],
         wishes: &[],
         maps: &[],
         focused_map_id: None,
-        recent_records: &records,
+        recent_records: &records[..1],
         norma_bin: Path::new("/bin/norma"),
     };
+    let (delta, _) = build_workspace_prompt(&input, Some(&WorkspacePromptCursor::default()));
+    assert!(
+        delta.contains("nodes=[]"),
+        "迷雾澄清后没有新成果时允许直接结案"
+    );
+    input.recent_records = &records;
     let (prompt, _) = build_workspace_prompt(&input, None);
     assert!(
         prompt.contains("汇总三个项目的阻塞风险"),
