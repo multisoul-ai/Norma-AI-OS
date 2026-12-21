@@ -2,7 +2,8 @@
 
 use super::*;
 use gpui::{canvas, div, point, prelude::*, px, rgba, Div, PathBuilder, Window};
-use norma::protocol::{NodeStatus, NodeWorkerState};
+use norma::protocol::{MapWorkerStatus, NodeStatus, NodeWorkerState};
+use runtime::island::bloub::Mood;
 use runtime::AgentTaskState;
 use ui::component::StyledExt;
 use ui::i18n::text as t;
@@ -15,9 +16,50 @@ pub(super) struct ActiveWorkerCard {
     pub name: String,
     pub step_hint: String,
     pub staff_owned: bool,
-    pub waiting_question: bool,
-    pub pending_review: bool,
-    pub completed: bool,
+    pub activity: RadarActivity,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum RadarActivity {
+    Map(MapWorkerStatus),
+    Running,
+    WaitingHitl,
+    PendingReview,
+}
+
+impl RadarActivity {
+    pub fn is_running(self) -> bool {
+        matches!(self, Self::Running | Self::Map(MapWorkerStatus::Running))
+    }
+
+    pub fn appearance(self, theme: &ui::Theme) -> (&'static str, u32, Mood) {
+        match self {
+            Self::Map(status) => {
+                let (label, color) = super::map_worker_bar::map_worker_badge(status, theme);
+                let mood = match status {
+                    MapWorkerStatus::Running => Mood::Working,
+                    MapWorkerStatus::Failed => Mood::Failed,
+                    MapWorkerStatus::Completed => Mood::Responded,
+                    MapWorkerStatus::Idle => Mood::Idle,
+                    MapWorkerStatus::WaitingPermission
+                    | MapWorkerStatus::WaitingQuestion
+                    | MapWorkerStatus::PausedHitl => Mood::Waiting,
+                };
+                (label, color, mood)
+            }
+            Self::Running => ("staff.map.status_running", theme.accent_cyan, Mood::Working),
+            Self::WaitingHitl => (
+                "staff.map.status_waiting_hitl",
+                theme.accent_warm,
+                Mood::Waiting,
+            ),
+            Self::PendingReview => (
+                "staff.map.status_pending_review",
+                theme.accent_violet,
+                Mood::Responded,
+            ),
+        }
+    }
 }
 
 impl MultisoulApp {
@@ -125,16 +167,21 @@ impl MultisoulApp {
                     name: node.kind.display_title(),
                     step_hint: String::new(),
                     staff_owned,
-                    waiting_question: matches!(state, AgentTaskState::WaitingQuestion),
-                    pending_review: false,
-                    completed: false,
+                    activity: if matches!(
+                        state,
+                        AgentTaskState::WaitingQuestion | AgentTaskState::WaitingApproval { .. }
+                    ) {
+                        RadarActivity::WaitingHitl
+                    } else {
+                        RadarActivity::Running
+                    },
                 });
             }
         }
         let projects = self.workspace_projects_summary(cx);
         let mut seen_maps = std::collections::HashSet::new();
         for run in self.staff.ws.map_worker_runs.values() {
-            if run.status == norma::protocol::MapWorkerStatus::Idle
+            if run.status == MapWorkerStatus::Idle
                 || self.staff.ws.is_map_wish_archived(&run.map_id)
             {
                 continue;
@@ -164,14 +211,7 @@ impl MultisoulApp {
                 name: engine_label,
                 step_hint: map.destination_summary.clone(),
                 staff_owned: true,
-                waiting_question: matches!(
-                    run.status,
-                    norma::protocol::MapWorkerStatus::WaitingPermission
-                        | norma::protocol::MapWorkerStatus::WaitingQuestion
-                        | norma::protocol::MapWorkerStatus::PausedHitl
-                ),
-                pending_review: false,
-                completed: run.status == norma::protocol::MapWorkerStatus::Completed,
+                activity: RadarActivity::Map(run.status),
             });
         }
         for map in self.staff.ws.maps.values() {
@@ -204,10 +244,13 @@ impl MultisoulApp {
                         .unwrap_or_else(|| t("staff.radar.hitl_owner").to_owned()),
                     step_hint: node.title.clone(),
                     staff_owned: true,
-                    waiting_question: node.status == NodeStatus::WaitingHitl,
-                    pending_review: node.worker_state
-                        == Some(NodeWorkerState::FinishedPendingReview),
-                    completed: false,
+                    activity: if node.status == NodeStatus::WaitingHitl {
+                        RadarActivity::WaitingHitl
+                    } else if node.worker_state == Some(NodeWorkerState::FinishedPendingReview) {
+                        RadarActivity::PendingReview
+                    } else {
+                        RadarActivity::Running
+                    },
                 });
             }
         }

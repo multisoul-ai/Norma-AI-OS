@@ -85,7 +85,7 @@ pub(super) fn settle_turn(
             run.pause_reason = None;
             run.last_error = Some(reason_code.to_owned());
             run.last_activity_ms = now_ms();
-            tracing::warn!(%ws_id, %map_id, %run_id, reason = reason_code, "map worker remote cancelled");
+            tracing::warn!(%ws_id, %map_id, %run_id, reason = reason_code, "map worker turn failed");
             persist_and_emit_run(spec, run);
             let _ = spec.ui_tx.try_send(MapWorkerUiEvent::TurnFinished {
                 ws_id,

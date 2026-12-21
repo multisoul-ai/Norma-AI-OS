@@ -19,10 +19,7 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let workers = self.collect_workspace_active_workers(cx);
-        let running_workers = workers
-            .iter()
-            .filter(|w| !w.waiting_question && !w.pending_review && !w.completed)
-            .count();
+        let running_workers = workers.iter().filter(|w| w.activity.is_running()).count();
         let open_wishes = self
             .staff
             .ws
@@ -41,7 +38,16 @@ impl MultisoulApp {
             let m = compute_metrics(map);
             total_steps += m.active_total();
             done_steps += m.done_count;
-            running_steps += m.running_count;
+            // 失败或暂停后，未结算的 Running 节点不能把保活会话重新算作执行中。
+            if self
+                .staff
+                .ws
+                .map_worker_runs
+                .get(&map.id)
+                .is_none_or(|run| run.status == norma::protocol::MapWorkerStatus::Running)
+            {
+                running_steps += m.running_count;
+            }
             needs_steps += m.waiting_hitl_count;
             review_steps += m.review_count;
         }
@@ -285,27 +291,7 @@ impl MultisoulApp {
                 let area = wk.area_id.clone();
                 let card_id = wk.card_id;
                 let map_ref = wk.map_ref.clone();
-                let (status_key, status_col, mood) = if wk.completed {
-                    (
-                        "staff.map_worker.status_completed",
-                        theme.success,
-                        Mood::Responded,
-                    )
-                } else if wk.waiting_question {
-                    (
-                        "staff.map.status_waiting_hitl",
-                        theme.accent_warm,
-                        Mood::Waiting,
-                    )
-                } else if wk.pending_review {
-                    (
-                        "staff.map.status_pending_review",
-                        theme.accent_violet,
-                        Mood::Responded,
-                    )
-                } else {
-                    ("staff.map.status_running", theme.accent_cyan, Mood::Working)
-                };
+                let (status_key, status_col, mood) = wk.activity.appearance(&theme);
                 grid = grid.child(
                     div()
                         .id(gpui::SharedString::from(format!("staff-radar-wk-{idx}")))
@@ -313,7 +299,7 @@ impl MultisoulApp {
                         .rounded(px(12.))
                         .bg(rgba(theme.panel))
                         .border_1()
-                        .border_color(rgba(if wk.waiting_question {
+                        .border_color(rgba(if mood == Mood::Waiting {
                             with_alpha(theme.accent_warm, 140)
                         } else {
                             self.staff_line()

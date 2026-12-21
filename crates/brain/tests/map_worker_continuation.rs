@@ -86,6 +86,16 @@ fn continuation_resumes_actionable_ai_and_resets_after_real_progress() {
     );
     let mut tracker = ContinuationTracker::default();
     let before1 = MapProgressSnapshot::from_map(&map);
+    // 同一张图明确拒绝越界请求时，不能把原指令重投，也不应消耗后续显式恢复的重试额度。
+    let denied = tracker.decide_after_turn(&before1, &map, TurnOutcomeKind::RequestDeclined, "");
+    let reason_code = "staff.map_worker.request_declined";
+    assert_eq!(
+        denied,
+        TurnSettlement::Failed { reason_code },
+        "拒绝时应停止"
+    );
+    let fresh = ContinuationTracker::default();
+    assert_eq!(tracker, fresh, "未启动续跑不计入重试");
     let s1 = tracker.decide_after_turn(
         &before1,
         &map,

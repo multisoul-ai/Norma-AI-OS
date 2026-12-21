@@ -14,9 +14,8 @@ use ui::icons::with_alpha;
 impl MultisoulApp {
     /// 渲染来自各并行推进图 ACP Worker 的待审批目录外/高危权限卡与待回答提问卡。
     pub(super) fn render_map_worker_chat_cards(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.staff.ws.pending_worker_permissions.is_empty()
-            && self.staff.ws.pending_worker_questions.is_empty()
-        {
+        let requests = self.staff.ws.visible_worker_requests()?;
+        if requests.permissions.is_empty() && requests.questions.is_empty() {
             return None;
         }
         let theme = self.staff_theme();
@@ -28,7 +27,7 @@ impl MultisoulApp {
             .flex_col()
             .gap(px(6.));
 
-        for perm in &self.staff.ws.pending_worker_permissions {
+        for perm in &requests.permissions {
             let reason_label = match perm.reason.as_str() {
                 "staff.map_worker.path_review" => t("staff.map_worker.path_review"),
                 "staff.map_worker.command_review" => t("staff.map_worker.command_review"),
@@ -81,7 +80,14 @@ impl MultisoulApp {
                                     .bg(rgba(self.staff_field()))
                                     .text_size(px(10.5))
                                     .text_color(rgba(theme.text_secondary))
-                                    .child(perm.map_title.clone()),
+                                    .child(
+                                        self.staff
+                                            .ws
+                                            .maps
+                                            .get(&perm.map_id)
+                                            .map(|map| map.destination_summary.clone())
+                                            .unwrap_or_else(|| perm.map_id.clone()),
+                                    ),
                             )
                             .child(
                                 div()
@@ -142,7 +148,7 @@ impl MultisoulApp {
             );
         }
 
-        for q in &self.staff.ws.pending_worker_questions {
+        for q in &requests.questions {
             let qid_submit = q.question_id.clone();
             let qid_skip = q.question_id.clone();
             let mut card = div()
@@ -187,7 +193,14 @@ impl MultisoulApp {
                                 .bg(rgba(self.staff_field()))
                                 .text_size(px(10.5))
                                 .text_color(rgba(theme.text_secondary))
-                                .child(q.map_title.clone()),
+                                .child(
+                                    self.staff
+                                        .ws
+                                        .maps
+                                        .get(&q.map_id)
+                                        .map(|map| map.destination_summary.clone())
+                                        .unwrap_or_else(|| q.map_id.clone()),
+                                ),
                         ),
                 );
             for item in &q.items {
@@ -217,12 +230,10 @@ impl MultisoulApp {
                         }))
                         .label(opt.label.clone())
                         .on_click(cx.listener(move |app, _, _, cx| {
-                            if let Some(entry) = app
-                                .staff
-                                .ws
-                                .pending_worker_questions
-                                .iter_mut()
-                                .find(|e| e.question_id == qid)
+                            if let Some(entry) =
+                                app.staff.ws.visible_worker_requests_mut().and_then(|r| {
+                                    r.questions.iter_mut().find(|e| e.question_id == qid)
+                                })
                             {
                                 let vec = entry.selected.entry(item_key.clone()).or_default();
                                 if multi {
@@ -275,9 +286,10 @@ impl MultisoulApp {
                             let answers = app
                                 .staff
                                 .ws
-                                .pending_worker_questions
-                                .iter()
-                                .find(|e| e.question_id == qid_submit)
+                                .visible_worker_requests()
+                                .and_then(|r| {
+                                    r.questions.iter().find(|e| e.question_id == qid_submit)
+                                })
                                 .map(|e| {
                                     e.items
                                         .iter()

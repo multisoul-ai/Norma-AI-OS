@@ -117,14 +117,10 @@ impl MultisoulApp {
     }
 
     pub(super) fn clear_worker_requests(&mut self, id: &str) {
-        self.staff
-            .ws
-            .pending_worker_permissions
-            .retain(|p| p.map_id != id);
-        self.staff
-            .ws
-            .pending_worker_questions
-            .retain(|p| p.map_id != id);
+        if let Some(requests) = self.staff.ws.visible_worker_requests_mut() {
+            requests.permissions.retain(|p| p.map_id != id);
+            requests.questions.retain(|q| q.map_id != id);
+        }
     }
 
     pub(super) fn worker_event_current(&self, ws: &str, id: &str, run: &str) -> bool {

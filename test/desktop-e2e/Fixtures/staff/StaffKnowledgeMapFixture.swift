@@ -187,6 +187,7 @@ public enum StaffKnowledgeMapFixture {
     cached_state = {}
     worker_map_id = None
     worker_turn = 0
+    is_en = False
 
     while True:
         msg = read()
@@ -202,6 +203,7 @@ public enum StaffKnowledgeMapFixture {
             send({'jsonrpc':'2.0','id':mid,'result':{}})
         elif method == 'session/prompt':
             text = ''.join(p.get('text', '') for p in msg['params']['prompt'])
+            is_en = is_en or 'Ship Progress Map V2' in text or 'Please chart a Progress Map' in text
             record('prompts.jsonl', {'role': 'map_worker' if is_map_worker else 'staff', 'text': text})
             sid = msg['params']['sessionId']
             found_bin = find_norma_bin(text)
@@ -253,26 +255,31 @@ public enum StaffKnowledgeMapFixture {
                     worker_map_id = snap.get('map_id')
                     rev = int(snap.get('revision') or 1)
                     send({'jsonrpc':'2.0','method':'session/update','params':{
-                        'sessionId':sid,'update':{'sessionUpdate':'agent_thought_chunk','content':{'type':'text','text':'分析推进图前沿节点并并行推进'}}}})
+                        'sessionId':sid,'update':{'sessionUpdate':'agent_thought_chunk','content':{'type':'text','text':'Checking ready steps' if is_en else '分析推进图前沿节点并并行推进'}}}})
                     emit_tool(sid, 'mw-tool-1', 'Read', {'file_path': os.path.join(os.getcwd(), 'README.md')}, delay=0.10)
                     # 验证 BrainRole::MapWorker 隔离门禁：越权调用 wish list 必须被宿主拒绝。
                     guard_res = subprocess.run([cached_bin, 'brain', 'wish', 'list'], capture_output=True, text=True, timeout=20)
                     record('worker_guard_check.jsonl', {'cmd': 'wish list', 'code': guard_res.returncode, 'out': guard_res.stdout, 'err': guard_res.stderr})
-                    if worker_map_id:
-                        for nid, summary in [
-                            ('n_research', '完成模块边界与依赖调研'),
-                            ('n_proto', '完成核心原型实现与单测验证'),
-                        ]:
-                            r1 = run_cmd(sid, [cached_bin, 'brain', 'map', 'set-node-status', worker_map_id, '--rev', str(rev), '--node', nid, '--status', 'running'])
-                            if r1 and r1.returncode == 0:
-                                rev = int(unwrap_brain_output(r1.stdout).get('revision', rev + 1))
-                            r2 = run_cmd(sid, [cached_bin, 'brain', 'map', 'set-node-status', worker_map_id, '--rev', str(rev), '--node', nid, '--status', 'done', '--summary', summary])
-                            if r2 and r2.returncode == 0:
-                                rev = int(unwrap_brain_output(r2.stdout).get('revision', rev + 1))
-                    stream_reply(sid, ['已完成调研现有实现与核心原型两个 AI 节点并实时更新推进图，现抵达人工决策关卡「拍板接口方案」，等待用户确认。'], delay=0.08)
+                # 故意每轮只做一步，第二步必须由宿主在原会话自动续跑，不能等用户点击。
+                if worker_turn <= 2 and worker_map_id:
+                    nid, summary = [
+                        ('n_research', 'Audited module boundaries and dependencies.' if is_en else '完成模块边界与依赖调研'),
+                        ('n_proto', 'Built and tested the prototype.' if is_en else '完成核心原型实现与单测验证'),
+                    ][worker_turn - 1]
+                    record('worker_steps.jsonl', {'turn': worker_turn, 'node': nid, 'sid': sid})
+                    r1 = run_cmd(sid, [cached_bin, 'brain', 'map', 'set-node-status', worker_map_id, '--rev', str(rev), '--node', nid, '--status', 'running'])
+                    if r1 and r1.returncode == 0:
+                        rev = int(unwrap_brain_output(r1.stdout).get('revision', rev + 1))
+                    r2 = run_cmd(sid, [cached_bin, 'brain', 'map', 'set-node-status', worker_map_id, '--rev', str(rev), '--node', nid, '--status', 'done', '--summary', summary])
+                    if r2 and r2.returncode == 0:
+                        rev = int(unwrap_brain_output(r2.stdout).get('revision', rev + 1))
+                    stream_reply(sid, [summary], delay=0.08)
                 else:
                     record('worker_followup.jsonl', {'turn': worker_turn, 'map_id': worker_map_id, 'text': text})
-                    stream_reply(sid, ['收到人工关卡确认，已在同一保活 ACP 会话中继续推进。'], delay=0.08)
+                    # 只请求权限，不实际访问外部文件。明确拒绝后不得再次自动发起。
+                    allowed = req_perm(sid, {'name':'Read', 'kind':'read', 'rawInput':{'file_path':os.path.join(root, 'outside.txt')}})
+                    record('worker_permission.jsonl', {'turn':worker_turn, 'allowed':allowed})
+                    stream_reply(sid, ['Permission decision received.' if is_en else '已收到权限决定。'], delay=0.08)
                 send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
                 continue
 
@@ -280,9 +287,6 @@ public enum StaffKnowledgeMapFixture {
             if st:
                 cached_state = st
             intent_sec = text.split('## 本轮操作意图', 1)[1] if '## 本轮操作意图' in text else ''
-            is_en = ('Please chart a Progress Map' in text
-                     or 'Please expand the fog node' in text
-                     or 'Approved to proceed continuously' in text)
 
             areas = cached_state.get('workspace_projects') or []
             project_name = areas[0]['name'] if areas else 'E2E Project'
@@ -366,7 +370,9 @@ public enum StaffKnowledgeMapFixture {
                     if is_en else
                     ['已为你拆解推进图并清晰标出 **⚡ AI 自动执行** 与 **👤 人工决策/验收** 节点。确认下方决策卡并选择智能体后，我将持续自动推进所有 AI 任务。']
                 )
-            elif '回合交卷' in text or (fmap and fmap.get('execution_approved')):
+            elif os.path.exists(os.path.join(root, 'worker_permission.jsonl')):
+                chunks = ['Worker stopped after the permission decision.' if is_en else 'Worker 已按权限决定停止执行。']
+            elif '回合交卷' in text or 'ACP Worker report' in text or (fmap and fmap.get('execution_approved')):
                 record('super_wakeup.jsonl', {'map_id': fmap.get('id'), 'rev': fmap.get('revision')})
                 chunks = (
                     ['ACP Worker completed the research and prototype steps and reached the human approval gate.']

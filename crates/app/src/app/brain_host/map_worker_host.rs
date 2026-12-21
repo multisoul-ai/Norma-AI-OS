@@ -330,20 +330,17 @@ impl MultisoulApp {
         allowed: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(pos) = self
-            .staff
-            .ws
-            .pending_worker_permissions
+        let Some(requests) = self.staff.ws.visible_worker_requests_mut() else {
+            return;
+        };
+        if let Some(pos) = requests
+            .permissions
             .iter()
-            .position(|p| p.request_id == request_id)
+            .position(|entry| entry.request_id == request_id)
         {
-            let pending = self.staff.ws.pending_worker_permissions.remove(pos);
+            let pending = requests.permissions.remove(pos);
             let _ = pending.reply_tx.send(WorkerPermissionReply { allowed });
-            if let Some(run) = self.staff.ws.map_worker_runs.get_mut(&pending.map_id) {
-                if run.status == MapWorkerStatus::WaitingPermission {
-                    run.status = MapWorkerStatus::Running;
-                }
-            }
+            self.staff.ws.refresh_worker_waiting_status();
             cx.notify();
         }
     }
@@ -354,20 +351,17 @@ impl MultisoulApp {
         answers: Option<Vec<QuestionAnswer>>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(pos) = self
-            .staff
-            .ws
-            .pending_worker_questions
+        let Some(requests) = self.staff.ws.visible_worker_requests_mut() else {
+            return;
+        };
+        if let Some(pos) = requests
+            .questions
             .iter()
-            .position(|q| q.question_id == question_id)
+            .position(|entry| entry.question_id == question_id)
         {
-            let pending = self.staff.ws.pending_worker_questions.remove(pos);
+            let pending = requests.questions.remove(pos);
             let _ = pending.reply_tx.send(WorkerQuestionReply { answers });
-            if let Some(run) = self.staff.ws.map_worker_runs.get_mut(&pending.map_id) {
-                if run.status == MapWorkerStatus::WaitingQuestion {
-                    run.status = MapWorkerStatus::Running;
-                }
-            }
+            self.staff.ws.refresh_worker_waiting_status();
             cx.notify();
         }
     }

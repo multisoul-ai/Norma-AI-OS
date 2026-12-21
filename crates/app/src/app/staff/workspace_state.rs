@@ -95,7 +95,6 @@ pub(crate) struct PresentToast {
 pub(crate) struct PendingMapWorkerPermission {
     pub request_id: String,
     pub map_id: String,
-    pub map_title: String,
     pub tool: String,
     pub summary: String,
     pub reason: String,
@@ -106,10 +105,15 @@ pub(crate) struct PendingMapWorkerPermission {
 pub(crate) struct PendingMapWorkerQuestion {
     pub question_id: String,
     pub map_id: String,
-    pub map_title: String,
     pub items: Vec<norma::protocol::QuestionItem>,
     pub selected: BTreeMap<String, Vec<String>>,
     pub reply_tx: std::sync::mpsc::Sender<brain::acp::worker_hosts::WorkerQuestionReply>,
+}
+
+#[derive(Default)]
+pub(crate) struct WorkerRequests {
+    pub permissions: Vec<PendingMapWorkerPermission>,
+    pub questions: Vec<PendingMapWorkerQuestion>,
 }
 
 pub(crate) struct WorkspaceStaffState {
@@ -205,10 +209,8 @@ pub(crate) struct WorkspaceStaffState {
     pub map_worker_drawer_open: bool,
     /// 执行流抽屉底部的补充指令输入框。
     pub map_worker_input: Option<Entity<InputState>>,
-    /// 多图并行时各 ACP Worker 转发到幕僚聊天流的待审批权限卡。
-    pub pending_worker_permissions: Vec<PendingMapWorkerPermission>,
-    /// 多图并行时各 ACP Worker 转发到幕僚聊天流的待回答提问卡。
-    pub pending_worker_questions: Vec<PendingMapWorkerQuestion>,
+    /// 回复通道属于对应工作空间的 Worker，切换视图时仍要保活。
+    pub worker_requests: BTreeMap<String, WorkerRequests>,
 }
 
 impl Default for WorkspaceStaffState {
@@ -300,8 +302,7 @@ impl Default for WorkspaceStaffState {
             map_worker_traces: BTreeMap::new(),
             map_worker_drawer_open: false,
             map_worker_input: None,
-            pending_worker_permissions: Vec::new(),
-            pending_worker_questions: Vec::new(),
+            worker_requests: BTreeMap::new(),
         }
     }
 }
@@ -317,6 +318,7 @@ impl WorkspaceStaffState {
         // 已确认的写入携带原工作空间 ID，切换视图时继续按顺序落盘。
         *self = Self {
             loaded_workspace_id: workspace_id,
+            worker_requests: std::mem::take(&mut self.worker_requests),
             wish_input: self.wish_input.take(),
             map_worker_input: self.map_worker_input.take(),
             wish_op_running: self.wish_op_running.take(),
@@ -328,6 +330,38 @@ impl WorkspaceStaffState {
             workspace_epoch: self.workspace_epoch.wrapping_add(1),
             ..Self::default()
         };
+    }
+
+    pub fn visible_worker_requests(&self) -> Option<&WorkerRequests> {
+        self.worker_requests.get(self.loaded_workspace_id.as_ref()?)
+    }
+
+    pub fn visible_worker_requests_mut(&mut self) -> Option<&mut WorkerRequests> {
+        self.worker_requests
+            .get_mut(self.loaded_workspace_id.as_ref()?)
+    }
+
+    pub fn refresh_worker_waiting_status(&mut self) {
+        use norma::protocol::MapWorkerStatus;
+        let Some(ws) = self.loaded_workspace_id.as_ref() else {
+            return;
+        };
+        let requests = self.worker_requests.get(ws);
+        for run in self
+            .map_worker_runs
+            .values_mut()
+            .filter(|r| r.status.is_active())
+        {
+            run.status = if requests
+                .is_some_and(|r| r.permissions.iter().any(|p| p.map_id == run.map_id))
+            {
+                MapWorkerStatus::WaitingPermission
+            } else if requests.is_some_and(|r| r.questions.iter().any(|q| q.map_id == run.map_id)) {
+                MapWorkerStatus::WaitingQuestion
+            } else {
+                MapWorkerStatus::Running
+            };
+        }
     }
 
     pub fn focused_wish(&self) -> Option<&Wish> {

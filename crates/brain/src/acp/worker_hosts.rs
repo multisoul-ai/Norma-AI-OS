@@ -31,9 +31,13 @@ pub struct WorkerPermissionReply {
 pub type PermissionBroker =
     Arc<dyn Fn(WorkerPermissionRequest) -> Receiver<WorkerPermissionReply> + Send + Sync>;
 
+/// 仅对真实提交给用户的请求通知一次。布尔值表示实际收到了授权或答案。
+pub type WorkerRequestClosed = Arc<dyn Fn(String, bool) + Send + Sync>;
+
 type Reservation = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 struct PendingPermission {
+    request_id: String,
     fingerprint: String,
     rpc_id: Value,
     allow_option: Option<String>,
@@ -46,6 +50,7 @@ struct PendingPermission {
 pub struct PermissionHost {
     map_id: String,
     broker: PermissionBroker,
+    closed: Option<WorkerRequestClosed>,
     pending: Vec<PendingPermission>,
     rejected: std::collections::BTreeSet<String>,
     claimed: std::collections::BTreeSet<String>,
@@ -57,6 +62,7 @@ impl PermissionHost {
         Self {
             map_id: map_id.into(),
             broker,
+            closed: None,
             pending: Vec::new(),
             rejected: Default::default(),
             claimed: Default::default(),
@@ -71,6 +77,11 @@ impl PermissionHost {
 
     pub(super) fn claim(&mut self, key: &str) -> bool {
         self.claimed.insert(key.to_owned()) && self.reserve.as_ref().is_none_or(|save| save(key))
+    }
+
+    pub fn on_close(mut self, callback: WorkerRequestClosed) -> Self {
+        self.closed = Some(callback);
+        self
     }
 
     pub(crate) fn open(
@@ -97,7 +108,7 @@ impl PermissionHost {
         }
         let req_id = format!("perm-{}", uuid::Uuid::new_v4().simple());
         let rx = (self.broker)(WorkerPermissionRequest {
-            request_id: req_id,
+            request_id: req_id.clone(),
             map_id: self.map_id.clone(),
             tool: tool.to_owned(),
             summary: summary.to_owned(),
@@ -116,6 +127,7 @@ impl PermissionHost {
         let allow_option = pick_option_id(params, &["allow_once"]);
         let reject_option = pick_option_id(params, &["reject_once"]);
         self.pending.push(PendingPermission {
+            request_id: req_id,
             fingerprint,
             rpc_id: rpc_id.clone(),
             allow_option,
@@ -148,6 +160,9 @@ impl PermissionHost {
                 continue;
             };
             let item = self.pending.remove(idx);
+            if let Some(closed) = &self.closed {
+                closed(item.request_id, allowed && item.allow_option.is_some());
+            }
             if !allowed && !expire {
                 self.rejected.insert(item.fingerprint);
             }
@@ -184,6 +199,7 @@ pub type WorkspaceQuestionBroker =
     Arc<dyn Fn(WorkerQuestionRequest) -> Receiver<WorkerQuestionReply> + Send + Sync>;
 
 struct PendingWorkspaceQuestion {
+    request_id: Option<String>,
     rpc_id: Value,
     items: Vec<QuestionItem>,
     rx: Receiver<WorkerQuestionReply>,
@@ -194,6 +210,7 @@ struct PendingWorkspaceQuestion {
 pub struct WorkspaceQuestionHost {
     map_id: String,
     broker: WorkspaceQuestionBroker,
+    closed: Option<WorkerRequestClosed>,
     pending: Vec<PendingWorkspaceQuestion>,
 }
 
@@ -202,17 +219,26 @@ impl WorkspaceQuestionHost {
         Self {
             map_id: map_id.into(),
             broker,
+            closed: None,
             pending: Vec::new(),
         }
+    }
+
+    pub fn on_close(mut self, callback: WorkerRequestClosed) -> Self {
+        self.closed = Some(callback);
+        self
     }
 
     pub(crate) fn open(&mut self, rpc_id: &Value, params: &Value) -> bool {
         let Some(items) = parse_form(params) else {
             return false;
         };
-        let question_id = format!("wq-{}", uuid::Uuid::new_v4().simple());
         // 技术选择退回 Worker，不弹出用户表单，也不冒充用户代答。
-        let rx = if items.iter().any(|item| requires_human(&item.prompt)) {
+        let request_id = items
+            .iter()
+            .any(|item| requires_human(&item.prompt))
+            .then(|| format!("wq-{}", uuid::Uuid::new_v4().simple()));
+        let rx = if let Some(question_id) = request_id.clone() {
             (self.broker)(WorkerQuestionRequest {
                 question_id,
                 map_id: self.map_id.clone(),
@@ -224,6 +250,7 @@ impl WorkspaceQuestionHost {
             rx
         };
         self.pending.push(PendingWorkspaceQuestion {
+            request_id,
             rpc_id: rpc_id.clone(),
             items,
             rx,
@@ -254,6 +281,9 @@ impl WorkspaceQuestionHost {
                 continue;
             };
             let item = self.pending.remove(idx);
+            if let (Some(closed), Some(id)) = (&self.closed, item.request_id) {
+                closed(id, answers.is_some());
+            }
             let payload = match answers {
                 Some(answers) => json!({
                     "action": "accept",
@@ -320,3 +350,7 @@ fn requires_human(prompt: &str) -> bool {
     .iter()
     .any(|word| prompt.contains(word))
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/worker_request_tests.rs"]
+mod tests;

@@ -3,8 +3,8 @@
 use super::map_worker_runtime::MapWorkerUiEvent;
 use super::*;
 use crate::app::staff::workspace_state::{PendingMapWorkerPermission, PendingMapWorkerQuestion};
-use brain::acp::worker_hosts::{WorkerPermissionReply, WorkerQuestionReply};
 use norma::protocol::{MapWorkerRun, MapWorkerStatus, ReplyTrigger, TaskMessage, WorkerOutcome};
+use ui::i18n::format as tf;
 
 struct WorkerTurnReport {
     ws_id: String,
@@ -55,6 +55,7 @@ impl MultisoulApp {
                         .ws
                         .map_worker_runs
                         .insert(run.map_id.clone(), run);
+                    self.staff.ws.refresh_worker_waiting_status();
                     cx.notify();
                 }
             }
@@ -83,66 +84,53 @@ impl MultisoulApp {
                 request,
                 reply_tx,
             } => {
-                if self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                    let map_title = self
-                        .staff
-                        .ws
-                        .maps
-                        .get(&request.map_id)
-                        .map(|m| m.destination_summary.clone())
-                        .unwrap_or_else(|| request.map_id.clone());
-                    if let Some(run) = self.staff.ws.map_worker_runs.get_mut(&request.map_id) {
-                        run.status = MapWorkerStatus::WaitingPermission;
-                    }
-                    self.staff
-                        .ws
-                        .pending_worker_permissions
-                        .push(PendingMapWorkerPermission {
-                            request_id: request.request_id,
-                            map_id: request.map_id,
-                            map_title,
-                            tool: request.tool,
-                            summary: request.summary,
-                            reason: request.reason,
-                            reply_tx,
-                        });
-                    cx.notify();
-                } else {
-                    tracing::warn!(%ws_id, map_id = %request.map_id, tool = %request.tool, "map worker permission rejected because workspace is inactive");
-                    let _ = reply_tx.send(WorkerPermissionReply { allowed: false });
-                }
+                self.staff
+                    .ws
+                    .worker_requests
+                    .entry(ws_id)
+                    .or_default()
+                    .permissions
+                    .push(PendingMapWorkerPermission {
+                        request_id: request.request_id,
+                        map_id: request.map_id,
+                        tool: request.tool,
+                        summary: request.summary,
+                        reason: request.reason,
+                        reply_tx,
+                    });
+                self.staff.ws.refresh_worker_waiting_status();
+                cx.notify();
             }
             MapWorkerUiEvent::QuestionRequested {
                 ws_id,
                 request,
                 reply_tx,
             } => {
-                if self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                    let map_title = self
-                        .staff
-                        .ws
-                        .maps
-                        .get(&request.map_id)
-                        .map(|m| m.destination_summary.clone())
-                        .unwrap_or_else(|| request.map_id.clone());
-                    if let Some(run) = self.staff.ws.map_worker_runs.get_mut(&request.map_id) {
-                        run.status = MapWorkerStatus::WaitingQuestion;
+                self.staff
+                    .ws
+                    .worker_requests
+                    .entry(ws_id)
+                    .or_default()
+                    .questions
+                    .push(PendingMapWorkerQuestion {
+                        question_id: request.question_id,
+                        map_id: request.map_id,
+                        items: request.items,
+                        selected: Default::default(),
+                        reply_tx,
+                    });
+                self.staff.ws.refresh_worker_waiting_status();
+                cx.notify();
+            }
+            MapWorkerUiEvent::RequestClosed { ws_id, id } => {
+                if let Some(requests) = self.staff.ws.worker_requests.get_mut(&ws_id) {
+                    requests.permissions.retain(|p| p.request_id != id);
+                    requests.questions.retain(|q| q.question_id != id);
+                    if requests.permissions.is_empty() && requests.questions.is_empty() {
+                        self.staff.ws.worker_requests.remove(&ws_id);
                     }
-                    self.staff
-                        .ws
-                        .pending_worker_questions
-                        .push(PendingMapWorkerQuestion {
-                            question_id: request.question_id,
-                            map_id: request.map_id,
-                            map_title,
-                            items: request.items,
-                            selected: std::collections::BTreeMap::new(),
-                            reply_tx,
-                        });
+                    self.staff.ws.refresh_worker_waiting_status();
                     cx.notify();
-                } else {
-                    tracing::warn!(%ws_id, map_id = %request.map_id, "map worker question declined because workspace is inactive");
-                    let _ = reply_tx.send(WorkerQuestionReply { answers: None });
                 }
             }
             MapWorkerUiEvent::TurnFinished {
@@ -198,21 +186,34 @@ impl MultisoulApp {
         } else {
             WorkerOutcome::Succeeded
         };
-        let mut report_text = format!("[推进图 `{map_id}` ACP Worker（{}）回合交卷]", run.backend);
+        let mut report_text = tf(
+            "staff.map_worker.report",
+            &[("map", map_id.clone()), ("backend", run.backend.clone())],
+        );
         if !leftover_running_nodes.is_empty() {
-            report_text.push_str(&format!(
-                "\n注意：Worker 结束时仍有未结算的 running 节点：{}（请核对后补标 done/failed 或续推）。",
-                leftover_running_nodes.join(", ")
+            report_text.push('\n');
+            report_text.push_str(&tf(
+                "staff.map_worker.unsettled",
+                &[("nodes", leftover_running_nodes.join(", "))],
             ));
         }
         if let Some(reason) = run.pause_reason.as_deref().filter(|s| !s.trim().is_empty()) {
-            report_text.push_str(&format!("\n暂停原因：{reason}"));
+            let detail = crate::app::staff::known_error_message(reason)
+                .map(|message| message.to_string())
+                .unwrap_or_else(|| reason.to_owned());
+            report_text.push('\n');
+            report_text.push_str(&detail);
         }
         if let Some(err) = error {
             tracing::warn!(%map_id, reason = %err, "map worker turn failed");
-            report_text.push_str(&format!("\n错误：{err}"));
+            let detail = crate::app::staff::known_error_message(&err)
+                .map(|message| message.to_string())
+                .unwrap_or(err);
+            report_text.push('\n');
+            report_text.push_str(&detail);
         } else if !summary.trim().is_empty() {
-            report_text.push_str(&format!("\n摘要：{}", summary.trim()));
+            report_text.push('\n');
+            report_text.push_str(summary.trim());
         }
         let msg = TaskMessage::WorkerFinished {
             node_id: 0,
@@ -334,3 +335,7 @@ impl MultisoulApp {
         json!({ field: items })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/map_worker_background_tests.rs"]
+mod tests;

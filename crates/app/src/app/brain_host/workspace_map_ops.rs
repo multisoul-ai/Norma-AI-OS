@@ -21,7 +21,7 @@ impl MultisoulApp {
         let store = self
             .workspace_session_store()
             .ok_or_else(|| "island.staff_loading".to_owned())?;
-        let catalog = self.workspace_area_catalog();
+        let catalog = self.workspace_area_catalog_for(&ws_id);
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
             match op {
@@ -111,12 +111,13 @@ impl MultisoulApp {
         let store = self
             .workspace_session_store()
             .ok_or_else(|| "island.staff_loading".to_owned())?;
-        let catalog = self.workspace_area_catalog();
+        let catalog = self.workspace_area_catalog_for(&ws_id);
         let anchor_seq = self
             .staff
             .ws
             .session_meta
             .as_ref()
+            .filter(|_| self.staff.ws.loaded_workspace_id.as_deref() == Some(ws_id.as_str()))
             .map(|m| m.last_message_seq.saturating_add(1));
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
