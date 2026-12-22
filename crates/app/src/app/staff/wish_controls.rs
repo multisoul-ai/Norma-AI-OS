@@ -97,8 +97,42 @@ impl MultisoulApp {
             )
     }
 
+    pub(super) fn wish_project_filter(&self, area: &str, cx: &mut Context<Self>) -> Div {
+        let name = self
+            .desktop_workspace
+            .areas
+            .iter()
+            .find(|a| a.id == area)
+            .map(|a| a.display_name.as_str())
+            .unwrap_or(area);
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(6.))
+            .rounded(px(8.))
+            .bg(rgba(self.staff_selected_bg()))
+            .text_color(rgba(self.staff_theme().accent))
+            .text_size(px(11.))
+            .child(div().flex_1().min_w_0().truncate().child(ui::i18n::format(
+                "staff.wishes.lens",
+                &[("name", name.to_owned())],
+            )))
+            .child(
+                Button::new("staff-wish-clear-lens")
+                    .custom(self.staff_link_style(cx))
+                    .xsmall()
+                    .icon(ui::component::IconName::Close)
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.staff.ws.project_pulse_filter = None;
+                        cx.notify();
+                    })),
+            )
+    }
+
     pub(super) fn wish_filter_chips(&self, cx: &mut Context<Self>) -> Div {
         let current = self.staff.ws.wish_filter;
+        let theme = self.staff_theme();
         let items = [
             (
                 WishFilter::All,
@@ -115,11 +149,6 @@ impl MultisoulApp {
                 "staff-wish-filter-agent",
                 "staff.wishes.filter_agent",
             ),
-            (
-                WishFilter::Done,
-                "staff-wish-filter-done",
-                "staff.wishes.filter_done",
-            ),
         ];
         let mut row = div().flex().items_center().gap(px(4.));
         for (kind, id, key) in items {
@@ -127,12 +156,31 @@ impl MultisoulApp {
             row = row.child(
                 Button::new(id)
                     .debug_selector(move || id.to_owned())
-                    .custom(self.staff_button_style(selected, cx))
+                    .custom(if selected {
+                        self.staff_button_style(true, cx)
+                    } else {
+                        self.staff_neutral_style(cx)
+                    })
+                    .border_1()
+                    .border_color(rgba(if selected {
+                        self.staff_selected_line()
+                    } else {
+                        0x00000000
+                    }))
                     .xsmall()
                     .h(px(24.))
-                    .px(px(8.))
+                    .px(px(6.))
                     .rounded_full()
-                    .label(t(key))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgba(if selected {
+                                theme.accent
+                            } else {
+                                theme.text_secondary
+                            }))
+                            .child(t(key)),
+                    )
                     .on_click(cx.listener(move |app, _, _, cx| {
                         app.staff.ws.wish_filter = kind;
                         cx.notify();

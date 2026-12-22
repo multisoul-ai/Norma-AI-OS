@@ -193,7 +193,7 @@ public enum StaffKnowledgeMapShowcase {
             try await recorder.snap(session, hold: 1.8, saveAs: "06-critical-path.png")
             try await session.visualClick("再次点击「直达路径」按钮恢复全部节点亮度")
             try await recorder.snap(session, hold: 0.9)
-            try await session.visualClick("点击右栏顶部标签栏最右侧的「放大全图」按钮")
+            try await session.visualClick("点击右栏顶部标签栏最右侧的放大全图图标")
             try await recorder.snap(session, hold: 2.0, saveAs: "07-expanded-horizontal.png")
             try await session.visualClick("点击全屏放大图右上角的「决策抽屉」按钮滑出决策记录侧栏")
             try await recorder.snap(session, hold: 1.8, saveAs: "08-expanded-drawer.png")
@@ -207,7 +207,7 @@ public enum StaffKnowledgeMapShowcase {
             try await session.visualClick("点击左侧愿望清单中「愿望与待办」组里的「完成推进图 V2 全流程验收」愿望")
             try await recorder.snap(session, hold: 1.6, saveAs: "09-empty-map-card.png")
             let beforeCount = StaffKnowledgeMapFixture.workspaceMapFiles(root).count
-            try await session.visualClick("点击右侧推进图空白卡片中央的「一键拆解」主按钮")
+            try await session.visualClick("点击右侧目标详情卡片中的「一键拆解」主按钮")
             let created = try await recorder.recordWhile(session, timeout: 35, pollMs: 160) {
                 StaffKnowledgeMapFixture.workspaceMapFiles(root).count > beforeCount
             }
@@ -259,7 +259,7 @@ public enum StaffKnowledgeMapShowcase {
             try await recorder.snap(session, hold: 1.4)
             try await session.visualClick("点击决策记录卡片上的「以后这类先问我」策略开关按钮")
             try await recorder.snap(session, hold: 1.6, saveAs: "14-decisions-policy-toggled.png")
-            try await session.visualClick("点击右侧面板顶部分段栏中的「全局雷达」标签")
+            try await session.visualClick("点击右侧面板左上角的「总览」按钮")
             try await recorder.snap(session, hold: 2.2, saveAs: "15-radar-bloub-wall.png")
             try await session.visualClick("点击愿望清单标题旁的历史图标打开只读归档浮层")
             try await recorder.snap(session, hold: 1.2)
@@ -272,7 +272,7 @@ public enum StaffKnowledgeMapShowcase {
             try await session.visualClick("点击中栏顶部脉冲条最右侧的面板切换图标以浮层抽屉打开右栏")
             try await recorder.snap(session, hold: 2.2, saveAs: "17-narrow-drawer.png")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "narrow-final", text: "980px 窄窗下右栏以带半透明遮罩的圆角浮层抽屉覆盖右侧，展示全局雷达（含 58px 环形进度、KPI 与 Bloub 宠物 Worker 墙），中栏 Norma 头像对话流保持可读无变形。"),
+                VisualCriterion(id: "narrow-final", text: "980px 窄窗下右栏以带半透明遮罩的圆角浮层抽屉覆盖右侧，展示全局雷达（含 58px 环形进度、目标进度条、Worker 与决策记录），中栏 Norma 头像对话流保持可读无变形。"),
             ]), "17-narrow-verified.png")
             return "决策、雷达、归档与窄窗抽屉全流程通过"
         }

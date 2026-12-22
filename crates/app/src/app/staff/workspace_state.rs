@@ -37,7 +37,6 @@ pub(crate) enum WishFilter {
     All,
     Me,
     Agent,
-    Done,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -162,6 +161,7 @@ pub(crate) struct WorkspaceStaffState {
     pub policy_ask_overrides: std::collections::BTreeSet<String>,
     pub wish_filter: WishFilter,
     pub decision_filter: DecisionFilter,
+    pub radar_filter: DecisionFilter,
     pub project_pulse_filter: Option<String>,
     pub wish_draft_owner: WishOwner,
     pub wish_draft_area_id: Option<String>,
@@ -263,6 +263,7 @@ impl Default for WorkspaceStaffState {
             policy_ask_overrides: std::collections::BTreeSet::new(),
             wish_filter: WishFilter::All,
             decision_filter: DecisionFilter::All,
+            radar_filter: DecisionFilter::All,
             project_pulse_filter: None,
             wish_draft_owner: WishOwner::Agent,
             wish_draft_area_id: None,
@@ -371,6 +372,9 @@ impl WorkspaceStaffState {
     }
 
     pub fn focused_wish(&self) -> Option<&Wish> {
+        if self.right_tab == StaffRightTab::Radar && self.focused_wish_id.is_none() {
+            return None;
+        }
         self.focused_wish_id
             .as_deref()
             .and_then(|id| {

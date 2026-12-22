@@ -1,4 +1,4 @@
-//! 幕僚右栏容器（凹槽分段控制条：知识地图 / 决策记录 / 全局雷达 + 展开全图按钮 + 窄窗浮层抽屉）。
+//! 幕僚右栏：全局执行雷达、目标与决策详情、窄窗浮层抽屉。
 
 use super::workspace_state::StaffRightTab;
 use super::*;
@@ -18,42 +18,102 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
-        let tab = self.staff.ws.right_tab;
-        let pending = self.staff.ws.pending_decision_count();
         let narrow = f32::from(window.viewport_size().width) < 1180.0;
         let has_map = self.staff.ws.focused_map().is_some();
-
-        let seg = div()
-            .p(px(3.))
-            .rounded(px(10.))
-            .bg(rgba(self.staff_field()))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .child(self.right_tab_btn(
-                StaffRightTab::KnowledgeMap,
-                "staff-tab-map",
-                t("staff.right.tab_map"),
-                0,
-                cx,
-            ))
-            .child(self.right_tab_btn(
-                StaffRightTab::Decisions,
-                "staff-tab-decisions",
-                t("staff.right.tab_decisions"),
-                pending,
-                cx,
-            ))
-            .child(self.right_tab_btn(
-                StaffRightTab::Radar,
-                "staff-tab-radar",
-                t("staff.right.tab_radar"),
-                0,
-                cx,
-            ));
-
+        let tab = match self.staff.ws.right_tab {
+            StaffRightTab::KnowledgeMap if !has_map && self.staff.ws.focused_wish().is_none() => {
+                StaffRightTab::Radar
+            }
+            selected => selected,
+        };
+        let in_radar = tab == StaffRightTab::Radar;
+        let nav = if in_radar {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex_none()
+                        .font_semibold()
+                        .text_size(px(14.))
+                        .child(t("staff.radar.title")),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(11.5))
+                        .text_color(rgba(theme.text_tertiary))
+                        .child(t("staff.radar.hint")),
+                )
+        } else {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(4.))
+                .child(
+                    Button::new("staff-tab-radar")
+                        .debug_selector(|| "staff-tab-radar".into())
+                        .custom(self.staff_button_style(false, cx))
+                        .xsmall()
+                        .h(px(26.))
+                        .px(px(5.))
+                        .icon(ui::component::Icon::empty().path("icons/arrow-left.svg"))
+                        .label(t(if has_map {
+                            "staff.right.overview"
+                        } else {
+                            "staff.right.tab_radar"
+                        }))
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            app.staff.ws.show_radar();
+                            cx.notify();
+                        })),
+                )
+                .when(has_map || tab == StaffRightTab::Decisions, |row| {
+                    row.child(
+                        div()
+                            .p(px(2.))
+                            .rounded(px(9.))
+                            .bg(rgba(self.staff_field()))
+                            .border_1()
+                            .border_color(rgba(self.staff_line()))
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .when(has_map, |seg| {
+                                seg.child(self.right_tab_btn(
+                                    StaffRightTab::KnowledgeMap,
+                                    "staff-tab-map",
+                                    t("staff.right.tab_map"),
+                                    0,
+                                    cx,
+                                ))
+                            })
+                            .child(self.right_tab_btn(
+                                StaffRightTab::Decisions,
+                                "staff-tab-decisions",
+                                t("staff.right.tab_decisions"),
+                                self.staff.ws.decisions.len(),
+                                cx,
+                            )),
+                    )
+                })
+                .when(!has_map && tab != StaffRightTab::Decisions, |row| {
+                    row.child(
+                        div()
+                            .text_color(rgba(theme.text_tertiary))
+                            .text_size(px(11.5))
+                            .child(t("staff.wishes.detail")),
+                    )
+                })
+        };
         let header = div()
             .flex_none()
             .h(px(44.))
@@ -66,51 +126,57 @@ impl MultisoulApp {
             .items_center()
             .justify_between()
             .gap(px(8.))
-            .child(seg)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .when(tab == StaffRightTab::KnowledgeMap && has_map, |row| {
-                        row.child(
-                            Button::new("staff-map-expand-btn")
-                                .debug_selector(|| "staff-map-expand-btn".into())
-                                .custom(self.staff_neutral_style(cx))
-                                .xsmall()
-                                .h(px(26.))
-                                .px(px(8.))
-                                .rounded(px(7.))
-                                .icon(IconName::Maximize)
-                                .label(t("staff.map.expand_button"))
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.staff.ws.map_expanded = true;
-                                    app.staff.ws.map_pan = (0.0, 0.0);
-                                    cx.notify();
-                                })),
-                        )
-                    })
-                    .when(narrow, |row| {
-                        row.child(
-                            Button::new("staff-narrow-drawer-close")
-                                .custom(self.staff_button_style(false, cx))
-                                .xsmall()
-                                .w(px(26.))
-                                .h(px(26.))
-                                .p(px(0.))
-                                .rounded(px(7.))
-                                .icon(IconName::Close)
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.staff.ws.narrow_drawer_open = false;
-                                    cx.notify();
-                                })),
-                        )
-                    }),
+            .child(nav)
+            .when(
+                narrow || (tab == StaffRightTab::KnowledgeMap && has_map),
+                |h| {
+                    h.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .when(tab == StaffRightTab::KnowledgeMap && has_map, |row| {
+                                row.child(
+                                    Button::new("staff-map-expand-btn")
+                                        .debug_selector(|| "staff-map-expand-btn".into())
+                                        .custom(self.staff_neutral_style(cx))
+                                        .xsmall()
+                                        .h(px(26.))
+                                        .w(px(26.))
+                                        .p(px(0.))
+                                        .rounded(px(7.))
+                                        .icon(IconName::Maximize)
+                                        .tooltip(t("staff.map.expand_button"))
+                                        .on_click(cx.listener(|app, _, _, cx| {
+                                            app.staff.ws.map_expanded = true;
+                                            app.staff.ws.map_pan = (0.0, 0.0);
+                                            cx.notify();
+                                        })),
+                                )
+                            })
+                            .when(narrow, |row| {
+                                row.child(
+                                    Button::new("staff-narrow-drawer-close")
+                                        .custom(self.staff_button_style(false, cx))
+                                        .xsmall()
+                                        .w(px(26.))
+                                        .h(px(26.))
+                                        .p(px(0.))
+                                        .rounded(px(7.))
+                                        .icon(IconName::Close)
+                                        .on_click(cx.listener(|app, _, _, cx| {
+                                            app.staff.ws.narrow_drawer_open = false;
+                                            cx.notify();
+                                        })),
+                                )
+                            }),
+                    )
+                },
             );
 
         let body: Stateful<Div> = match tab {
             StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(window, cx),
-            StaffRightTab::Decisions => self.render_decisions_tab(window, cx),
+            StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
             StaffRightTab::Radar => self.render_radar_tab(window, cx),
         };
 
@@ -194,10 +260,11 @@ impl MultisoulApp {
             .id(id)
             .debug_selector(move || id.to_owned())
             .h(px(26.))
-            .px(px(10.))
+            .px(px(7.))
             .rounded(px(7.))
             .bg(rgba(bg))
             .hover(move |s| s.bg(rgba(hover_bg)))
+            .active(move |s| s.bg(rgba(with_alpha(theme.accent, 52))))
             .cursor_pointer()
             .flex()
             .items_center()

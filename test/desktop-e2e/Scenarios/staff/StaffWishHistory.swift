@@ -43,15 +43,15 @@ public enum StaffWishHistory {
         let trigger = "点击愿望清单标题旁的历史归档图标"
         try await session.step("英文空归档、提示与关闭") {
             try await enter("en", theme: "sapphire-night")
-            try await check("01-default", "Wishes 旁有历史图标，创建控件和输入框完整，清单底部没有历史栏。")
+            try await check("01-default", "Goals & wishes 旁有历史图标，创建控件和输入框完整，清单底部没有历史栏。")
             session.videoCaption("悬停查看只读提示，打开空归档")
-            let target = try await session.visualLocate("定位 Wishes 旁的历史归档图标")
+            let target = try await session.visualLocate("定位 Goals & wishes 旁的历史归档图标")
             try await session.hover(local: target.point, on: target.frame)
             try await check("02-tooltip", "历史图标悬停有反馈，英文提示说明归档只读。")
             try await session.visualClick(trigger)
             try await check("03-empty", "英文只读归档浮层有关闭按钮和空态提示，不含编辑、恢复或删除操作。")
             try await session.visualClick("关闭归档浮层右上角的叉号")
-            try await check("04-closed", "浮层已关闭，Wishes 栏位置与默认一致。")
+            try await check("04-closed", "浮层已关闭，Goals & wishes 栏位置与默认一致。")
             session.stop()
             return "英文空态和关闭操作已检查"
         }
@@ -59,7 +59,7 @@ public enum StaffWishHistory {
         let (file, before) = try StaffWishHistoryFixture.install(brain: brain, area: area)
         try await session.step("中文历史列表展开、折行、收起与滚动") {
             try await enter("zh-Hans", theme: "ink-black")
-            try await check("05-default", "愿望清单标题、历史图标和创建控件同排且互不遮挡，底部没有历史栏。")
+            try await check("05-default", "目标与愿望标题、历史图标和归属筛选同排且互不遮挡，底部没有历史栏。")
             try await session.visualClick(trigger)
             try await check("06-list", "独立只读归档显示 Atlas、会话标题和关闭按钮，消息默认收起。")
             session.videoCaption("展开长标题，浏览前四条消息后收起")

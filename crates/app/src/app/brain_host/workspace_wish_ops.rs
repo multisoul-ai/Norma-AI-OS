@@ -24,7 +24,7 @@ fn fallback_on_stale(
 
 enum WishOpOutcome {
     Created(Result<(Wish, WishListSnapshot), WishStoreError>),
-    StatusUpdated {
+    Updated {
         result: Result<(Wish, WishListSnapshot), WishStoreError>,
         map: Option<Box<norma::protocol::KnowledgeMap>>,
         fallback_snapshot: Option<WishListSnapshot>,
@@ -213,7 +213,7 @@ impl MultisoulApp {
             })
     }
 
-    fn enqueue_wish_op(&mut self, op: PendingWishOp, cx: &mut Context<Self>) {
+    pub(crate) fn enqueue_wish_op(&mut self, op: PendingWishOp, cx: &mut Context<Self>) {
         self.staff.ws.pending_wish_ops.push_back(op);
         if self.staff.ws.wish_op_running.is_none() {
             self.drain_next_wish_op(cx);
@@ -222,12 +222,7 @@ impl MultisoulApp {
 
     fn drain_next_wish_op(&mut self, cx: &mut Context<Self>) {
         while let Some(op) = self.staff.ws.pending_wish_ops.pop_front() {
-            let ws_id = match &op {
-                PendingWishOp::Create { ws_id, .. }
-                | PendingWishOp::SetStatus { ws_id, .. }
-                | PendingWishOp::Delete { ws_id, .. }
-                | PendingWishOp::Restore { ws_id, .. } => ws_id.clone(),
-            };
+            let ws_id = op.workspace_id().to_owned();
             let active_loaded = self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
                 && self.staff.ws.loaded_workspace_id.as_deref() == Some(ws_id.as_str());
             if let PendingWishOp::Delete { confirmed, .. } = &op {
@@ -289,6 +284,15 @@ impl MultisoulApp {
                     area_id,
                     project_name,
                 )),
+                PendingWishOp::ToggleOwner { wish_id, .. } => {
+                    let result = store.user_toggle_wish_owner(&bg_ws, &wish_id);
+                    let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
+                    WishOpOutcome::Updated {
+                        result,
+                        map: None,
+                        fallback_snapshot,
+                    }
+                }
                 PendingWishOp::SetStatus {
                     wish_id,
                     status,
@@ -304,7 +308,7 @@ impl MultisoulApp {
                         .and_then(|(wish, _)| wish.map_id.as_ref())
                         .and_then(|id| store.load_map(&bg_ws, id).ok().flatten())
                         .map(Box::new);
-                    WishOpOutcome::StatusUpdated {
+                    WishOpOutcome::Updated {
                         result,
                         map,
                         fallback_snapshot,
@@ -369,15 +373,13 @@ impl MultisoulApp {
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
-                self.staff.ws.focused_wish_id = Some(wish.id);
-                self.staff.ws.focused_map_id = None;
-                self.staff.ws.selected_node_id = None;
+                self.staff.ws.show_wish(wish.id, None);
             }
             WishOpOutcome::Created(Err(err)) => {
                 tracing::warn!(?err, "创建愿望落盘失败");
                 self.staff.ws.wish_error = Some(ui::i18n::message("staff.wishes.save_failed", &[]));
             }
-            WishOpOutcome::StatusUpdated {
+            WishOpOutcome::Updated {
                 result: Ok((_, snap)),
                 map,
                 ..
@@ -398,7 +400,7 @@ impl MultisoulApp {
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
             }
-            WishOpOutcome::StatusUpdated {
+            WishOpOutcome::Updated {
                 result: Err(err),
                 fallback_snapshot,
                 ..
@@ -408,7 +410,7 @@ impl MultisoulApp {
                         .ws
                         .apply_wishes_snapshot(snap.wishes, snap.version);
                 }
-                tracing::warn!(?err, "更新愿望状态落盘失败");
+                tracing::warn!(?err, "更新愿望落盘失败");
                 self.staff.ws.wish_error = Some(ui::i18n::message("staff.wishes.save_failed", &[]));
             }
             WishOpOutcome::Deleted {

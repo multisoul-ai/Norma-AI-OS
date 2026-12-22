@@ -1,9 +1,9 @@
 //! 右栏「决策记录」标签页：本目标已定夺结论卡、带计数筛选胶囊、3px 语义边条、HH:MM 时间戳与可逆策略开关。
 
 pub(super) use super::decision_card::localized_decision_title;
-use super::workspace_state::{DecisionFilter, StaffRightTab};
+use super::workspace_state::DecisionFilter;
 use super::*;
-use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
+use gpui::{div, prelude::*, px, rgba, Div, Stateful};
 use norma::protocol::{DecisionRecord, DecisionState};
 use ui::component::{
     button::{Button, ButtonVariants},
@@ -15,13 +15,17 @@ use ui::icons::with_alpha;
 impl MultisoulApp {
     pub(super) fn render_decisions_tab(
         &self,
-        _window: &mut Window,
+        radar: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
-        let filter = self.staff.ws.decision_filter;
+        let filter = if radar {
+            self.staff.ws.radar_filter
+        } else {
+            self.staff.ws.decision_filter
+        };
         let pulse_area = self.staff.ws.project_pulse_filter.clone();
-        let focused_map = self.staff.ws.focused_map().cloned();
+        let focused_map = self.staff.ws.focused_map().filter(|_| !radar);
         let focused_map_id = focused_map.as_ref().map(|m| m.id.as_str());
         let effective_filter = if filter == DecisionFilter::ThisGoal && focused_map_id.is_none() {
             DecisionFilter::All
@@ -53,7 +57,12 @@ impl MultisoulApp {
             .filter(|d| d.state == DecisionState::Pending)
             .count();
         let count_auto = base_items.iter().filter(|d| d.autonomous).count();
-        let count_manual = base_items.iter().filter(|d| !d.autonomous).count();
+        let count_manual = base_items
+            .iter()
+            .filter(|d| {
+                d.actor == norma::protocol::DecisionActor::User && d.state != DecisionState::Pending
+            })
+            .count();
 
         let pills = [
             (
@@ -69,12 +78,6 @@ impl MultisoulApp {
                 count_goal,
             ),
             (
-                DecisionFilter::Pending,
-                "staff-dec-filter-pending",
-                "staff.decisions.pending",
-                count_pending,
-            ),
-            (
                 DecisionFilter::Autonomous,
                 "staff-dec-filter-auto",
                 "staff.decisions.autonomous",
@@ -86,14 +89,22 @@ impl MultisoulApp {
                 "staff.decisions.manual",
                 count_manual,
             ),
+            (
+                DecisionFilter::Pending,
+                "staff-dec-filter-pending",
+                "staff.decisions.pending",
+                count_pending,
+            ),
         ];
         let mut filter_bar = div()
             .flex_none()
-            .px(px(10.))
-            .py(px(8.))
-            .bg(rgba(theme.panel))
-            .border_b_1()
-            .border_color(rgba(self.staff_line()))
+            .when(!radar, |bar| {
+                bar.px(px(10.))
+                    .py(px(8.))
+                    .bg(rgba(theme.panel))
+                    .border_b_1()
+                    .border_color(rgba(self.staff_line()))
+            })
             .flex()
             .items_center()
             .flex_wrap()
@@ -103,34 +114,38 @@ impl MultisoulApp {
                 continue;
             }
             let selected = effective_filter == kind;
-            let label = if cnt > 0 {
-                format!("{} {cnt}", t(key))
-            } else {
-                t(key).to_owned()
-            };
+            let label = format!("{} {cnt}", t(key));
             filter_bar = filter_bar.child(
                 Button::new(id)
                     .debug_selector(move || id.to_owned())
-                    .custom(self.staff_button_style(selected, cx))
+                    .custom(if selected {
+                        self.staff_button_style(true, cx)
+                    } else {
+                        self.staff_neutral_style(cx)
+                    })
                     .xsmall()
                     .h(px(23.))
-                    .px(px(8.))
+                    .px(px(6.))
                     .rounded_full()
                     .border_1()
                     .border_color(rgba(if selected {
                         self.staff_selected_line()
                     } else {
-                        self.staff_line()
+                        0x00000000
                     }))
                     .label(label)
                     .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff.ws.decision_filter = kind;
+                        if radar {
+                            app.staff.ws.radar_filter = kind;
+                        } else {
+                            app.staff.ws.decision_filter = kind;
+                        }
                         cx.notify();
                     })),
             );
         }
 
-        let items: Vec<DecisionRecord> = base_items
+        let items: Vec<&DecisionRecord> = base_items
             .into_iter()
             .filter(|d| match effective_filter {
                 DecisionFilter::All => true,
@@ -138,17 +153,19 @@ impl MultisoulApp {
                     .is_some_and(|mid| d.map_ref.as_ref().is_some_and(|m| m.map_id == mid)),
                 DecisionFilter::Pending => d.state == DecisionState::Pending,
                 DecisionFilter::Autonomous => d.autonomous,
-                DecisionFilter::Manual => !d.autonomous,
+                DecisionFilter::Manual => {
+                    d.actor == norma::protocol::DecisionActor::User
+                        && d.state != DecisionState::Pending
+                }
             })
-            .cloned()
             .collect();
 
         let mut list = div()
             .id("staff-decisions-scroll")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(10.))
+            .when(!radar, |list| {
+                list.flex_1().min_h_0().overflow_y_scroll().p(px(10.))
+            })
+            .when(radar, |list| list.flex_none())
             .flex()
             .flex_col()
             .gap(px(8.));
@@ -195,9 +212,7 @@ impl MultisoulApp {
                         .flex_col()
                         .gap(px(2.))
                         .on_click(cx.listener(move |app, _, _, cx| {
-                            app.staff.ws.focused_map_id = Some(m_id.clone());
-                            app.staff.ws.selected_node_id = Some(n_id.clone());
-                            app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                            app.staff.ws.show_map_node(m_id.clone(), n_id.clone());
                             cx.notify();
                         }))
                         .child(
@@ -226,21 +241,55 @@ impl MultisoulApp {
                     .py(px(24.))
                     .text_size(px(12.))
                     .text_color(rgba(theme.text_tertiary))
-                    .child(t("staff.decisions.empty")),
+                    .child(t(if count_all == 0 {
+                        "staff.decisions.empty"
+                    } else {
+                        "staff.decisions.no_match"
+                    })),
             );
         } else {
+            let projects = self.workspace_projects_summary(cx);
             for rec in items {
-                list = list.child(self.render_decision_card(rec, cx));
+                let color = projects
+                    .iter()
+                    .position(|p| rec.area_id.as_ref() == Some(&p.area_id))
+                    .map(|i| super::appearance::project_dot_color(theme, i));
+                list = list.child(self.render_decision_card(rec, color, cx));
             }
         }
 
         div()
             .id("staff-decisions-tab")
             .debug_selector(|| "staff-decisions-tab".into())
-            .flex_1()
-            .min_h_0()
+            .when(!radar, |box_| box_.flex_1().min_h_0())
             .flex()
             .flex_col()
+            .when(radar, |box_| {
+                box_.flex_none().gap(px(8.)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .flex_wrap()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(rgba(theme.text_secondary))
+                                .font_semibold()
+                                .child(tf(
+                                    "staff.radar.decisions",
+                                    &[("count", count_all.to_string())],
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .text_color(rgba(theme.text_tertiary))
+                                .child(t("staff.radar.decision_hint")),
+                        ),
+                )
+            })
             .child(filter_bar)
             .child(list)
     }

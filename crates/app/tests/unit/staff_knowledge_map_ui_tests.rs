@@ -344,3 +344,31 @@ fn map_worker_autonomy_trace_labels_are_localized_only_for_host_events() {
         );
     }
 }
+
+/// 从目标进入总览时，即使还有一张可用的图，也不应回退选中它。完成的一条与仍开放的一条共计两条，已删除项不参与统计。
+#[test]
+fn radar_clears_selection_and_counts_wishes_instead_of_nodes() {
+    use super::workspace_state::WorkspaceStaffState;
+    let wishes = serde_json::from_value(serde_json::json!([
+        {"id":"w-1","title":"目标","owner":"agent","status":"open","map_id":"m-1","created_at_ms":1,"updated_at_ms":1},
+        {"id":"done","title":"完成","owner":"me","status":"done","created_at_ms":1,"updated_at_ms":1},
+        {"id":"deleted","title":"已删除","owner":"me","status":"archived","created_at_ms":1,"updated_at_ms":1}
+    ])).expect("构造三条愿望");
+    let mut ws = WorkspaceStaffState {
+        wishes,
+        maps: [("m-1".into(), sample_map())].into(),
+        focused_wish_id: Some("w-1".into()),
+        focused_map_id: Some("m-1".into()),
+        selected_node_id: Some("n1".into()),
+        map_worker_drawer_open: true,
+        ..Default::default()
+    };
+    ws.show_radar();
+    assert_eq!(ws.radar_progress(), (1, 2), "只纳入有效愿望");
+    assert!(ws.focused_wish().is_none(), "总览不高亮首项");
+    assert!(ws.focused_map().is_none(), "总览不聚焦任何图");
+    assert!(
+        ws.selected_node_id.is_none() && !ws.map_worker_drawer_open,
+        "旧节点和执行流不得跟随到下一张图"
+    );
+}

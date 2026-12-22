@@ -1,11 +1,10 @@
 //! 知识地图辅助区块：6 段堆叠进度条、空态拆解卡片、最近决策预览盒与图例。
 
-use super::appearance::blend_rgb;
 use super::decisions_panel::localized_decision_title;
 use super::workspace_state::StaffRightTab;
 use super::*;
 use crate::app::brain_host::workspace_stream::format_hhmm;
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Div, Stateful};
+use gpui::{div, prelude::*, px, rgba, Div, Stateful};
 use norma::protocol::MessageIntent;
 use ui::component::{
     button::{Button, ButtonVariants},
@@ -44,12 +43,30 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
-        let wish_title = wish.as_ref().map(|w| w.title.clone());
-        let chart_btn = wish.map(|w| {
+        let mut panel = div()
+            .id("staff-map-tab")
+            .debug_selector(|| "staff-map-tab".into())
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .p(px(16.))
+            .pb(px(48.))
+            .gap(px(12.));
+        if let Some(w) = wish {
+            let me = w.owner == norma::protocol::WishOwner::Me;
+            let done = w.status == norma::protocol::WishStatus::Done;
+            let chat_id = w.id.clone();
+            let toggle_id = w.id.clone();
+            let project = w
+                .project_name_snapshot
+                .clone()
+                .unwrap_or_else(|| t("staff.wishes.multi_project").to_owned());
             let wish_id = w.id.clone();
             let title = w.title.clone();
             let area_id = w.area_id.clone();
-            Button::new("staff-map-chart-btn")
+            let chart = Button::new("staff-map-chart-btn")
                 .debug_selector(|| "staff-map-chart-btn".into())
                 .custom(self.staff_primary_style(cx))
                 .small()
@@ -67,82 +84,105 @@ impl MultisoulApp {
                         area_id.clone(),
                         cx,
                     );
-                }))
-        });
-
-        div()
-            .id("staff-map-tab")
-            .debug_selector(|| "staff-map-tab".into())
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .p(px(14.))
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex_1()
-                    .rounded(px(16.))
-                    .bg(rgba(blend_rgb(
-                        self.staff_panel_subtle(),
-                        theme.panel,
-                        0.45,
-                    )))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(rgba(self.staff_line_strong()))
-                    .px(px(22.))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .size(px(40.))
-                            .rounded(px(12.))
-                            .bg(linear_gradient(
-                                140.,
-                                linear_color_stop(rgba(0x8e7cf8ff), 0.),
-                                linear_color_stop(rgba(0x6fd3e8ff), 1.),
-                            ))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(18.))
-                            .text_color(rgba(0x0b1220ff))
-                            .child("✦"),
-                    )
-                    .when_some(wish_title, |col, title| {
-                        col.child(
+                }));
+            let card = div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .p(px(16.))
+                .gap(px(12.))
+                .rounded(px(14.))
+                .border_1()
+                .border_color(rgba(self.staff_line()))
+                .bg(rgba(theme.panel))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.))
+                        .text_size(px(11.5))
+                        .child(
                             div()
-                                .px(px(10.))
-                                .py(px(3.))
-                                .rounded_full()
-                                .bg(rgba(self.staff_selected_bg()))
-                                .border_1()
-                                .border_color(rgba(self.staff_selected_line()))
-                                .text_size(px(11.5))
-                                .text_color(rgba(theme.accent))
-                                .child(title),
+                                .min_w_0()
+                                .truncate()
+                                .text_color(rgba(theme.text_secondary))
+                                .child(project),
                         )
-                    })
-                    .child(
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgba(if me { theme.accent_warm } else { theme.accent }))
+                                .child(t(if me {
+                                    "staff.wishes.owner_me"
+                                } else {
+                                    "staff.wishes.owner_agent"
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_semibold()
+                        .whitespace_normal()
+                        .child(w.title),
+                )
+                .when_some(w.note.filter(|note| !note.is_empty()), |card, note| {
+                    card.child(
                         div()
-                            .text_size(px(15.))
-                            .font_semibold()
-                            .child(t("staff.map.empty_title")),
-                    )
-                    .child(
-                        div()
+                            .whitespace_normal()
                             .text_size(px(12.))
-                            .text_center()
                             .text_color(rgba(theme.text_secondary))
-                            .child(t("staff.map.empty_hint")),
+                            .child(note),
                     )
-                    .children(chart_btn),
-            )
-            .child(self.render_recent_decisions_box(cx))
+                })
+                .child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(10.))
+                        .bg(rgba(self.staff_panel_subtle()))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(rgba(self.staff_line_strong()))
+                        .whitespace_normal()
+                        .text_size(px(12.))
+                        .text_color(rgba(theme.text_secondary))
+                        .child(t(if me {
+                            "staff.wishes.personal_hint"
+                        } else {
+                            "staff.map.empty_hint"
+                        })),
+                )
+                .when(!done, |card| card.child(chart))
+                .child(
+                    Button::new("staff-wish-chat")
+                        .custom(self.staff_neutral_style(cx))
+                        .small()
+                        .h(px(32.))
+                        .rounded_full()
+                        .label(t("staff.wishes.discuss"))
+                        .on_click(cx.listener(move |app, _, window, cx| {
+                            app.hand_wish_to_norma(chat_id.clone(), window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("staff-wish-complete")
+                        .custom(self.staff_button_style(false, cx))
+                        .small()
+                        .h(px(32.))
+                        .rounded_full()
+                        .label(t(if done {
+                            "staff.wishes.menu_mark_open"
+                        } else {
+                            "staff.wishes.menu_mark_done"
+                        }))
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            app.user_request_toggle_wish(toggle_id.clone(), cx)
+                        })),
+                );
+            panel = panel.child(card);
+        }
+        panel
     }
 
     pub(super) fn render_recent_decisions_box(&self, cx: &mut Context<Self>) -> Div {

@@ -1,10 +1,9 @@
-//! 左侧愿望清单（无外框壳底、分组目标/愿望/已完成、18px 圆形状态环、悬停「交给 Norma」）与只读历史归档。
+//! 左侧愿望清单（无外框壳底、分组目标/愿望/已完成、18px 圆形状态环、快捷新建）与只读历史归档。
 
 use super::wish_row::section_header;
-use super::workspace_state::WishFilter;
 use super::*;
 use gpui::{div, prelude::*, px, rgba, Div, Focusable, Stateful, Window};
-use norma::protocol::{Wish, WishOwner, WishStatus};
+use norma::protocol::{Wish, WishStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
     input::{Input, InputEvent, InputState},
@@ -30,6 +29,9 @@ impl MultisoulApp {
             &input,
             window,
             |app, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
                 if matches!(event, InputEvent::PressEnter { .. }) {
                     app.submit_staff_wish_input(input, window, cx);
                 }
@@ -69,28 +71,9 @@ impl MultisoulApp {
             .as_ref()
             .expect("wish input initialized")
             .clone();
-        let filter = self.staff.ws.wish_filter;
         let pulse_area = self.staff.ws.project_pulse_filter.clone();
-        let focused_wish_id = self.staff.ws.focused_wish().map(|w| w.id.clone());
-        let visible: Vec<Wish> = self
-            .staff
-            .ws
-            .wishes
-            .iter()
-            .filter(|w| {
-                w.status != WishStatus::Archived
-                    && pulse_area
-                        .as_deref()
-                        .is_none_or(|area| w.area_id.as_deref() == Some(area))
-                    && match filter {
-                        WishFilter::All => true,
-                        WishFilter::Me => w.owner == WishOwner::Me,
-                        WishFilter::Agent => w.owner == WishOwner::Agent,
-                        WishFilter::Done => w.status == WishStatus::Done,
-                    }
-            })
-            .cloned()
-            .collect();
+        let focused_wish_id = self.staff.ws.focused_wish().map(|w| w.id.as_str());
+        let visible = self.staff.ws.filtered_wishes();
         let deleted: Vec<Wish> = self
             .staff
             .ws
@@ -105,17 +88,17 @@ impl MultisoulApp {
             .cloned()
             .collect();
 
-        let mapped_open: Vec<Wish> = visible
+        let mapped_open: Vec<_> = visible
             .iter()
             .filter(|w| w.status != WishStatus::Done && w.map_id.is_some())
             .cloned()
             .collect();
-        let unmapped_open: Vec<Wish> = visible
+        let unmapped_open: Vec<_> = visible
             .iter()
             .filter(|w| w.status != WishStatus::Done && w.map_id.is_none())
             .cloned()
             .collect();
-        let completed: Vec<Wish> = visible
+        let completed: Vec<_> = visible
             .iter()
             .filter(|w| w.status == WishStatus::Done)
             .cloned()
@@ -151,14 +134,14 @@ impl MultisoulApp {
                             )
                             .child(self.legacy_archive_button(window, cx)),
                     )
-                    .child(self.wish_draft_controls(cx)),
+                    .child(self.wish_filter_chips(cx)),
             )
             .child(
                 div()
                     .id("staff-wish-input")
                     .debug_selector(|| "staff-wish-input".into())
                     .h(px(36.))
-                    .pl(px(10.))
+                    .pl(px(5.))
                     .pr(px(5.))
                     .rounded(px(10.))
                     .bg(rgba(theme.panel))
@@ -172,14 +155,6 @@ impl MultisoulApp {
                     .items_center()
                     .gap(px(6.))
                     .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&wish_input)
-                                .appearance(false)
-                                .text_size(px(12.5))
-                                .cleanable(true),
-                        ),
-                    )
-                    .child(
                         Button::new("staff-wish-add-btn")
                             .custom(self.staff_button_style(can_add, cx))
                             .xsmall()
@@ -189,11 +164,26 @@ impl MultisoulApp {
                             .rounded(px(6.))
                             .icon(IconName::Plus)
                             .on_click(cx.listener(move |app, _, window, cx| {
-                                app.submit_staff_wish_input(&input_for_btn, window, cx);
+                                if input_for_btn.read(cx).value().trim().is_empty() {
+                                    input_for_btn.focus_handle(cx).focus(window, cx);
+                                } else {
+                                    app.submit_staff_wish_input(&input_for_btn, window, cx);
+                                }
                             })),
+                    )
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            Input::new(&wish_input)
+                                .appearance(false)
+                                .text_size(px(12.5))
+                                .cleanable(true),
+                        ),
                     ),
             )
-            .child(self.wish_filter_chips(cx))
+            .when(can_add, |head| head.child(self.wish_draft_controls(cx)))
+            .when_some(pulse_area.as_deref(), |head, area| {
+                head.child(self.wish_project_filter(area, cx))
+            })
             .children(self.render_wish_error_banner(cx));
 
         let mut list = div()
@@ -205,7 +195,7 @@ impl MultisoulApp {
             .pb(px(12.))
             .flex()
             .flex_col()
-            .gap(px(4.));
+            .gap(px(2.));
 
         if mapped_open.is_empty() && unmapped_open.is_empty() && completed.is_empty() {
             list = list.child(
@@ -221,11 +211,11 @@ impl MultisoulApp {
                 list = list.child(section_header(
                     t("staff.wishes.section_mapped"),
                     mapped_open.len(),
-                    theme.accent,
+                    true,
                     theme.text_tertiary,
                 ));
                 for wish in &mapped_open {
-                    let focused = focused_wish_id.as_deref() == Some(wish.id.as_str());
+                    let focused = focused_wish_id == Some(wish.id.as_str());
                     list = list.child(self.render_wish_row(wish, focused, cx));
                 }
             }
@@ -233,16 +223,16 @@ impl MultisoulApp {
                 list = list.child(section_header(
                     t("staff.wishes.section_open"),
                     unmapped_open.len(),
-                    theme.text_secondary,
+                    false,
                     theme.text_tertiary,
                 ));
                 for wish in &unmapped_open {
-                    let focused = focused_wish_id.as_deref() == Some(wish.id.as_str());
+                    let focused = focused_wish_id == Some(wish.id.as_str());
                     list = list.child(self.render_wish_row(wish, focused, cx));
                 }
             }
             if !completed.is_empty() {
-                let open = self.staff.ws.wish_completed_open || filter == WishFilter::Done;
+                let open = self.staff.ws.wish_completed_open;
                 list = list.child(
                     Button::new("staff-wish-done-toggle")
                         .custom(self.staff_button_style(false, cx))
@@ -263,7 +253,7 @@ impl MultisoulApp {
                 );
                 if open {
                     for wish in &completed {
-                        let focused = focused_wish_id.as_deref() == Some(wish.id.as_str());
+                        let focused = focused_wish_id == Some(wish.id.as_str());
                         list = list.child(self.render_wish_row(wish, focused, cx));
                     }
                 }
@@ -307,5 +297,17 @@ impl MultisoulApp {
             .flex_col()
             .child(header)
             .child(list)
+            .child(
+                div()
+                    .flex_none()
+                    .border_t_1()
+                    .border_color(rgba(self.staff_line()))
+                    .px(px(12.))
+                    .pt(px(8.))
+                    .pb(px(4.))
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_tertiary))
+                    .child(t("staff.wishes.footer")),
+            )
     }
 }

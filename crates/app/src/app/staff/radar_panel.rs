@@ -1,7 +1,6 @@
 //! 右栏「全局雷达」标签页：58px 环形总进度 Hero、已建地图目标进度条与 Bloub 宠物活跃 Worker 墙。
 
 use super::appearance::project_dot_color;
-use super::workspace_state::StaffRightTab;
 use super::*;
 use brain::knowledge_map::compute_metrics;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
@@ -20,41 +19,19 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let workers = self.collect_workspace_active_workers(cx);
         let running_workers = workers.iter().filter(|w| w.activity.is_running()).count();
-        let open_wishes = self
-            .staff
-            .ws
-            .wishes
-            .iter()
-            .filter(|w| w.status == WishStatus::Open)
-            .count();
+        let (done, total) = self.staff.ws.radar_progress();
         let pending_dec = self.staff.ws.pending_decision_count();
-        let total_dec = self.staff.ws.decisions.len();
-        let (mut total_steps, mut done_steps, mut running_steps, mut needs_steps, mut review_steps) =
-            (0usize, 0usize, 0usize, 0usize, 0usize);
-        for map in self.staff.ws.maps.values() {
-            if self.staff.ws.is_map_wish_archived(&map.id) {
-                continue;
-            }
-            let m = compute_metrics(map);
-            total_steps += m.active_total();
-            done_steps += m.done_count;
-            // 失败或暂停后，未结算的 Running 节点不能把保活会话重新算作执行中。
-            if self
-                .staff
-                .ws
-                .map_worker_runs
-                .get(&map.id)
-                .is_none_or(|run| run.status == norma::protocol::MapWorkerStatus::Running)
-            {
-                running_steps += m.running_count.saturating_sub(m.review_count);
-            }
-            needs_steps += m.waiting_hitl_count;
-            review_steps += m.review_count;
-        }
-        let pct = (done_steps * 100)
-            .checked_div(total_steps)
-            .unwrap_or(0)
-            .min(100);
+        let reviews = workers
+            .iter()
+            .filter(|w| {
+                matches!(
+                    w.activity,
+                    super::radar_metrics::RadarActivity::PendingReview
+                )
+            })
+            .count();
+        let pct = (done * 100 + total / 2).checked_div(total).unwrap_or(0);
+        let projects = self.workspace_projects_summary(cx);
 
         let hero = div()
             .flex_none()
@@ -81,10 +58,7 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_primary))
                             .child(tf(
                                 "staff.radar.hero_progress",
-                                &[
-                                    ("done", done_steps.to_string()),
-                                    ("total", total_steps.to_string()),
-                                ],
+                                &[("done", done.to_string()), ("total", total.to_string())],
                             )),
                     )
                     .child(
@@ -94,47 +68,25 @@ impl MultisoulApp {
                             .child(tf(
                                 "staff.radar.hero_breakdown",
                                 &[
-                                    ("needs", needs_steps.max(pending_dec).to_string()),
-                                    ("running", running_steps.max(running_workers).to_string()),
-                                    ("review", review_steps.to_string()),
+                                    ("needs", pending_dec.to_string()),
+                                    ("running", running_workers.to_string()),
+                                    ("review", reviews.to_string()),
                                 ],
                             )),
                     ),
             );
-
-        let kpis = div()
-            .flex_none()
-            .grid()
-            .grid_cols(2)
-            .gap(px(8.))
-            .child(self.radar_kpi_card(t("staff.radar.kpi_wishes"), open_wishes, theme.accent))
-            .child(self.radar_kpi_card(
-                t("staff.radar.kpi_workers"),
-                running_workers,
-                theme.accent_cyan,
-            ))
-            .child(self.radar_kpi_card(
-                t("staff.radar.kpi_pending"),
-                pending_dec,
-                theme.accent_warm,
-            ))
-            .child(self.radar_kpi_card(
-                t("staff.radar.kpi_decisions"),
-                total_dec,
-                theme.accent_violet,
-            ));
 
         let mut body = div()
             .id("staff-radar-scroll")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .p(px(12.))
+            .p(px(14.))
+            .pb(px(64.))
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .child(hero)
-            .child(kpis);
+            .gap(px(14.))
+            .child(hero);
 
         let mapped_wishes: Vec<_> = self
             .staff
@@ -147,10 +99,10 @@ impl MultisoulApp {
                     .map_id
                     .as_deref()
                     .and_then(|id| self.staff.ws.maps.get(id))?;
-                Some((w.clone(), map.clone()))
+                Some((w, map))
             })
             .collect();
-        if !mapped_wishes.is_empty() {
+        {
             let mut goals = div().flex_none().flex().flex_col().gap(px(6.)).child(
                 div()
                     .text_size(px(11.5))
@@ -161,34 +113,22 @@ impl MultisoulApp {
                         &[("count", mapped_wishes.len().to_string())],
                     )),
             );
-            for (idx, (wish, map)) in mapped_wishes.into_iter().enumerate() {
-                let m = compute_metrics(&map);
+            for (wish, map) in mapped_wishes {
+                let m = compute_metrics(map);
                 let active_total = m.active_total();
                 let ratio = if active_total > 0 {
                     (m.done_count as f32 / active_total as f32).clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
-                let known_rem = m.known_remaining();
-                let rem_badge = if m.reached {
-                    t("staff.map.reached_dest").to_owned()
-                } else if m.fog_count > 0 {
-                    format!(
-                        "{} +{}",
-                        tf(
-                            "staff.wishes.remaining",
-                            &[("count", known_rem.to_string())]
-                        ),
-                        m.fog_count
-                    )
-                } else {
-                    tf(
-                        "staff.wishes.remaining",
-                        &[("count", known_rem.to_string())],
-                    )
-                };
+                let rem_badge = super::wish_row::remaining_label(&m);
                 let (w_id, m_id) = (wish.id.clone(), map.id.clone());
-                let dot = project_dot_color(theme, idx);
+                let dot = projects
+                    .iter()
+                    .position(|p| {
+                        Some(&p.area_id) == wish.area_id.as_ref().or(map.area_id.as_ref())
+                    })
+                    .map_or(theme.accent, |idx| project_dot_color(theme, idx));
                 goals = goals.child(
                     div()
                         .id(gpui::SharedString::from(format!("radar-goal-{}", map.id)))
@@ -198,14 +138,13 @@ impl MultisoulApp {
                         .border_1()
                         .border_color(rgba(self.staff_line()))
                         .hover(move |s| s.border_color(rgba(theme.accent)))
+                        .active(move |s| s.bg(rgba(with_alpha(theme.accent, 40))))
                         .cursor_pointer()
                         .flex()
                         .flex_col()
                         .gap(px(6.))
                         .on_click(cx.listener(move |app, _, _, cx| {
-                            app.staff.ws.focused_wish_id = Some(w_id.clone());
-                            app.staff.ws.focused_map_id = Some(m_id.clone());
-                            app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                            app.staff.ws.show_wish(w_id.clone(), Some(m_id.clone()));
                             cx.notify();
                         }))
                         .child(
@@ -221,18 +160,25 @@ impl MultisoulApp {
                                         .flex()
                                         .items_center()
                                         .gap(px(6.))
-                                        .child(div().size(px(7.)).rounded_full().bg(rgba(dot)))
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(7.))
+                                                .rounded_full()
+                                                .bg(rgba(dot)),
+                                        )
                                         .child(
                                             div()
                                                 .flex_1()
                                                 .truncate()
                                                 .text_size(px(12.5))
                                                 .font_medium()
-                                                .child(wish.title),
+                                                .child(map.destination_summary.clone()),
                                         ),
                                 )
                                 .child(
                                     div()
+                                        .flex_none()
                                         .px(px(6.))
                                         .py(px(1.5))
                                         .rounded_full()
@@ -255,7 +201,7 @@ impl MultisoulApp {
                                         .h_full()
                                         .w(gpui::relative(ratio))
                                         .rounded_full()
-                                        .bg(rgba(theme.accent)),
+                                        .bg(rgba(dot)),
                                 ),
                         ),
                 );
@@ -269,7 +215,10 @@ impl MultisoulApp {
                 .text_size(px(11.5))
                 .font_semibold()
                 .text_color(rgba(theme.text_secondary))
-                .child(t("staff.radar.workers_heading")),
+                .child(tf(
+                    "staff.radar.workers_heading",
+                    &[("count", workers.len().to_string())],
+                )),
         );
 
         if workers.is_empty() {
@@ -305,6 +254,7 @@ impl MultisoulApp {
                             self.staff_line()
                         }))
                         .hover(move |s| s.border_color(rgba(theme.accent)))
+                        .active(move |s| s.bg(rgba(with_alpha(theme.accent, 40))))
                         .cursor_pointer()
                         .flex()
                         .flex_col()
@@ -314,10 +264,11 @@ impl MultisoulApp {
                                 app.set_staff_mode(false, window, cx);
                                 app.locate_desktop_agent(&area, cid, window, cx);
                             } else if let Some((mid, nid)) = map_ref.clone() {
-                                app.staff.ws.focused_map_id = Some(mid);
-                                app.staff.ws.selected_node_id = Some(nid);
-                                app.staff.ws.map_worker_drawer_open = true;
-                                app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                                app.staff.ws.show_map_node(mid, nid);
+                                app.staff.ws.map_worker_drawer_open = matches!(
+                                    wk.activity,
+                                    super::radar_metrics::RadarActivity::Map(_)
+                                );
                                 cx.notify();
                             }
                         }))
@@ -402,6 +353,6 @@ impl MultisoulApp {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(body)
+            .child(body.child(self.render_decisions_tab(true, cx)))
     }
 }

@@ -332,7 +332,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-wish-lifecycle"]
+          "scenarios": ["staff-wish-lifecycle", "staff-wish-radar"]
         }
       ]
     }

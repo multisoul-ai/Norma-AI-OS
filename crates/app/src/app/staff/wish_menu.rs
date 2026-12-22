@@ -61,9 +61,8 @@ impl MultisoulApp {
             return;
         };
         self.staff.ws.attached_wish_id = Some(wish.id.clone());
-        self.staff.ws.focused_wish_id = Some(wish.id);
-        self.staff.ws.focused_map_id = wish.map_id;
-        self.staff.ws.selected_node_id = None;
+        self.staff.ws.show_wish(wish.id, wish.map_id);
+        self.staff.ws.narrow_drawer_open = false;
         if let Some(input) = self.staff.input.clone() {
             if input.read(cx).value().trim().is_empty() {
                 input.update(cx, |s, cx| s.set_value(wish.title, window, cx));

@@ -198,6 +198,9 @@ impl AssetSource for EmbeddedAssets {
             "icons/delete.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/delete.svg"
             )))),
+            "icons/branch.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/branch.svg"
+            )))),
             "icons/eye.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/eye.svg"
             )))),
