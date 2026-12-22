@@ -1,7 +1,7 @@
 //! 工作空间愿望清单 UI 状态与纯函数协调：版本号单调合并、运行中保护、删除后焦点迁移与恢复可见性。
 
 use super::workspace_state::{StaffRightTab, WishFilter, WorkspaceStaffState};
-use norma::protocol::{Wish, WishOwner, WishStatus};
+use norma::protocol::{KnowledgeMap, NodeStatus, NodeWorkerState, Wish, WishOwner, WishStatus};
 
 /// 阻止删除运行中愿望的保护原因（不中断任何任务）。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,17 +90,32 @@ impl WishTurn {
     }
 }
 
+/// 节点交卷和整张推进图到达终点都需要验收，同一愿望只计一次。
+pub(super) fn map_awaits_review(map: &KnowledgeMap) -> bool {
+    brain::lane::map_worker_continuation::ready_for_review(map)
+        || map.nodes.iter().any(|node| {
+            node.status == NodeStatus::Running
+                && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
+        })
+}
+
 impl WorkspaceStaffState {
-    pub(super) fn radar_progress(&self) -> (usize, usize) {
+    pub(super) fn radar_progress(&self) -> (usize, usize, usize) {
         let mut done = 0;
         let mut total = 0;
+        let mut reviews = 0;
         for wish in &self.wishes {
-            if wish.status != WishStatus::Archived {
-                total += 1;
-                done += usize::from(wish.status == WishStatus::Done);
+            match wish.status {
+                WishStatus::Archived => continue,
+                WishStatus::Done => done += 1,
+                WishStatus::Open => {
+                    let map = wish.map_id.as_ref().and_then(|id| self.maps.get(id));
+                    reviews += usize::from(map.is_some_and(map_awaits_review));
+                }
             }
+            total += 1;
         }
-        (done, total)
+        (done, total, reviews)
     }
 
     pub(super) fn show_radar(&mut self) {

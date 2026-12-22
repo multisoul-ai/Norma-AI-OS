@@ -40,7 +40,7 @@ public enum StaffWishLifecycle {
         }
         let areas = catalog.areas.filter { $0.workspaceId == ws.id }
         guard areas.count == 2 else { throw E2EError.env("预置项目未就绪") }
-        let wsDir = try seedFullWorkspace(brainRoot: brainRoot, workspaceID: ws.id, areas: areas)
+        let wsDir = try seedFullWorkspace(brainRoot: brainRoot, workspaceID: ws.id, areas: areas, readyForReview: radar)
         let wishesURL = wsDir.appendingPathComponent("wishes.json")
         let idleMapURL = wsDir.appendingPathComponent("maps/map-idle.json")
         let runningMapURL = wsDir.appendingPathComponent("maps/map-running.json")
@@ -77,7 +77,7 @@ public enum StaffWishLifecycle {
         if radar {
             try await session.step("从目标返回总览，展开决策并定位推进图") {
                 try await session.visualClick("点击右栏左上角的总览按钮")
-                try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，需你 1、运行中 0、待验收 0。两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
+                try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，需你 1、运行中 0、待验收 1。首个目标显示紫色待验收圆点。两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
                 try await session.visualClick("点击活跃 Workers 区的 Daisy")
                 try await check("02b-worker", "左侧核心同步压测目标高亮，右侧定位到运行并发压测节点，并出现待你拍板提示。")
                 try await session.visualClick("点击右栏左上角的总览按钮")
@@ -359,7 +359,7 @@ public enum StaffWishLifecycle {
         }
     }
 
-    private static func seedFullWorkspace(brainRoot: URL, workspaceID: String, areas: [AreaRow]) throws -> URL {
+    private static func seedFullWorkspace(brainRoot: URL, workspaceID: String, areas: [AreaRow], readyForReview: Bool) throws -> URL {
         let hash = SHA256.hash(data: Data(workspaceID.utf8)).map { String(format: "%02x", $0) }.joined()
         let wsDir = brainRoot.appendingPathComponent("workspaces/\(hash.prefix(16))", isDirectory: true)
         let mapsDir = wsDir.appendingPathComponent("maps", isDirectory: true)
@@ -443,6 +443,7 @@ public enum StaffWishLifecycle {
             "destination_summary": "跨项目多端同步架构验收完成",
             "notes": "保留推进图验证夹具",
             "revision": 2,
+            "execution_approved": readyForReview,
             "updated_at_ms": nowMs - 120_000,
             "decisions_so_far": [
                 [
@@ -473,7 +474,7 @@ public enum StaffWishLifecycle {
                     "question_or_goal": "落地愿望行菜单与软删除恢复",
                     "category": "execution",
                     "actor": "ai",
-                    "status": "ready",
+                    "status": readyForReview ? "done" : "ready",
                     "area_id": aMac.id,
                     "project_name_snapshot": aMac.displayName,
                     "blocked_by": ["n_audit"],
@@ -485,7 +486,7 @@ public enum StaffWishLifecycle {
                     "question_or_goal": "全态视觉验收通过",
                     "category": "destination",
                     "actor": "hitl",
-                    "status": "pending",
+                    "status": readyForReview ? "ready" : "pending",
                     "area_id": aMac.id,
                     "project_name_snapshot": aMac.displayName,
                     "blocked_by": ["n_impl"],

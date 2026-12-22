@@ -383,11 +383,57 @@ fn radar_clears_selection_and_counts_wishes_instead_of_nodes() {
         ..Default::default()
     };
     ws.show_radar();
-    assert_eq!(ws.radar_progress(), (1, 2), "只纳入有效愿望");
+    assert_eq!(ws.radar_progress(), (1, 2, 0), "只纳入有效愿望");
     assert!(ws.focused_wish().is_none(), "总览不高亮首项");
     assert!(ws.focused_map().is_none(), "总览不聚焦任何图");
     assert!(
         ws.selected_node_id.is_none() && !ws.map_worker_drawer_open,
         "旧节点和执行流不得跟随到下一张图"
     );
+}
+
+/// 同一愿望有两个节点交卷时只计一项。两节点收尾后，终点就绪仍计一项，
+/// 普通暂停、愿望完成或归档则不计。总数只在归档时由 1 降为 0。
+#[test]
+fn radar_counts_each_wish_awaiting_review_once() {
+    use super::workspace_state::WorkspaceStaffState;
+    use norma::protocol::{NodeWorkerState, WishStatus};
+
+    let mut ws = WorkspaceStaffState {
+        wishes: serde_json::from_value(serde_json::json!([{
+            "id":"w-1","title":"目标","owner":"agent","status":"open","map_id":"m-1",
+            "created_at_ms":1,"updated_at_ms":1
+        }]))
+        .expect("构造有推进图的愿望"),
+        ..Default::default()
+    };
+    let mut map = sample_map();
+    map.execution_approved = true;
+    ws.maps.insert(map.id.clone(), map.clone());
+    ws.map_worker_runs.insert(
+        map.id.clone(),
+        serde_json::from_value(serde_json::json!({
+            "map_id":"m-1", "run_id":"r", "backend":"claude", "status":"paused_hitl",
+            "started_at_ms":1, "last_activity_ms":2
+        }))
+        .expect("构造暂停的 Worker"),
+    );
+    assert_eq!(ws.radar_progress(), (0, 1, 0), "暂停时仍有未完成的前置节点");
+    for node in &mut map.nodes[1..3] {
+        node.status = NodeStatus::Running;
+        node.worker_state = Some(NodeWorkerState::FinishedPendingReview);
+    }
+    ws.maps.insert(map.id.clone(), map.clone());
+    assert_eq!(ws.radar_progress(), (0, 1, 1), "两次交卷只计一个愿望");
+    for node in &mut map.nodes[1..3] {
+        node.status = NodeStatus::Done;
+        node.worker_state = None;
+    }
+    map.nodes[3].status = NodeStatus::Ready;
+    ws.maps.insert(map.id.clone(), map);
+    assert_eq!(ws.radar_progress(), (0, 1, 1), "终点待验收");
+    ws.wishes[0].status = WishStatus::Done;
+    assert_eq!(ws.radar_progress(), (1, 1, 0));
+    ws.wishes[0].status = WishStatus::Archived;
+    assert_eq!(ws.radar_progress(), (0, 0, 0));
 }

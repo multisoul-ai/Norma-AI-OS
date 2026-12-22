@@ -19,19 +19,10 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let workers = self.collect_workspace_active_workers(cx);
         let running_workers = workers.iter().filter(|w| w.activity.is_running()).count();
-        let (done, total) = self.staff.ws.radar_progress();
+        let (done, total, reviews) = self.staff.ws.radar_progress();
         // 待答与审批不会写入待决提案，按已去重的 Worker 卡片补计。
         let needs_input = self.staff.ws.pending_decision_count()
             + workers.iter().filter(|w| w.activity.needs_input()).count();
-        let reviews = workers
-            .iter()
-            .filter(|w| {
-                matches!(
-                    w.activity,
-                    super::radar_metrics::RadarActivity::PendingReview
-                )
-            })
-            .count();
         let pct = (done * 100 + total / 2).checked_div(total).unwrap_or(0);
         let projects = self.workspace_projects_summary(cx);
 

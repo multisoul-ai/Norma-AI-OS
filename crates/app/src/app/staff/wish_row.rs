@@ -5,7 +5,7 @@ use super::workspace_state::{PendingWishOp, StaffRightPaneMode};
 use super::*;
 use brain::knowledge_map::{compute_metrics, MapMetrics};
 use gpui::{div, prelude::*, px, rgba, Div, Stateful};
-use norma::protocol::{NodeStatus, NodeWorkerState, Wish, WishOwner, WishStatus};
+use norma::protocol::{NodeStatus, Wish, WishOwner, WishStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
     Sizable, StyledExt,
@@ -39,12 +39,7 @@ impl MultisoulApp {
                 .iter()
                 .any(|n| matches!(n.status, NodeStatus::WaitingHitl | NodeStatus::Failed))
         });
-        let has_review = map.is_some_and(|m| {
-            m.nodes.iter().any(|n| {
-                n.status == NodeStatus::Running
-                    && n.worker_state == Some(NodeWorkerState::FinishedPendingReview)
-            })
-        });
+        let has_review = map.is_some_and(super::wish_state::map_awaits_review);
         let running_protected = self.staff.ws.wish_running_protection(&wish.id).is_some();
         let projects = self.workspace_projects_summary(cx);
         let dot_col = wish.area_id.as_deref().and_then(|id| {
