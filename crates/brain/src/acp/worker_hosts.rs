@@ -9,7 +9,10 @@ use super::wire::Rpc;
 use norma::protocol::{QuestionAnswer, QuestionItem};
 use serde_json::{json, Map, Value};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 const HOST_WAIT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -34,11 +37,13 @@ pub type PermissionBroker =
 /// 仅对真实提交给用户的请求通知一次。布尔值表示实际收到了授权或答案。
 pub type WorkerRequestClosed = Arc<dyn Fn(String, bool) + Send + Sync>;
 
+type History = Arc<dyn Fn(&str, bool) -> bool + Send + Sync>;
 type Reservation = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 struct PendingPermission {
     request_id: String,
     fingerprint: String,
+    reserve: bool,
     rpc_id: Value,
     allow_option: Option<String>,
     reject_option: Option<String>,
@@ -55,6 +60,7 @@ pub struct PermissionHost {
     rejected: std::collections::BTreeSet<String>,
     claimed: std::collections::BTreeSet<String>,
     reserve: Option<Reservation>,
+    history: Option<History>,
 }
 
 impl PermissionHost {
@@ -67,7 +73,13 @@ impl PermissionHost {
             rejected: Default::default(),
             claimed: Default::default(),
             reserve: None,
+            history: None,
         }
+    }
+
+    pub fn with_history(mut self, history: History) -> Self {
+        self.history = Some(history);
+        self
     }
 
     pub fn with_reservation(mut self, reserve: Reservation) -> Self {
@@ -100,7 +112,11 @@ impl PermissionHost {
                 &params["toolCall"]["locations"]
             ))
         );
-        if self.rejected.contains(&fingerprint)
+        if self
+            .history
+            .as_ref()
+            .is_some_and(|check| !check(&fingerprint, false))
+            || self.rejected.contains(&fingerprint)
             || self.pending.iter().any(|p| p.fingerprint == fingerprint)
             || pick_option_id(params, &["allow_once"]).is_none()
         {
@@ -129,6 +145,8 @@ impl PermissionHost {
         self.pending.push(PendingPermission {
             request_id: req_id,
             fingerprint,
+            reserve: !matches!(params["toolCall"]["kind"].as_str(), Some("read" | "search"))
+                || !params["toolCall"]["rawInput"]["command"].is_null(),
             rpc_id: rpc_id.clone(),
             allow_option,
             reject_option,
@@ -140,46 +158,6 @@ impl PermissionHost {
 
     pub(crate) fn waiting(&self) -> bool {
         !self.pending.is_empty()
-    }
-
-    pub(crate) fn poll(&mut self, conn: &mut dyn Rpc, expire: bool) -> Result<(), AcpError> {
-        let mut idx = 0;
-        while idx < self.pending.len() {
-            let decision = match self.pending[idx].rx.try_recv() {
-                Ok(reply) => Some(reply.allowed),
-                Err(TryRecvError::Disconnected) => Some(false),
-                Err(TryRecvError::Empty)
-                    if expire || Instant::now() >= self.pending[idx].deadline =>
-                {
-                    Some(false)
-                }
-                Err(TryRecvError::Empty) => None,
-            };
-            let Some(allowed) = decision else {
-                idx += 1;
-                continue;
-            };
-            let item = self.pending.remove(idx);
-            if let Some(closed) = &self.closed {
-                closed(item.request_id, allowed && item.allow_option.is_some());
-            }
-            if !allowed && !expire {
-                self.rejected.insert(item.fingerprint);
-            }
-            let outcome = if allowed {
-                match item.allow_option {
-                    Some(opt) => json!({"outcome": "selected", "optionId": opt}),
-                    None => json!({"outcome": "cancelled"}),
-                }
-            } else {
-                match item.reject_option {
-                    Some(opt) => json!({"outcome": "selected", "optionId": opt}),
-                    None => json!({"outcome": "cancelled"}),
-                }
-            };
-            let _ = conn.respond(&item.rpc_id, json!({"outcome": outcome}));
-        }
-        Ok(())
     }
 }
 
@@ -262,38 +240,163 @@ impl WorkspaceQuestionHost {
     pub(crate) fn waiting(&self) -> bool {
         !self.pending.is_empty()
     }
+}
 
-    pub(crate) fn poll(&mut self, conn: &mut dyn Rpc, expire: bool) -> Result<(), AcpError> {
-        let mut idx = 0;
-        while idx < self.pending.len() {
-            let reply = match self.pending[idx].rx.try_recv() {
-                Ok(reply) => Some(reply.answers),
-                Err(TryRecvError::Disconnected) => Some(None),
-                Err(TryRecvError::Empty)
-                    if expire || Instant::now() >= self.pending[idx].deadline =>
-                {
-                    Some(None)
+/// 同一批次先收齐审批与人工答复，确定有无拒绝，再按原 RPC 编号交付。
+pub(super) fn flush_worker_requests(
+    conn: &mut dyn Rpc,
+    mut permissions: Option<&mut PermissionHost>,
+    mut questions: Option<&mut WorkspaceQuestionHost>,
+    cancel: &AtomicBool,
+    closing: bool,
+) -> Result<Option<&'static str>, AcpError> {
+    const DECLINED: &str = "staff.map_worker.request_declined";
+    const LOST: &str = "staff.map_worker.request_disconnected";
+    const EXPIRED: &str = "staff.map_worker.request_timeout";
+    let mut reason = None;
+    let mut permits = Vec::new();
+    let mut answers = Vec::new();
+    if let Some(host) = permissions.as_mut() {
+        for item in &host.pending {
+            let allowed = match item.rx.try_recv() {
+                _ if Instant::now() >= item.deadline => {
+                    reason = Some(EXPIRED);
+                    false
                 }
-                Err(TryRecvError::Empty) => None,
+                _ if closing || cancel.load(Ordering::Acquire) => {
+                    reason = Some(LOST);
+                    false
+                }
+                Ok(reply) if reply.allowed && item.allow_option.is_some() => true,
+                Ok(_) => {
+                    reason = Some(DECLINED);
+                    host.rejected.insert(item.fingerprint.clone());
+                    if let Some(save) = &host.history {
+                        save(&item.fingerprint, true);
+                    }
+                    false
+                }
+                Err(TryRecvError::Disconnected) => {
+                    reason = Some(LOST);
+                    false
+                }
+                Err(TryRecvError::Empty) => continue,
             };
-            let Some(answers) = reply else {
-                idx += 1;
-                continue;
-            };
-            let item = self.pending.remove(idx);
-            if let (Some(closed), Some(id)) = (&self.closed, item.request_id) {
-                closed(id, answers.is_some());
-            }
-            let payload = match answers {
-                Some(answers) => json!({
-                    "action": "accept",
-                    "content": encode_elicitation_answers(&item.items, &answers),
-                }),
-                None => json!({"action": "decline"}),
-            };
-            let _ = conn.respond(&item.rpc_id, payload);
+            permits.push((item.request_id.clone(), allowed));
         }
-        Ok(())
+    }
+    if let Some(host) = questions.as_mut() {
+        for item in &host.pending {
+            let reply = match item.rx.try_recv() {
+                _ if item.request_id.is_none() => None,
+                _ if Instant::now() >= item.deadline => {
+                    reason = Some(EXPIRED);
+                    None
+                }
+                _ if closing || cancel.load(Ordering::Acquire) => {
+                    reason = Some(LOST);
+                    None
+                }
+                Ok(reply) => {
+                    if reply.answers.is_none() {
+                        reason = Some(DECLINED);
+                    }
+                    reply.answers
+                }
+                Err(TryRecvError::Disconnected) => {
+                    reason = Some(LOST);
+                    None
+                }
+                Err(TryRecvError::Empty) => continue,
+            };
+            answers.push((item.rpc_id.clone(), reply));
+        }
+    }
+    let mut failed = false;
+    if let Some(host) = permissions {
+        host.pending.retain(|item| {
+            let decision = permits.iter().find(|(id, _)| id == &item.request_id);
+            if decision.is_none() && reason.is_none() {
+                return true;
+            }
+            let allowed = decision.is_some_and(|(_, a)| *a) && reason.is_none() && !closing;
+            let option = if allowed {
+                &item.allow_option
+            } else {
+                &item.reject_option
+            };
+            let result = option
+                .as_ref()
+                .map(|opt| json!({"outcome":{"outcome":"selected","optionId":opt}}))
+                .unwrap_or_else(|| json!({"outcome":{"outcome":"cancelled"}}));
+            let valid = allowed
+                && !failed
+                && !cancel.load(Ordering::Acquire)
+                && Instant::now() < item.deadline
+                && (!item.reserve
+                    || host
+                        .reserve
+                        .as_ref()
+                        .is_none_or(|reserve| reserve(&format!("manual:{}", item.fingerprint))))
+                && !cancel.load(Ordering::Acquire)
+                && Instant::now() < item.deadline;
+            let result = if allowed && !valid {
+                reason = Some(if Instant::now() >= item.deadline {
+                    EXPIRED
+                } else {
+                    LOST
+                });
+                json!({"outcome":{"outcome":"cancelled"}})
+            } else {
+                result
+            };
+            failed |= conn.respond(&item.rpc_id, result).is_err();
+            if let Some(close) = &host.closed {
+                close(item.request_id.clone(), valid && !failed);
+            }
+            false
+        });
+    }
+    if let Some(host) = questions {
+        host.pending.retain(|item| {
+            let choice = answers.iter().find(|(id, _)| id == &item.rpc_id);
+            if choice.is_none() && reason.is_none() {
+                return true;
+            }
+            let answer = choice
+                .and_then(|(_, a)| a.as_ref())
+                .map(|a| encode_elicitation_answers(&item.items, a));
+            let valid = answer.is_some()
+                && reason.is_none()
+                && !closing
+                && !failed
+                && !cancel.load(Ordering::Acquire)
+                && Instant::now() < item.deadline;
+            if answer.is_some() && !valid && reason.is_none() {
+                reason = Some(LOST);
+            }
+            let payload = if valid {
+                json!({"action":"accept","content":answer})
+            } else {
+                json!({"action":"decline"})
+            };
+            failed |= conn.respond(&item.rpc_id, payload).is_err();
+            if let (Some(close), Some(id)) = (&host.closed, &item.request_id) {
+                close(id.clone(), valid && !failed);
+            }
+            false
+        });
+    }
+    if failed {
+        return Err(AcpError::Closed);
+    }
+    Ok(reason)
+}
+
+#[cfg(test)]
+impl PermissionHost {
+    pub(crate) fn poll(&mut self, conn: &mut dyn Rpc, expire: bool) -> Result<(), AcpError> {
+        flush_worker_requests(conn, Some(self), None, &AtomicBool::new(false), expire).map(|_| ())
     }
 }
 

@@ -224,6 +224,14 @@ impl ContinuationTracker {
 }
 
 pub fn ready_for_review(map: &KnowledgeMap) -> bool {
+    if let Some(host) = &map.host_schedule {
+        if host.version != 1
+            || host.control != norma::protocol::HostControl::AwaitingAcceptance
+            || host.attempt.is_some()
+        {
+            return false;
+        }
+    }
     map.execution_approved
         && map
             .nodes

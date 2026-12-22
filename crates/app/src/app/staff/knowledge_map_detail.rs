@@ -165,7 +165,11 @@ impl MultisoulApp {
                     .border_color(rgba(with_alpha(theme.accent_violet, 95)))
                     .text_size(px(11.))
                     .text_color(rgba(theme.accent_violet))
-                    .child(t("staff.map.pending_review_hint")),
+                    .child(if map.host_schedule.is_some() {
+                        t("staff.map_worker.pending_check")
+                    } else {
+                        t("staff.map.pending_review_hint")
+                    }),
             );
         }
         if node.status == NodeStatus::WaitingHitl || node.pending_question_id.is_some() {

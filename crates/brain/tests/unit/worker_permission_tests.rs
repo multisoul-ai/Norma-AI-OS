@@ -98,6 +98,7 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
             "session/request_permission",
             &json!({"options": options, "toolCall": call}),
             PermissionCtx {
+                cancel: &std::sync::atomic::AtomicBool::new(false),
                 staff: None,
                 worker: Some(&policy),
                 permission_host: Some(&mut host),
@@ -172,7 +173,7 @@ fn worker_limits_one_shot_and_refused_calls() {
         } else {
             json!([{"optionId":"allow","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}])
         };
-        answer(&mut rpc,&json!(id),"session/request_permission",&json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":cmd}}}),PermissionCtx{
+        answer(&mut rpc,&json!(id),"session/request_permission",&json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":cmd}}}),PermissionCtx{cancel:&std::sync::atomic::AtomicBool::new(false),
             staff:None,worker:Some(&policy),permission_host:Some(&mut host),cwd:dir.path(),deny_all:false,backend:BackendKind::ClaudeCode,
         },&mut |_|{}).expect("成功回传");
         assert_eq!(host.waiting(), id == 3, "只有首次越界需要用户，id={id}");

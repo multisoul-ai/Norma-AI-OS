@@ -4,8 +4,8 @@ import E2EKit
 /// 工作空间常驻幕僚知识地图 E2E 夹具：提供脚本化 ACP 适配器，真实执行 `Search`、`map create/patch/expand-fog/set-node-status`
 /// 与 `task assign`（含单 Worker 复用 `--worker`）全链路 CLI。
 public enum StaffKnowledgeMapFixture {
-    public static func install() throws -> URL {
-        let root = URL(fileURLWithPath: "/private/tmp")
+    public static func install(in parent: URL? = nil) throws -> URL {
+        let root = (parent ?? URL(fileURLWithPath: "/private/tmp"))
             .appendingPathComponent("norma-staff-kmap-\(UUID().uuidString)")
         for directory in ["bin", "adapters/node_modules/.bin"] {
             try FileManager.default.createDirectory(
@@ -209,6 +209,50 @@ public enum StaffKnowledgeMapFixture {
             found_bin = find_norma_bin(text)
             if found_bin != 'norma':
                 cached_bin = found_bin
+
+            if text.startswith('独立只读复核'):
+                assert not is_map_worker
+                data = json.loads(text.splitlines()[-1])
+                assert data['artifact'].startswith('demo ') and data['evidence']
+                record('reviews.jsonl', {'id': data['review_id'], 'node':data['node']})
+                if not os.path.exists(os.path.join(root,'allow-review')):
+                    for _ in range(900):
+                        if os.path.exists(os.path.join(root,'allow-review')): break
+                        time.sleep(.1)
+                    else: raise TimeoutError('review fixture awaiting visual confirmation')
+                reply = {k:data[k] for k in ('attempt_id','review_id','evidence')}
+                reply.update(decision='pass', reason='verified')
+                stream_reply(sid, [json.dumps(reply)])
+                send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                continue
+
+            if is_map_worker and 'NORMA_RESULT_V1' in text:
+                worker_turn += 1
+                data = json.loads(text.splitlines()[-1])
+                reply = {k:data[k] for k in ('attempt_id','turn_id','node_id')}
+                record('turns.jsonl', dict(reply, sid=sid, pid=os.getpid()))
+                emit_plan(sid, [{'status':'in_progress','content':'Checking project'}])
+                if worker_turn == 1:
+                    for _ in range(9000):
+                        if os.path.exists(os.path.join(root,'allow-work')): break
+                        time.sleep(.1)
+                    else: raise TimeoutError('worker fixture awaiting visual confirmation')
+                    reply.update(outcome='continue',summary='More checks required',evidence=[])
+                else:
+                    check = data['check']
+                    with open(check['artifact'],'w') as f: f.write('demo ' + data['turn_id'])
+                    tid = 'check-' + str(worker_turn)
+                    for update in [
+                        {'sessionUpdate':'tool_call','toolCallId':tid,'kind':'execute','title':'Check',
+                         'rawInput':{'cwd':os.getcwd(),'command':check['command']}},
+                        {'sessionUpdate':'tool_call_update','toolCallId':tid,'status':'completed',
+                         '_meta':{'terminal_exit':{'terminal_id':tid,'exit_code':0,'signal':None}},
+                         'content':[{'type':'content','content':{'type':'text','text':check['success']}}]}]:
+                        send({'jsonrpc':'2.0','method':'session/update','params':{'sessionId':sid,'update':update}})
+                    reply.update(outcome='submitted', summary='Verified', evidence=[tid])
+                stream_reply(sid, ['NORMA_RESULT_V1 ' + json.dumps(reply)])
+                send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                continue
 
             if is_map_worker:
                 worker_turn += 1

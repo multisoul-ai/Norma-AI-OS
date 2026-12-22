@@ -211,8 +211,10 @@ fn permission_follows_verified_origin_and_explicit_goal() {
                 &json!([]),
                 root.path()
             ),
-            WorkerPermissionDecision::AutoAllow,
-            "同一操作的不同封装必须一致"
+            WorkerPermissionDecision::AllowOnce {
+                key: "push:norma/map-123:".into()
+            },
+            "同一分支同一对象的不同封装必须共用占位"
         );
     }
     for goal in [

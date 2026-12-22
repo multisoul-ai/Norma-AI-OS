@@ -16,7 +16,11 @@ use std::time::{Duration, Instant};
 
 pub use super::client_types::{AcpError, SessionOptions};
 
+type Observer = Box<dyn FnMut(&Value) + Send>;
+
 pub struct AcpSession {
+    request_stop: Option<&'static str>,
+    observer: Option<Observer>,
     conn: SessionLink,
     session_id: String,
     /// `session/new` 的回复，用来读出可选的模型。
@@ -93,6 +97,8 @@ impl AcpSession {
             keep_alive_on_cancel: true,
             kind: options.kind,
             stale_prompt: None,
+            request_stop: None,
+            observer: None,
         })
     }
 
@@ -134,6 +140,8 @@ impl AcpSession {
             keep_alive_on_cancel: false,
             kind: options.kind,
             stale_prompt: None,
+            request_stop: None,
+            observer: None,
         })
     }
 
@@ -160,11 +168,21 @@ impl AcpSession {
             keep_alive_on_cancel: true,
             kind,
             stale_prompt: None,
+            request_stop: None,
+            observer: None,
         }
     }
 
     pub fn set_workspace_question_host(&mut self, host: Option<WorkspaceQuestionHost>) {
         self.workspace_questions = host;
+    }
+
+    pub fn request_stop(&self) -> Option<&'static str> {
+        self.request_stop
+    }
+
+    pub fn observe_updates(&mut self, observer: Option<Observer>) {
+        self.observer = observer;
     }
 
     pub fn set_permission_host(&mut self, host: Option<PermissionHost>) {
@@ -242,6 +260,7 @@ impl AcpSession {
         progress: &mut dyn FnMut(&TraceItem),
     ) -> Result<String, AcpError> {
         self.drain_stale()?;
+        self.request_stop = None;
         let started = Instant::now();
         let mut sent: Option<u64> = None;
         let staff_gate = self.staff_sandbox.clone();
@@ -282,11 +301,16 @@ impl AcpSession {
                 if let Some(questions) = &mut self.questions {
                     questions.poll(&mut self.conn, false)?;
                 }
-                if let Some(wq) = &mut self.workspace_questions {
-                    wq.poll(&mut self.conn, false)?;
-                }
-                if let Some(ph) = &mut self.permission_host {
-                    ph.poll(&mut self.conn, false)?;
+                if let Some(reason) = super::worker_hosts::flush_worker_requests(
+                    &mut self.conn,
+                    self.permission_host.as_mut(),
+                    self.workspace_questions.as_mut(),
+                    cancel,
+                    false,
+                )? {
+                    // 给适配器短时间读完拒绝并关闭本轮，其间不得再调用工具。
+                    self.request_stop = Some(reason);
+                    deadline = Some(Instant::now() + Duration::from_millis(450));
                 }
                 tick = now;
                 if cancel.load(Ordering::Relaxed) {
@@ -340,7 +364,17 @@ impl AcpSession {
                             .map_err(|e| AcpError::Remote(e.to_string()));
                     }
                     Incoming::Notification { method, params } if method == "session/update" => {
+                        if params["sessionId"]
+                            .as_str()
+                            .is_some_and(|id| id != self.session_id)
+                            || (self.observer.is_some() && params["sessionId"].as_str().is_none())
+                        {
+                            continue;
+                        }
                         let update = &params["update"];
+                        if let Some(observe) = &mut self.observer {
+                            observe(update);
+                        }
                         if update["_meta"]["codex"]["threadStatus"]["type"] == "systemError" {
                             system_error = true;
                         }
@@ -357,6 +391,14 @@ impl AcpSession {
                     Incoming::Request { id, method, params } => {
                         if let Some(item) = merger.flush() {
                             sink(item);
+                        }
+                        if self.request_stop.is_some()
+                            || params["sessionId"]
+                                .as_str()
+                                .is_some_and(|sid| sid != self.session_id)
+                        {
+                            let _ = self.conn.respond_error(&id, -32000, "stale session");
+                            continue;
                         }
                         if method == "elicitation/create" {
                             if let Some(wq) = &mut self.workspace_questions {
@@ -376,6 +418,7 @@ impl AcpSession {
                             &method,
                             &params,
                             permission::PermissionCtx {
+                                cancel,
                                 staff: staff_gate.as_ref(),
                                 worker: worker_gate.as_ref(),
                                 permission_host: self.permission_host.as_mut(),
@@ -402,12 +445,14 @@ impl AcpSession {
         if let Some(questions) = &mut self.questions {
             questions.poll(&mut self.conn, true)?;
         }
-        if let Some(wq) = &mut self.workspace_questions {
-            wq.poll(&mut self.conn, true)?;
-        }
-        if let Some(ph) = &mut self.permission_host {
-            ph.poll(&mut self.conn, true)?;
-        }
+        let close = super::worker_hosts::flush_worker_requests(
+            &mut self.conn,
+            self.permission_host.as_mut(),
+            self.workspace_questions.as_mut(),
+            cancel,
+            true,
+        )?;
+        self.request_stop = self.request_stop.or(close);
         if let Some(item) = merger.flush() {
             sink(item);
         }
@@ -444,24 +489,8 @@ impl AcpSession {
     }
 
     fn abort(&mut self) {
-        match &mut self.conn {
-            SessionLink::Shared(port) => port.cancel(),
-            SessionLink::Owned(conn) if self.keep_alive_on_cancel => {
-                let _ = conn.notify("session/cancel", json!({"sessionId": self.session_id}));
-            }
-            SessionLink::Owned(conn) => {
-                let _ = conn.notify("session/cancel", json!({"sessionId": self.session_id}));
-                conn.kill();
-            }
-        }
+        self.conn.abort(&self.session_id, self.keep_alive_on_cancel);
     }
 }
 
-/// 建一次会话读出后端可选的模型，然后关掉。用于设置页列出 Codex、OpenCode、Antigravity 的模型。
-pub fn discover_models(
-    backend: &crate::backend::Backend,
-    cwd: PathBuf,
-    env: Vec<(String, String)>,
-) -> Result<Vec<crate::backend::ModelChoice>, AcpError> {
-    Ok(super::discover::discover_backend_catalog(backend, cwd, env)?.model_choices())
-}
+pub use super::discover::discover_models;

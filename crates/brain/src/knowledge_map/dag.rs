@@ -141,6 +141,9 @@ fn detect_cycle(by_id: &BTreeMap<&str, &MapNode>) -> Result<(), MapError> {
 
 /// 根据上游完成/排除状态自动刷新普通节点的 `Pending` ↔ `Ready`（不覆盖运行中/等待/失败/完成/排除）。
 pub fn recompute_readiness(map: &mut KnowledgeMap) {
+    if map.host_schedule.is_some() {
+        return super::hosted::recompute(map);
+    }
     let resolved: BTreeSet<String> = map
         .nodes
         .iter()

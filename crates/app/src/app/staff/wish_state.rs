@@ -25,6 +25,7 @@ pub(crate) enum PendingWishOp {
         ws_id: String,
         wish_id: String,
         status: WishStatus,
+        stop_workers: bool,
     },
     Delete {
         ws_id: String,
@@ -74,6 +75,26 @@ impl WishTurn {
 }
 
 impl WorkspaceStaffState {
+    pub(crate) fn wish_has_map_work(&self, wish: &Wish) -> bool {
+        wish.map_id.as_ref().is_some_and(|id| {
+            self.map_worker_runs
+                .get(id)
+                .is_some_and(|r| r.status.is_active())
+                || self
+                    .maps
+                    .get(id)
+                    .and_then(|m| m.host_schedule.as_ref())
+                    .is_some_and(|s| {
+                        s.attempt.is_some()
+                            || matches!(
+                                s.control,
+                                norma::protocol::HostControl::Enabled
+                                    | norma::protocol::HostControl::Paused
+                            )
+                    })
+        })
+    }
+
     pub fn apply_wishes_snapshot(&mut self, wishes: Vec<Wish>, version: u64) -> bool {
         if version < self.wishes_store_version {
             return false;
@@ -140,6 +161,13 @@ impl WorkspaceStaffState {
             return Some(WishRunningReason::ActiveNodes(1));
         }
         if let Some(map) = self.maps.get(map_id) {
+            if map
+                .host_schedule
+                .as_ref()
+                .is_some_and(|s| s.attempt.is_some())
+            {
+                return Some(WishRunningReason::ActiveNodes(1));
+            }
             let active_nodes = map
                 .nodes
                 .iter()

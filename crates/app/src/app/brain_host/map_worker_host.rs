@@ -175,6 +175,16 @@ impl MultisoulApp {
         let Some(map) = self.staff.ws.maps.get_mut(&map_id) else {
             return Err("map.not_found".to_owned());
         };
+        if map.host_schedule.is_some()
+            && (!map.execution_approved
+                || map
+                    .worker_config
+                    .as_ref()
+                    .and_then(|c| c.grant.as_ref())
+                    .is_none())
+        {
+            return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
+        }
         if !map.execution_approved
             && map
                 .worker_config
@@ -260,10 +270,20 @@ impl MultisoulApp {
             .active_id
             .clone()
             .ok_or_else(|| "island.staff_no_workspace".to_owned())?;
+        if self
+            .staff
+            .ws
+            .maps
+            .get(&map_id)
+            .is_some_and(|m| m.host_schedule.is_some())
+        {
+            self.require_worker_wake_allowed(&map_id)?;
+        }
         if let Some((run_id, queued)) = map_worker_runtime::send_to_live(
             &ws_id,
             &map_id,
             text.clone(),
+            interrupt,
             interrupt,
             focus_node_id.clone(),
         ) {
@@ -376,6 +396,23 @@ impl MultisoulApp {
             &action
         {
             self.require_worker_wake_allowed(map_id)?;
+        }
+        if self
+            .staff
+            .ws
+            .maps
+            .get(action.map_id())
+            .is_some_and(|map| map.host_schedule.is_some())
+            && matches!(
+                action,
+                MapWorkerAction::Start { .. }
+                    | MapWorkerAction::Send {
+                        interrupt: true,
+                        ..
+                    }
+            )
+        {
+            return Err(brain::knowledge_map::hosted::MANAGED.into());
         }
         let out = match action {
             MapWorkerAction::Start {

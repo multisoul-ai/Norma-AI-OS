@@ -170,6 +170,8 @@ fn map_worker_protocol_backward_compatible_and_active_states() {
         effort: None,
     };
     let run = MapWorkerRun {
+        activity: None,
+        attempt_id: None,
         run_id: "run-1".into(),
         map_id: "m1".into(),
         status: MapWorkerStatus::WaitingPermission,

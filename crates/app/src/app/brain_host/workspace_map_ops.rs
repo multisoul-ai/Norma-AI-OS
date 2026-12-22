@@ -256,10 +256,28 @@ impl MultisoulApp {
                     if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
                         return;
                     }
-                    let summary = map_update_capsule(&map, &receipt, &api_cmd);
-                    if let Some(reply) = app.staff.ws.streaming_reply.as_mut() {
-                        reply.push_card(StaffPart::MapUpdate(summary));
-                        app.staff.ws.remeasure_last_item();
+                    if app
+                        .staff
+                        .ws
+                        .maps
+                        .get(&map.id)
+                        .is_some_and(|m| m.revision > map.revision)
+                    {
+                        return;
+                    }
+                    // 独立 Worker 的更新只属于它的推进图。建图时可能尚未绑定前台愿望。
+                    let ws = &mut app.staff.ws;
+                    let belongs = ws
+                        .active_turn_wish_id
+                        .as_deref()
+                        .map_or(api_cmd == "create", |id| id == map.wish_id);
+                    if !is_map_worker && belongs {
+                        if let Some(reply) = ws.streaming_reply.as_mut() {
+                            reply.push_card(StaffPart::MapUpdate(map_update_capsule(
+                                &map, &receipt, &api_cmd,
+                            )));
+                            ws.remeasure_last_item();
+                        }
                     }
                     if let Some(snap) = wishes {
                         app.staff

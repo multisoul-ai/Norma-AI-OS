@@ -9,11 +9,11 @@ public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
     public nonisolated static let englishName = "staff-knowledge-map-en"
 
-    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false) async throws {
-        let root = try StaffKnowledgeMapFixture.install()
+    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false, hosted: Bool = false) async throws {
+        let root = try StaffKnowledgeMapFixture.install(in: hosted ? session.dataRoot : nil)
         if autonomy { try Data().write(to: root.appendingPathComponent("autonomy-test")) }
         var project: URL?
-        let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR"]
+        let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR", "NORMA_HOST_SCHEDULER_V1", "NORMA_HOST_CHECKS_V1"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
         defer {
             session.stop()
@@ -26,6 +26,11 @@ public enum StaffKnowledgeMap {
             for path in [root, project].compactMap({ $0 }) {
                 try? FileManager.default.removeItem(at: path)
             }
+        }
+        if hosted {
+            setenv("NORMA_HOST_SCHEDULER_V1", "1", 1)
+            let checks = (1...3).map { ["artifact": "step\($0).txt", "command": "check \($0)", "success": "ok-\($0)"] }
+            setenv("NORMA_HOST_CHECKS_V1", String(decoding: try JSONEncoder().encode(checks), as: UTF8.self), 1)
         }
         setenv("ZDOTDIR", root.path, 1)
         setenv("NORMA_BRAIN_DIR", root.path, 1)
@@ -76,7 +81,7 @@ public enum StaffKnowledgeMap {
                 if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
                    let obj = StaffKnowledgeMapFixture.readJSON(url),
                    let rev = obj["revision"] as? Int,
-                   rev >= 2 {
+                   hosted ? (rev == 1 && (obj["host_schedule"] as? [String: Any])?["control"] as? String == "unapproved") : rev >= 2 {
                     created = true
                     break
                 }
@@ -106,6 +111,10 @@ public enum StaffKnowledgeMap {
             return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
+        if hosted {
+            try await StaffHostScheduler.verify(session, root: root, approve: approveBtn)
+            return
+        }
         if autonomy {
             try await StaffWorkerAutonomy.verify(session, root: root, approve: approveBtn, english: english)
             return

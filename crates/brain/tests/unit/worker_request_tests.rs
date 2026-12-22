@@ -75,7 +75,14 @@ fn worker_only_closes_questions_that_were_presented() {
     for (id, title) in [(1, "使用哪种测试框架？"), (2, "需要人工，请手动登录")] {
         let params = json!({"mode":"form","toolCallId":"q","requestedSchema":{"properties":{"q1":{"type":"string","title":title}}}});
         assert!(host.open(&json!(id), &params), "解析表单 {id}");
-        host.poll(&mut rpc, false).expect("完成问题");
+        flush_worker_requests(
+            &mut rpc,
+            None,
+            Some(&mut host),
+            &AtomicBool::new(false),
+            false,
+        )
+        .expect("完成问题");
     }
     let id = shown.try_recv().expect("仅人工登录显示卡片");
     assert!(shown.try_recv().is_err(), "不能索要技术决定");
@@ -85,4 +92,39 @@ fn worker_only_closes_questions_that_were_presented() {
         "技术选择不是用户拒绝"
     );
     assert_eq!(pipe.sent().len(), 2, "两个表单都要得到回应");
+}
+
+/// 允许先到队列但未发给引擎。清场或第二个请求先拒绝时，两个请求均不得放行。
+#[test]
+fn worker_request_stop_wins_over_queued_allow() {
+    for expire in [true, false] {
+        let pipe = Pipe::new();
+        let mut rpc = pipe.attach("worker");
+        let mut host = PermissionHost::new(
+            "map",
+            Arc::new(|req| {
+                let (tx, rx) = mpsc::channel();
+                tx.send(WorkerPermissionReply {
+                    allowed: req.summary == "first",
+                })
+                .expect("enqueue");
+                rx
+            }),
+        );
+        for (id, name) in [(1, "first"), (2, "second")] {
+            let params = json!({"toolCall":{"rawInput":{"path":name}},"options":[{"kind":"allow_once","optionId":"yes"},{"kind":"reject_once","optionId":"no"}]});
+            assert!(
+                host.open(&json!(id), &params, "read", name, "outside"),
+                "request {id}"
+            );
+        }
+        host.poll(&mut rpc, expire).expect("drain");
+        assert_eq!(pipe.sent().len(), 2, "close both pending requests");
+        assert!(
+            pipe.sent()
+                .iter()
+                .all(|m| m["result"]["outcome"]["optionId"] == "no"),
+            "no queued allow after closing or concurrent refusal"
+        );
+    }
 }

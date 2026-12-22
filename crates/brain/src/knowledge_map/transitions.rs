@@ -20,6 +20,9 @@ pub fn expand_fog(
     now_ms: i64,
     anchor_seq: Option<u64>,
 ) -> Result<MapReceipt, MapError> {
+    if map.host_schedule.is_some() {
+        return Err(super::hosted::error(super::hosted::MANAGED));
+    }
     if map.revision != expected_revision {
         return Err(MapError::conflict(expected_revision, map.revision));
     }
@@ -183,6 +186,9 @@ fn set_node_status_inner(
     update: NodeStatusUpdate,
     allow_running: bool,
 ) -> Result<MapReceipt, MapError> {
+    if map.host_schedule.is_some() {
+        return Err(super::hosted::error(super::hosted::MANAGED));
+    }
     let NodeStatusUpdate {
         expected_revision,
         node_id,

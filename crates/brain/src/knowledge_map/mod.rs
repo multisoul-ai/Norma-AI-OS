@@ -2,6 +2,7 @@
 //! 负责 DAG 校验、环检测、拓扑分层、迷雾展开与排除的依赖重写、三方写权限硬守卫及运行时联动。
 
 mod dag;
+pub mod hosted;
 mod ops;
 mod runtime_sync;
 mod transitions;

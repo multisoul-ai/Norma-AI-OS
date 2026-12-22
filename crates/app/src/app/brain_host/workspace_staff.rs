@@ -192,6 +192,12 @@ impl MultisoulApp {
                         app.staff
                             .ws
                             .apply_wishes_snapshot(wishes_snap.wishes, wishes_snap.version);
+                        let mut maps = maps;
+                        for (id, map) in std::mem::take(&mut app.staff.ws.maps) {
+                            if maps.get(&id).is_some_and(|old| old.revision < map.revision) {
+                                maps.insert(id, map);
+                            }
+                        }
                         app.staff.ws.maps = maps;
                         // 加载期间收到的实时回执优先于磁盘快照。
                         let mut runs = runs;
@@ -210,6 +216,7 @@ impl MultisoulApp {
                                 app.staff.ws.focused_map().map(|m| m.id.clone());
                         }
                         app.staff.ws.sync_list_count();
+                        app.resume_interrupted_reviews(&ws_id, cx);
                     }
                     Err(error) => tracing::warn!(%error, "加载工作空间常驻幕僚单会话失败"),
                 }

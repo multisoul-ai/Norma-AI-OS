@@ -166,6 +166,8 @@ pub struct MapDecisionGist {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct KnowledgeMap {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_schedule: Option<super::HostSchedule>,
     pub id: String,
     pub wish_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

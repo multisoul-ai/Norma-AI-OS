@@ -20,12 +20,17 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let focused_wish = self.staff.ws.focused_wish().cloned();
-        let focused_map = self.staff.ws.focused_map().cloned();
+        let focused_map = self.display_worker_map();
 
         let Some(map) = focused_map else {
             return self.render_knowledge_map_empty(focused_wish, cx);
         };
         let metrics = compute_metrics(&map);
+        let (mode, color) = super::map_worker_bar::map_mode(
+            &map,
+            self.staff.ws.map_worker_runs.get(&map.id),
+            &theme,
+        );
         let selected_node = self.staff.ws.selected_node(&map).cloned();
         let selected_id = selected_node.as_ref().map(|n| n.id.as_str());
         let rem = metrics.known_remaining();
@@ -55,6 +60,12 @@ impl MultisoulApp {
                 seg_fog += 1;
             } else {
                 match n.status {
+                    NodeStatus::Running
+                        if n.worker_state
+                            == Some(norma::protocol::NodeWorkerState::FinishedPendingReview) =>
+                    {
+                        seg_hitl += 1
+                    }
                     NodeStatus::Running => seg_run += 1,
                     NodeStatus::WaitingHitl | NodeStatus::Failed => seg_hitl += 1,
                     NodeStatus::Ready => seg_ready += 1,
@@ -122,26 +133,11 @@ impl MultisoulApp {
                                     .px(px(6.))
                                     .py(px(1.))
                                     .rounded_full()
-                                    .bg(rgba(with_alpha(
-                                        if map.execution_approved {
-                                            theme.success
-                                        } else {
-                                            theme.accent_warm
-                                        },
-                                        26,
-                                    )))
+                                    .bg(rgba(with_alpha(color, 26)))
                                     .text_size(px(10.))
                                     .font_semibold()
-                                    .text_color(rgba(if map.execution_approved {
-                                        theme.success
-                                    } else {
-                                        theme.accent_warm
-                                    }))
-                                    .child(if map.execution_approved {
-                                        t("staff.map.mode_auto_driving")
-                                    } else {
-                                        t("staff.map.mode_awaiting_approval")
-                                    }),
+                                    .text_color(rgba(color))
+                                    .child(t(mode)),
                             ),
                     )
                     .when(!map.decisions_so_far.is_empty(), |row| {

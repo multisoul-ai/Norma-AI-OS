@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub(super) struct PermissionCtx<'a> {
+    pub cancel: &'a std::sync::atomic::AtomicBool,
     pub staff: Option<&'a StaffSandboxPolicy>,
     pub worker: Option<&'a WorkerPermissionPolicy>,
     pub permission_host: Option<&'a mut PermissionHost>,
@@ -31,6 +32,7 @@ pub(super) fn answer(
     sink: &mut dyn FnMut(TraceItem),
 ) -> Result<(), AcpError> {
     let PermissionCtx {
+        cancel,
         staff,
         worker,
         permission_host,
@@ -104,6 +106,11 @@ pub(super) fn answer(
                     })
                 });
                 sink(item);
+                let outcome = if cancel.load(std::sync::atomic::Ordering::Acquire) {
+                    json!({"outcome":"cancelled"})
+                } else {
+                    outcome
+                };
                 return conn
                     .respond(id, json!({"outcome": outcome}))
                     .map_err(|_| AcpError::Closed);

@@ -35,7 +35,58 @@ pub(super) fn map_worker_badge(status: MapWorkerStatus, theme: &ui::Theme) -> (&
     }
 }
 
+pub(super) fn map_mode(
+    map: &KnowledgeMap,
+    run: Option<&norma::protocol::MapWorkerRun>,
+    theme: &ui::Theme,
+) -> (&'static str, u32) {
+    use norma::protocol::{HostControl, HostStage};
+    if let Some(host) = &map.host_schedule {
+        match host.control {
+            HostControl::Accepted => return map_worker_badge(MapWorkerStatus::Completed, theme),
+            HostControl::AwaitingAcceptance => {
+                return ("staff.map_worker.pause_review", theme.accent_warm)
+            }
+            HostControl::Cancelled => return ("staff.map_worker.cancelled", theme.text_secondary),
+            _ => {}
+        }
+        if host
+            .attempt
+            .as_ref()
+            .is_some_and(|a| a.stage == HostStage::Review)
+        {
+            return ("staff.map_worker.checking", theme.accent_warm);
+        }
+    }
+    if !map.execution_approved {
+        return ("staff.map.mode_awaiting_approval", theme.accent_warm);
+    }
+    if let Some(r) = run.filter(|r| r.status != MapWorkerStatus::Running) {
+        return map_worker_badge(r.status, theme);
+    }
+    ("staff.map.mode_auto_driving", theme.success)
+}
+
 impl MultisoulApp {
+    // 仅投影到显示副本，不替 Worker 提交结果，也不污染重试时的业务状态。
+    pub(super) fn display_worker_map(&self) -> Option<KnowledgeMap> {
+        let mut map = self.staff.ws.focused_map()?.clone();
+        if self
+            .staff
+            .ws
+            .map_worker_runs
+            .get(&map.id)
+            .is_some_and(|r| !r.status.is_active())
+        {
+            for n in &mut map.nodes {
+                if n.status == norma::protocol::NodeStatus::Running && n.card_ref.is_none() {
+                    n.worker_state = Some(norma::protocol::NodeWorkerState::FinishedPendingReview);
+                }
+            }
+        }
+        Some(map)
+    }
+
     pub(super) fn ensure_map_worker_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.staff.ws.map_worker_input.is_some() {
             return;
@@ -126,7 +177,24 @@ impl MultisoulApp {
             .map(|r| r.status)
             .unwrap_or(MapWorkerStatus::Idle);
         let active = status.is_active();
-        let (status_key, status_color) = map_worker_badge(status, &theme);
+        let host = map.host_schedule.as_ref();
+        let reviewing = host.and_then(|s| s.attempt.as_ref()).is_some_and(|a| {
+            a.stage == norma::protocol::HostStage::Review && a.review_id.is_some()
+        });
+        let locked = host.is_some_and(|s| {
+            matches!(
+                s.control,
+                norma::protocol::HostControl::Cancelled
+                    | norma::protocol::HostControl::Accepted
+                    | norma::protocol::HostControl::AwaitingAcceptance
+                    | norma::protocol::HostControl::Unapproved
+            )
+        });
+        let (status_key, status_color) = if reviewing || locked {
+            map_mode(map, run.as_ref(), &theme)
+        } else {
+            map_worker_badge(status, &theme)
+        };
         let backend_slug = run
             .as_ref()
             .map(|r| r.backend.as_str())
@@ -213,7 +281,7 @@ impl MultisoulApp {
             });
 
         let run_map = map_id.clone();
-        let run_ctrl_btn = if active {
+        let run_ctrl_btn = if active || reviewing {
             Button::new("staff-map-worker-pause")
                 .debug_selector(|| "staff-map-worker-pause".into())
                 .custom(self.staff_danger_style(cx))
@@ -337,13 +405,50 @@ impl MultisoulApp {
                                         cx.notify();
                                     })),
                             )
-                            .child(engine_btn)
-                            .when(status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn)),
+                            .when(!locked,|row|row.child(engine_btn))
+                            .when(!locked && status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn)),
                     ),
             );
 
+        if let Some(r) = run
+            .as_ref()
+            .filter(|r| r.status == MapWorkerStatus::Running)
+        {
+            let time = super::task_time::task_time_now((r.last_activity_ms.max(0) / 1000) as u64);
+            let label = if brain::session_store::now_ms().saturating_sub(r.last_activity_ms)
+                >= 90_000
+            {
+                t("staff.map_worker.quiet_activity")
+            } else {
+                match r.activity.as_deref() {
+                    Some("staff.map_worker.tool_activity") => t("staff.map_worker.tool_activity"),
+                    Some("staff.map_worker.reply_activity") => t("staff.map_worker.reply_activity"),
+                    Some("staff.map_worker.plan_activity") => t("staff.map_worker.plan_activity"),
+                    _ => t("staff.map_worker.no_activity"),
+                }
+            };
+            let node = r.active_focus_node_id.as_deref().and_then(|id| {
+                map.nodes.iter().find(|n| {
+                    n.id == id
+                        && (map.host_schedule.is_some()
+                            || n.status == norma::protocol::NodeStatus::Running)
+                })
+            });
+            let title = node.map_or(String::new(), |n| format!(" · {}", n.title));
+            wrap = wrap.child(
+                div()
+                    .min_w_0()
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(format!("{time} · {label}{title}")),
+            );
+        }
         if status == MapWorkerStatus::PausedHitl {
-            if let Some(reason) = run.as_ref().and_then(|r| r.pause_reason.as_deref()) {
+            if let Some(reason) = run
+                .as_ref()
+                .and_then(|r| r.pause_reason.as_deref())
+                .filter(|_| !locked)
+            {
                 wrap = wrap.child(
                     div()
                         .text_size(px(11.))

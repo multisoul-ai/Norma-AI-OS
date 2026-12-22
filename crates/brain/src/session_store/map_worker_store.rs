@@ -51,12 +51,23 @@ impl WorkspaceSessionStore {
         crate::persistence::atomic_write(&path, &bytes)
     }
 
+    pub(super) fn worker_effect_path(
+        &self,
+        ws: &str,
+        map_id: &str,
+        key: &str,
+    ) -> io::Result<PathBuf> {
+        use sha2::{Digest, Sha256};
+        Ok(self
+            .worker_run_path(ws, map_id)?
+            .with_extension("effects")
+            .join(format!("{:x}", Sha256::digest(key))))
+    }
+
     /// 在回传执行许可前原子占位。崩溃后写入结果未知也不能自动重放。
     pub fn claim_worker_effect(&self, ws: &str, map_id: &str, key: &str) -> io::Result<bool> {
-        use sha2::{Digest, Sha256};
-        let dir = self.worker_run_path(ws, map_id)?.with_extension("effects");
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{:x}", Sha256::digest(key)));
+        let path = self.worker_effect_path(ws, map_id, key)?;
+        fs::create_dir_all(path.parent().unwrap())?;
         match OpenOptions::new().create_new(true).write(true).open(path) {
             Ok(file) => {
                 file.sync_all()?;
@@ -171,7 +182,7 @@ impl WorkspaceSessionStore {
                 continue;
             }
             if !reconcile_orphaned_running_nodes(map, ts).is_empty() {
-                self.save_map(desktop_workspace_id, map)?;
+                self.write_map_locked(desktop_workspace_id, map)?;
             }
         }
         let mut runs = self.list_worker_runs(desktop_workspace_id)?;

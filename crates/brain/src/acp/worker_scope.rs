@@ -18,7 +18,6 @@ pub struct WorkerScope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum External {
     Query,
-    Push,
     Once(String),
 }
 
@@ -364,7 +363,14 @@ impl WorkerScope {
             | ["git", "push", "-u" | "--set-upstream", "origin", b]
                 if self.pr && *b == branch =>
             {
-                Some(External::Push)
+                // 同一分支新提交仍可推送，崩溃后不自动重复同一对象的推送。
+                let output = std::process::Command::new("/usr/bin/git")
+                    .current_dir(cwd)
+                    .args(["rev-parse", "--verify", &format!("refs/heads/{branch}")])
+                    .output()
+                    .ok()?;
+                let commit = std::str::from_utf8(&output.stdout).ok()?.trim();
+                Some(External::Once(format!("push:{branch}:{commit}")))
             }
             ["git", "push", "--force-with-lease", "origin", b] if self.force && *b == branch => {
                 Some(External::Once(format!("force:{branch}")))
@@ -376,7 +382,7 @@ impl WorkerScope {
             ["gh", "pr", "edit", b, options @ ..]
                 if self.pr && *b == branch && self.pr_flags(options, false) =>
             {
-                Some(External::Push)
+                Some(External::Once(format!("edit:{branch}:{options:?}")))
             }
             ["gh", "release", "view", version] if self.release.as_deref() == Some(*version) => {
                 Some(External::Query)

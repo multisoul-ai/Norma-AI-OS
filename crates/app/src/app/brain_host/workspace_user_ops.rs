@@ -11,6 +11,7 @@ pub(crate) enum UserMapNodeAction {
     Complete(Option<String>),
     Exclude(Option<String>),
     Restore,
+    Rework,
 }
 
 impl MultisoulApp {
@@ -41,6 +42,7 @@ impl MultisoulApp {
             });
         let (bg_ws, bg_map, bg_node) = (ws_id.clone(), map_id, node_id);
         let is_complete = matches!(action, UserMapNodeAction::Complete(_));
+        let is_rework = matches!(action, UserMapNodeAction::Rework);
         let is_exclude = matches!(action, UserMapNodeAction::Exclude(_));
         let work = cx.background_executor().spawn(async move {
             let res = match action {
@@ -53,6 +55,7 @@ impl MultisoulApp {
                 UserMapNodeAction::Exclude(reason) => {
                     store.user_exclude_map_node(&bg_ws, &bg_map, &bg_node, reason)
                 }
+                UserMapNodeAction::Rework => store.user_rework_map_node(&bg_ws, &bg_map, &bg_node),
                 UserMapNodeAction::Restore => {
                     store.user_restore_map_node(&bg_ws, &bg_map, &bg_node)
                 }
@@ -94,7 +97,7 @@ impl MultisoulApp {
                                 run.status = norma::protocol::MapWorkerStatus::Completed;
                             }
                         }
-                        let should_continue = is_complete
+                        let should_continue = (is_complete || is_rework)
                             && !app.worker_paused_by_user(&map.id)
                             && map.execution_approved
                             && brain::knowledge_map::has_actionable_ai_work(&map);
@@ -240,6 +243,14 @@ impl MultisoulApp {
         let Some(snapshot) = self.staff.ws.maps.get(&map_id) else {
             return;
         };
+        if snapshot.wish_id != wish_id {
+            return;
+        }
+        if snapshot.host_schedule.is_some() && !matches!(agent.as_str(), "claude" | "codex") {
+            self.staff.error = Some(ui::i18n::message("staff.map_worker.unsupported_host", &[]));
+            cx.notify();
+            return;
+        }
         let grant = norma::protocol::MapWorkerGrant {
             repository: None,
             confirmed_goal: snapshot.destination_summary.clone(),

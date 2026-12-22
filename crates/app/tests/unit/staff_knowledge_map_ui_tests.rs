@@ -30,6 +30,7 @@ fn sample_map() -> KnowledgeMap {
         updated_by: DecisionActor::Staff,
     };
     KnowledgeMap {
+        host_schedule: None,
         id: "m-1".into(),
         wish_id: "w-1".into(),
         area_id: None,
@@ -141,6 +142,11 @@ fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptanc
     );
 
     map.nodes[1].actor = NodeActor::Hitl;
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "另有可执行 AI 节点时延后人工决策"
+    );
+    map.nodes[2].status = NodeStatus::Done;
     let gate = actionable_human_checkpoint(&map).expect("Hitl 就绪节点必须触发人工决策卡");
     assert_eq!(gate.0.id, "n2", "应命中就绪的 Hitl 节点 n2");
     assert!(!gate.1, "普通 Hitl 决策节点不应误标为终点验收");
@@ -153,7 +159,11 @@ fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptanc
 
     map.nodes[1].pending_question_id = None;
     map.nodes[1].status = NodeStatus::Done;
-    map.nodes[2].status = NodeStatus::Done;
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "终点尚未就绪时不能验收"
+    );
+    map.nodes[3].status = NodeStatus::Ready;
     let accept = actionable_human_checkpoint(&map).expect("全部前置完成后必须触发终点验收卡");
     assert_eq!(accept.0.id, "dest", "应命中终点验收节点 dest");
     assert!(accept.1, "终点节点必须标记为最终验收");

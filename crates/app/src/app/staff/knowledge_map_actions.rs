@@ -75,11 +75,13 @@ impl MultisoulApp {
                     })),
             );
         } else if matches!(node.status, NodeStatus::Ready | NodeStatus::Failed)
+            && map.host_schedule.is_none()
             && node.actor == NodeActor::Ai
             && node.category != MapNodeCategory::Destination
         {
             row = row.child(self.render_ai_dispatch_button(map, node, cx));
-        } else if node.status == NodeStatus::Running
+        } else if map.host_schedule.is_none()
+            && node.status == NodeStatus::Running
             && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
         {
             let (m_id, n_id) = (map_id.clone(), node_id.clone());
@@ -100,7 +102,8 @@ impl MultisoulApp {
                         );
                     })),
             );
-        } else if matches!(node.actor, NodeActor::Me | NodeActor::Hitl)
+        } else if map.host_schedule.is_none()
+            && matches!(node.actor, NodeActor::Me | NodeActor::Hitl)
             && !matches!(node.status, NodeStatus::Done | NodeStatus::Excluded)
         {
             let (m_id, n_id) = (map_id.clone(), node_id.clone());
@@ -128,6 +131,39 @@ impl MultisoulApp {
             );
         }
 
+        if node.status == NodeStatus::Done
+            && map
+                .host_schedule
+                .as_ref()
+                .is_some_and(|s| s.control == norma::protocol::HostControl::AwaitingAcceptance)
+        {
+            return row.child(
+                Button::new("staff-node-rework")
+                    .custom(self.staff_neutral_style(cx))
+                    .xsmall()
+                    .h(px(28.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .label(t("staff.map_worker.rework"))
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        app.user_mutate_map_node(
+                            map_id.clone(),
+                            node_id.clone(),
+                            UserMapNodeAction::Rework,
+                            cx,
+                        );
+                    })),
+            );
+        }
+        if brain::knowledge_map::hosted::editable(
+            map,
+            &node_id,
+            node.status == NodeStatus::Excluded,
+        )
+        .is_err()
+        {
+            return row;
+        }
         if node.status == NodeStatus::Excluded {
             let (m_id, n_id) = (map_id, node_id);
             row = row.child(

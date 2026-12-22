@@ -95,3 +95,24 @@ impl Rpc for SessionLink {
         }
     }
 }
+
+impl SessionLink {
+    pub(super) fn abort(&mut self, session_id: &str, keep_alive_on_cancel: bool) {
+        match self {
+            SessionLink::Shared(port) => port.cancel(),
+            SessionLink::Owned(conn) if keep_alive_on_cancel => {
+                let _ = conn.notify(
+                    "session/cancel",
+                    serde_json::json!({"sessionId": session_id}),
+                );
+            }
+            SessionLink::Owned(conn) => {
+                let _ = conn.notify(
+                    "session/cancel",
+                    serde_json::json!({"sessionId": session_id}),
+                );
+                conn.kill();
+            }
+        }
+    }
+}

@@ -29,6 +29,12 @@ impl MultisoulApp {
                 let ok = app
                     .update(cx, |app, cx| {
                         if !app.worker_event_current(&ws_id, &map_id, &run_id) {
+                            // 暂停后仍要接收落盘的中断快照，不能让旧运行的许可和活动复活。
+                            if matches!(&event, MapWorkerUiEvent::Snapshot {map,..} if
+                                map.host_schedule.as_ref().is_some_and(|s|s.control==norma::protocol::HostControl::Paused))
+                                && super::map_worker_runtime::active_run_id(&ws_id,&map_id).as_ref()==Some(&run_id) {
+                                app.handle_map_worker_ui_event(event,cx);
+                            }
                             return;
                         }
                         app.handle_map_worker_ui_event(event, cx);
@@ -49,6 +55,19 @@ impl MultisoulApp {
 
     fn handle_map_worker_ui_event(&mut self, event: MapWorkerUiEvent, cx: &mut Context<Self>) {
         match event {
+            MapWorkerUiEvent::Snapshot { ws_id, map } => {
+                if self.desktop_workspace.active_id.as_ref() == Some(&ws_id)
+                    && self
+                        .staff
+                        .ws
+                        .maps
+                        .get(&map.id)
+                        .is_none_or(|m| m.revision <= map.revision)
+                {
+                    self.staff.ws.maps.insert(map.id.clone(), *map);
+                    cx.notify();
+                }
+            }
             MapWorkerUiEvent::RunUpdated { ws_id, run } => {
                 if self.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
                     self.staff
@@ -183,6 +202,8 @@ impl MultisoulApp {
         let run_id = run.run_id.clone();
         let outcome = if error.is_some() {
             WorkerOutcome::Failed
+        } else if run.status == MapWorkerStatus::PausedHitl && !leftover_running_nodes.is_empty() {
+            WorkerOutcome::Interrupted
         } else {
             WorkerOutcome::Succeeded
         };

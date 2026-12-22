@@ -309,6 +309,18 @@ fn map_worker_reuses_session_after_end_turn_and_stops_on_denial() {
     let (mut map, _) = create_map("map", "wish", payload, &catalog, 1, None).expect("建图");
     map.execution_approved = true;
     let store = Arc::new(WorkspaceSessionStore::new(root.join("state")));
+    map.wish_id = store
+        .staff_create_wish_versioned(
+            "ws",
+            norma::protocol::WishOwner::Agent,
+            "测试".into(),
+            None,
+            None,
+            None,
+        )
+        .expect("创建关联愿望")
+        .0
+        .id;
     store.save_map("ws", &map).expect("写入就绪图");
     let adapter = r#"
 import json, sys
