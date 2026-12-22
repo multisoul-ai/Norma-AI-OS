@@ -98,10 +98,80 @@ fn dispatch_distinguishes_inspection_local_changes_and_requested_pr() {
         "git remote set-url origin https://example.org",
         "npm publish",
         "cargo publish",
+        "cargo +stable publish",
+        "cargo --quiet publish",
+        "cargo --color never publish",
+        "npm --silent publish",
+        "cargo --config profile.test.opt-level=0 publish",
+        r#"cargo test --config 'build.rustc-wrapper="./run"'"#,
         "rm -rf data",
         "unknown --deploy",
     ] {
         assert!(!allows(&pr, cmd), "不得扩大 PR 授权：{cmd}");
+    }
+}
+
+/// 在临时仓库里只回放请求，不运行命令。项目自带工具无需登记，切换到只读、改写输出
+/// 目标或混入额外操作后，同一个工具不得继续获得自动授权。
+#[test]
+fn project_tools_follow_scope_independently_of_their_name() {
+    let dir = repo();
+    let fix = policy(dir.path(), "修复并测试");
+    let read = policy(dir.path(), "只读排查");
+    std::fs::create_dir(dir.path().join("tools")).expect("项目工具目录");
+    std::os::unix::fs::symlink("..", dir.path().join("escape")).expect("项目外链接");
+    std::os::unix::fs::symlink("../escape", dir.path().join("tools/escape")).expect("工具链接");
+    for tool in ["project-checker", "./tools/new-name"] {
+        for args in [
+            "verify src --output=target/report.txt",
+            "--output release",
+            ">target/log 2>&1; result=$?; tail -40 target/log; exit $result",
+        ] {
+            let cmd = format!("{tool} {args}");
+            assert!(allows(&fix, &cmd), "项目内工具无需登记：{cmd}");
+            assert!(!allows(&read, &cmd), "只读任务不能执行任意工具：{cmd}");
+        }
+        for args in [
+            "../outside=log",
+            "--report=../outside=log",
+            "--output=.git/config",
+            "escape",
+            ">../log",
+            "&& git push origin main",
+            "; gh pr merge",
+            "$(cat /etc/passwd)",
+            "https://example.org",
+            "; rm data",
+        ] {
+            let cmd = format!("{tool} {args}");
+            assert!(!allows(&fix, &cmd), "工具名不应改变任务边界：{cmd}");
+        }
+    }
+    for cmd in [
+        "date; df -h .; du -sh target",
+        "kubectl apply -f manifest.yaml",
+        "pnpm test && just verify",
+        "cargo test release",
+        "rc=0; project-checker || rc=$?; exit $rc",
+    ] {
+        assert!(allows(&fix, cmd), "常规工程操作默认自主执行：{cmd}");
+    }
+    for cmd in [
+        "./tools/escape test",
+        "p=..; ./tools/project-checker $p",
+        "kubectl apply -f ../outside.yaml",
+        "export",
+        "export PATH=$HOME/.untrusted/bin:$PATH; cargo test",
+        "export PATH=/tmp/bin:$PATH; cargo test",
+        "export PATH=$HOME//usr/bin:$PATH; cargo test",
+        "export PATH=$HOME/.cargo/bin:$PATH; ./tools/project-checker; sudo reboot",
+        "result=$?; eval 'git push origin main'",
+        "result=$?; $result push origin main",
+    ] {
+        assert!(
+            !allows(&fix, cmd),
+            "越界或无法静态确认的动作仍需审批：{cmd}"
+        );
     }
 }
 

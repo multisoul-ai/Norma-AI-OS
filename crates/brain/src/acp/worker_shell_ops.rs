@@ -1,8 +1,8 @@
 //! `worker_shell` 的文件/删除/数据库/脚本/网络/构建与未知命令校验器。
 
 use super::{
-    contains_outside_os_path, eval_statement, is_sensitive_or_outside_value, shell_path_allowed,
-    Heredoc, ShellCommand, StaffSandboxPolicy, Word,
+    contains_outside_os_path, eval_statement, shell_path_allowed, Heredoc, ShellCommand,
+    StaffSandboxPolicy, Word,
 };
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -189,7 +189,7 @@ pub(super) fn check_script_cmd(
         if !shell_path_allowed(&script.text, workdir, sandbox, false, local_vars) {
             return Err(format!("脚本路径超出白名单：{}", script.text));
         }
-        return check_dev_cmd(&args[i + 1..], workdir, sandbox, local_vars);
+        return check_project_args(&args[i + 1..], workdir, sandbox, local_vars);
     }
     for doc in heredocs {
         check_inline_code(&doc.body, workdir, sandbox)?;
@@ -228,73 +228,72 @@ fn check_inline_code(
     Ok(())
 }
 
-pub(super) fn check_dev_cmd(
+/// Cargo 内联配置既可能是普通编译选项，也可以替换编译器及执行器。
+pub(super) fn check_cargo(
     args: &[Word],
     workdir: &Path,
     sandbox: &StaffSandboxPolicy,
     local_vars: &HashSet<String>,
 ) -> Result<(), String> {
-    let mut expect_path = false;
-    for w in args {
-        if matches!(
-            w.text.as_str(),
-            "publish"
-                | "unpublish"
-                | "release"
-                | "deploy"
-                | "push"
-                | "yank"
-                | "login"
-                | "logout"
-                | "upload"
-                | "--global"
-                | "-g"
-        ) {
-            return Err("此命令涉及外部变更".into());
-        }
-        let s = w.text.as_str();
-        if expect_path {
-            expect_path = false;
-            if !shell_path_allowed(s, workdir, sandbox, false, local_vars) {
-                return Err(format!("命令路径参数超出项目白名单：{s}"));
-            }
-            continue;
-        }
-        if matches!(
-            s,
-            "--manifest-path"
-                | "--target-dir"
-                | "--file"
-                | "--output"
-                | "-o"
-                | "-f"
-                | "--config"
-                | "-C"
-                | "--cwd"
-                | "--dir"
-                | "--root"
-        ) {
-            expect_path = true;
-            continue;
-        }
-        if let Some((flag, val)) = s.split_once('=') {
-            if matches!(
-                flag,
-                "--manifest-path"
-                    | "--target-dir"
-                    | "--file"
-                    | "--output"
-                    | "--config"
-                    | "--cwd"
-                    | "--dir"
-                    | "--root"
-            ) && !shell_path_allowed(val, workdir, sandbox, false, local_vars)
-            {
-                return Err(format!("命令路径参数超出项目白名单：{val}"));
+    let mut config = false;
+    for word in args {
+        let s = word.text.as_str();
+        let option = if config {
+            Some(s)
+        } else {
+            s.strip_prefix("--config=")
+        };
+        config = s == "--config";
+        if let Some(option) = option {
+            if option.contains('=') && !option.starts_with("profile.") {
+                return Err("Cargo 配置覆盖需确认".into());
             }
         }
-        if is_sensitive_or_outside_value(s, workdir, sandbox) {
-            return Err(format!("命令引用敏感或项目目录外路径：{s}"));
+    }
+    check_project_args(args, workdir, sandbox, local_vars)
+}
+
+pub(super) fn check_project_args(
+    args: &[Word],
+    workdir: &Path,
+    sandbox: &StaffSandboxPolicy,
+    local_vars: &HashSet<String>,
+) -> Result<(), String> {
+    for (i, w) in args.iter().enumerate() {
+        let arg = w.text.as_str();
+        let (key, value) = arg
+            .split_once('=')
+            .filter(|(key, _)| key.starts_with('-') && !key.contains('/'))
+            .unwrap_or((arg, arg));
+        // 全局选项可以出现在发布动作之前。release 还常用作构建目录和测试名。
+        if (i == 0 && key == "release")
+            || matches!(
+                key,
+                "publish"
+                    | "unpublish"
+                    | "deploy"
+                    | "push"
+                    | "yank"
+                    | "login"
+                    | "logout"
+                    | "upload"
+                    | "--global"
+                    | "-g"
+                    | "--deploy"
+                    | "--exec"
+                    | "--eval"
+                    | "--command"
+            )
+            || arg.contains("://")
+        {
+            return Err("此命令涉及外部变更或额外执行".into());
+        }
+        // 未知工具的路径一律按可写校验，含位置参数、选项值和符号链接。
+        if !value.is_empty()
+            && (value.contains(['`', '\n'])
+                || !shell_path_allowed(value, workdir, sandbox, true, local_vars))
+        {
+            return Err(format!("命令参数超出项目范围或受保护：{value}"));
         }
     }
     Ok(())

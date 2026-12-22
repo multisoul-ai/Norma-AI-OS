@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const MAX_SHELL_DEPTH: usize = 4;
-const DANGEROUS_PROGRAMS: [&str; 14] = [
+const DANGEROUS_PROGRAMS: &[&str] = &[
     "sudo",
     "su",
     "doas",
@@ -34,6 +34,13 @@ const DANGEROUS_PROGRAMS: [&str; 14] = [
     "halt",
     "chown",
     "killall",
+    "kill",
+    "pkill",
+    "osascript",
+    "security",
+    "defaults",
+    "open",
+    "crontab",
 ];
 
 pub(super) fn evaluate_shell_script(
@@ -94,24 +101,9 @@ pub(super) fn eval_statement(
         return Err("命令嵌套层级过深".into());
     }
     for (name, val) in &stmt.env_assignments {
-        if !matches!(
-            name.as_str(),
-            "__HERESTRING__"
-                | "RUST_LOG"
-                | "RUST_BACKTRACE"
-                | "CI"
-                | "NO_COLOR"
-                | "LANG"
-                | "LC_ALL"
-        ) {
-            return Err("无法核实环境覆盖".into());
-        }
         check_subs(&val.substitutions, workdir, sandbox, local_vars, depth)?;
         if name != "__HERESTRING__" {
-            if is_sensitive_or_outside_value(&val.text, workdir, sandbox) {
-                return Err(format!("环境变量赋值涉及敏感或项目外路径：{name}"));
-            }
-            local_vars.insert(name.clone());
+            check_assignment(name, &val.text, local_vars)?;
         }
     }
     for var in &stmt.for_vars {
@@ -154,7 +146,13 @@ pub(super) fn eval_statement(
     };
     let prog = prog_word.text.as_str();
     let base = basename(prog);
-    if matches!(base, "env" | "xargs") {
+    if prog.is_empty() || prog.contains(['$', '`', '*', '?', '[', '{', '~', '\n']) {
+        return Err("无法核实可执行文件".into());
+    }
+    if matches!(
+        base,
+        "env" | "xargs" | "eval" | "source" | "." | "builtin" | "alias" | "trap"
+    ) {
         return Err("需逐条校验命令".into());
     }
     if stmt.piped_from && is_shell_bin(base) {
@@ -163,16 +161,38 @@ pub(super) fn eval_statement(
     if Path::new(prog) == sandbox.norma_bin && rest.first().is_some_and(|w| w.text == "brain") {
         return check_norma_cli(rest, workdir, sandbox, local_vars);
     }
-    if prog.contains('/')
-        && (!SAFE_SYS_PREFIXES
-            .iter()
-            .any(|p| prog.strip_prefix(p).is_some_and(|name| !name.contains('/')))
-            || prog.contains(".."))
-    {
-        return Err(format!("无法核实可执行文件：{prog}"));
-    }
     if DANGEROUS_PROGRAMS.contains(&base) {
         return Err(format!("命中高危提权或系统命令：{base}"));
+    }
+    // 已精确授权的外部动作由 WorkerScope::external 提前返回，不能从通用分支再次获批。
+    if matches!(
+        base,
+        "gh" | "lark-cli"
+            | "rm"
+            | "unlink"
+            | "rmdir"
+            | "sqlite3"
+            | "ssh"
+            | "scp"
+            | "sftp"
+            | "rsync"
+            | "curl"
+            | "wget"
+            | "nc"
+    ) || (base == "export" && rest.is_empty())
+    {
+        return Err("外部、敏感或破坏性操作需单独授权".into());
+    }
+    if prog.contains('/')
+        && !SAFE_SYS_PREFIXES
+            .iter()
+            .any(|p| prog.strip_prefix(p).is_some_and(|name| !name.contains('/')))
+    {
+        if !sandbox.allow_write || !shell_path_allowed(prog, workdir, sandbox, true, local_vars) {
+            return Err(format!("无法核实可执行文件：{prog}"));
+        }
+        // 项目自带程序即便与内置命令同名，参数也要按通用路径规则检查。
+        return ops::check_project_args(rest, workdir, sandbox, local_vars);
     }
     if is_shell_bin(base) {
         return check_shell_invoc(rest, &stmt.heredocs, workdir, sandbox, local_vars, depth);
@@ -189,92 +209,81 @@ pub(super) fn eval_statement(
         *workdir = join_resolved(workdir, &target.text);
         return Ok(());
     }
-    dispatch_command(
-        base,
-        rest,
-        &stmt.heredocs,
-        workdir,
-        sandbox,
-        local_vars,
-        depth,
-    )
-}
-
-fn dispatch_command(
-    base: &str,
-    rest: &[Word],
-    heredocs: &[Heredoc],
-    workdir: &mut PathBuf,
-    sandbox: &StaffSandboxPolicy,
-    local_vars: &mut HashSet<String>,
-    depth: usize,
-) -> Result<(), String> {
-    if !sandbox.allow_write
-        && !matches!(
-            base,
-            "echo"
-                | "printf"
-                | "true"
-                | "false"
-                | ":"
-                | "pwd"
-                | "tr"
-                | "rg"
-                | "grep"
-                | "egrep"
-                | "fgrep"
-                | "git"
-                | "cat"
-                | "head"
-                | "tail"
-                | "wc"
-                | "nl"
-                | "ls"
-                | "stat"
-                | "file"
-                | "diff"
-                | "cmp"
-                | "readlink"
-                | "realpath"
-                | "basename"
-                | "dirname"
-                | "du"
-                | "strings"
-                | "cut"
-        )
-    {
-        return Err("只读任务不允许执行写入操作".into());
-    }
+    // 仅在需要区分参数语义时分派。普通项目工具统一检查实际操作数。
     match base {
         "echo" | "printf" | "true" | "false" | ":" | "pwd" | "tr" => Ok(()),
         "rg" | "grep" | "egrep" | "fgrep" | "ag" | "ack" => {
             cmds::check_search_args(rest, workdir, sandbox, local_vars)
         }
+        "git" => cmds::check_git(rest, workdir, sandbox, local_vars),
+        "cat" | "head" | "tail" | "wc" | "nl" | "ls" | "stat" | "file" | "diff" | "cmp"
+        | "readlink" | "realpath" | "basename" | "dirname" | "du" | "strings" | "cut" => {
+            ops::check_read_cmd(base, rest, workdir, sandbox, local_vars)
+        }
+        _ if !sandbox.allow_write => Err("无法确认操作为只读".into()),
+        "export" if !rest.is_empty() => {
+            for arg in rest {
+                let (key, value) = arg.text.split_once('=').ok_or("无法核实环境覆盖")?;
+                check_assignment(key, value, local_vars)?;
+            }
+            Ok(())
+        }
+        "exit" => match rest {
+            [] => Ok(()),
+            [w] if w.text.parse::<u8>().is_ok()
+                || w.text == "$?"
+                || w.text
+                    .strip_prefix('$')
+                    .is_some_and(|name| local_vars.contains(name)) =>
+            {
+                Ok(())
+            }
+            _ => Err("无法核实退出码".into()),
+        },
+        "cargo" => ops::check_cargo(rest, workdir, sandbox, local_vars),
         "sed" => cmds::check_sed(rest, workdir, sandbox, local_vars),
         "awk" | "gawk" | "mawk" => cmds::check_awk(rest, workdir, sandbox, local_vars),
         "jq" => cmds::check_jq(rest, workdir, sandbox, local_vars),
-
-        "git" => cmds::check_git(rest, workdir, sandbox, local_vars),
         "find" => ops::check_find(rest, workdir, sandbox, local_vars, depth),
         "cp" | "mv" | "mkdir" | "touch" | "ln" | "chmod" | "tee" | "install" => {
             ops::check_write_cmd(base, rest, workdir, sandbox, local_vars)
         }
-        "cat" | "head" | "tail" | "wc" | "nl" | "ls" | "tree" | "stat" | "file" | "diff"
-        | "cmp" | "readlink" | "realpath" | "basename" | "dirname" | "du" | "strings"
-        | "hexdump" | "xxd" | "od" | "bat" | "less" | "more" | "sort" | "uniq" | "cut"
-        | "paste" | "column" | "rev" | "fold" | "fmt" => {
+        "tree" | "sort" | "fold" | "fmt" => {
             ops::check_read_cmd(base, rest, workdir, sandbox, local_vars)
         }
         "python" | "python3" | "node" | "deno" | "bun" | "ruby" | "perl" => {
-            ops::check_script_cmd(rest, heredocs, workdir, sandbox, local_vars)
+            ops::check_script_cmd(rest, &stmt.heredocs, workdir, sandbox, local_vars)
         }
-
-        "cargo" | "rustc" | "rustfmt" | "npm" | "pnpm" | "yarn" | "npx" | "bunx" | "pytest"
-        | "swift" | "swiftc" | "go" | "make" | "cmake" | "ninja" | "tsc" | "eslint"
-        | "prettier" | "vitest" | "jest" | "uv" | "pip" | "pip3" | "tar" | "zip" | "unzip"
-        | "gzip" | "gunzip" => ops::check_dev_cmd(rest, workdir, sandbox, local_vars),
-        _ => Err(format!("操作超出派发范围：{base}")),
+        _ if !stmt.heredocs.is_empty() => Err("无法核实内联脚本影响".into()),
+        _ => ops::check_project_args(rest, workdir, sandbox, local_vars),
     }
+}
+
+fn check_assignment(
+    name: &str,
+    value: &str,
+    local_vars: &mut HashSet<String>,
+) -> Result<(), String> {
+    if name == "PATH" && paths::extends_tool_path(value) {
+        return Ok(());
+    }
+    if (value == "$?" || value.parse::<u8>().is_ok())
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        local_vars.insert(name.to_owned());
+        return Ok(());
+    }
+    if matches!(
+        name,
+        "RUST_LOG" | "RUST_BACKTRACE" | "CI" | "NO_COLOR" | "LANG" | "LC_ALL"
+    ) && value
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"_.,:+-=".contains(&b))
+    {
+        return Ok(());
+    }
+    Err("无法核实环境覆盖".into())
 }
 
 fn check_subs(
