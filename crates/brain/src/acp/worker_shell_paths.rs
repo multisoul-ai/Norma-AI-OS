@@ -42,6 +42,40 @@ pub(in crate::acp) fn expand_tilde(raw: &str) -> Option<String> {
     })
 }
 
+/// GUI 宿主的 PATH 可能缺少 Cargo。只认宿主已有的绝对目录或配置的 Cargo 安装目录，
+/// 不按家目录下的路径形状推断信任，也不允许用相对路径覆盖系统工具。
+pub(super) fn extends_tool_path(value: &str) -> bool {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return false;
+    };
+    let cargo = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".cargo"))
+        .join("bin");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut inherited = false;
+    for entry in value.split(':') {
+        if matches!(entry, "$PATH" | "${PATH}") {
+            inherited = true;
+            continue;
+        }
+        let dir = entry
+            .strip_prefix("$HOME/")
+            .or_else(|| entry.strip_prefix("${HOME}/"))
+            .map_or_else(
+                || PathBuf::from(entry),
+                |s| home.join(s.trim_start_matches('/')),
+            );
+        if !dir.is_absolute()
+            || !(std::env::split_paths(&path).any(|p| p == dir)
+                || (dir == cargo && dir.canonicalize().is_ok_and(|p| p == dir)))
+        {
+            return false;
+        }
+    }
+    inherited
+}
+
 pub(in crate::acp) fn shell_path_allowed(
     raw: &str,
     workdir: &Path,

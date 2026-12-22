@@ -213,6 +213,7 @@ xcrun metal --version
 ## 7. 给 Agent 的协作约定
 
 - 行动前先检索本地文件，不凭记忆回答。
+- **禁止用穷举实现意图识别。** 不得用命令名白名单、关键词表、同义句或正则猜测用户意图。结合上下文理解任务，按用户明确授权、结构化操作和实际作用对象校验权限。新工具无需逐个登记，模型判断不能扩大授权。回归测试要覆盖等价写法和相同工具的越界操作。
 - 涉及 GPUI API、元素、样式、actions、async、testing 或 troubleshooting 时，先加载对应 `gpui-*` skill；若 skill 与 `gpui =0.3.0` 或现有代码冲突，以本仓库验证结果为准。
 - 修改代码后按第 5 节跑对应验证；验证失败先定位根因。
 - 按 [`docs/quality/agent-execution-policy.md`](docs/quality/agent-execution-policy.md) 选择最小充分流程；没有明确理由，不启动重型 skill、并行审查或全仓验证。

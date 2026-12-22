@@ -34,11 +34,8 @@ impl Rpc for CaptureRpc {
     }
 }
 
-/// 场景：验证真实 `permission::answer` 路径下，项目内 `rg '/acode/v[0-9]' .` 与 Codex 多行检索直接放行且零次触发 `PermissionHost`；
-/// 而真实越界搜索与高危命令触发 `PermissionHost` 并带出完整 `summary` 与 `reason`，拒绝后原路回传 `reject_once`。
-/// 数据构造：临时项目目录 `repo_a` 与外部目录 `outside`，构造带记录器的 `PermissionHost` 与 `CaptureRpc`。
-/// 执行过程：依次对 4 条 `session/request_permission` 调用 `permission::answer`，并轮询 `PermissionHost` 完成回传。
-/// 预期结果：正断言 2 条合法命令直接回 `allow` 且未进 `PermissionHost`；负断言 2 条危险命令进 `PermissionHost`、摘要与原因非空、拒绝后回传 `deny`。
+/// 临时项目内重放两次搜索和 OpenUI 的真实测试命令，三次均应直接返回单次允许。
+/// 只有越界搜索和强推应进入审批，记录完整原因并将模拟拒绝原路传回。
 #[test]
 fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
     let base = tempfile::tempdir().expect("tempdir");
@@ -73,6 +70,7 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
     ]);
     let mut rpc = CaptureRpc::default();
     let outside_cmd = format!("rg '/acode/v[0-9]' {}", outside.display());
+    let test = r#"export PATH="$HOME/.cargo/bin:$PATH"; (cargo test --locked -p app --lib openui --config 'profile.test.package.app.opt-level=0') >target/tests.log 2>&1; status_code=$?; tail -40 target/tests.log; exit $status_code"#;
     let calls = [
         (
             1,
@@ -89,6 +87,10 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
         (
             4,
             json!({"name": "Bash", "kind": "execute", "rawInput": {"command": "git push --force origin dev"}}),
+        ),
+        (
+            5,
+            json!({"kind":"execute","rawInput":{"command":["/bin/zsh","-lc",test]}}),
         ),
     ];
     for (id, call) in calls {
@@ -119,6 +121,11 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
         (2, "allow", "Codex 嵌套多行检索必须自动放行"),
         (3, "deny", "外部目录搜索经用户拒绝后必须回传 deny"),
         (4, "deny", "高危 git push --force 经用户拒绝后必须回传 deny"),
+        (
+            5,
+            "allow",
+            "项目内构建、记录日志和传递退出码不应打断 Worker",
+        ),
     ] {
         let (_, res) = rpc
             .responses
