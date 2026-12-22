@@ -288,12 +288,18 @@ pub(super) fn check_project_args(
         {
             return Err("此命令涉及外部变更或额外执行".into());
         }
-        // 未知工具的路径一律按可写校验，含位置参数、选项值和符号链接。
-        if !value.is_empty()
-            && (value.contains(['`', '\n'])
-                || !shell_path_allowed(value, workdir, sandbox, true, local_vars))
-        {
-            return Err(format!("命令参数超出项目范围或受保护：{value}"));
+        // 未知工具可能把 -fpath 当作文件名或带值短选项，两种路径都要校验。
+        let attached = arg
+            .strip_prefix('-')
+            .and_then(|s| s.strip_prefix(|c: char| c.is_ascii_alphabetic()))
+            .filter(|s| !s.starts_with('='));
+        for path in std::iter::once(value).chain(attached) {
+            if !path.is_empty()
+                && (path.contains(['`', '\n'])
+                    || !shell_path_allowed(path, workdir, sandbox, true, local_vars))
+            {
+                return Err(format!("命令参数超出项目范围或受保护：{path}"));
+            }
         }
     }
     Ok(())

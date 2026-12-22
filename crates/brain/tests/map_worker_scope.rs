@@ -124,6 +124,7 @@ fn project_tools_follow_scope_independently_of_their_name() {
     for tool in ["project-checker", "./tools/new-name"] {
         for args in [
             "verify src --output=target/report.txt",
+            "verify src -otarget/report.txt",
             "--output release",
             ">target/log 2>&1; result=$?; tail -40 target/log; exit $result",
         ] {
@@ -134,6 +135,10 @@ fn project_tools_follow_scope_independently_of_their_name() {
         for args in [
             "../outside=log",
             "--report=../outside=log",
+            "-o../outside=log",
+            "-o/tmp/outside",
+            "-o.git/config",
+            "-oescape/report",
             "--output=.git/config",
             "escape",
             ">../log",
@@ -150,6 +155,7 @@ fn project_tools_follow_scope_independently_of_their_name() {
     for cmd in [
         "date; df -h .; du -sh target",
         "kubectl apply -f manifest.yaml",
+        "kubectl apply -fmanifest.yaml",
         "pnpm test && just verify",
         "cargo test release",
         "rc=0; project-checker || rc=$?; exit $rc",
@@ -160,6 +166,7 @@ fn project_tools_follow_scope_independently_of_their_name() {
         "./tools/escape test",
         "p=..; ./tools/project-checker $p",
         "kubectl apply -f ../outside.yaml",
+        "kubectl apply -f../outside.yaml",
         "export",
         "export PATH=$HOME/.untrusted/bin:$PATH; cargo test",
         "export PATH=/tmp/bin:$PATH; cargo test",
