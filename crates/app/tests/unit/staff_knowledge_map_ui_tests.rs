@@ -242,11 +242,30 @@ fn map_worker_radar_preserves_status_after_permission_denial() {
                 "{status:?} 的在跑数量错误"
             );
             assert_eq!(
+                activity.needs_input(),
+                matches!(
+                    status,
+                    MapWorkerStatus::WaitingPermission | MapWorkerStatus::WaitingQuestion
+                ),
+                "{status:?} 的待处理数量错误"
+            );
+            assert_eq!(
                 activity.appearance(&app.staff_theme()).0,
                 label,
                 "{status:?} 必须与推进图的状态一致"
             );
         }
+        app.staff.ws.map_worker_runs.clear();
+        app.staff.ws.maps.get_mut("m-1").unwrap().nodes[1].status = NodeStatus::WaitingHitl;
+        let cards = app.collect_workspace_active_workers(cx);
+        assert_eq!(
+            cards
+                .iter()
+                .filter(|card| card.activity.needs_input())
+                .count(),
+            1,
+            "仅有待回答的节点时也应提示用户"
+        );
     });
 }
 

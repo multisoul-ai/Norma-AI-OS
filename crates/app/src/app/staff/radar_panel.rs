@@ -20,7 +20,9 @@ impl MultisoulApp {
         let workers = self.collect_workspace_active_workers(cx);
         let running_workers = workers.iter().filter(|w| w.activity.is_running()).count();
         let (done, total) = self.staff.ws.radar_progress();
-        let pending_dec = self.staff.ws.pending_decision_count();
+        // 待答与审批不会写入待决提案，按已去重的 Worker 卡片补计。
+        let needs_input = self.staff.ws.pending_decision_count()
+            + workers.iter().filter(|w| w.activity.needs_input()).count();
         let reviews = workers
             .iter()
             .filter(|w| {
@@ -68,7 +70,7 @@ impl MultisoulApp {
                             .child(tf(
                                 "staff.radar.hero_breakdown",
                                 &[
-                                    ("needs", pending_dec.to_string()),
+                                    ("needs", needs_input.to_string()),
                                     ("running", running_workers.to_string()),
                                     ("review", reviews.to_string()),
                                 ],

@@ -77,7 +77,7 @@ public enum StaffWishLifecycle {
         if radar {
             try await session.step("从目标返回总览，展开决策并定位推进图") {
                 try await session.visualClick("点击右栏左上角的总览按钮")
-                try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
+                try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，需你 1、运行中 0、待验收 0。两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
                 try await session.visualClick("点击活跃 Workers 区的 Daisy")
                 try await check("02b-worker", "左侧核心同步压测目标高亮，右侧定位到运行并发压测节点，并出现待你拍板提示。")
                 try await session.visualClick("点击右栏左上角的总览按钮")

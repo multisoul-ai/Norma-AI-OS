@@ -32,6 +32,14 @@ impl RadarActivity {
         matches!(self, Self::Running | Self::Map(MapWorkerStatus::Running))
     }
 
+    pub fn needs_input(self) -> bool {
+        matches!(
+            self,
+            Self::WaitingHitl
+                | Self::Map(MapWorkerStatus::WaitingPermission | MapWorkerStatus::WaitingQuestion)
+        )
+    }
+
     pub fn appearance(self, theme: &ui::Theme) -> (&'static str, u32, Mood) {
         match self {
             Self::Map(status) => {
