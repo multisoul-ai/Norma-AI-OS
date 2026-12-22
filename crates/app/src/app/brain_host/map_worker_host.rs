@@ -9,6 +9,7 @@ use brain::session_store::now_ms;
 use norma::protocol::{MapWorkerAction, MapWorkerConfig, MapWorkerStatus, QuestionAnswer};
 use serde_json::json;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct MapWorkerStartArgs {
@@ -245,6 +246,7 @@ impl MultisoulApp {
             store,
             tokens,
             ui_tx,
+            autonomy: Arc::new(map_worker_runtime::WorkerAutonomy::default()),
         });
         self.staff.ws.user_paused_workers.remove(&map_id);
         self.staff

@@ -29,6 +29,7 @@ mod knowledge_map_paint;
 mod knowledge_map_sections;
 mod knowledge_map_view;
 mod legacy_archive;
+mod map_worker_autonomy;
 mod map_worker_bar;
 mod map_worker_cards;
 mod map_worker_copy;

@@ -370,6 +370,7 @@ for line in sys.stdin:
         store,
         tokens: Tokens::new("isolated"),
         ui_tx,
+        autonomy: Default::default(),
     };
     let ctx = WorkerThreadCtx {
         spec,

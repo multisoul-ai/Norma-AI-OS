@@ -24,6 +24,8 @@
 
 `staff-worker-autonomy` / `staff-worker-autonomy-en` 用 `--visual` 验收三轮自主执行、搜索与技术提问不中断、只在终点验收。
 
+`staff-worker-full-autonomy` / `staff-worker-full-autonomy-en` 用 `--visual` 验收单张推进图 Worker 完全自主模式：默认关闭、风险确认弹窗、取消保留原请求、授权后仅 `allow_once` 放行挂起与新请求且仅记录工具名、人工问题不代答，以及一键撤权并暂停。
+
 `staff-trace-input --visual` 用三项目、两张长表格和 120 条执行记录验收展开执行流后逐字输入的完整性、最新记录与耗时。
 
 `staff-wish-history --visual` 用英文蓝宝石之夜与中文墨黑验收愿望清单标题历史入口、只读浮层、空态、长文折行、滚动与窄栏分层关闭，核对旧版备份原始字节。

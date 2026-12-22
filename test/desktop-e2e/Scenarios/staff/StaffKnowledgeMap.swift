@@ -10,10 +10,14 @@ public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
     public nonisolated static let englishName = "staff-knowledge-map-en"
 
-    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false, hosted: Bool = false, stopped: Bool = false) async throws {
+    enum Flow { case standard, autonomous, hosted, stopped, fullAutonomy }
+
+    static func run(_ session: Session, english: Bool = false, flow: Flow = .standard) async throws {
+        let hosted = flow == .hosted
+        let autonomy = flow != .standard
         let root = try StaffKnowledgeMapFixture.install(in: hosted ? session.dataRoot : nil)
         if autonomy { try Data().write(to: root.appendingPathComponent("autonomy-test")) }
-        if stopped { try Data().write(to: root.appendingPathComponent("stop-test")) }
+        if flow == .stopped { try Data().write(to: root.appendingPathComponent("stop-test")) }
         var project: URL?
         let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR", "NORMA_HOST_SCHEDULER_V1", "NORMA_HOST_CHECKS_V1","NORMA_HOST_FIXTURE_SHA256"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
@@ -29,6 +33,12 @@ public enum StaffKnowledgeMap {
                 try? FileManager.default.removeItem(at: path)
             }
         }
+        let isolatedHome = flow == .fullAutonomy ? root.appendingPathComponent("home") : nil
+        if let isolatedHome {
+            try FileManager.default.createDirectory(at: isolatedHome, withIntermediateDirectories: true)
+            try Data().write(to: root.appendingPathComponent("full-autonomy-test"))
+            unsetenv("NORMA_HOST_SCHEDULER_V1")
+        }
         if hosted {
             let adapter = try Data(contentsOf: root.appendingPathComponent("adapters/node_modules/.bin/claude-agent-acp"))
             let digest = SHA256.hash(data: adapter).map { String(format: "%02x", $0) }.joined()
@@ -41,17 +51,21 @@ public enum StaffKnowledgeMap {
         setenv("NORMA_BRAIN_DIR", root.path, 1)
         setenv("CLAUDE_CONFIG_DIR", root.appendingPathComponent("claude-config").path, 1)
         let language = english ? "en" : "zh-Hans"
-        try session.launch(language: language)
+        try session.launch(language: language, homeDirectory: isolatedHome)
         _ = try await session.capturePixels()
         let database = try session.databaseURL()
         guard let dataRoot = session.dataRoot else { throw E2EError.env("缺少隔离数据根目录") }
         session.stop()
         try Catalog.seedWorkspace(database: database, name: "Knowledge Map WS")
         try Catalog.suppressFeatureGuide(database: database)
-        try StaffAutoDispatch.copyEngineAuthorizations(into: database)
+        if let isolatedHome {
+            try CanvasPresentationFixture.authorize(database: database, homeDirectory: isolatedHome)
+        } else {
+            try StaffAutoDispatch.copyEngineAuthorizations(into: database)
+        }
         try VoiceConfigurationFixture.theme(database: database, id: english ? "sapphire-night" : "ink-black")
         project = try CanvasProjectFixture.install(dataRoot: dataRoot, workspaceName: "Knowledge Map WS")
-        try session.launch(language: language)
+        try session.launch(language: language, homeDirectory: isolatedHome)
         try await session.resize(width: 1360, height: 840)
 
         let wishesTitle = english ? "Wishes" : "愿望清单"
@@ -116,17 +130,21 @@ public enum StaffKnowledgeMap {
             return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
-        if stopped {
+        switch flow {
+        case .fullAutonomy:
+            try await StaffWorkerFullAutonomy.verify(session, root: root, approve: approveBtn, english: english)
+            return
+        case .stopped:
             try await StaffHostScheduler.verifyStop(session, root: root, approve: approveBtn)
             return
-        }
-        if hosted {
+        case .hosted:
             try await StaffHostScheduler.verify(session, root: root, approve: approveBtn)
             return
-        }
-        if autonomy {
+        case .autonomous:
             try await StaffWorkerAutonomy.verify(session, root: root, approve: approveBtn, english: english)
             return
+        case .standard:
+            break
         }
         try await session.step("一次授权后连续完成两步，同一 Worker 在人工关卡等待确认") {
             session.videoCaption("授权一次，观察同一 Worker 连续完成调研和原型")

@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+#[path = "worker_autonomy_tests.rs"]
+mod worker_autonomy_tests;
+
 #[derive(Default)]
 struct CaptureRpc {
     responses: Vec<(Value, Value)>,

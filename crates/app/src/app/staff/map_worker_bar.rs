@@ -385,6 +385,8 @@ impl MultisoulApp {
                     .child(
                         div()
                             .flex()
+                            .min_w_0()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(5.))
                             .child(
@@ -407,7 +409,10 @@ impl MultisoulApp {
                                     })),
                             )
                             .when(!locked,|row|row.child(engine_btn))
-                            .when(!locked && status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn)),
+                            .when(!locked && status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn))
+                            .children(run.as_ref().filter(|_| !locked && host.is_none()).and_then(|run| {
+                                self.render_map_worker_autonomy(&map.id, &run.run_id, cx)
+                            })),
                     ),
             );
 

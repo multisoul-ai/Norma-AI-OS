@@ -292,3 +292,101 @@ fn map_worker_approval_and_turn_labels_follow_ui_language() {
         "模型正文即便与系统诊断相同也不翻译"
     );
 }
+
+/// 本图 Worker 正等待审批时打开确认框。切图、更换运行、暂停和切换工作空间后，
+/// 同一份确认都必须失效，只有原图原运行仍活跃时才可操作。
+#[test]
+fn map_worker_autonomy_confirmation_tracks_active_run_and_workspace() {
+    use super::map_worker_autonomy::target_is_current;
+    use super::workspace_state::WorkspaceStaffState;
+    use norma::protocol::MapWorkerStatus;
+
+    let mut ws = WorkspaceStaffState::default();
+    let mut map = sample_map();
+    map.execution_approved = true;
+    ws.focused_map_id = Some(map.id.clone());
+    ws.maps.insert(map.id.clone(), map.clone());
+    map.id = "m-2".into();
+    ws.maps.insert(map.id.clone(), map);
+    let run = serde_json::from_value(serde_json::json!({
+        "map_id":"m-1", "run_id":"a", "backend":"claude", "status":"waiting_permission",
+        "started_at_ms":1, "last_activity_ms":2
+    }))
+    .expect("还原待审批的 Worker");
+    ws.map_worker_runs.insert("m-1".into(), run);
+    let epoch = ws.workspace_epoch;
+    let current = |state: &WorkspaceStaffState| target_is_current(state, epoch, "m-1", "a");
+    assert!(current(&ws), "等待审批时必须能授权");
+    ws.focused_map_id = Some("m-2".into());
+    assert!(!current(&ws), "旧对话框不能操作已切走的图");
+    ws.focused_map_id = Some("m-1".into());
+    let run = ws.map_worker_runs.get_mut("m-1").expect("原图的运行态");
+    run.run_id = "b".into();
+    assert!(!current(&ws), "切换运行后旧授权不得生效");
+    let run = ws.map_worker_runs.get_mut("m-1").expect("新运行态");
+    run.run_id = "a".into();
+    run.status = MapWorkerStatus::PausedHitl;
+    assert!(!current(&ws), "暂停不能被授权操作恢复");
+    ws.map_worker_runs.get_mut("m-1").unwrap().status = MapWorkerStatus::Running;
+    assert!(current(&ws), "原图原运行正常推进时必须能授权");
+    ws.user_paused_workers.insert("m-1".into());
+    assert!(!current(&ws), "用户手动暂停集内的图不得授权");
+    ws.user_paused_workers.clear();
+    ws.maps.get_mut("m-1").unwrap().execution_approved = false;
+    assert!(!current(&ws), "未同意推进的图不得授权");
+    ws.maps.get_mut("m-1").unwrap().execution_approved = true;
+    ws.workspace_epoch += 1;
+    assert!(!current(&ws), "即使图和运行同名也不能跨工作空间授权");
+}
+
+/// 授权、撤权和自动批准三种宿主记录随界面语言翻译。模型复述同一键名时，
+/// 标题与工具入参均应保持原文，避免把模型消息显示成真实的授权记录。
+#[test]
+fn map_worker_autonomy_trace_labels_are_localized_only_for_host_events() {
+    use super::map_worker_copy::trace_copy;
+    use norma::protocol::{MapWorkerTraceEntry, MapWorkerTraceKind};
+    use ui::i18n::Locale;
+
+    for (kind, key, zh, en) in [
+        (
+            MapWorkerTraceKind::System,
+            "staff.map_worker.full_enabled",
+            "已授权本次完全自主执行",
+            "Full autonomy granted for this run",
+        ),
+        (
+            MapWorkerTraceKind::Permission,
+            "staff.map_worker.full_allowed",
+            "完全自主 · 已自动批准",
+            "Full autonomy · Auto-approved",
+        ),
+        (
+            MapWorkerTraceKind::System,
+            "staff.map_worker.full_revoked",
+            "已撤销完全自主授权",
+            "Full autonomy revoked",
+        ),
+    ] {
+        let mut entry = MapWorkerTraceEntry {
+            seq: 1,
+            at_ms: 1,
+            kind,
+            title: key.into(),
+            detail: "Read /tmp/文档".into(),
+            status: None,
+        };
+        for (locale, expected) in [(Locale::ZhCn, zh), (Locale::En, en)] {
+            assert_eq!(
+                trace_copy(&entry, locale),
+                (expected.into(), entry.detail.clone()),
+                "宿主事件 {key} 须按语言翻译且保留工具详情"
+            );
+        }
+        entry.kind = MapWorkerTraceKind::Message;
+        assert_eq!(
+            trace_copy(&entry, Locale::En),
+            (entry.title, entry.detail),
+            "模型消息不能伪装成授权记录"
+        );
+    }
+}

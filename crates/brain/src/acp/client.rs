@@ -93,7 +93,7 @@ impl AcpSession {
             cwd: options.cwd.clone(),
             staff_sandbox: None,
             worker_permission: Some(policy),
-            deny_all_permissions: false,
+            deny_all_permissions: options.deny_all_permissions,
             keep_alive_on_cancel: true,
             kind: options.kind,
             stale_prompt: None,
@@ -186,7 +186,8 @@ impl AcpSession {
     }
 
     pub fn set_permission_host(&mut self, host: Option<PermissionHost>) {
-        self.permission_host = host;
+        self.permission_host =
+            host.filter(|_| self.worker_permission.is_some() && !self.deny_all_permissions);
     }
 
     pub fn terminate(&mut self) {
@@ -295,6 +296,7 @@ impl AcpSession {
                     self.workspace_questions.as_mut(),
                     cancel,
                     false,
+                    sink,
                 )? {
                     // 给适配器短时间读完拒绝并关闭本轮，其间不得再调用工具。
                     self.request_stop = Some(reason);
@@ -382,6 +384,9 @@ impl AcpSession {
                             sink(item);
                         }
                         if self.request_stop.is_some()
+                            || (worker_gate.is_some()
+                                && method == "session/request_permission"
+                                && params["sessionId"].as_str().is_none())
                             || params["sessionId"]
                                 .as_str()
                                 .is_some_and(|sid| sid != self.session_id)
@@ -445,6 +450,7 @@ impl AcpSession {
             self.workspace_questions.as_mut(),
             cancel,
             true,
+            sink,
         )?;
         self.request_stop = self.request_stop.or(close);
         if let Some(item) = merger.flush() {

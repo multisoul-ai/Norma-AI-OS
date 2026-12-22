@@ -17,6 +17,66 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub(crate) struct WorkerAutonomy {
+    active: AtomicBool,
+    enabled: Arc<AtomicBool>,
+    changes: Mutex<Vec<bool>>,
+}
+
+impl Default for WorkerAutonomy {
+    fn default() -> Self {
+        Self {
+            active: AtomicBool::new(false),
+            enabled: Arc::new(AtomicBool::new(false)),
+            changes: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl WorkerAutonomy {
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn enable(&self) -> bool {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.active.load(Ordering::Acquire) {
+            return false;
+        }
+        if self.enabled.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        changes.push(true);
+        true
+    }
+
+    pub(crate) fn set_active(&self, active: bool) {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        self.active.store(active, Ordering::Release);
+        if !active && self.enabled.swap(false, Ordering::AcqRel) {
+            changes.push(false);
+        }
+    }
+
+    pub(crate) fn take_leading_enable(&self) -> bool {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        if changes.first() == Some(&true) {
+            changes.remove(0);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn take_changes(&self) -> Vec<bool> {
+        std::mem::take(&mut *self.changes.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    pub(super) fn flag(&self) -> Arc<AtomicBool> {
+        self.enabled.clone()
+    }
+}
+
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct MapWorkerKey {
     pub ws_id: String,
@@ -92,6 +152,7 @@ pub(super) struct MapWorkerLaunchSpec {
     pub store: Arc<WorkspaceSessionStore>,
     pub tokens: Tokens,
     pub ui_tx: async_channel::Sender<MapWorkerUiEvent>,
+    pub autonomy: Arc<WorkerAutonomy>,
 }
 
 struct LiveHandle {
@@ -107,10 +168,12 @@ struct LiveHandle {
     shutdown: Arc<AtomicBool>,
     queued: Arc<AtomicUsize>,
     tokens: Tokens,
+    autonomy: Arc<WorkerAutonomy>,
 }
 
 impl LiveHandle {
     fn terminate(&self) {
+        self.autonomy.set_active(false);
         self.shutdown.store(true, Ordering::Relaxed);
         self.turn_cancel.store(true, Ordering::Relaxed);
         let _ = self.inbox_tx.send(WorkerCommand::Shutdown);
@@ -133,6 +196,38 @@ pub(crate) fn active_run_id(ws_id: &str, map_id: &str) -> Option<String> {
         .unwrap_or_else(|e| e.into_inner())
         .get(&key)
         .map(|h| h.run_id.clone())
+}
+
+pub(crate) fn run_autonomy(ws_id: &str, map_id: &str, run_id: &str) -> Option<Arc<WorkerAutonomy>> {
+    let key = MapWorkerKey {
+        ws_id: ws_id.into(),
+        map_id: map_id.into(),
+    };
+    registry()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .filter(|handle| handle.run_id == run_id)
+        .map(|handle| handle.autonomy.clone())
+}
+
+pub(crate) fn enable_autonomy(ws_id: &str, map_id: &str, run_id: &str) -> bool {
+    run_autonomy(ws_id, map_id, run_id).is_some_and(|autonomy| autonomy.enable())
+}
+
+pub(crate) fn cancel_run_turn(ws_id: &str, map_id: &str, run_id: &str) -> bool {
+    let key = MapWorkerKey {
+        ws_id: ws_id.to_owned(),
+        map_id: map_id.to_owned(),
+    };
+    let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(handle) = guard.get(&key).filter(|h| h.run_id == run_id) else {
+        return false;
+    };
+    handle.autonomy.set_active(false);
+    let _ = handle.inbox_tx.send(WorkerCommand::Pause);
+    handle.turn_cancel.store(true, Ordering::Release);
+    true
 }
 
 pub(crate) fn active_map_ids(ws_id: &str) -> BTreeSet<String> {
@@ -190,6 +285,7 @@ pub(super) fn send_to_live(
         focus_node_id,
     });
     if interrupt {
+        handle.autonomy.set_active(false);
         handle.turn_cancel.store(true, Ordering::Release);
     }
     Some((handle.run_id.clone(), queued))
@@ -202,6 +298,7 @@ pub(super) fn cancel_current_turn(ws_id: &str, map_id: &str) -> Option<String> {
     };
     let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
     let handle = guard.get(&key)?;
+    handle.autonomy.set_active(false);
     let _ = handle.inbox_tx.send(WorkerCommand::Pause);
     handle.turn_cancel.store(true, Ordering::Release);
     Some(handle.run_id.clone())
@@ -291,6 +388,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
     let turn_cancel = Arc::new(AtomicBool::new(false));
     let shutdown = Arc::new(AtomicBool::new(false));
     let queued = Arc::new(AtomicUsize::new(0));
+    spec.autonomy.set_active(true);
     let shared_repo =
         has_other_active_worker_sharing_repo(&spec.ws_id, &spec.map.id, &spec.project_roots);
 
@@ -307,6 +405,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         shutdown: shutdown.clone(),
         queued: queued.clone(),
         tokens: spec.tokens.clone(),
+        autonomy: spec.autonomy.clone(),
     };
     registry()
         .lock()
@@ -341,3 +440,7 @@ pub(super) fn remove_if_matching(ws_id: &str, map_id: &str, run_id: &str) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/map_worker_autonomy_tests.rs"]
+mod autonomy_tests;

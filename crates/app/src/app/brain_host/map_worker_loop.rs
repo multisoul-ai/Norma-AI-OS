@@ -21,7 +21,7 @@ use brain::lane::map_worker_prompt::{
 use brain::session_store::now_ms;
 use brain::staff::gate::map_worker_env;
 use norma::protocol::{MapWorkerRun, MapWorkerStatus, MapWorkerTraceEntry, MapWorkerTraceKind};
-use settle::{settle_turn, truncate_summary};
+use settle::{emit_autonomy_trace, flush_autonomy_traces, settle_turn, truncate_summary};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -56,12 +56,13 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
     let ws_id = spec.ws_id.clone();
     let map_id = spec.map.id.clone();
     let started_at = now_ms();
-    let mut trace_seq = spec
-        .store
-        .read_worker_traces(&ws_id, &map_id, 1)
-        .ok()
-        .and_then(|v| v.last().map(|e| e.seq))
-        .unwrap_or(0);
+    let trace_seq = std::cell::Cell::new(
+        spec.store
+            .read_worker_traces(&ws_id, &map_id, 1)
+            .ok()
+            .and_then(|v| v.last().map(|e| e.seq))
+            .unwrap_or(0),
+    );
     let mut run = MapWorkerRun {
         activity: None,
         attempt_id: None,
@@ -142,6 +143,8 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         run.queued_messages = queued.load(Ordering::Relaxed);
         if paused {
+            spec.autonomy.set_active(false);
+            flush_autonomy_traces(&spec, &trace_seq);
             if spec.map.host_schedule.is_some() {
                 schedule::stop(
                     &spec,
@@ -168,12 +171,14 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         let Some((text, focus)) = next.take() else {
             continue;
         };
+        spec.autonomy.set_active(true);
         if shutdown.load(Ordering::Acquire) {
             break;
         }
         if first && spec.map.host_schedule.is_some() && !session_api::fixture_allowed(&spec) {
             fail_turn(
                 &spec,
+                &trace_seq,
                 &mut run,
                 brain::knowledge_map::hosted::UNSUPPORTED.into(),
             );
@@ -198,7 +203,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             spec.store.load_active_map(&ws_id, &map_id)
         };
         let Ok(map) = current else {
-            fail_turn(&spec, &mut run, ERROR_MAP_LOAD.into());
+            fail_turn(&spec, &trace_seq, &mut run, ERROR_MAP_LOAD.into());
             break;
         };
         if first {
@@ -212,6 +217,8 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         first = false;
         if !map.execution_approved || map.worker_config != spec.map.worker_config {
+            spec.autonomy.set_active(false);
+            flush_autonomy_traces(&spec, &trace_seq);
             run.status = MapWorkerStatus::PausedHitl;
             run.pause_reason =
                 Some(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
@@ -223,17 +230,20 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             .iter()
             .any(|n| n.id == map.destination_id && n.status == norma::protocol::NodeStatus::Done)
         {
+            spec.autonomy.set_active(false);
+            flush_autonomy_traces(&spec, &trace_seq);
             run.status = MapWorkerStatus::Completed;
             run.pause_reason = None;
             persist_and_emit_run(&spec, &run);
             break;
         }
         if map.host_schedule.is_some() {
+            let mut hosted_seq = trace_seq.get();
             let mut driver = schedule::Driver {
                 spec: &spec,
                 run: &mut run,
                 session: &mut session,
-                seq: &mut trace_seq,
+                seq: &mut hosted_seq,
                 token: &token,
                 cancel: &turn_cancel,
             };
@@ -250,6 +260,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
                     }
                 }
             }
+            trace_seq.set(hosted_seq);
             continue;
         }
         let before = MapProgressSnapshot::from_map(&map);
@@ -280,7 +291,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
                 Err(_) if shutdown.load(Ordering::Acquire) => break,
                 Err(_) if turn_cancel.load(Ordering::Acquire) => continue,
                 Err(err) => {
-                    fail_turn(&spec, &mut run, err.to_string());
+                    fail_turn(&spec, &trace_seq, &mut run, err.to_string());
                     break;
                 }
             }
@@ -292,9 +303,13 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             &[],
             &turn_cancel,
             None,
-            &mut |item| record_acp_trace(&spec, &mut trace_seq, &item),
-            &mut |item| progress.update(&spec, &mut run, item),
+            &mut |item| record_acp_trace(&spec, &trace_seq, &item),
+            &mut |item| {
+                flush_autonomy_traces(&spec, &trace_seq);
+                progress.update(&spec, &mut run, item);
+            },
         );
+        flush_autonomy_traces(&spec, &trace_seq);
         if shutdown.load(Ordering::Acquire) {
             break;
         }
@@ -306,7 +321,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             continue;
         }
         if let Some(reason) = stopped {
-            fail_turn(&spec, &mut run, reason.into());
+            fail_turn(&spec, &trace_seq, &mut run, reason.into());
             session = None;
             continue;
         }
@@ -316,12 +331,12 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
                 AcpError::Cancelled | AcpError::Transient(_) | AcpError::Closed | AcpError::Timeout,
             ) => (TurnOutcomeKind::RemoteCancelled, String::new()),
             Err(err) => {
-                fail_turn(&spec, &mut run, err.to_string());
+                fail_turn(&spec, &trace_seq, &mut run, err.to_string());
                 continue;
             }
         };
         let Ok(latest) = spec.store.load_active_map(&ws_id, &map_id) else {
-            fail_turn(&spec, &mut run, ERROR_MAP_LOAD.into());
+            fail_turn(&spec, &trace_seq, &mut run, ERROR_MAP_LOAD.into());
             break;
         };
         let kind = if declined.load(Ordering::Relaxed) {
@@ -334,8 +349,10 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         if shutdown.load(Ordering::Acquire) || turn_cancel.load(Ordering::Acquire) {
             continue;
         }
-        next = settle_turn(&spec, &mut trace_seq, &mut run, &latest, outcome, &reply);
+        next = settle_turn(&spec, &trace_seq, &mut run, &latest, outcome, &reply);
     }
+    spec.autonomy.set_active(false);
+    flush_autonomy_traces(&spec, &trace_seq);
     if let Some(mut live) = session {
         live.terminate();
     }
@@ -353,7 +370,14 @@ use session_api::open_worker_session;
 #[path = "map_worker_schedule.rs"]
 mod schedule;
 
-fn fail_turn(spec: &MapWorkerLaunchSpec, run: &mut MapWorkerRun, error: String) {
+fn fail_turn(
+    spec: &MapWorkerLaunchSpec,
+    seq: &std::cell::Cell<u64>,
+    run: &mut MapWorkerRun,
+    error: String,
+) {
+    spec.autonomy.set_active(false);
+    flush_autonomy_traces(spec, seq);
     run.status = MapWorkerStatus::Failed;
     run.pause_reason = None;
     run.last_error = Some(error.clone());
@@ -412,26 +436,58 @@ fn emit_trace(
     });
 }
 
-fn record_acp_trace(spec: &MapWorkerLaunchSpec, seq: &mut u64, item: &TraceItem) {
-    let kind = match item.kind {
-        TraceKind::Thought => MapWorkerTraceKind::Thinking,
-        TraceKind::ToolCall | TraceKind::ToolResult => MapWorkerTraceKind::Tool,
-        TraceKind::Permission => MapWorkerTraceKind::Permission,
-        TraceKind::Reply => MapWorkerTraceKind::Message,
-        TraceKind::Turn => MapWorkerTraceKind::TurnEnd,
-        TraceKind::Prompt
-        | TraceKind::Plan
-        | TraceKind::Error
-        | TraceKind::Lifecycle
-        | TraceKind::Unknown => MapWorkerTraceKind::System,
+pub(super) fn emit_trace_cell(
+    spec: &MapWorkerLaunchSpec,
+    seq: &std::cell::Cell<u64>,
+    kind: MapWorkerTraceKind,
+    title: String,
+    detail: String,
+    status: Option<String>,
+) {
+    let mut next_seq = seq.get();
+    emit_trace(spec, &mut next_seq, kind, title, detail, status);
+    seq.set(next_seq);
+}
+
+pub(super) fn record_acp_trace(
+    spec: &MapWorkerLaunchSpec,
+    seq: &std::cell::Cell<u64>,
+    item: &TraceItem,
+) {
+    let emit_item = || {
+        let kind = match item.kind {
+            TraceKind::Thought => MapWorkerTraceKind::Thinking,
+            TraceKind::ToolCall | TraceKind::ToolResult => MapWorkerTraceKind::Tool,
+            TraceKind::Permission => MapWorkerTraceKind::Permission,
+            TraceKind::Reply => MapWorkerTraceKind::Message,
+            TraceKind::Turn => MapWorkerTraceKind::TurnEnd,
+            TraceKind::Prompt
+            | TraceKind::Plan
+            | TraceKind::Error
+            | TraceKind::Lifecycle
+            | TraceKind::Unknown => MapWorkerTraceKind::System,
+        };
+        let status = item.tool.as_ref().and_then(|t| t.status.clone());
+        emit_trace_cell(
+            spec,
+            seq,
+            kind,
+            item.title.clone(),
+            truncate_summary(&item.text),
+            status,
+        );
     };
-    let status = item.tool.as_ref().and_then(|t| t.status.clone());
-    emit_trace(
-        spec,
-        seq,
-        kind,
-        item.title.clone(),
-        truncate_summary(&item.text),
-        status,
-    );
+    if item.kind == TraceKind::Permission && item.title == "staff.map_worker.permission_pending" {
+        emit_item();
+        flush_autonomy_traces(spec, seq);
+    } else if item.kind == TraceKind::Permission && item.title == "staff.map_worker.full_allowed" {
+        while spec.autonomy.take_leading_enable() {
+            emit_autonomy_trace(spec, seq, true);
+        }
+        emit_item();
+        flush_autonomy_traces(spec, seq);
+    } else {
+        flush_autonomy_traces(spec, seq);
+        emit_item();
+    }
 }

@@ -173,6 +173,29 @@ impl MultisoulApp {
         }
     }
 
+    pub(crate) fn pause_map_worker_run(
+        &mut self,
+        map_id: &str,
+        run_id: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
+            return false;
+        };
+        if !super::map_worker_runtime::cancel_run_turn(ws_id, map_id, run_id) {
+            return false;
+        }
+        tracing::info!(%ws_id, %map_id, %run_id, "map worker autonomy revoked and paused");
+        self.staff.ws.user_paused_workers.insert(map_id.to_owned());
+        self.clear_worker_requests(map_id);
+        if let Some(run) = self.staff.ws.map_worker_runs.get_mut(map_id) {
+            run.status = MapWorkerStatus::PausedHitl;
+            run.pause_reason = Some(PAUSE_REASON_USER.to_owned());
+        }
+        cx.notify();
+        true
+    }
+
     pub(super) fn worker_paused_by_user(&self, id: &str) -> bool {
         self.staff.ws.user_paused_workers.contains(id)
             || self

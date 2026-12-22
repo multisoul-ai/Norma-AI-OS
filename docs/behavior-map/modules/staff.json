@@ -211,6 +211,21 @@
           "keywords": ["撤回", "withdraw", "新建卡片消失", "复用卡片保留"],
           "docs": [],
           "scenarios": ["staff-withdraw-new", "staff-withdraw-reuse"]
+        },
+        {
+          "id": "B-STAFF-FULL-AUTONOMY-01",
+          "title": "单张推进图风险确认后开启本次 Worker 完全自主模式，保留人工决策与终点验收并支持一键撤权暂停（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["完全自主", "full autonomy", "撤权并暂停", "风险确认", "allow_once", "单图授权"],
+          "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-worker-full-autonomy.checks.md",
+              "section": "推进图 Worker 完全自主模式",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-worker-full-autonomy", "staff-worker-full-autonomy-en"]
         }
       ]
     },

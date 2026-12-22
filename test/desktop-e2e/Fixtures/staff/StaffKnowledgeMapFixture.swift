@@ -81,6 +81,9 @@ public enum StaffKnowledgeMapFixture {
 
     root = os.environ['NORMA_BRAIN_DIR']
     autonomy = os.path.exists(os.path.join(root,'autonomy-test'))
+    full_test = os.path.exists(os.path.join(root, 'full-autonomy-test'))
+    if full_test and not os.environ.get('NORMA_SOCKET','').startswith('/tmp/norma-e2e-'):
+        raise RuntimeError('full autonomy fixture requires an isolated E2E socket')
 
     def send(val):
         print(json.dumps(val), flush=True)
@@ -209,6 +212,34 @@ public enum StaffKnowledgeMapFixture {
             found_bin = find_norma_bin(text)
             if found_bin != 'norma':
                 cached_bin = found_bin
+
+            if is_map_worker and full_test:
+                # 只发 ACP 元数据。中文先询问越界读取，英文先询问删除；两者都不访问目标文件。
+                def permission(number, kind):
+                    path = os.path.join(root, 'outside.txt') if kind == 'read' else 'sample.txt'
+                    send({'jsonrpc':'2.0','id':number,'method':'session/request_permission','params':{
+                        'sessionId':sid, 'toolCall':{'name':kind.title(),'kind':kind,
+                            'toolCallId':str(number),'rawInput':{'file_path':path}},
+                        'options':[{'optionId':'forever','kind':'allow_always'},
+                                   {'optionId':'one-' + str(number),'kind':'allow_once'},
+                                   {'optionId':'no','kind':'reject_once'}]}})
+
+                pending, following = ('delete','read') if is_en else ('read','delete')
+                permission(811, pending)
+                title = 'Human required: choose the label' if is_en else '需要人工选择标签'
+                send({'jsonrpc':'2.0','id':813,'method':'elicitation/create','params':{
+                    'sessionId':sid,'mode':'form','toolCallId':'human-label','requestedSchema':{
+                        'properties':{'q1':{'type':'string','title':title,
+                            'oneOf':[{'const':'A'},{'const':'B'}]}}}}})
+                while True:
+                    reply = read()
+                    if reply.get('method') == 'session/cancel':
+                        send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'cancelled'}})
+                        break
+                    record('full_replies.jsonl',reply)
+                    if reply.get('id') == 811:
+                        permission(812, following)
+                continue
 
             if text.startswith('独立只读复核'):
                 assert not is_map_worker
@@ -438,6 +469,9 @@ public enum StaffKnowledgeMapFixture {
             stream_reply(sid, chunks, delay=0.10)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
         elif mid is not None:
+            if full_test and is_map_worker and mid == 813:
+                record('full_replies.jsonl',msg)
+                continue
             send({'jsonrpc':'2.0','id':mid,'result':{}})
     """#
 }

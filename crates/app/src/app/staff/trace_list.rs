@@ -124,24 +124,8 @@ impl MultisoulApp {
         };
         let (title, detail) =
             super::map_worker_copy::trace_copy(entry, ui::i18n::Locale::current());
-        let title_label = match title.as_str() {
-            "staff.map_worker.allowed" => ui::i18n::text("staff.map_worker.allowed").to_string(),
-            "staff.map_worker.once_only" => {
-                ui::i18n::text("staff.map_worker.once_only").to_string()
-            }
-            "staff.map_worker.permission_pending" => {
-                ui::i18n::text("staff.map_worker.permission_pending").to_string()
-            }
-            "staff.map_worker.permission_declined" => {
-                ui::i18n::text("staff.map_worker.permission_declined").to_string()
-            }
-            "staff.map_worker.continuing" => {
-                ui::i18n::text("staff.map_worker.continuing").to_string()
-            }
-            _ => title,
-        };
-        let has_title = !entry.title.trim().is_empty();
-        let has_detail = !entry.detail.trim().is_empty();
+        let has_title = !title.trim().is_empty();
+        let has_detail = !detail.trim().is_empty();
         div()
             .w_full()
             .min_w_0()
@@ -173,7 +157,7 @@ impl MultisoulApp {
                                 .text_size(px(11.))
                                 .font_medium()
                                 .text_color(rgba(theme.text_primary))
-                                .child(title_label),
+                                .child(title),
                         )
                     })
                     .when(has_detail, |col| {
