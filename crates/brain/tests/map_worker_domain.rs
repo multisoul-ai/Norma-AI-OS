@@ -435,6 +435,7 @@ fn late_relaunch_cannot_replace_a_newer_grant() {
     map.worker_config = Some(norma::protocol::MapWorkerConfig {
         grant: Some(norma::protocol::MapWorkerGrant {
             confirmed_goal: "只查原因".into(),
+            restricted: Some(true),
             repository: None,
             project_roots: vec![],
             confirmed_at_ms: 20,
@@ -442,6 +443,12 @@ fn late_relaunch_cannot_replace_a_newer_grant() {
         ..Default::default()
     });
     store.save_map("ws", &map).unwrap();
+    let grant = map.worker_config.as_mut().unwrap().grant.as_mut().unwrap();
+    grant.restricted = Some(false);
+    assert!(
+        store.install_worker_config("ws", &map).is_err(),
+        "同一时间戳也不能扩大授权"
+    );
     let grant = map.worker_config.as_mut().unwrap().grant.as_mut().unwrap();
     grant.confirmed_at_ms = 10;
     grant.confirmed_goal = "修复并提 PR".into();

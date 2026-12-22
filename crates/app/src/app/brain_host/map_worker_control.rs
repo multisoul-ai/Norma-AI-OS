@@ -124,6 +124,7 @@ impl MultisoulApp {
             .get_or_insert_with(Default::default)
             .grant = Some(norma::protocol::MapWorkerGrant {
             confirmed_goal: goal,
+            restricted: Some(true),
             repository: None,
             project_roots: roots,
             confirmed_at_ms: brain::session_store::now_ms(),
@@ -172,6 +173,27 @@ impl MultisoulApp {
             ) {
                 self.staff.error = Some(crate::app::staff::error_message(e));
             }
+        }
+    }
+
+    pub(crate) fn pause_map_worker(
+        &mut self,
+        map_id: &str,
+        expected_run: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
+            return;
+        };
+        if super::map_worker_runtime::cancel_current_turn(ws_id, map_id, expected_run).is_some() {
+            tracing::info!(%ws_id, %map_id, "map worker paused manually");
+            self.staff.ws.user_paused_workers.insert(map_id.to_owned());
+            self.clear_worker_requests(map_id);
+            if let Some(run) = self.staff.ws.map_worker_runs.get_mut(map_id) {
+                run.status = MapWorkerStatus::PausedHitl;
+                run.pause_reason = Some(PAUSE_REASON_USER.to_owned());
+            }
+            cx.notify();
         }
     }
 

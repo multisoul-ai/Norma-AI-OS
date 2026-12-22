@@ -283,6 +283,7 @@ impl MultisoulApp {
 
         let run_map = map_id.clone();
         let run_ctrl_btn = if active || reviewing {
+            let run_id = run.as_ref().map(|r| r.run_id.clone());
             Button::new("staff-map-worker-pause")
                 .debug_selector(|| "staff-map-worker-pause".into())
                 .custom(self.staff_danger_style(cx))
@@ -292,7 +293,7 @@ impl MultisoulApp {
                 .rounded(px(6.))
                 .label(t("staff.map_worker.btn_pause"))
                 .on_click(cx.listener(move |app, _, _, cx| {
-                    app.pause_map_worker(&run_map, cx);
+                    app.pause_map_worker(&run_map, run_id.as_deref(), cx);
                 }))
         } else {
             let label = if run.is_some() {
@@ -366,6 +367,9 @@ impl MultisoulApp {
                                     .text_color(rgba(status_color))
                                     .child(t(status_key)),
                             )
+                            .children(run.as_ref().filter(|_| active && host.is_none()).and_then(|run| {
+                                self.render_map_worker_autonomy(&map.id, &run.run_id)
+                            }))
                             .when(queued > 0, |row| {
                                 row.child(
                                     div()
@@ -385,6 +389,8 @@ impl MultisoulApp {
                     .child(
                         div()
                             .flex()
+                            .min_w_0()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(5.))
                             .child(

@@ -27,6 +27,24 @@ pub(super) fn permission_reason(reason: &str, locale: Locale) -> String {
 
 pub(super) fn trace_copy(entry: &MapWorkerTraceEntry, locale: Locale) -> (String, String) {
     let label = |key| text_for(locale, key).to_owned();
+    let keys: &[&'static str] = match entry.kind {
+        MapWorkerTraceKind::Permission => &[
+            "staff.map_worker.allowed",
+            "staff.map_worker.full_allowed",
+            "staff.map_worker.once_only",
+            "staff.map_worker.permission_pending",
+            "staff.map_worker.permission_declined",
+        ],
+        MapWorkerTraceKind::System => &[
+            "staff.map_worker.continuing",
+            "staff.map_worker.full_enabled",
+            "staff.map_worker.full_revoked",
+        ],
+        _ => &[],
+    };
+    if let Some(key) = keys.iter().copied().find(|key| *key == entry.title) {
+        return (label(key), entry.detail.clone());
+    }
     match (entry.kind, entry.title.as_str()) {
         (MapWorkerTraceKind::Tool, "staff.map_worker.tool_activity") => (
             label(if entry.status.as_deref() == Some("completed") {

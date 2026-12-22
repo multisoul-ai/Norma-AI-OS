@@ -83,7 +83,8 @@ pub(super) fn open_worker_session(
         })
         .with_reservation(Arc::new(move |key| {
             store.claim_worker_effect(&ws, &map, key).unwrap_or(false)
-        })),
+        }))
+        .with_full_autonomy(spec.autonomy.flag()),
     ));
     let q_tx = spec.ui_tx.clone();
     let q_ws = spec.ws_id.clone();

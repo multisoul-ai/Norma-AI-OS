@@ -16,6 +16,25 @@ struct WorkerTurnReport {
 }
 
 impl MultisoulApp {
+    pub(super) fn allow_paused_worker_event(event: &MapWorkerUiEvent) -> bool {
+        match event {
+            MapWorkerUiEvent::Snapshot { map, .. } => map
+                .host_schedule
+                .as_ref()
+                .is_some_and(|s| s.control == norma::protocol::HostControl::Paused),
+            MapWorkerUiEvent::TraceAppended { entry, .. } => {
+                (entry.kind == norma::protocol::MapWorkerTraceKind::System
+                    && matches!(
+                        entry.title.as_str(),
+                        "staff.map_worker.full_enabled" | "staff.map_worker.full_revoked"
+                    ))
+                    || (entry.kind == norma::protocol::MapWorkerTraceKind::Permission
+                        && entry.title == "staff.map_worker.full_allowed")
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn spawn_map_worker_event_pump(
         &mut self,
         ws_id: String,
@@ -28,20 +47,28 @@ impl MultisoulApp {
             while let Ok(event) = ui_rx.recv().await {
                 let ok = app
                     .update(cx, |app, cx| {
-                        if !app.worker_event_current(&ws_id, &map_id, &run_id) {
-                            // 暂停后仍要接收落盘的中断快照，不能让旧运行的许可和活动复活。
-                            if matches!(&event, MapWorkerUiEvent::Snapshot {map,..} if
-                                map.host_schedule.as_ref().is_some_and(|s|s.control==norma::protocol::HostControl::Paused))
-                                && super::map_worker_runtime::active_run_id(&ws_id,&map_id).as_ref()==Some(&run_id) {
-                                app.handle_map_worker_ui_event(event,cx);
+                        let accept = |app: &Self, event: &MapWorkerUiEvent| {
+                            if app.worker_event_current(&ws_id, &map_id, &run_id) {
+                                return true;
                             }
+                            // 暂停后仍要接收落盘的中断快照或本运行撤权审计，不能让旧运行的许可和活动复活。
+                            let current_run =
+                                super::map_worker_runtime::active_run_id(&ws_id, &map_id);
+                            let same_or_ended = current_run.as_deref() == Some(run_id.as_str())
+                                || (current_run.is_none()
+                                    && matches!(event, MapWorkerUiEvent::TraceAppended { .. }));
+                            same_or_ended && Self::allow_paused_worker_event(event)
+                        };
+                        if !accept(app, &event) {
                             return;
                         }
                         app.handle_map_worker_ui_event(event, cx);
                         // 同一次 GPUI 更新内的 notify 会合并，保持权限、提问和执行记录的到达顺序。
                         for _ in 1..64 {
                             let Ok(event) = ui_rx.try_recv() else { break };
-                            app.handle_map_worker_ui_event(event, cx);
+                            if accept(app, &event) {
+                                app.handle_map_worker_ui_event(event, cx);
+                            }
                         }
                     })
                     .is_ok();

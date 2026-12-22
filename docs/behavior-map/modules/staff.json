@@ -47,7 +47,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en", "staff-trace-input"]
+          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en", "staff-host-scheduler", "staff-worker-stopped-en", "staff-trace-input", "staff-skills-and-clear", "staff-skills-and-clear-en"]
         },
         {
           "id": "B-STAFF-LIST-01",
@@ -211,6 +211,21 @@
           "keywords": ["撤回", "withdraw", "新建卡片消失", "复用卡片保留"],
           "docs": [],
           "scenarios": ["staff-withdraw-new", "staff-withdraw-reuse"]
+        },
+        {
+          "id": "B-STAFF-FULL-AUTONOMY-01",
+          "title": "推进图 Worker 派发即完全自主，自动批准工具请求，保留人工决策、终点验收和暂停（双语）",
+          "phase": "phase1",
+          "priority": "P0",
+          "keywords": ["完全自主", "full autonomy", "暂停", "默认自动批准", "allow_once", "单图授权"],
+          "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-worker-full-autonomy.checks.md",
+              "section": "推进图 Worker 完全自主模式",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-worker-full-autonomy", "staff-worker-full-autonomy-en"]
         }
       ]
     },

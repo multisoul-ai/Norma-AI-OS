@@ -131,6 +131,7 @@ impl WorkspaceSessionStore {
                 g.confirmed_at_ms < old.confirmed_at_ms
                     || (g.confirmed_at_ms == old.confirmed_at_ms
                         && (g.confirmed_goal != old.confirmed_goal
+                            || g.restricted != old.restricted
                             || g.project_roots != old.project_roots))
             })
         }) {

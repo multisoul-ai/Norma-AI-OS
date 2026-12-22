@@ -79,8 +79,25 @@ pub(super) fn answer(
         .or(call["kind"].as_str())
         .unwrap_or("tool");
     let tool_kind = call["kind"].as_str().unwrap_or_default();
-    if let Some(worker_policy) = worker {
+    if let Some(worker_policy) = worker.filter(|_| !deny_all && staff.is_none()) {
         let decision = worker_policy.evaluate(tool, tool_kind, raw, &call["locations"], cwd);
+        if let Some(host) = permission_host
+            .as_deref_mut()
+            .filter(|host| host.autonomous())
+        {
+            if host.queue_autonomous(id, params, tool, decision) {
+                *stop = super::worker_hosts::flush_worker_requests(
+                    conn,
+                    permission_host,
+                    questions,
+                    cancel,
+                    false,
+                    sink,
+                )?;
+                return Ok(());
+            }
+            return decline_worker(conn, id, params, tool, sink);
+        }
         match decision {
             WorkerPermissionDecision::AutoAllow | WorkerPermissionDecision::AllowOnce { .. } => {
                 let approval = pick_kind(params, &["allow_once"]).filter(|_| match &decision {
@@ -117,6 +134,7 @@ pub(super) fn answer(
                     questions,
                     cancel,
                     false,
+                    sink,
                 )?;
                 let outcome = if stop.is_some() || cancel.load(std::sync::atomic::Ordering::Acquire)
                 {
@@ -138,18 +156,7 @@ pub(super) fn answer(
                     ));
                     return Ok(());
                 }
-                let outcome = match pick_kind(params, &["reject_once"]) {
-                    Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
-                    None => json!({"outcome": "cancelled"}),
-                };
-                sink(TraceItem::new(
-                    TraceKind::Permission,
-                    "staff.map_worker.permission_declined",
-                    tool.to_owned(),
-                ));
-                return conn
-                    .respond(id, json!({"outcome": outcome}))
-                    .map_err(|_| AcpError::Closed);
+                return decline_worker(conn, id, params, tool, sink);
             }
         }
     }
@@ -205,6 +212,26 @@ pub(super) fn answer(
         }
     };
     conn.respond(id, json!({"outcome":outcome}))
+        .map_err(|_| AcpError::Closed)
+}
+
+fn decline_worker(
+    conn: &mut dyn Rpc,
+    id: &Value,
+    params: &Value,
+    tool: &str,
+    sink: &mut dyn FnMut(TraceItem),
+) -> Result<(), AcpError> {
+    let outcome = match pick_kind(params, &["reject_once"]) {
+        Some(option_id) => json!({"outcome": "selected", "optionId": option_id}),
+        None => json!({"outcome": "cancelled"}),
+    };
+    sink(TraceItem::new(
+        TraceKind::Permission,
+        "staff.map_worker.permission_declined",
+        tool.to_owned(),
+    ));
+    conn.respond(id, json!({"outcome": outcome}))
         .map_err(|_| AcpError::Closed)
 }
 
@@ -276,7 +303,7 @@ fn is_write(tool: &str) -> bool {
 }
 
 /// 按 kind 的优先顺序选适配器给出的选项。
-fn pick_kind(params: &Value, kinds: &[&str]) -> Option<String> {
+pub(super) fn pick_kind(params: &Value, kinds: &[&str]) -> Option<String> {
     let options = params["options"].as_array()?;
     kinds.iter().find_map(|wanted| {
         options.iter().find_map(|option| {

@@ -19,6 +19,9 @@ pub struct MapWorkerConfig {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct MapWorkerGrant {
     pub confirmed_goal: String,
+    /// 宿主收窄过的授权沿用范围审批。旧数据缺少此字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restricted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     pub project_roots: Vec<std::path::PathBuf>,

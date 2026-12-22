@@ -171,6 +171,7 @@ impl MultisoulApp {
                 Some(norma::protocol::MapWorkerGrant {
                     repository: None,
                     confirmed_goal: goal,
+                    restricted: Some(next.read_only || WorkerScope::revokes(&text)),
                     project_roots,
                     confirmed_at_ms: now_ms(),
                 });
@@ -256,6 +257,7 @@ impl MultisoulApp {
         let grant = norma::protocol::MapWorkerGrant {
             repository: None,
             confirmed_goal: snapshot.destination_summary.clone(),
+            restricted: Some(false),
             project_roots: self.map_project_roots(&ws_id, snapshot),
             confirmed_at_ms: now_ms(),
         };

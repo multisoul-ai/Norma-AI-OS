@@ -5,7 +5,11 @@ pub use super::worker_policy::{WorkerPermissionDecision, WorkerPermissionPolicy}
 
 use super::client::AcpError;
 use super::questions::parse_form;
+use super::trace::TraceItem;
 use super::wire::Rpc;
+#[path = "worker_approval.rs"]
+mod approval;
+use approval::PendingPermission;
 use norma::protocol::{QuestionAnswer, QuestionItem};
 use serde_json::{json, Map, Value};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -40,17 +44,6 @@ pub type WorkerRequestClosed = Arc<dyn Fn(String, bool) + Send + Sync>;
 type History = Arc<dyn Fn(&str, bool) -> bool + Send + Sync>;
 type Reservation = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
-struct PendingPermission {
-    request_id: String,
-    fingerprint: String,
-    reserve: bool,
-    rpc_id: Value,
-    allow_option: Option<String>,
-    reject_option: Option<String>,
-    rx: Receiver<WorkerPermissionReply>,
-    deadline: Instant,
-}
-
 /// 将目录外/高危 ACP 权限请求挂起转发至幕僚聊天流，收到用户点击后回传真实 JSON-RPC 结果。
 pub struct PermissionHost {
     map_id: String,
@@ -61,6 +54,7 @@ pub struct PermissionHost {
     claimed: std::collections::BTreeSet<String>,
     reserve: Option<Reservation>,
     history: Option<History>,
+    full_autonomy: Option<Arc<AtomicBool>>,
 }
 
 impl PermissionHost {
@@ -74,7 +68,20 @@ impl PermissionHost {
             claimed: Default::default(),
             reserve: None,
             history: None,
+            full_autonomy: None,
         }
+    }
+
+    /// 只绑定当前推进图的本次运行。未绑定时，继续使用逐次审批。
+    pub fn with_full_autonomy(mut self, enabled: Arc<AtomicBool>) -> Self {
+        self.full_autonomy = Some(enabled);
+        self
+    }
+
+    pub(super) fn autonomous(&self) -> bool {
+        self.full_autonomy
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
     }
 
     pub fn with_history(mut self, history: History) -> Self {
@@ -94,65 +101,6 @@ impl PermissionHost {
     pub fn on_close(mut self, callback: WorkerRequestClosed) -> Self {
         self.closed = Some(callback);
         self
-    }
-
-    pub(crate) fn open(
-        &mut self,
-        rpc_id: &Value,
-        params: &Value,
-        tool: &str,
-        summary: &str,
-        reason: &str,
-    ) -> bool {
-        use sha2::{Digest, Sha256};
-        let fingerprint = format!(
-            "{:x}",
-            Sha256::digest(super::worker_policy::denied_request_key(
-                &params["toolCall"]["rawInput"],
-                &params["toolCall"]["locations"]
-            ))
-        );
-        if self
-            .history
-            .as_ref()
-            .is_some_and(|check| !check(&fingerprint, false))
-            || self.rejected.contains(&fingerprint)
-            || self.pending.iter().any(|p| p.fingerprint == fingerprint)
-            || pick_option_id(params, &["allow_once"]).is_none()
-        {
-            return false;
-        }
-        let req_id = format!("perm-{}", uuid::Uuid::new_v4().simple());
-        let rx = (self.broker)(WorkerPermissionRequest {
-            request_id: req_id.clone(),
-            map_id: self.map_id.clone(),
-            tool: tool.to_owned(),
-            summary: summary.to_owned(),
-            reason: if reason.contains("无法解析") || reason.contains("工作目录不明确") {
-                "staff.map_worker.command_review"
-            } else if reason.contains("路径")
-                || reason.contains("白名单")
-                || reason.contains("目录外")
-            {
-                "staff.map_worker.path_review"
-            } else {
-                "staff.map_worker.scope_review"
-            }
-            .to_owned(),
-        });
-        let allow_option = pick_option_id(params, &["allow_once"]);
-        let reject_option = pick_option_id(params, &["reject_once"]);
-        self.pending.push(PendingPermission {
-            request_id: req_id,
-            fingerprint,
-            reserve: super::worker_policy::needs_reservation(&params["toolCall"]),
-            rpc_id: rpc_id.clone(),
-            allow_option,
-            reject_option,
-            rx,
-            deadline: Instant::now() + HOST_WAIT_TIMEOUT,
-        });
-        true
     }
 
     pub(crate) fn waiting(&self) -> bool {
@@ -248,41 +196,15 @@ pub(super) fn flush_worker_requests(
     mut questions: Option<&mut WorkspaceQuestionHost>,
     cancel: &AtomicBool,
     closing: bool,
+    sink: &mut dyn FnMut(TraceItem),
 ) -> Result<Option<&'static str>, AcpError> {
     const DECLINED: &str = "staff.map_worker.request_declined";
     const LOST: &str = "staff.map_worker.request_disconnected";
     const EXPIRED: &str = "staff.map_worker.request_timeout";
     let mut reason = None;
-    let mut permits = Vec::new();
     let mut answers = Vec::new();
     if let Some(host) = permissions.as_mut() {
-        for item in &host.pending {
-            let allowed = match item.rx.try_recv() {
-                _ if Instant::now() >= item.deadline => {
-                    reason = Some(EXPIRED);
-                    false
-                }
-                _ if closing || cancel.load(Ordering::Acquire) => {
-                    reason = Some(LOST);
-                    false
-                }
-                Ok(reply) if reply.allowed && item.allow_option.is_some() => true,
-                Ok(_) => {
-                    reason = Some(DECLINED);
-                    host.rejected.insert(item.fingerprint.clone());
-                    if let Some(save) = &host.history {
-                        save(&item.fingerprint, true);
-                    }
-                    false
-                }
-                Err(TryRecvError::Disconnected) => {
-                    reason = Some(LOST);
-                    false
-                }
-                Err(TryRecvError::Empty) => continue,
-            };
-            permits.push((item.request_id.clone(), allowed));
-        }
+        host.collect_permissions(cancel, closing, &mut reason);
     }
     if let Some(host) = questions.as_mut() {
         for item in &host.pending {
@@ -313,50 +235,7 @@ pub(super) fn flush_worker_requests(
     }
     let mut failed = false;
     if let Some(host) = permissions {
-        host.pending.retain(|item| {
-            let decision = permits.iter().find(|(id, _)| id == &item.request_id);
-            if decision.is_none() && reason.is_none() {
-                return true;
-            }
-            let allowed = decision.is_some_and(|(_, a)| *a) && reason.is_none() && !closing;
-            let option = if allowed {
-                &item.allow_option
-            } else {
-                &item.reject_option
-            };
-            let result = option
-                .as_ref()
-                .map(|opt| json!({"outcome":{"outcome":"selected","optionId":opt}}))
-                .unwrap_or_else(|| json!({"outcome":{"outcome":"cancelled"}}));
-            let valid = allowed
-                && !failed
-                && !cancel.load(Ordering::Acquire)
-                && Instant::now() < item.deadline
-                && (!item.reserve
-                    || host
-                        .reserve
-                        .as_ref()
-                        .is_none_or(|reserve| reserve(&format!("manual:{}", item.fingerprint))))
-                && !cancel.load(Ordering::Acquire)
-                && Instant::now() < item.deadline;
-            let result = if allowed && !valid {
-                reason = Some(if Instant::now() >= item.deadline {
-                    EXPIRED
-                } else if failed || cancel.load(Ordering::Acquire) {
-                    LOST
-                } else {
-                    "staff.map_worker.once_only"
-                });
-                json!({"outcome":{"outcome":"cancelled"}})
-            } else {
-                result
-            };
-            failed |= conn.respond(&item.rpc_id, result).is_err();
-            if let Some(close) = &host.closed {
-                close(item.request_id.clone(), valid && !failed);
-            }
-            false
-        });
+        failed = host.reply_permissions(conn, cancel, &mut reason, sink);
     }
     if let Some(host) = questions {
         host.pending.retain(|item| {
@@ -397,7 +276,15 @@ pub(super) fn flush_worker_requests(
 #[cfg(test)]
 impl PermissionHost {
     pub(crate) fn poll(&mut self, conn: &mut dyn Rpc, expire: bool) -> Result<(), AcpError> {
-        flush_worker_requests(conn, Some(self), None, &AtomicBool::new(false), expire).map(|_| ())
+        flush_worker_requests(
+            conn,
+            Some(self),
+            None,
+            &AtomicBool::new(false),
+            expire,
+            &mut |_| {},
+        )
+        .map(|_| ())
     }
 }
 
@@ -424,17 +311,6 @@ fn encode_elicitation_answers(items: &[QuestionItem], answers: &[QuestionAnswer]
         }
     }
     Value::Object(map)
-}
-
-fn pick_option_id(params: &Value, kinds: &[&str]) -> Option<String> {
-    let options = params["options"].as_array()?;
-    kinds.iter().find_map(|wanted| {
-        options.iter().find_map(|opt| {
-            (opt["kind"] == *wanted)
-                .then(|| opt["optionId"].as_str().map(str::to_owned))
-                .flatten()
-        })
-    })
 }
 
 fn requires_human(prompt: &str) -> bool {

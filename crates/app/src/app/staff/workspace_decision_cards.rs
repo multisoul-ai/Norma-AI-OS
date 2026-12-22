@@ -211,6 +211,14 @@ impl MultisoulApp {
                     .text_color(rgba(theme.text_secondary))
                     .child(t("staff.map_worker.pilot")),
             );
+        } else {
+            card = card.child(
+                div()
+                    .text_size(px(11.5))
+                    .whitespace_normal()
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.map_worker.full_notice")),
+            );
         }
         if !human_titles.is_empty() {
             let preview = human_titles

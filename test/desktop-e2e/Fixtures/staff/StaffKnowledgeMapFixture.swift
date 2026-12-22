@@ -81,6 +81,9 @@ public enum StaffKnowledgeMapFixture {
 
     root = os.environ['NORMA_BRAIN_DIR']
     autonomy = os.path.exists(os.path.join(root,'autonomy-test'))
+    full_test = os.path.exists(os.path.join(root, 'full-autonomy-test'))
+    if full_test and not os.environ.get('NORMA_SOCKET','').startswith('/tmp/norma-e2e-'):
+        raise RuntimeError('full autonomy fixture requires an isolated E2E socket')
 
     def send(val):
         print(json.dumps(val), flush=True)
@@ -126,6 +129,13 @@ public enum StaffKnowledgeMapFixture {
             if ans.get('id') == counter:
                 break
         return ans.get('result',{}).get('outcome',{}).get('optionId') == 'yes'
+
+    def ask_human(sid):
+        send({'jsonrpc':'2.0','id':701,'method':'elicitation/create','params':{
+            'sessionId':sid,'mode':'form','toolCallId':'human-choice','requestedSchema':{'properties':{
+            'q1':{'type':'string','title':'Human required: choose a label' if is_en else '需要人工选择标签',
+                  'oneOf':[{'const':'A'},{'const':'B'}]}}}}})
+        record('worker_question.jsonl',read().get('result',{}))
 
     def run_cmd(sid, argv):
         cmd = shlex.join(argv)
@@ -210,6 +220,34 @@ public enum StaffKnowledgeMapFixture {
             if found_bin != 'norma':
                 cached_bin = found_bin
 
+            if is_map_worker and full_test:
+                # 只发 ACP 元数据。中文先询问越界读取，英文先询问删除；两者都不访问目标文件。
+                def permission(number, kind):
+                    path = os.path.join(root, 'outside.txt') if kind == 'read' else 'sample.txt'
+                    send({'jsonrpc':'2.0','id':number,'method':'session/request_permission','params':{
+                        'sessionId':sid, 'toolCall':{'name':kind.title(),'kind':kind,
+                            'toolCallId':str(number),'rawInput':{'file_path':path}},
+                        'options':[{'optionId':'forever','kind':'allow_always'},
+                                   {'optionId':'one-' + str(number),'kind':'allow_once'},
+                                   {'optionId':'no','kind':'reject_once'}]}})
+
+                first, following = ('delete','read') if is_en else ('read','delete')
+                permission(811, first)
+                title = 'Human required: choose the label your team uses for the final handoff. This label will appear on every page of the delivery report.' if is_en else '需要人工选择标签。请根据团队内部约定选择交付报告使用的标签，选定的标签将显示在本次交付报告每一页的标题旁。'
+                send({'jsonrpc':'2.0','id':813,'method':'elicitation/create','params':{
+                    'sessionId':sid,'mode':'form','toolCallId':'human-label','requestedSchema':{
+                        'properties':{'q1':{'type':'string','title':title,
+                            'oneOf':[{'const':'A'},{'const':'B'}]}}}}})
+                while True:
+                    reply = read()
+                    if reply.get('method') == 'session/cancel':
+                        send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'cancelled'}})
+                        break
+                    record('full_replies.jsonl',reply)
+                    if reply.get('id') == 811:
+                        permission(812, following)
+                continue
+
             if text.startswith('独立只读复核'):
                 assert not is_map_worker
                 data = json.loads(text.splitlines()[-1])
@@ -266,6 +304,7 @@ public enum StaffKnowledgeMapFixture {
                             assert result and result.returncode == 0
                             allowed = req_perm(sid, {'name':'Read','kind':'read','rawInput':{'file_path':os.path.join(root,'outside.txt')}})
                             record('worker_permission.jsonl',{'allowed':allowed})
+                            ask_human(sid)
                             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
                             continue
                         search = "echo '=== routes ==='\nrg -n '/acode/v[0-9]' . --glob '*.ts'"
@@ -327,10 +366,10 @@ public enum StaffKnowledgeMapFixture {
                     stream_reply(sid, [summary], delay=0.08)
                 else:
                     record('worker_followup.jsonl', {'turn': worker_turn, 'map_id': worker_map_id, 'text': text})
-                    # 只请求权限，不实际访问外部文件。明确拒绝后不得再次自动发起。
+                    # 复用会话后仍自动批准工具。需要本人决定的问题可跳过，跳过后不重试。
                     allowed = req_perm(sid, {'name':'Read', 'kind':'read', 'rawInput':{'file_path':os.path.join(root, 'outside.txt')}})
                     record('worker_permission.jsonl', {'turn':worker_turn, 'allowed':allowed})
-                    stream_reply(sid, ['Permission decision received.' if is_en else '已收到权限决定。'], delay=0.08)
+                    ask_human(sid)
                 send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
                 continue
 
@@ -424,7 +463,7 @@ public enum StaffKnowledgeMapFixture {
                     ['已为你拆解推进图并清晰标出 **⚡ AI 自动执行** 与 **👤 人工决策/验收** 节点。确认下方决策卡并选择智能体后，我将持续自动推进所有 AI 任务。']
                 )
             elif os.path.exists(os.path.join(root, 'worker_permission.jsonl')):
-                chunks = ['Worker stopped after the permission decision.' if is_en else 'Worker 已按权限决定停止执行。']
+                chunks = ['Worker stopped after the question was skipped.' if is_en else '已跳过人工问题，Worker 停止执行。']
             elif '回合交卷' in text or 'ACP Worker report' in text or (fmap and fmap.get('execution_approved')):
                 record('super_wakeup.jsonl', {'map_id': fmap.get('id'), 'rev': fmap.get('revision')})
                 chunks = (
@@ -438,6 +477,9 @@ public enum StaffKnowledgeMapFixture {
             stream_reply(sid, chunks, delay=0.10)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
         elif mid is not None:
+            if full_test and is_map_worker and mid == 813:
+                record('full_replies.jsonl',msg)
+                continue
             send({'jsonrpc':'2.0','id':mid,'result':{}})
     """#
 }

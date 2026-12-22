@@ -10,10 +10,14 @@ public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
     public nonisolated static let englishName = "staff-knowledge-map-en"
 
-    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false, hosted: Bool = false, stopped: Bool = false) async throws {
+    enum Flow { case standard, autonomous, hosted, stopped, fullAutonomy }
+
+    static func run(_ session: Session, english: Bool = false, flow: Flow = .standard) async throws {
+        let hosted = flow == .hosted
+        let autonomy = flow != .standard
         let root = try StaffKnowledgeMapFixture.install(in: hosted ? session.dataRoot : nil)
         if autonomy { try Data().write(to: root.appendingPathComponent("autonomy-test")) }
-        if stopped { try Data().write(to: root.appendingPathComponent("stop-test")) }
+        if flow == .stopped { try Data().write(to: root.appendingPathComponent("stop-test")) }
         var project: URL?
         let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR", "NORMA_HOST_SCHEDULER_V1", "NORMA_HOST_CHECKS_V1","NORMA_HOST_FIXTURE_SHA256"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
@@ -29,6 +33,12 @@ public enum StaffKnowledgeMap {
                 try? FileManager.default.removeItem(at: path)
             }
         }
+        let isolatedHome = flow == .fullAutonomy ? root.appendingPathComponent("home") : nil
+        if let isolatedHome {
+            try FileManager.default.createDirectory(at: isolatedHome, withIntermediateDirectories: true)
+            try Data().write(to: root.appendingPathComponent("full-autonomy-test"))
+            unsetenv("NORMA_HOST_SCHEDULER_V1")
+        }
         if hosted {
             let adapter = try Data(contentsOf: root.appendingPathComponent("adapters/node_modules/.bin/claude-agent-acp"))
             let digest = SHA256.hash(data: adapter).map { String(format: "%02x", $0) }.joined()
@@ -41,17 +51,21 @@ public enum StaffKnowledgeMap {
         setenv("NORMA_BRAIN_DIR", root.path, 1)
         setenv("CLAUDE_CONFIG_DIR", root.appendingPathComponent("claude-config").path, 1)
         let language = english ? "en" : "zh-Hans"
-        try session.launch(language: language)
+        try session.launch(language: language, homeDirectory: isolatedHome)
         _ = try await session.capturePixels()
         let database = try session.databaseURL()
         guard let dataRoot = session.dataRoot else { throw E2EError.env("缺少隔离数据根目录") }
         session.stop()
         try Catalog.seedWorkspace(database: database, name: "Knowledge Map WS")
         try Catalog.suppressFeatureGuide(database: database)
-        try StaffAutoDispatch.copyEngineAuthorizations(into: database)
+        if let isolatedHome {
+            try CanvasPresentationFixture.authorize(database: database, homeDirectory: isolatedHome)
+        } else {
+            try StaffAutoDispatch.copyEngineAuthorizations(into: database)
+        }
         try VoiceConfigurationFixture.theme(database: database, id: english ? "sapphire-night" : "ink-black")
         project = try CanvasProjectFixture.install(dataRoot: dataRoot, workspaceName: "Knowledge Map WS")
-        try session.launch(language: language)
+        try session.launch(language: language, homeDirectory: isolatedHome)
         try await session.resize(width: 1360, height: 840)
 
         let wishesTitle = english ? "Wishes" : "愿望清单"
@@ -116,17 +130,21 @@ public enum StaffKnowledgeMap {
             return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
-        if stopped {
+        switch flow {
+        case .fullAutonomy:
+            try await StaffWorkerFullAutonomy.verify(session, root: root, approve: approveBtn, english: english)
+            return
+        case .stopped:
             try await StaffHostScheduler.verifyStop(session, root: root, approve: approveBtn)
             return
-        }
-        if hosted {
+        case .hosted:
             try await StaffHostScheduler.verify(session, root: root, approve: approveBtn)
             return
-        }
-        if autonomy {
+        case .autonomous:
             try await StaffWorkerAutonomy.verify(session, root: root, approve: approveBtn, english: english)
             return
+        case .standard:
+            break
         }
         try await session.step("一次授权后连续完成两步，同一 Worker 在人工关卡等待确认") {
             session.videoCaption("授权一次，观察同一 Worker 连续完成调研和原型")
@@ -217,26 +235,28 @@ public enum StaffKnowledgeMap {
             return "同意推进→零画布 PTY 卡→1 个 ACP Worker 连推 2 步 AI→越权隔离拒绝→独立 .worker.json/.trace.jsonl→Super 回报唤醒→HITL 保活续跑全部通过"
         }
 
-        try await session.step("明确拒绝目录外请求后不自动重试，展示受阻原因") {
-            session.videoCaption("请求读取项目外的文件，等待一次性授权")
+        try await session.step("复用会话自动批准目录外请求，跳过人工问题后不重试") {
+            session.videoCaption("续跑自动处理工具权限，只有人工问题等待回答")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "worker-permission", text: "中栏有 Worker 审批卡和允许/拒绝操作，右侧 Worker 显示等待审批或 Needs Approval。")
+                VisualCriterion(id: "worker-permission", text: "中栏只有人工问题可跳过，无审批卡。右侧 Worker 显示完全自主，执行流可见自动批准。")
             ]), "03a-worker-permission.png")
-            try await session.visualClick("点击 Worker 审批卡中的拒绝或 Deny 按钮")
-            session.videoCaption("拒绝后停止重试，显示原因并移除审批卡")
+            try await session.visualClick("点击 Worker 人工问题卡中的跳过或 Skip 按钮")
+            session.videoCaption("跳过后停止重试，显示原因并移除提问卡")
             let deadline = Date().addingTimeInterval(12)
             while Date() < deadline {
                 let run = StaffKnowledgeMapFixture.workspaceWorkerRunFiles(root).first.flatMap(StaffKnowledgeMapFixture.readJSON)
                 if run?["status"] as? String == "failed", run?["last_error"] as? String == "staff.map_worker.request_declined" {
                     let replies = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_permission.jsonl"))
                     let prompts = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_followup.jsonl"))
-                    guard replies.count == 1, replies.first?["allowed"] as? Bool == false, prompts.count == 1 else {
-                        throw E2EError.product("用户拒绝后重复索权或错误放行")
+                    let answers = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_question.jsonl"))
+                    guard replies.count == 1, replies.first?["allowed"] as? Bool == true, prompts.count == 1,
+                          answers.count == 1, answers.first?["action"] as? String == "decline" else {
+                        throw E2EError.product("续跑没有自动审批或跳过后重复提问")
                     }
                     try session.save(try await session.visualCheck([
-                        VisualCriterion(id: "worker-declined", text: "右侧 Worker 状态条下说明未收到授权或回答，语言与界面一致。中栏不再有待审批卡片。")
+                        VisualCriterion(id: "worker-declined", text: "右侧 Worker 状态条下说明未收到授权或回答，语言与界面一致。中栏不再有提问卡片。")
                     ]), "03b-worker-declined.png")
-                    return "明确拒绝后只回传一次，已显示具体原因"
+                    return "工具自动批准，问题跳过后只回传一次，已显示具体原因"
                 }
                 try await Task.sleep(nanoseconds: 200_000_000)
             }

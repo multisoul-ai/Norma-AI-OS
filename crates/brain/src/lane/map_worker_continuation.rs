@@ -312,7 +312,7 @@ fn build_auto_continue_prompt(
         "【自动续推】（推进图 `{}` 当前 rev={}）{cause}{retry_note}\n\
 仍可继续推进的 AI 节点：\n{}\n\n\
 请先核实运行中节点与外部操作结果，已有 PR 直接复用，禁止重复提交或发布。先做不依赖阻塞项的步骤，继续推进这些 AI 节点并调用 `norma brain map set-node-status` 实时结案（可先调 `norma brain map get {}` 核对最新 rev）。\n\
-若遇到可恢复问题请自行安全处理；若确实受外部目录/额外授权/环境硬阻塞而无法继续，请显式调用 `set-node-status --status failed --reason '<具体阻塞原因>'` 并集中说明阻碍与所需授权，不要空转或只回进度说明。",
+工具权限由宿主处理，不另行询问。若遇到可恢复问题请自行安全处理。若工具被拒绝或环境受限且确实无法继续，请显式调用 `set-node-status --status failed --reason '<具体阻塞原因>'` 并集中说明阻碍与所需授权，不要空转或只回进度说明。",
         map.id,
         map.revision,
         list.join("\n"),

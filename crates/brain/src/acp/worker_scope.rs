@@ -23,7 +23,7 @@ pub(super) enum External {
 
 impl WorkerScope {
     pub fn for_map(map: &norma::protocol::KnowledgeMap) -> Self {
-        match map
+        let mut scope = match map
             .worker_config
             .as_ref()
             .and_then(|cfg| cfg.grant.as_ref())
@@ -36,8 +36,29 @@ impl WorkerScope {
                 read_only: Self::confirmed(&map.id, &map.destination_summary).read_only,
                 ..Self::default()
             },
+        };
+        if Self::allows_full_autonomy(map) {
+            scope.read_only = false;
         }
+        scope
     }
+    /// 新派发只认宿主冻结的授权。旧记录缺少标记时，保留原有只读与撤权约束。
+    pub fn allows_full_autonomy(map: &norma::protocol::KnowledgeMap) -> bool {
+        if !map.execution_approved || map.host_schedule.is_some() {
+            return false;
+        }
+        let grant = map
+            .worker_config
+            .as_ref()
+            .and_then(|cfg| cfg.grant.as_ref());
+        grant.is_none_or(|g| {
+            !g.restricted.unwrap_or_else(|| {
+                Self::confirmed(&map.id, &g.confirmed_goal).read_only
+                    || Self::revokes(&g.confirmed_goal)
+            })
+        })
+    }
+
     pub fn confirmed(map_id: &str, goal: &str) -> Self {
         let text = goal.trim().trim_end_matches(['。', '.', '！', '!']);
         let lower = text.to_ascii_lowercase();

@@ -292,3 +292,55 @@ fn map_worker_approval_and_turn_labels_follow_ui_language() {
         "模型正文即便与系统诊断相同也不翻译"
     );
 }
+
+/// 授权、撤权和自动批准三种宿主记录随界面语言翻译。模型复述同一键名时，
+/// 标题与工具入参均应保持原文，避免把模型消息显示成真实的授权记录。
+#[test]
+fn map_worker_autonomy_trace_labels_are_localized_only_for_host_events() {
+    use super::map_worker_copy::trace_copy;
+    use norma::protocol::{MapWorkerTraceEntry, MapWorkerTraceKind};
+    use ui::i18n::Locale;
+
+    for (kind, key, zh, en) in [
+        (
+            MapWorkerTraceKind::System,
+            "staff.map_worker.full_enabled",
+            "已开始完全自主执行",
+            "Full autonomy started",
+        ),
+        (
+            MapWorkerTraceKind::Permission,
+            "staff.map_worker.full_allowed",
+            "完全自主 · 已自动批准",
+            "Full autonomy · Auto-approved",
+        ),
+        (
+            MapWorkerTraceKind::System,
+            "staff.map_worker.full_revoked",
+            "已停止自动批准工具请求",
+            "Automatic tool approvals stopped",
+        ),
+    ] {
+        let mut entry = MapWorkerTraceEntry {
+            seq: 1,
+            at_ms: 1,
+            kind,
+            title: key.into(),
+            detail: "Read /tmp/文档".into(),
+            status: None,
+        };
+        for (locale, expected) in [(Locale::ZhCn, zh), (Locale::En, en)] {
+            assert_eq!(
+                trace_copy(&entry, locale),
+                (expected.into(), entry.detail.clone()),
+                "宿主事件 {key} 须按语言翻译且保留工具详情"
+            );
+        }
+        entry.kind = MapWorkerTraceKind::Message;
+        assert_eq!(
+            trace_copy(&entry, Locale::En),
+            (entry.title, entry.detail),
+            "模型消息不能伪装成授权记录"
+        );
+    }
+}

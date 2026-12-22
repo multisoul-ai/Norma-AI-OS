@@ -81,6 +81,7 @@ fn worker_only_closes_questions_that_were_presented() {
             Some(&mut host),
             &AtomicBool::new(false),
             false,
+            &mut |_| {},
         )
         .expect("完成问题");
     }
@@ -160,6 +161,7 @@ fn worker_manual_reads_do_not_consume_write_reservations() {
             None,
             &AtomicBool::new(false),
             false,
+            &mut |_| {},
         )
         .unwrap();
         assert_eq!(

@@ -1,6 +1,6 @@
 //! `map_worker_loop` 的回合结算与自动续推辅助模块。
 
-use super::{emit_trace, persist_and_emit_run, MapWorkerLaunchSpec, MapWorkerUiEvent};
+use super::{emit_trace_cell, persist_and_emit_run, MapWorkerLaunchSpec, MapWorkerUiEvent};
 use brain::lane::map_worker_continuation::TurnSettlement;
 use brain::session_store::now_ms;
 use norma::protocol::{
@@ -9,7 +9,7 @@ use norma::protocol::{
 
 pub(super) fn settle_turn(
     spec: &MapWorkerLaunchSpec,
-    trace_seq: &mut u64,
+    trace_seq: &std::cell::Cell<u64>,
     run: &mut MapWorkerRun,
     latest_map: &KnowledgeMap,
     settlement: TurnSettlement,
@@ -29,7 +29,7 @@ pub(super) fn settle_turn(
                 %ws_id, %map_id, %run_id, attempt, no_progress_attempts,
                 nodes = ?actionable_node_ids, "map worker auto-continuing"
             );
-            emit_trace(
+            emit_trace_cell(
                 spec,
                 trace_seq,
                 MapWorkerTraceKind::System,
@@ -40,6 +40,8 @@ pub(super) fn settle_turn(
             Some((prompt, actionable_node_ids.first().cloned()))
         }
         TurnSettlement::Completed => {
+            spec.autonomy.revoke();
+            flush_autonomy_traces(spec, trace_seq);
             run.status = MapWorkerStatus::Completed;
             run.pause_reason = None;
             run.last_summary = Some(truncate_summary(reply));
@@ -60,6 +62,8 @@ pub(super) fn settle_turn(
             reason_code,
             detail,
         } => {
+            spec.autonomy.revoke();
+            flush_autonomy_traces(spec, trace_seq);
             let formatted = TurnSettlement::format_pause_reason(reason_code, detail.as_deref());
             run.status = MapWorkerStatus::PausedHitl;
             run.pause_reason = Some(formatted);
@@ -81,6 +85,8 @@ pub(super) fn settle_turn(
             None
         }
         TurnSettlement::Failed { reason_code } => {
+            spec.autonomy.revoke();
+            flush_autonomy_traces(spec, trace_seq);
             run.status = MapWorkerStatus::Failed;
             run.pause_reason = None;
             run.last_error = Some(reason_code.to_owned());
@@ -97,6 +103,32 @@ pub(super) fn settle_turn(
             });
             None
         }
+    }
+}
+
+pub(super) fn emit_autonomy_trace(
+    spec: &MapWorkerLaunchSpec,
+    seq: &std::cell::Cell<u64>,
+    enabled: bool,
+) {
+    emit_trace_cell(
+        spec,
+        seq,
+        MapWorkerTraceKind::System,
+        if enabled {
+            "staff.map_worker.full_enabled"
+        } else {
+            "staff.map_worker.full_revoked"
+        }
+        .to_owned(),
+        String::new(),
+        None,
+    );
+}
+
+pub(super) fn flush_autonomy_traces(spec: &MapWorkerLaunchSpec, seq: &std::cell::Cell<u64>) {
+    for enabled in spec.autonomy.take_changes() {
+        emit_autonomy_trace(spec, seq, enabled);
     }
 }
 

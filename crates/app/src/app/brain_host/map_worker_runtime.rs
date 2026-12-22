@@ -1,6 +1,6 @@
 //! 推进图唯一 ACP Worker（Subagent）后台运行时注册表：
 //! 保证 `(desktop_workspace_id, map_id)` 至多 1 个活跃进程；支持保活续发、信箱排队、显式打断、
-//! 10 分钟闲置回收、多项目目录白名单、目录外/高危权限挂起与原生提问回传。
+//! 10 分钟闲置回收、按运行隔离的工具自动审批与原生提问回传。
 
 use brain::acp::worker_hosts::{
     WorkerPermissionReply, WorkerPermissionRequest, WorkerQuestionReply, WorkerQuestionRequest,
@@ -16,6 +16,51 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
+
+#[derive(Default)]
+pub(crate) struct WorkerAutonomy {
+    enabled: Arc<AtomicBool>,
+    changes: Mutex<Vec<bool>>,
+}
+
+impl WorkerAutonomy {
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled.load(Ordering::Acquire)
+    }
+
+    // 只有 Worker 线程在校验本轮配置后启动。暂停先置取消位，避免迟到的启动恢复授权。
+    pub(super) fn start_turn(&self, cancel: &AtomicBool) {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        if !cancel.load(Ordering::Acquire) && !self.enabled.swap(true, Ordering::AcqRel) {
+            changes.push(true);
+        }
+    }
+
+    pub(super) fn revoke(&self) {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        if self.enabled.swap(false, Ordering::AcqRel) {
+            changes.push(false);
+        }
+    }
+
+    pub(crate) fn take_leading_enable(&self) -> bool {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        if changes.first() == Some(&true) {
+            changes.remove(0);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn take_changes(&self) -> Vec<bool> {
+        std::mem::take(&mut *self.changes.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    pub(super) fn flag(&self) -> Arc<AtomicBool> {
+        self.enabled.clone()
+    }
+}
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct MapWorkerKey {
@@ -92,6 +137,7 @@ pub(super) struct MapWorkerLaunchSpec {
     pub store: Arc<WorkspaceSessionStore>,
     pub tokens: Tokens,
     pub ui_tx: async_channel::Sender<MapWorkerUiEvent>,
+    pub autonomy: Arc<WorkerAutonomy>,
 }
 
 struct LiveHandle {
@@ -107,12 +153,14 @@ struct LiveHandle {
     shutdown: Arc<AtomicBool>,
     queued: Arc<AtomicUsize>,
     tokens: Tokens,
+    autonomy: Arc<WorkerAutonomy>,
 }
 
 impl LiveHandle {
     fn terminate(&self) {
         self.shutdown.store(true, Ordering::Relaxed);
-        self.turn_cancel.store(true, Ordering::Relaxed);
+        self.turn_cancel.store(true, Ordering::Release);
+        self.autonomy.revoke();
         let _ = self.inbox_tx.send(WorkerCommand::Shutdown);
         self.tokens.revoke_map_worker(&self.token);
     }
@@ -133,6 +181,19 @@ pub(crate) fn active_run_id(ws_id: &str, map_id: &str) -> Option<String> {
         .unwrap_or_else(|e| e.into_inner())
         .get(&key)
         .map(|h| h.run_id.clone())
+}
+
+pub(crate) fn run_autonomy(ws_id: &str, map_id: &str, run_id: &str) -> Option<Arc<WorkerAutonomy>> {
+    let key = MapWorkerKey {
+        ws_id: ws_id.into(),
+        map_id: map_id.into(),
+    };
+    registry()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .filter(|handle| handle.run_id == run_id)
+        .map(|handle| handle.autonomy.clone())
 }
 
 pub(crate) fn active_map_ids(ws_id: &str) -> BTreeSet<String> {
@@ -191,19 +252,27 @@ pub(super) fn send_to_live(
     });
     if interrupt {
         handle.turn_cancel.store(true, Ordering::Release);
+        handle.autonomy.revoke();
     }
     Some((handle.run_id.clone(), queued))
 }
 
-pub(super) fn cancel_current_turn(ws_id: &str, map_id: &str) -> Option<String> {
+pub(super) fn cancel_current_turn(
+    ws_id: &str,
+    map_id: &str,
+    expected_run: Option<&str>,
+) -> Option<String> {
     let key = MapWorkerKey {
         ws_id: ws_id.to_owned(),
         map_id: map_id.to_owned(),
     };
     let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
-    let handle = guard.get(&key)?;
-    let _ = handle.inbox_tx.send(WorkerCommand::Pause);
+    let handle = guard
+        .get(&key)
+        .filter(|h| expected_run.is_none_or(|id| h.run_id == id))?;
     handle.turn_cancel.store(true, Ordering::Release);
+    handle.autonomy.revoke();
+    let _ = handle.inbox_tx.send(WorkerCommand::Pause);
     Some(handle.run_id.clone())
 }
 
@@ -251,10 +320,10 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
                 && h.effort == spec.effort
                 && h.grant
                     .as_ref()
-                    .map(|g| (&g.confirmed_goal, g.confirmed_at_ms))
+                    .map(|g| (&g.confirmed_goal, g.confirmed_at_ms, g.restricted))
                     == grant
                         .as_ref()
-                        .map(|g| (&g.confirmed_goal, g.confirmed_at_ms))
+                        .map(|g| (&g.confirmed_goal, g.confirmed_at_ms, g.restricted))
                 && h.project_roots == spec.project_roots;
             (matches, h.run_id.clone())
         })
@@ -307,6 +376,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         shutdown: shutdown.clone(),
         queued: queued.clone(),
         tokens: spec.tokens.clone(),
+        autonomy: spec.autonomy.clone(),
     };
     registry()
         .lock()
@@ -341,3 +411,7 @@ pub(super) fn remove_if_matching(ws_id: &str, map_id: &str, run_id: &str) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/map_worker_autonomy_tests.rs"]
+mod autonomy_tests;
