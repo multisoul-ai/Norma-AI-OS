@@ -40,7 +40,7 @@ pub(super) fn settle_turn(
             Some((prompt, actionable_node_ids.first().cloned()))
         }
         TurnSettlement::Completed => {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(spec, trace_seq);
             run.status = MapWorkerStatus::Completed;
             run.pause_reason = None;
@@ -62,7 +62,7 @@ pub(super) fn settle_turn(
             reason_code,
             detail,
         } => {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(spec, trace_seq);
             let formatted = TurnSettlement::format_pause_reason(reason_code, detail.as_deref());
             run.status = MapWorkerStatus::PausedHitl;
@@ -85,7 +85,7 @@ pub(super) fn settle_turn(
             None
         }
         TurnSettlement::Failed { reason_code } => {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(spec, trace_seq);
             run.status = MapWorkerStatus::Failed;
             run.pause_reason = None;

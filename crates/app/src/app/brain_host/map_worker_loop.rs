@@ -143,7 +143,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         run.queued_messages = queued.load(Ordering::Relaxed);
         if paused {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(&spec, &trace_seq);
             if spec.map.host_schedule.is_some() {
                 schedule::stop(
@@ -171,7 +171,6 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         let Some((text, focus)) = next.take() else {
             continue;
         };
-        spec.autonomy.set_active(true);
         if shutdown.load(Ordering::Acquire) {
             break;
         }
@@ -217,7 +216,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         first = false;
         if !map.execution_approved || map.worker_config != spec.map.worker_config {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(&spec, &trace_seq);
             run.status = MapWorkerStatus::PausedHitl;
             run.pause_reason =
@@ -230,7 +229,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             .iter()
             .any(|n| n.id == map.destination_id && n.status == norma::protocol::NodeStatus::Done)
         {
-            spec.autonomy.set_active(false);
+            spec.autonomy.revoke();
             flush_autonomy_traces(&spec, &trace_seq);
             run.status = MapWorkerStatus::Completed;
             run.pause_reason = None;
@@ -263,6 +262,10 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             trace_seq.set(hosted_seq);
             continue;
         }
+        if WorkerScope::allows_full_autonomy(&spec.map) {
+            spec.autonomy.start_turn(&turn_cancel);
+        }
+        flush_autonomy_traces(&spec, &trace_seq);
         let before = MapProgressSnapshot::from_map(&map);
         let prompt = if session.is_some() {
             build_map_worker_followup_prompt(&map, &text, focus.as_deref())
@@ -304,10 +307,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             &turn_cancel,
             None,
             &mut |item| record_acp_trace(&spec, &trace_seq, &item),
-            &mut |item| {
-                flush_autonomy_traces(&spec, &trace_seq);
-                progress.update(&spec, &mut run, item);
-            },
+            &mut |item| progress.update(&spec, &mut run, item),
         );
         flush_autonomy_traces(&spec, &trace_seq);
         if shutdown.load(Ordering::Acquire) {
@@ -351,7 +351,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         next = settle_turn(&spec, &trace_seq, &mut run, &latest, outcome, &reply);
     }
-    spec.autonomy.set_active(false);
+    spec.autonomy.revoke();
     flush_autonomy_traces(&spec, &trace_seq);
     if let Some(mut live) = session {
         live.terminate();
@@ -376,7 +376,7 @@ fn fail_turn(
     run: &mut MapWorkerRun,
     error: String,
 ) {
-    spec.autonomy.set_active(false);
+    spec.autonomy.revoke();
     flush_autonomy_traces(spec, seq);
     run.status = MapWorkerStatus::Failed;
     run.pause_reason = None;

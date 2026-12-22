@@ -9,7 +9,6 @@ use brain::session_store::now_ms;
 use norma::protocol::{MapWorkerAction, MapWorkerConfig, MapWorkerStatus, QuestionAnswer};
 use serde_json::json;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct MapWorkerStartArgs {
@@ -246,7 +245,7 @@ impl MultisoulApp {
             store,
             tokens,
             ui_tx,
-            autonomy: Arc::new(map_worker_runtime::WorkerAutonomy::default()),
+            autonomy: Default::default(),
         });
         self.staff.ws.user_paused_workers.remove(&map_id);
         self.staff
@@ -312,23 +311,6 @@ impl MultisoulApp {
             },
             cx,
         )
-    }
-
-    pub(crate) fn pause_map_worker(&mut self, map_id: &str, cx: &mut Context<Self>) {
-        let Some(ws_id) = self.desktop_workspace.active_id.as_deref() else {
-            return;
-        };
-        if map_worker_runtime::cancel_current_turn(ws_id, map_id).is_some() {
-            tracing::info!(%ws_id, %map_id, "map worker paused manually");
-            self.staff.ws.user_paused_workers.insert(map_id.to_owned());
-            self.clear_worker_requests(map_id);
-            if let Some(run) = self.staff.ws.map_worker_runs.get_mut(map_id) {
-                run.status = MapWorkerStatus::PausedHitl;
-                run.pause_reason =
-                    Some(brain::lane::map_worker_continuation::PAUSE_REASON_USER.to_owned());
-            }
-            cx.notify();
-        }
     }
 
     pub(crate) fn stop_and_release_map_worker(&mut self, map_id: &str, cx: &mut Context<Self>) {
@@ -401,6 +383,15 @@ impl MultisoulApp {
             &action
         {
             self.require_worker_wake_allowed(map_id)?;
+            if self
+                .staff
+                .ws
+                .maps
+                .get(map_id)
+                .is_some_and(|m| !m.execution_approved)
+            {
+                return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
+            }
         }
         if self
             .staff
@@ -471,7 +462,7 @@ impl MultisoulApp {
                 })
             }
             MapWorkerAction::Cancel { map_id } => {
-                self.pause_map_worker(&map_id, cx);
+                self.pause_map_worker(&map_id, None, cx);
                 json!({ "ok": true, "status": "paused", "map_id": map_id })
             }
             MapWorkerAction::Status { map_id } => {

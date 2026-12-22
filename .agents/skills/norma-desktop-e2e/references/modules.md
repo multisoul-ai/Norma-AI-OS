@@ -24,7 +24,7 @@
 
 `staff-worker-autonomy` / `staff-worker-autonomy-en` 用 `--visual` 验收三轮自主执行、搜索与技术提问不中断、只在终点验收。
 
-`staff-worker-full-autonomy` / `staff-worker-full-autonomy-en` 用 `--visual` 验收单张推进图 Worker 完全自主模式：默认关闭、风险确认弹窗、取消保留原请求、授权后仅 `allow_once` 放行挂起与新请求且仅记录工具名、人工问题不代答，以及一键撤权并暂停。
+`staff-worker-full-autonomy` / `staff-worker-full-autonomy-en` 用 `--visual` 验收单张推进图 Worker 完全自主模式：派发后默认以 `allow_once` 自动批准首个及后续工具请求，仅记录工具名。收起执行流保留人工问题，暂停即停止自动批准。
 
 `staff-trace-input --visual` 用三项目、两张长表格和 120 条执行记录验收展开执行流后逐字输入的完整性、最新记录与耗时。
 

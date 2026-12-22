@@ -266,7 +266,54 @@ fn worker_expiry_only_removes_its_own_card() {
     });
 }
 
-/// 已批准的图还剩一个就绪节点。模拟引擎首轮直接返回 end_turn，第二轮请求访问目录外文件。
+/// 未派发的图不能由幕僚自行授权，Start 和 Send 共用同一门禁。
+#[test]
+fn map_worker_super_cannot_authorize_a_pending_map() {
+    use norma::protocol::MapWorkerAction;
+    let dir = tempfile::tempdir().expect("隔离目录");
+    let mut test = TestAppContext::single();
+    let (host, cx) = test.add_window_view(|_, cx| {
+        MultisoulApp::new_with_pty_factory_and_database_paths(
+            cx,
+            Box::new(|_, _, _, tx| Ok(Box::new(terminal::TestPtyBackend::echo(tx)))),
+            storage::DatabasePaths::isolated_test(dir.path()),
+        )
+    });
+    host.update(cx, |app, cx| {
+        app.desktop_workspace.active_id = Some("ws".into());
+        let map = serde_json::from_value(serde_json::json!({
+            "id":"pending", "wish_id":"w", "destination_id":"dest",
+            "revision":1, "nodes":[], "updated_at_ms":1
+        }))
+        .unwrap();
+        app.staff.ws.maps.insert("pending".into(), map);
+        for action in [
+            MapWorkerAction::Start {
+                map_id: "pending".into(),
+                backend: None,
+                model: None,
+                effort: None,
+                focus_node_id: None,
+                prompt: None,
+            },
+            MapWorkerAction::Send {
+                map_id: "pending".into(),
+                text: "继续".into(),
+                interrupt: false,
+                focus_node_id: None,
+            },
+        ] {
+            let error = app.execute_workspace_map_worker_action(action, cx).err();
+            assert_eq!(
+                error.as_deref(),
+                Some(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED)
+            );
+            assert!(!app.staff.ws.maps["pending"].execution_approved);
+        }
+    });
+}
+
+/// 只读图还剩一个就绪节点。模拟引擎首轮直接返回 end_turn，第二轮请求访问目录外文件。
 /// 运行真实 Worker 线程与 ACP 管道，拒绝请求后应只有一份失败回执、一次审批、两个同会话回合。
 #[test]
 fn map_worker_reuses_session_after_end_turn_and_stops_on_denial() {
@@ -292,7 +339,7 @@ fn map_worker_reuses_session_after_end_turn_and_stops_on_denial() {
         blocked_by,
     };
     let payload = ChartMapPayload {
-        destination_summary: "核对登录入口".into(),
+        destination_summary: "只读排查登录入口".into(),
         notes: String::new(),
         area_id: Some("project".into()),
         nodes: vec![
@@ -308,6 +355,16 @@ fn map_worker_reuses_session_after_end_turn_and_stops_on_denial() {
     let catalog = WorkspaceAreaCatalog::from_pairs([("project", "Project")]);
     let (mut map, _) = create_map("map", "wish", payload, &catalog, 1, None).expect("建图");
     map.execution_approved = true;
+    map.worker_config = Some(norma::protocol::MapWorkerConfig {
+        grant: Some(norma::protocol::MapWorkerGrant {
+            confirmed_goal: "限制操作范围".into(),
+            restricted: Some(true),
+            repository: None,
+            project_roots: vec![root.clone()],
+            confirmed_at_ms: 1,
+        }),
+        ..Default::default()
+    });
     let store = Arc::new(WorkspaceSessionStore::new(root.join("state")));
     map.wish_id = store
         .staff_create_wish_versioned(

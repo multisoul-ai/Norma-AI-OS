@@ -83,6 +83,11 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
             2,
             json!({"name": "exec_command", "kind": "execute", "rawInput": {"command": {"normaShellCommand": "/bin/zsh -lc \"echo start\\nrg -n '/acode/v[0-9]' src\""}}}),
         ),
+        // 先验证独立构建。并发拒绝优先的路径由下方专门的竞态用例覆盖。
+        (
+            5,
+            json!({"kind":"execute","rawInput":{"command":["/bin/zsh","-lc",test]}}),
+        ),
         (
             3,
             json!({"name": "Bash", "kind": "execute", "rawInput": {"command": outside_cmd}}),
@@ -90,10 +95,6 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
         (
             4,
             json!({"name": "Bash", "kind": "execute", "rawInput": {"command": "git push --force origin dev"}}),
-        ),
-        (
-            5,
-            json!({"kind":"execute","rawInput":{"command":["/bin/zsh","-lc",test]}}),
         ),
     ];
     for (id, call) in calls {

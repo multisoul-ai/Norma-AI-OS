@@ -6,30 +6,8 @@ use std::time::Duration;
 #[path = "map_worker_autonomy_trace_tests.rs"]
 mod trace_tests;
 
-/// 同一图两个运行实例不共享授权。连续执行保留授权，暂停后即使清除了回合取消标志，
-/// 旧确认也不能重新开启，下一轮仍为普通权限。一次有效开启与关闭应只产生两条记录。
-#[test]
-fn full_autonomy_expires_at_pause_and_never_defaults_on() {
-    let current = WorkerAutonomy::default();
-    let replacement = WorkerAutonomy::default();
-    assert!(!current.enable(), "尚未运行时不可授权");
-    current.set_active(true);
-    assert!(!current.enabled(), "派发不等于完全自主");
-    assert!(current.enable(), "用户可以显式授权");
-    current.set_active(true);
-    assert!(current.enabled(), "正常续推仍有效");
-    assert!(!replacement.enabled(), "冷启不继承");
-    current.set_active(false);
-    assert!(!current.enabled(), "到达人工关卡立即撤权");
-    assert!(!current.enable(), "暂停后的迟到确认无效");
-    current.set_active(true);
-    assert!(!current.enabled(), "再次运行不会自动开启");
-    assert_eq!(current.take_changes(), [true, false], "按实际发生顺序审计");
-    assert!(current.take_changes().is_empty(), "不可重复审计");
-}
-
-/// 两个同名图及同工作空间的另一图均有自己的运行。脚本只发送模拟权限元数据，
-/// 当前图确认后放行挂起和后续两次请求，其他图继续等人工，暂停后检查真实落盘及单次回执。
+/// 同一工作空间的两张图、另一工作空间的同名图都从首个请求自动审批。
+/// 模拟引擎只发送元数据，收到两次 allow_once 后才提问。暂停第一张图不影响其他运行。
 #[test]
 fn full_autonomy_is_bound_to_workspace_map_and_run() {
     let root = tempfile::tempdir().expect("隔离项目");
@@ -43,47 +21,42 @@ fn full_autonomy_is_bound_to_workspace_map_and_run() {
         workers.push((ws, id, run, events));
     }
     let _cleanup = Cleanup(cases);
-    let mut replies = Vec::new();
-    for (_, _, _, events) in &workers {
+    let mut questions = Vec::new();
+    for (ws, map, run, events) in &workers {
+        let mut allowed = 0;
         loop {
-            if let MapWorkerUiEvent::PermissionRequested { reply_tx, .. } = receive(events) {
-                replies.push(reply_tx);
-                break;
+            match receive(events) {
+                MapWorkerUiEvent::TraceAppended { entry, .. }
+                    if entry.title == "staff.map_worker.full_allowed" =>
+                {
+                    allowed += 1;
+                }
+                MapWorkerUiEvent::QuestionRequested { reply_tx, .. } => {
+                    questions.push(reply_tx);
+                    break;
+                }
+                MapWorkerUiEvent::PermissionRequested { .. } => panic!("派发后不应出现工具审批卡"),
+                MapWorkerUiEvent::TurnFinished { .. } => panic!("人工问题不可代答"),
+                _ => {}
             }
         }
+        assert_eq!(allowed, 2, "首个请求和后续请求均自动放行");
+        assert!(
+            run_autonomy(ws, map, run).unwrap().enabled(),
+            "本次运行默认自主"
+        );
     }
     let (ws, map, run, events) = &workers[0];
     assert!(run_autonomy(ws, map, "old").is_none(), "拒绝旧运行");
     let scope = run_autonomy(ws, map, run).expect("当前运行");
-    assert!(!scope.enabled(), "初始必须等待用户");
-    assert!(scope.enable(), "用户仅授权第一张图");
-    let mut allowed = 0;
-    loop {
-        match receive(events) {
-            MapWorkerUiEvent::TraceAppended { entry, .. }
-                if entry.title == "staff.map_worker.full_allowed" =>
-            {
-                allowed += 1
-            }
-            MapWorkerUiEvent::QuestionRequested { reply_tx, .. } => {
-                assert!(scope.enabled(), "人工决策不能代答");
-                cancel_current_turn(ws, map).expect("暂停当前运行");
-                assert!(!scope.enabled(), "撤权在返回前生效");
-                drop(reply_tx);
-                break;
-            }
-            MapWorkerUiEvent::PermissionRequested { .. }
-            | MapWorkerUiEvent::TurnFinished { .. } => panic!("不应额外等待权限或提前交卷"),
-            _ => {}
-        }
-    }
-    assert_eq!(allowed, 2, "挂起与新请求均已审批");
+    cancel_current_turn(ws, map, None).expect("暂停当前运行");
+    assert!(!scope.enabled(), "暂停在返回前生效");
     for (other_ws, other_map, other_run, _) in &workers[1..] {
         assert!(
-            !run_autonomy(other_ws, other_map, other_run)
+            run_autonomy(other_ws, other_map, other_run)
                 .unwrap()
                 .enabled(),
-            "其他图保持原权限"
+            "暂停一张图不影响其他图"
         );
     }
     loop {
@@ -125,7 +98,7 @@ fn full_autonomy_is_bound_to_workspace_map_and_run() {
 }
 
 /// 只有匹配当前活跃运行的 `run_id` 才能原子撤权并暂停；旧或错误的 `run_id` 必须无效，
-/// 否则旧弹窗点击会误伤新运行。
+/// 再显式续跑同一个 Worker，验证第一条工具请求无需手动切换。
 #[test]
 fn cancel_run_turn_only_cancels_matching_run_and_revokes_autonomy() {
     let root = tempfile::tempdir().expect("隔离项目");
@@ -143,23 +116,22 @@ fn cancel_run_turn_only_cancels_matching_run_and_revokes_autonomy() {
     }
     let _cleanup = OneCleanup(ws, map);
 
-    loop {
-        if matches!(
-            receive(&events),
-            MapWorkerUiEvent::PermissionRequested { .. }
-        ) {
-            break;
+    let _question = loop {
+        match receive(&events) {
+            MapWorkerUiEvent::QuestionRequested { reply_tx, .. } => break reply_tx,
+            MapWorkerUiEvent::PermissionRequested { .. } => panic!("首次派发无需手动审批"),
+            _ => {}
         }
-    }
+    };
     let scope = run_autonomy(ws, map, &run).expect("当前运行存在");
-    assert!(scope.enable(), "开启完全自主");
+    assert!(scope.enabled(), "运行时已完全自主");
     assert!(
-        !cancel_run_turn(ws, map, "wrong-run"),
+        cancel_current_turn(ws, map, Some("wrong-run")).is_none(),
         "错误 run_id 不得生效"
     );
     assert!(scope.enabled(), "错误 run_id 后仍保持开启");
     assert!(
-        cancel_run_turn(ws, map, &run),
+        cancel_current_turn(ws, map, Some(&run)).is_some(),
         "匹配 run_id 必须成功撤权并暂停"
     );
     assert!(!scope.enabled(), "匹配 run_id 后立即撤权");
@@ -182,6 +154,21 @@ fn cancel_run_turn_only_cancels_matching_run_and_revokes_autonomy() {
         Some(brain::lane::map_worker_continuation::PAUSE_REASON_USER),
         "匹配 run_id 撤权后应落盘手动暂停"
     );
+    send_to_live(ws, map, "继续".into(), false, true, None).expect("原会话保活");
+    loop {
+        match receive(&events) {
+            MapWorkerUiEvent::TraceAppended { entry, .. }
+                if entry.title == "staff.map_worker.full_allowed" =>
+            {
+                assert_eq!(entry.detail, "Read", "续跑的首个请求已自动批准");
+                break;
+            }
+            MapWorkerUiEvent::PermissionRequested { .. } => panic!("续跑不应等待二次授权"),
+            MapWorkerUiEvent::TurnFinished { .. } => panic!("续跑不应直接交卷"),
+            _ => {}
+        }
+    }
+    assert!(scope.enabled(), "继续后自动恢复本次运行的完全自主状态");
 }
 
 struct Cleanup([(&'static str, &'static str); 3]);
@@ -234,7 +221,12 @@ fn launch(
         blocked_by,
     };
     let payload = ChartMapPayload {
-        destination_summary: "更新测试产物".into(),
+        destination_summary: if id == "beta" {
+            "Add preview panel"
+        } else {
+            "实现取消按钮"
+        }
+        .into(),
         notes: String::new(),
         area_id: Some("project".into()),
         nodes: vec![
@@ -275,9 +267,12 @@ for line in sys.stdin:
             assert reply['id'] == num and reply['result']['outcome']['optionId'] == 'yes'
         send(id=90,method='elicitation/create',params=dict(mode='form',toolCallId='question',
             requestedSchema=dict(properties=dict(q1=dict(type='string',title='需要人工，请手动登录')))))
-        break_if_cancelled = json.loads(next(sys.stdin))
-        assert break_if_cancelled.get('result',{}).get('action') != 'accept'
-        break
+        for line in sys.stdin:
+            reply = json.loads(line)
+            assert reply.get('result',{}).get('action') != 'accept'
+            if reply.get('method') == 'session/cancel':
+                result = {'stopReason':'cancelled'}
+                break
     send(id=req['id'], result=result)
 "#;
     MapWorkerLaunchSpec {

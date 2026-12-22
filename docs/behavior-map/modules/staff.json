@@ -47,7 +47,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en", "staff-trace-input"]
+          "scenarios": ["staff-knowledge-map", "staff-knowledge-map-en", "staff-worker-autonomy", "staff-worker-autonomy-en", "staff-host-scheduler", "staff-worker-stopped-en", "staff-trace-input", "staff-skills-and-clear", "staff-skills-and-clear-en"]
         },
         {
           "id": "B-STAFF-LIST-01",
@@ -214,10 +214,10 @@
         },
         {
           "id": "B-STAFF-FULL-AUTONOMY-01",
-          "title": "单张推进图风险确认后开启本次 Worker 完全自主模式，保留人工决策与终点验收并支持一键撤权暂停（双语）",
+          "title": "推进图 Worker 派发即完全自主，自动批准工具请求，保留人工决策、终点验收和暂停（双语）",
           "phase": "phase1",
           "priority": "P0",
-          "keywords": ["完全自主", "full autonomy", "撤权并暂停", "风险确认", "allow_once", "单图授权"],
+          "keywords": ["完全自主", "full autonomy", "暂停", "默认自动批准", "allow_once", "单图授权"],
           "docs": [
             {
               "path": "test/desktop-e2e/checks/staff/staff-worker-full-autonomy.checks.md",

@@ -179,7 +179,7 @@ fn allow_paused_worker_event_only_passes_host_autonomy_system_traces() {
 }
 
 /// 并发撤权抢在 `full_allowed` 写迹之前发生时，审计顺序必须先 `full_enabled`、再 `full_allowed`、
-/// 最后 `full_revoked`，绝不能把撤权写在自动批准之前；并发开启也不得抢在 `permission_pending` 之前。
+/// 最后 `full_revoked`。已取消的回合不能再次开启，连续推进不重复记录。
 #[test]
 fn record_acp_trace_preserves_order_with_concurrent_enable_and_revoke() {
     use crate::app::brain_host::map_worker_loop::record_acp_trace;
@@ -191,9 +191,13 @@ fn record_acp_trace_preserves_order_with_concurrent_enable_and_revoke() {
     let spec = launch("ws-order", "m-order", store.clone(), root.path(), tx);
     let seq = std::cell::Cell::new(0);
 
-    spec.autonomy.set_active(true);
-    assert!(spec.autonomy.enable(), "开启完全自主");
-    spec.autonomy.set_active(false);
+    let cancel = AtomicBool::new(false);
+    spec.autonomy.start_turn(&cancel);
+    spec.autonomy.start_turn(&cancel);
+    cancel.store(true, Ordering::Release);
+    spec.autonomy.revoke();
+    spec.autonomy.start_turn(&cancel);
+    assert!(!spec.autonomy.enabled(), "取消后的迟到启动不可恢复审批");
     record_acp_trace(
         &spec,
         &seq,
@@ -201,18 +205,6 @@ fn record_acp_trace_preserves_order_with_concurrent_enable_and_revoke() {
             TraceKind::Permission,
             "staff.map_worker.full_allowed",
             "Bash",
-        ),
-    );
-
-    spec.autonomy.set_active(true);
-    assert!(spec.autonomy.enable(), "再次开启前已有挂起请求");
-    record_acp_trace(
-        &spec,
-        &seq,
-        &TraceItem::new(
-            TraceKind::Permission,
-            "staff.map_worker.permission_pending",
-            "Read",
         ),
     );
 
@@ -228,8 +220,6 @@ fn record_acp_trace_preserves_order_with_concurrent_enable_and_revoke() {
             "staff.map_worker.full_enabled",
             "staff.map_worker.full_allowed",
             "staff.map_worker.full_revoked",
-            "staff.map_worker.permission_pending",
-            "staff.map_worker.full_enabled",
         ],
         "授权与撤权审计必须严格遵循实际动作先后顺序"
     );

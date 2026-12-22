@@ -256,49 +256,17 @@ fn workspace_counts_do_not_use_plural_nouns_after_one() {
     );
 }
 
-/// 仅对本次执行授权时，分别用中英文读取提示和操作按钮。
-/// 两种语言都要说明待审批请求、误删泄漏风险和人工验收，并明确撤权会暂停。
+/// 读取两种语言的派发卡提示，派发前应说明工具会自动批准以及暂停方式。
 #[test]
-fn map_worker_autonomy_discloses_risks_and_pause_in_both_languages() {
-    use ui::i18n::text_for;
-    for (locale, pending, loss, leak, acceptance, confirm, revoke) in [
-        (
-            Locale::ZhCn,
-            "待审批",
-            "误删",
-            "泄漏",
-            "终点验收",
-            "仅本次授权",
-            "撤权并暂停",
-        ),
-        (
-            Locale::En,
-            "pending",
-            "delete",
-            "expose",
-            "final acceptance",
-            "Allow for This Run",
-            "Revoke & Pause",
-        ),
+fn map_worker_autonomy_explains_the_default_on_dispatch() {
+    for (locale, automatic, outside, pause) in [
+        (Locale::ZhCn, "自动批准", "项目外", "暂停"),
+        (Locale::En, "automatically", "outside", "Pause"),
     ] {
-        let scope = text_for(locale, "staff.map_worker.full_scope");
-        let risk = text_for(locale, "staff.map_worker.full_risk");
-        let limits = text_for(locale, "staff.map_worker.full_limits");
-        assert!(scope.contains(pending), "{locale:?} 需要说明待审批请求");
+        let notice = ui::i18n::text_for(locale, "staff.map_worker.full_notice");
         assert!(
-            risk.contains(loss) && risk.contains(leak),
-            "{locale:?} 需要揭示误删和泄漏两种后果"
-        );
-        assert!(limits.contains(acceptance), "{locale:?} 保留人工验收");
-        assert_eq!(
-            text_for(locale, "staff.map_worker.full_confirm"),
-            confirm,
-            "确认时明确授权期限"
-        );
-        assert_eq!(
-            text_for(locale, "staff.map_worker.full_revoke"),
-            revoke,
-            "撤权时明确暂停后果"
+            notice.contains(automatic) && notice.contains(outside) && notice.contains(pause),
+            "{locale:?} 应说明批准范围与暂停方式"
         );
     }
 }

@@ -235,26 +235,28 @@ public enum StaffKnowledgeMap {
             return "同意推进→零画布 PTY 卡→1 个 ACP Worker 连推 2 步 AI→越权隔离拒绝→独立 .worker.json/.trace.jsonl→Super 回报唤醒→HITL 保活续跑全部通过"
         }
 
-        try await session.step("明确拒绝目录外请求后不自动重试，展示受阻原因") {
-            session.videoCaption("请求读取项目外的文件，等待一次性授权")
+        try await session.step("复用会话自动批准目录外请求，跳过人工问题后不重试") {
+            session.videoCaption("续跑自动处理工具权限，只有人工问题等待回答")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "worker-permission", text: "中栏有 Worker 审批卡和允许/拒绝操作，右侧 Worker 显示等待审批或 Needs Approval。")
+                VisualCriterion(id: "worker-permission", text: "中栏只有人工问题可跳过，无审批卡。右侧 Worker 显示完全自主，执行流可见自动批准。")
             ]), "03a-worker-permission.png")
-            try await session.visualClick("点击 Worker 审批卡中的拒绝或 Deny 按钮")
-            session.videoCaption("拒绝后停止重试，显示原因并移除审批卡")
+            try await session.visualClick("点击 Worker 人工问题卡中的跳过或 Skip 按钮")
+            session.videoCaption("跳过后停止重试，显示原因并移除提问卡")
             let deadline = Date().addingTimeInterval(12)
             while Date() < deadline {
                 let run = StaffKnowledgeMapFixture.workspaceWorkerRunFiles(root).first.flatMap(StaffKnowledgeMapFixture.readJSON)
                 if run?["status"] as? String == "failed", run?["last_error"] as? String == "staff.map_worker.request_declined" {
                     let replies = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_permission.jsonl"))
                     let prompts = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_followup.jsonl"))
-                    guard replies.count == 1, replies.first?["allowed"] as? Bool == false, prompts.count == 1 else {
-                        throw E2EError.product("用户拒绝后重复索权或错误放行")
+                    let answers = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_question.jsonl"))
+                    guard replies.count == 1, replies.first?["allowed"] as? Bool == true, prompts.count == 1,
+                          answers.count == 1, answers.first?["action"] as? String == "decline" else {
+                        throw E2EError.product("续跑没有自动审批或跳过后重复提问")
                     }
                     try session.save(try await session.visualCheck([
-                        VisualCriterion(id: "worker-declined", text: "右侧 Worker 状态条下说明未收到授权或回答，语言与界面一致。中栏不再有待审批卡片。")
+                        VisualCriterion(id: "worker-declined", text: "右侧 Worker 状态条下说明未收到授权或回答，语言与界面一致。中栏不再有提问卡片。")
                     ]), "03b-worker-declined.png")
-                    return "明确拒绝后只回传一次，已显示具体原因"
+                    return "工具自动批准，问题跳过后只回传一次，已显示具体原因"
                 }
                 try await Task.sleep(nanoseconds: 200_000_000)
             }

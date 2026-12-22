@@ -48,6 +48,7 @@ fn authorize(map: &mut KnowledgeMap) {
         backend: "claude".into(),
         grant: Some(MapWorkerGrant {
             confirmed_goal: map.destination_summary.clone(),
+            restricted: None,
             project_roots: vec!["/tmp".into()],
             repository: None,
             confirmed_at_ms: 1,
