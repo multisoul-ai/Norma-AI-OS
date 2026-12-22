@@ -32,6 +32,7 @@ fn sandbox_blocks_git_config_write_and_readonly_shell_bypasses() {
         norma_bin: norma,
         sandbox_dir: sandbox,
         project_roots: vec![proj.clone()],
+        extra_readonly_roots: Vec::new(),
         brain_state_root: Some(brain_root.clone()),
         allow_write: true,
     };
@@ -196,6 +197,7 @@ fn search_tool_locations_and_project_display_name_resolution_work_safely() {
         norma_bin: norma,
         sandbox_dir: sandbox.clone(),
         project_roots: vec![proj.clone()],
+        extra_readonly_roots: Vec::new(),
         brain_state_root: Some(brain_root.clone()),
         allow_write: true,
     };

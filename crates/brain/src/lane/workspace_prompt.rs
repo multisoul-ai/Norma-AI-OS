@@ -25,6 +25,7 @@ pub struct WorkspacePromptInput<'a> {
     pub maps: &'a [KnowledgeMap],
     pub focused_map_id: Option<&'a str>,
     pub recent_records: &'a [SessionMessageRecord],
+    pub invoked_skill: Option<&'a crate::skills::LoadedSkillInstruction>,
     pub norma_bin: &'a Path,
 }
 
@@ -178,7 +179,8 @@ impl PendingWakeQueue {
         self.queued_inputs.iter().any(|item| {
             item.intent
                 .as_ref()
-                .is_some_and(|intent| intent.wish_id() == id)
+                .and_then(MessageIntent::wish_id)
+                .is_some_and(|wid| wid == id)
         })
     }
 
@@ -186,6 +188,11 @@ impl PendingWakeQueue {
         self.queued_inputs
             .iter()
             .any(|item| item.text.contains(needle))
+    }
+
+    pub fn clear(&mut self) {
+        self.pending_event = false;
+        self.queued_inputs.clear();
     }
 }
 
@@ -208,7 +215,11 @@ fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
                 }
             }
             Some(MessageIntent::ChartMap { wish_id })
-            | Some(MessageIntent::AttachWish { wish_id }) => {
+            | Some(MessageIntent::AttachWish { wish_id })
+            | Some(MessageIntent::InvokeSkill {
+                wish_id: Some(wish_id),
+                ..
+            }) => {
                 if let Some(map_id) = input
                     .wishes
                     .iter()
@@ -218,7 +229,7 @@ fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
                     return Some(map_id);
                 }
             }
-            None => {}
+            Some(MessageIntent::InvokeSkill { wish_id: None, .. }) | None => {}
         }
     }
     None
@@ -405,12 +416,14 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
         .rev()
         .find(|r| r.seq > effective_after && r.intent.is_some())?;
     let intent = rec.intent.as_ref()?;
-    if input
-        .wishes
-        .iter()
-        .any(|w| w.id == intent.wish_id() && w.status == WishStatus::Archived)
-    {
-        return None;
+    if let Some(wid) = intent.wish_id() {
+        if input
+            .wishes
+            .iter()
+            .any(|w| w.id == wid && w.status == WishStatus::Archived)
+        {
+            return None;
+        }
     }
     match intent {
         MessageIntent::ChartMap { wish_id } => {
@@ -463,6 +476,18 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
             };
             Some(format!(
                 "## 本轮操作意图（ApproveMap）\n用户已批准推进图 `{map_id}`（愿望 `{wish_id}`）{agent_hint}。请立即调用 `norma brain map worker start {map_id}` 启动本推进图唯一专属 ACP Worker（若已由宿主自动启动则确认状态并告知用户）；该 Worker 将自行按需拉起 subagent 并行推进全部就绪 `actor=ai` 节点并实时更新推进图，遇到 `actor=hitl`/`me` 或终点关卡时停下向你交卷回报。"
+            ))
+        }
+        MessageIntent::InvokeSkill {
+            skill_name,
+            wish_id,
+            ..
+        } => {
+            let loaded = input.invoked_skill.filter(|s| s.name == *skill_name)?;
+            Some(crate::skills::invocation::format_skill_guidance(
+                skill_name,
+                loaded,
+                wish_id.as_deref(),
             ))
         }
     }

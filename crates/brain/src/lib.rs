@@ -18,6 +18,7 @@ pub mod router;
 pub mod scoped_router;
 pub mod service;
 pub mod session_store;
+pub mod skills;
 pub mod staff;
 pub mod task_outline;
 pub mod triage;

@@ -287,32 +287,49 @@ impl MultisoulApp {
         changed_maps: Vec<norma::protocol::KnowledgeMap>,
         cx: &mut Context<Self>,
     ) {
-        let optimistic_seq = self
-            .staff
-            .ws
-            .messages
-            .last()
-            .map_or(0, |r| r.seq)
-            .max(
+        let is_active_ws = self.desktop_workspace.active_id.as_deref() == Some(ws_id);
+        let epoch = self.staff.ws.slash.conversation_epoch;
+        let expected_session_id = is_active_ws
+            .then(|| {
                 self.staff
                     .ws
                     .session_meta
                     .as_ref()
-                    .map_or(0, |m| m.last_message_seq),
-            )
-            .saturating_add(1);
-        let msg_idx = self.staff.ws.messages.len();
-        self.staff.ws.messages.push(segments::SessionMessageRecord {
-            seq: optimistic_seq,
-            at_ms: now_ms(),
-            message: msg.clone(),
-            intent: None,
-            area_id: worker_area_id.clone(),
-        });
-        if let Some(meta) = self.staff.ws.session_meta.as_mut() {
-            meta.last_message_seq = optimistic_seq;
-        }
-        self.staff.ws.sync_list_count();
+                    .map(|m| m.session_id.clone())
+            })
+            .flatten();
+        let can_push = is_active_ws && !self.staff.ws.slash.clearing_conversation;
+        let msg_idx = if can_push {
+            let optimistic_seq = self
+                .staff
+                .ws
+                .messages
+                .last()
+                .map_or(0, |r| r.seq)
+                .max(
+                    self.staff
+                        .ws
+                        .session_meta
+                        .as_ref()
+                        .map_or(0, |m| m.last_message_seq),
+                )
+                .saturating_add(1);
+            let idx = self.staff.ws.messages.len();
+            self.staff.ws.messages.push(segments::SessionMessageRecord {
+                seq: optimistic_seq,
+                at_ms: now_ms(),
+                message: msg.clone(),
+                intent: None,
+                area_id: worker_area_id.clone(),
+            });
+            if let Some(meta) = self.staff.ws.session_meta.as_mut() {
+                meta.last_message_seq = optimistic_seq;
+            }
+            self.staff.ws.sync_list_count();
+            Some(idx)
+        } else {
+            None
+        };
 
         if let Some(store) = self.workspace_session_store() {
             let bg_ws = ws_id.to_owned();
@@ -324,15 +341,26 @@ impl MultisoulApp {
                 for map in changed_maps {
                     let _ = store.save_map(&bg_ws, &map);
                 }
-                store.append_message(&bg_ws, msg, None, worker_area_id).ok()
+                let sid = match expected_session_id {
+                    Some(sid) => sid,
+                    None => store.load_or_init_session(&bg_ws).ok()?.session_id,
+                };
+                store
+                    .append_message_if_session(&bg_ws, &sid, msg, None, worker_area_id)
+                    .ok()
+                    .flatten()
             });
             cx.spawn(async move |app, cx| {
                 if let Some(record) = work.await {
                     let _ = app.update(cx, |app, cx| {
-                        if app.desktop_workspace.active_id.as_deref() == Some(ws_check.as_str()) {
-                            if let Some(slot) = app.staff.ws.messages.get_mut(msg_idx) {
-                                slot.seq = record.seq;
-                                slot.at_ms = record.at_ms;
+                        if app.desktop_workspace.active_id.as_deref() == Some(ws_check.as_str())
+                            && app.staff.ws.slash.conversation_epoch == epoch
+                        {
+                            if let Some(idx) = msg_idx {
+                                if let Some(slot) = app.staff.ws.messages.get_mut(idx) {
+                                    slot.seq = record.seq;
+                                    slot.at_ms = record.at_ms;
+                                }
                             }
                             if let Some(meta) = app.staff.ws.session_meta.as_mut() {
                                 meta.last_message_seq = meta.last_message_seq.max(record.seq);

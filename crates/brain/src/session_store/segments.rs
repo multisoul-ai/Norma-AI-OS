@@ -216,3 +216,17 @@ pub fn read_around_seq(
     let end = (pos + radius + 1).min(all.len());
     Ok(all[start..end].to_vec())
 }
+
+/// 删除工作空间目录下全部消息分段文件（`messages-*.jsonl`），供 `/clear` 清空当前对话使用。
+pub fn clear_all_segments(dir: &Path) -> io::Result<usize> {
+    let mut removed = 0usize;
+    for index in list_segment_indices(dir)? {
+        let path = segment_path(dir, index);
+        match fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(removed)
+}

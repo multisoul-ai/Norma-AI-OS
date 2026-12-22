@@ -25,8 +25,9 @@ impl MultisoulApp {
                 window,
                 move |app, input, event: &InputEvent, _, cx| {
                     if matches!(event, InputEvent::Change) {
+                        let slash_changed = app.sync_staff_slash_menu(input, cx);
                         let next = !input.read(cx).value().trim().is_empty();
-                        if next == has_text {
+                        if next == has_text && !slash_changed {
                             return;
                         }
                         has_text = next;
@@ -161,6 +162,36 @@ impl MultisoulApp {
             .w_full()
             .min_w_0()
             .debug_selector(|| "staff-composer-editor".into())
+            .capture_key_down(cx.listener(|app, event: &gpui::KeyDownEvent, window, cx| {
+                if app.handle_slash_menu_key_down(event, window, cx) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(
+                |app, _: &ui::component::input::IndentInline, window, cx| {
+                    if app.accept_highlighted_slash_item(window, cx) {
+                        cx.stop_propagation();
+                    }
+                },
+            ))
+            .capture_action(
+                cx.listener(|app, _: &ui::component::input::MoveDown, _, cx| {
+                    if app.step_staff_slash_menu(1, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .capture_action(cx.listener(|app, _: &ui::component::input::MoveUp, _, cx| {
+                if app.step_staff_slash_menu(-1, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|app, _: &ui::component::input::Escape, _, cx| {
+                if app.dismiss_staff_slash_menu(cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(
                 move |app, action: &ui::component::input::Enter, window, cx| {
                     if !action.shift {
@@ -231,12 +262,16 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Button {
         let input = self.staff.input.as_ref().expect("staff input initialized");
-        let can_send = staff_can_send(
-            busy,
-            self.staff_image_uploads_active() > 0,
-            &input.read(cx).value(),
-            self.current_staff_images().len(),
-        );
+        let uploads_busy = self.staff_image_uploads_active() > 0;
+        let has_selected_skill = self.desktop_workspace.active_id.is_some()
+            && self.staff.ws.slash.selected_skill.is_some();
+        let can_send = (!busy && !uploads_busy && has_selected_skill)
+            || staff_can_send(
+                busy,
+                uploads_busy,
+                &input.read(cx).value(),
+                self.current_staff_images().len(),
+            );
         let theme = self.staff_theme();
         let style = ButtonCustomVariant::new(cx)
             .color(rgba(theme.text_primary).into())

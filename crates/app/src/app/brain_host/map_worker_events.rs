@@ -249,15 +249,34 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
+        let expected_session_id = is_active_ws
+            .then(|| {
+                self.staff
+                    .ws
+                    .session_meta
+                    .as_ref()
+                    .map(|m| m.session_id.clone())
+            })
+            .flatten();
+        let epoch = self.staff.ws.slash.conversation_epoch;
         let bg_ws = ws_id.clone();
         let bg_map = map_id.clone();
         let work = cx.background_executor().spawn(async move {
-            let record = store.append_message(&bg_ws, msg, None, None).ok();
+            let sid = match expected_session_id {
+                Some(sid) => sid,
+                None => store.load_or_init_session(&bg_ws).ok()?.session_id,
+            };
+            let record = store
+                .append_message_if_session(&bg_ws, &sid, msg, None, None)
+                .ok()
+                .flatten();
             let refreshed_map = store.load_map(&bg_ws, &bg_map).ok().flatten();
-            (record, refreshed_map)
+            Some((record, refreshed_map))
         });
         cx.spawn(async move |app, cx| {
-            let (record, refreshed_map) = work.await;
+            let Some((record, refreshed_map)) = work.await else {
+                return;
+            };
             let _ = app.update(cx, |app, cx| {
                 if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
                     return;
@@ -274,14 +293,16 @@ impl MultisoulApp {
                 }) {
                     app.staff.ws.maps.insert(map.id.clone(), map);
                 }
-                if let Some(rec) = record {
-                    if let Some(meta) = app.staff.ws.session_meta.as_mut() {
-                        meta.last_message_seq = meta.last_message_seq.max(rec.seq);
+                if app.staff.ws.slash.conversation_epoch == epoch {
+                    if let Some(rec) = record {
+                        if let Some(meta) = app.staff.ws.session_meta.as_mut() {
+                            meta.last_message_seq = meta.last_message_seq.max(rec.seq);
+                        }
+                        app.staff.ws.messages.push(rec);
+                        app.staff.ws.sync_list_count();
                     }
-                    app.staff.ws.messages.push(rec);
-                    app.staff.ws.sync_list_count();
+                    app.start_workspace_staff_turn(ReplyTrigger::Event, cx);
                 }
-                app.start_workspace_staff_turn(ReplyTrigger::Event, cx);
                 cx.notify();
             });
         })

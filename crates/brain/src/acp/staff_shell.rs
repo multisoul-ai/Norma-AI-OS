@@ -19,6 +19,8 @@ pub struct StaffSandboxPolicy {
     pub norma_bin: PathBuf,
     pub sandbox_dir: PathBuf,
     pub project_roots: Vec<PathBuf>,
+    /// 本轮显式调用单个技能时临时授予的只读目录（严禁写入与访问 `brain_state_root`）。
+    pub extra_readonly_roots: Vec<PathBuf>,
     /// `~/.norma/brain` 根目录：除 `sandbox_dir/.tmp-*.json` 外，一律禁止读写。
     pub brain_state_root: Option<PathBuf>,
     /// 是否开放 D20 工作空间项目内读写与 `sandbox/.tmp-*.json` 写入；旧单任务默认关闭。
@@ -32,6 +34,7 @@ impl StaffSandboxPolicy {
             norma_bin,
             sandbox_dir: project_root.clone(),
             project_roots: vec![project_root],
+            extra_readonly_roots: Vec::new(),
             brain_state_root: None,
             allow_write: false,
         }

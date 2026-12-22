@@ -23,6 +23,22 @@ fn sample_meta() -> StaffSessionMeta {
     }
 }
 
+fn base_prompt_input<'a>(
+    meta: &'a StaffSessionMeta,
+    recent_records: &'a [SessionMessageRecord],
+) -> WorkspacePromptInput<'a> {
+    WorkspacePromptInput {
+        meta,
+        projects: &[],
+        wishes: &[],
+        maps: &[],
+        focused_map_id: None,
+        recent_records,
+        invoked_skill: None,
+        norma_bin: Path::new("/bin/norma"),
+    }
+}
+
 /// 场景：新会话注入低分辨率愿望索引与单张聚焦地图全貌，续轮仅按单调 `seq` 发送新增消息，并展开 `MessageIntent`。
 /// 数据构造：2 个项目（含 1 个休眠项目）、2 条带地图愿望；分别用全量和增量展开 ChartMap，再追加 AI 自回复与用户新消息。
 /// 预期结果：
@@ -150,13 +166,11 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
     let mut archived = wishes.clone();
     archived[0].status = WishStatus::Archived;
     let hidden = WorkspacePromptInput {
-        meta: &meta,
         projects: &projects,
         wishes: &archived,
         maps: std::slice::from_ref(&map1),
         focused_map_id: Some("m1"),
-        recent_records: &records,
-        norma_bin: Path::new("/bin/norma"),
+        ..base_prompt_input(&meta, &records)
     };
     assert!(
         super::resolve_focused_map_id(&hidden).is_none(),
@@ -168,13 +182,10 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
     );
     let (full, cursor) = {
         let input = WorkspacePromptInput {
-            meta: &meta,
             projects: &projects,
             wishes: &wishes,
             maps: &[map1.clone(), map2.clone()],
-            focused_map_id: None,
-            recent_records: &records,
-            norma_bin: Path::new("/bin/norma"),
+            ..base_prompt_input(&meta, &records)
         };
         let (delta, _) = build_workspace_prompt(&input, Some(&WorkspacePromptCursor::default()));
         assert!(
@@ -213,13 +224,10 @@ fn workspace_prompt_injects_low_res_index_single_focused_map_and_seq_delta() {
     });
     let maps = [map1, map2];
     let input2 = WorkspacePromptInput {
-        meta: &meta,
         projects: &projects,
         wishes: &wishes,
         maps: &maps,
-        focused_map_id: None,
-        recent_records: &records,
-        norma_bin: Path::new("/bin/norma"),
+        ..base_prompt_input(&meta, &records)
     };
     let (delta, cursor2) = build_workspace_prompt(&input2, Some(&cursor));
     assert_eq!(cursor2.last_seq, 3, "游标单调推进到 3");
@@ -285,15 +293,7 @@ fn full_prompt_does_not_leak_previous_turn_intent() {
             area_id: None,
         },
     ];
-    let mut input = WorkspacePromptInput {
-        meta: &meta,
-        projects: &[],
-        wishes: &[],
-        maps: &[],
-        focused_map_id: None,
-        recent_records: &records[..1],
-        norma_bin: Path::new("/bin/norma"),
-    };
+    let mut input = base_prompt_input(&meta, &records[..1]);
     let (delta, _) = build_workspace_prompt(&input, Some(&WorkspacePromptCursor::default()));
     assert!(
         delta.contains("nodes=[]"),
@@ -394,13 +394,9 @@ fn approve_map_intent_and_reusable_workers_projected_into_prompt() {
     let maps = [map];
     let (prompt, _) = build_workspace_prompt(
         &WorkspacePromptInput {
-            meta: &meta,
-            projects: &[],
-            wishes: &[],
             maps: &maps,
             focused_map_id: Some("m-auto"),
-            recent_records: &records,
-            norma_bin: Path::new("/bin/norma"),
+            ..base_prompt_input(&meta, &records)
         },
         None,
     );
@@ -470,13 +466,8 @@ fn workspace_prompt_hides_proposals_for_archived_wish_maps() {
     ];
     let (prompt, _) = build_workspace_prompt(
         &WorkspacePromptInput {
-            meta: &meta,
-            projects: &[],
             wishes: &wishes,
-            maps: &[],
-            focused_map_id: None,
-            recent_records: &[],
-            norma_bin: Path::new("/bin/norma"),
+            ..base_prompt_input(&meta, &[])
         },
         None,
     );

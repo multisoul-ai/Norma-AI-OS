@@ -128,6 +128,7 @@ impl MultisoulApp {
             .children(self.render_knowledge_map_expanded(window, cx))
             .children(self.render_wish_complete_modal(cx))
             .children(self.render_wish_delete_modal(window, cx))
+            .children(self.render_clear_conversation_modal(window, cx))
             .children(self.render_node_dispatch_modal(cx))
             .child(self.staff_worker_remove_confirm(cx))
     }
