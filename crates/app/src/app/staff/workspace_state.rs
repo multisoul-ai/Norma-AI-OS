@@ -117,6 +117,7 @@ pub(crate) struct WorkerRequests {
 }
 
 pub(crate) struct WorkspaceStaffState {
+    pub(super) openui: super::openui::State,
     pub loaded_workspace_id: Option<String>,
     pub loading: bool,
     pub session_meta: Option<StaffSessionMeta>,
@@ -216,6 +217,7 @@ pub(crate) struct WorkspaceStaffState {
 impl Default for WorkspaceStaffState {
     fn default() -> Self {
         Self {
+            openui: Default::default(),
             loaded_workspace_id: None,
             loading: false,
             session_meta: None,

@@ -18,6 +18,7 @@ use ui::i18n::text as t;
 use ui::icons::with_alpha;
 
 struct ReplyRenderMeta {
+    seq: Option<u64>,
     time_label: Option<String>,
     index: usize,
     highlighted: bool,
@@ -36,6 +37,7 @@ impl MultisoulApp {
         }
         if let Some(reply) = self.staff.ws.streaming_reply.as_ref() {
             let meta = ReplyRenderMeta {
+                seq: None,
                 time_label: None,
                 index,
                 highlighted: false,
@@ -81,6 +83,7 @@ impl MultisoulApp {
                 .into_any_element(),
             TaskMessage::Staff(reply) => {
                 let meta = ReplyRenderMeta {
+                    seq: Some(record.seq),
                     time_label,
                     index,
                     highlighted,
@@ -318,24 +321,19 @@ impl MultisoulApp {
             match part {
                 StaffPart::Text(text) => {
                     let streaming = running && last_text == Some(pos);
-                    let md = if streaming {
-                        text.clone()
-                    } else {
-                        crate::preview::rich_link::linkify_inline_paths(text)
-                    };
-                    stack = stack.child(
-                        div().w_full().block().flex_none().child(
-                            ui::component::text::TextView::markdown(
-                                gpui::SharedString::from(format!("ws-staff-md-{index}-{pos}")),
-                                md,
-                            )
-                            .style(appearance::reply_style(theme))
-                            .on_link_click(crate::app::staff::handle_link_click)
-                            .selectable(true)
-                            .h_auto()
-                            .flex_none(),
-                        ),
+                    let key = openui::message_key(
+                        self.staff.ws.workspace_epoch,
+                        meta.seq,
+                        reply.round,
+                        pos,
                     );
+                    stack = stack.children(self.staff_text_parts(
+                        text,
+                        key,
+                        streaming,
+                        reply.status,
+                        cx,
+                    ));
                 }
                 StaffPart::MapUpdate(summary) => {
                     stack = stack.child(self.render_map_update_capsule(summary, index, pos, cx));

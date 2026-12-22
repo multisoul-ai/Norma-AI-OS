@@ -1,0 +1,255 @@
+/* Paper Blue and Ink Black from crates/ui/src/theme. The host owns the theme. */
+:root {
+  color-scheme: light;
+  --paper: #f6f8fc;
+  --ink: #202938;
+  --secondary: #4b5a70;
+  --panel: #fff;
+  --line: #d9e0eb;
+  --accent: #2453a1;
+  --passed: #16784b;
+  --failed: #bb3547;
+  --uncovered: #805c12;
+  --demo-bg: #e4edfc;
+  --demo-text: #2453a1;
+  font: 100%/1.5 -apple-system, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #17171a;
+  --ink: #e9e9ec;
+  --secondary: #bdbdc5;
+  --panel: #222226;
+  --line: #37373e;
+  --accent: #93c6ff;
+  --passed: #8bc6a3;
+  --failed: #ed9595;
+  --uncovered: #ddbd85;
+  --demo-bg: #25354b;
+  --demo-text: #b1cffc;
+}
+
+body, h1, h2, p, dl, dd, ul {
+  margin: 0;
+}
+
+#root {
+  margin-inline: auto;
+  white-space: pre-wrap;
+  max-width: 52rem;
+  padding: clamp(1rem, 4vw, 1.75rem);
+}
+
+main { white-space: normal; }
+
+.title {
+  position: sticky;
+  top: 0;
+  padding-block: 0.625rem;
+  margin-block: -0.625rem;
+  background: var(--paper);
+  z-index: 1;
+}
+
+.title, li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title > h1, li > div {
+  min-width: 0;
+}
+
+h1 {
+  font-size: 1.375rem;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.demo {
+  flex: none;
+  margin-top: 0.125rem;
+  padding: 0.1875rem 0.5625rem;
+  border-radius: 0.4375rem;
+  color: var(--demo-text);
+  background: var(--demo-bg);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.completion {
+  margin-block: 1.125rem 0.375rem;
+}
+
+.completion > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.completion strong {
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin-block-start: 0.5rem;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 1.125rem 0.375rem;
+  padding-block: 0.9375rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+
+dl > div {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+dl > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+
+dt {
+  display: flex;
+}
+
+dd {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.status svg {
+  width: 1.125em;
+  height: 1.125em;
+  flex: none;
+}
+
+.passed, .preferred, .done { color: var(--passed); }
+.active, .alternative { color: var(--accent); }
+.pending, .deferred { color: var(--secondary); }
+.failed { color: var(--failed); }
+.uncovered { color: var(--uncovered); }
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  padding-block: 1rem;
+}
+
+li + li {
+  border-top: 1px solid var(--line);
+}
+
+li .status {
+  margin-top: 0.0625rem;
+}
+
+h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+p {
+  margin-top: 0.1875rem;
+  color: var(--secondary);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}
+
+.empty {
+  text-align: center;
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  padding-block: 3rem;
+}
+
+.comparison {
+  margin-block-start: 1.125rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 36rem) {
+  .comparison li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 6.25rem;
+  }
+  .comparison li > div { display: contents; }
+  .comparison p { margin-top: 0; }
+  .comparison .status {
+    grid-column: 3;
+    justify-self: end;
+    align-self: start;
+  }
+}
+
+/* A long heading must not consume the scrolling area in a short window. */
+@media (max-height: 22rem) {
+  .title { position: static; }
+}
+
+@media (max-width: 32rem) {
+  h1 { font-size: 1.1875rem; }
+  dl > div { flex-direction: column; gap: 0.375rem; }
+  .status { font-size: 0.75rem; gap: 0.25rem; }
+  li { gap: 0.625rem; }
+}
+
+@media (max-width: 21rem) {
+  .title, li { flex-direction: column; gap: 0.5rem; }
+  dl { grid-template-columns: 1fr; gap: 0.5rem; padding: 0.875rem; }
+  dl > div { flex-direction: row; justify-content: space-between; }
+  dl > div + div { border: 0; }
+  dd { font-size: 1.125rem; }
+}
+
+@media (prefers-contrast: more) {
+  :root, :root[data-theme="dark"] {
+    --line: var(--secondary);
+    --secondary: var(--ink);
+  }
+}

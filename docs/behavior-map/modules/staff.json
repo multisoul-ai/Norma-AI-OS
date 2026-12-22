@@ -15,6 +15,21 @@
       "title": "任务列表、输入区、流式回复与复制",
       "behaviors": [
         {
+          "id": "B-STAFF-OPENUI-01",
+          "title": "幕僚消息的只读 OpenUI 报告、方案对比和项目进度",
+          "phase": "phase1",
+          "priority": "P1",
+          "keywords": ["OpenUI", "只读面板", "历史回放", "文本回退"],
+          "docs": [
+            {
+              "path": "test/desktop-e2e/checks/staff/staff-openui.checks.md",
+              "section": "幕僚 OpenUI 只读面板",
+              "status": "current"
+            }
+          ],
+          "scenarios": ["staff-openui"]
+        },
+        {
           "id": "B-STAFF-WISH-HISTORY-01",
           "title": "愿望清单标题旁打开历史会话只读浮层，展开预览、滚动与窄窗分层关闭",
           "phase": "phase1",

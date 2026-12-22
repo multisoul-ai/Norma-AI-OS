@@ -37,6 +37,7 @@ mod messages;
 mod modals;
 pub(crate) mod model_settings;
 mod open_link;
+mod openui;
 mod trace_list;
 pub(crate) use open_link::{handle_link_click, register_link_target};
 mod list_type;

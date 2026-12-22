@@ -22,6 +22,8 @@
 
 ## staff
 
+`staff-openui --visual` 验收隔离会话的三种只读 OpenUI 面板、双语及浅深色阅读模式、文本展开收起、窄窗、空态、异常降级、跨工作空间关闭和重启回放。
+
 `staff-worker-autonomy` / `staff-worker-autonomy-en` 用 `--visual` 验收三轮自主执行、搜索与技术提问不中断、只在终点验收。
 
 `staff-trace-input --visual` 用三项目、两张长表格和 120 条执行记录验收展开执行流后逐字输入的完整性、最新记录与耗时。
