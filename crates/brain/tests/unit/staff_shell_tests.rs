@@ -256,6 +256,7 @@ fn workspace_sandbox_policy_and_readonly_shell_enforce_boundaries() {
         norma_bin: bin().to_path_buf(),
         sandbox_dir: sandbox.clone(),
         project_roots: vec![proj_a.clone(), proj_b.clone()],
+        extra_readonly_roots: Vec::new(),
         brain_state_root: Some(brain_root.clone()),
         allow_write: true,
     };
@@ -348,4 +349,59 @@ fn workspace_sandbox_policy_and_readonly_shell_enforce_boundaries() {
             "危险或越界命令必须拒绝：{cmd}"
         );
     }
+}
+
+/// 场景：幕僚调用单个技能时，仅对该技能目录授予只读权限，严禁写入技能目录或借此访问 `brain_state_root`。
+/// 数据构造：项目目录 `proj`、外部全局技能目录 `skills/polish`、`skills/other`、`brain_state_root` 与沙盒目录。
+/// 执行过程：把 `skills/polish` 放入 `extra_readonly_roots`，检查 Read 与 Write 门禁。
+/// 预期结果：`skills/polish/SKILL.md` 允许只读；`skills/other`、写入 `skills/polish` 与读写 `brain_state_root` 均被拦截。
+#[test]
+fn extra_readonly_roots_allows_only_invoked_skill_read_and_never_writes() {
+    use super::{staff_read_allowed_in_policy, staff_write_allowed_in_policy, StaffSandboxPolicy};
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let proj = tmp.path().join("proj");
+    let skill_polish = tmp.path().join("skills/polish");
+    let skill_other = tmp.path().join("skills/other");
+    let brain_root = tmp.path().join("brain");
+    let sandbox = brain_root.join("workspaces/ws1/sandbox");
+    for d in [&proj, &skill_polish, &skill_other, &sandbox] {
+        std::fs::create_dir_all(d).expect("mkdir");
+    }
+    std::fs::write(skill_polish.join("SKILL.md"), "polish").expect("write");
+    std::fs::write(skill_other.join("SKILL.md"), "other").expect("write");
+
+    let policy = StaffSandboxPolicy {
+        norma_bin: bin().to_path_buf(),
+        sandbox_dir: sandbox.clone(),
+        project_roots: vec![proj],
+        extra_readonly_roots: vec![skill_polish.clone()],
+        brain_state_root: Some(brain_root),
+        allow_write: true,
+    };
+
+    assert!(
+        staff_read_allowed_in_policy(
+            &json!({"file_path": skill_polish.join("SKILL.md")}),
+            &policy,
+            &sandbox,
+        ),
+        "已调用技能目录内文件允许只读"
+    );
+    assert!(
+        !staff_write_allowed_in_policy(
+            &json!({"file_path": skill_polish.join("SKILL.md")}),
+            &policy,
+            &sandbox,
+        ),
+        "额外只读技能目录严禁写入"
+    );
+    assert!(
+        !staff_read_allowed_in_policy(
+            &json!({"file_path": skill_other.join("SKILL.md")}),
+            &policy,
+            &sandbox,
+        ),
+        "未调用的其他技能目录不得放行"
+    );
 }

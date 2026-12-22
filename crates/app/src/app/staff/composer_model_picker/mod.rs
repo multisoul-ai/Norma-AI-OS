@@ -86,6 +86,7 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) {
         self.ensure_staff_model_picker_focus(cx);
+        self.staff.ws.slash.menu.close_immediate();
         let options = self.staff_model_options(cx);
         let (sel_model, sel_effort) = self.staff_model_selection(cx);
         let efforts = resolve_active_efforts(&options, sel_model.as_deref());

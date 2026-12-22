@@ -338,6 +338,7 @@ pub(crate) struct WorkspaceTurnSessionSpec<'a> {
     pub sandbox_dir: PathBuf,
     pub norma_bin: PathBuf,
     pub project_roots: &'a [PathBuf],
+    pub extra_readonly_roots: &'a [PathBuf],
     pub state_dir: PathBuf,
     pub base_env: &'a [(String, String)],
     pub staff_token: &'a str,
@@ -366,6 +367,7 @@ pub(crate) fn build_workspace_staff_session_options(
         norma_bin: spec.norma_bin.clone(),
         sandbox_dir: spec.sandbox_dir.clone(),
         project_roots: spec.project_roots.to_vec(),
+        extra_readonly_roots: spec.extra_readonly_roots.to_vec(),
         brain_state_root: Some(spec.state_dir),
         allow_write: true,
     };

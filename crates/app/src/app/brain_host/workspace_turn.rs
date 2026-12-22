@@ -1,16 +1,17 @@
 //! 工作空间常驻幕僚单会话回合调度、流式回复与独立无权限后台摘要器。
 
+use super::workspace_clear::resolve_turn_invoked_skill;
 use super::workspace_stream::{apply_stream_delta, trace_to_stream_delta, WorkspaceStreamDelta};
 use super::*;
 use crate::app::staff::model_settings::{
     build_workspace_staff_session_options, localize_workspace_turn_error, WorkspaceTurnSessionSpec,
 };
+use crate::app::staff::slash_menu::PendingAfterClearMessage;
 use brain::acp::client::AcpSession;
 use brain::lane::workspace_prompt::{
     build_workspace_prompt, fresh_user_image_paths, load_fresh_images, WorkspacePromptInput,
 };
 use brain::session_store::preferences::WorkspaceStaffPreferences;
-use brain::session_store::{now_ms, segments};
 use norma::protocol::{MessageIntent, ReplyStatus, ReplyTrigger, StaffReply, TaskMessage};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -29,7 +30,7 @@ impl MultisoulApp {
         self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
     }
 
-    fn send_workspace_staff_message_with_prefs(
+    pub(super) fn send_workspace_staff_message_with_prefs(
         &mut self,
         text: String,
         intent: Option<MessageIntent>,
@@ -47,15 +48,29 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
-        if intent
-            .as_ref()
-            .is_some_and(|i| self.staff.ws.wish_unavailable(i.wish_id()))
-        {
+        if intent.as_ref().is_some_and(|i| {
+            i.wish_id()
+                .is_some_and(|wid| self.staff.ws.wish_unavailable(wid))
+        }) {
             self.staff.ws.wish_turn.next.clear();
             return;
         }
         let prefs_snapshot =
             prefs_override.unwrap_or_else(|| self.snapshot_workspace_model_preferences());
+        if self.staff.ws.slash.clearing_conversation {
+            self.staff
+                .ws
+                .slash
+                .pending_after_clear
+                .push_back(PendingAfterClearMessage {
+                    text: trimmed,
+                    intent,
+                    area_id,
+                    prefs_override: Some(prefs_snapshot),
+                });
+            cx.notify();
+            return;
+        }
         if self.staff.ws.generating {
             self.staff
                 .ws
@@ -68,19 +83,40 @@ impl MultisoulApp {
             cx.notify();
             return;
         }
-        let target_wish = intent.as_ref().map(|intent| intent.wish_id().to_owned());
+        let target_wish = intent
+            .as_ref()
+            .and_then(|intent| intent.wish_id().map(str::to_owned));
+        let epoch = self.staff.ws.slash.conversation_epoch;
+        let expected_session_id = self
+            .staff
+            .ws
+            .session_meta
+            .as_ref()
+            .map(|m| m.session_id.clone());
         let batch = self.staff.ws.wish_turn.begin(target_wish.as_deref());
         let (bg_ws, bg_text) = (ws_id.clone(), trimmed);
         let work = cx.background_executor().spawn(async move {
-            store.append_message(&bg_ws, TaskMessage::User { text: bg_text }, intent, area_id)
+            let sid = match expected_session_id {
+                Some(sid) => sid,
+                None => store.load_or_init_session(&bg_ws)?.session_id,
+            };
+            store.append_message_if_session(
+                &bg_ws,
+                &sid,
+                TaskMessage::User { text: bg_text },
+                intent,
+                area_id,
+            )
         });
         cx.spawn(async move |app, cx| {
             let result = work.await;
             let _ = app.update(cx, |app, cx| {
-                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
+                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str())
+                    || app.staff.ws.slash.conversation_epoch != epoch
+                {
                     return;
                 }
-                let Ok(record) = result else {
+                let Ok(Some(record)) = result else {
                     app.staff.ws.wish_turn.finish(&batch, false);
                     cx.notify();
                     return;
@@ -212,10 +248,12 @@ impl MultisoulApp {
             .active_turn_round
             .max(meta.round)
             .saturating_add(1);
+        let epoch = self.staff.ws.slash.conversation_epoch;
         let cancel = Arc::new(AtomicBool::new(false));
         self.staff.ws.generating = true;
         self.staff.ws.active_turn_round = round;
         self.staff.ws.turn_cancel = Some(cancel.clone());
+        self.staff.ws.slash.active_staff_token = Some(staff_token.clone());
         self.staff.ws.streaming_reply = Some(StaffReply::new(round, trigger));
         self.staff.ws.sync_list_count();
         cx.notify();
@@ -229,6 +267,11 @@ impl MultisoulApp {
         let drain_rx = stream_rx.clone();
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
+            let invoked_skill = resolve_turn_invoked_skill(&recent_records, &state_dir)?;
+            let extra_readonly_roots: Vec<std::path::PathBuf> = invoked_skill
+                .as_ref()
+                .map(|s| vec![s.skill_dir.clone()])
+                .unwrap_or_default();
             let backend = config::pick_backend(&settings)
                 .ok_or_else(|| (false, ui::i18n::message("staff.model.no_backend", &[])))?;
             let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
@@ -244,6 +287,7 @@ impl MultisoulApp {
                     maps: &maps,
                     focused_map_id: focused_map_id.as_deref(),
                     recent_records: &recent_records,
+                    invoked_skill: invoked_skill.as_ref(),
                     norma_bin: &norma_bin,
                 },
                 None,
@@ -260,6 +304,7 @@ impl MultisoulApp {
                 sandbox_dir: sandbox_dir.clone(),
                 norma_bin,
                 project_roots: &project_roots,
+                extra_readonly_roots: &extra_readonly_roots,
                 state_dir,
                 base_env: &base_env,
                 staff_token: &bg_token,
@@ -310,6 +355,7 @@ impl MultisoulApp {
                 let ok = app
                     .update(cx, |app, cx| {
                         if app.desktop_workspace.active_id.as_deref() != Some(stream_ws.as_str())
+                            || app.staff.ws.slash.conversation_epoch != epoch
                             || app.staff.ws.active_turn_round != round
                         {
                             return false;
@@ -336,7 +382,11 @@ impl MultisoulApp {
             let result = work.await;
             let _ = app.update(cx, |app, cx| {
                 owner::shared(cx).revoke_staff_token(&staff_token);
+                if app.staff.ws.slash.active_staff_token.as_deref() == Some(staff_token.as_str()) {
+                    app.staff.ws.slash.active_staff_token = None;
+                }
                 if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str())
+                    || app.staff.ws.slash.conversation_epoch != epoch
                     || app.staff.ws.active_turn_round != round
                 {
                     return;
@@ -398,7 +448,11 @@ impl MultisoulApp {
                     let area = first.area_id.clone();
                     app.staff.ws.wish_turn.next = queued
                         .iter()
-                        .filter_map(|q| q.intent.as_ref().map(|i| i.wish_id().to_owned()))
+                        .filter_map(|q| {
+                            q.intent
+                                .as_ref()
+                                .and_then(|i| i.wish_id().map(str::to_owned))
+                        })
                         .collect();
                     app.send_workspace_staff_message_with_prefs(
                         combined,
@@ -412,64 +466,6 @@ impl MultisoulApp {
                 }
                 cx.notify();
             });
-        })
-        .detach();
-    }
-
-    /// 同步推入内存消息避免流式回复与落盘间隙闪烁，后台持久化后回填权威 `seq`。
-    fn commit_workspace_reply(&mut self, reply: StaffReply, cx: &mut Context<Self>) {
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let optimistic_seq = self
-            .staff
-            .ws
-            .messages
-            .last()
-            .map_or(0, |r| r.seq)
-            .max(
-                self.staff
-                    .ws
-                    .session_meta
-                    .as_ref()
-                    .map_or(0, |m| m.last_message_seq),
-            )
-            .saturating_add(1);
-        let idx = self.staff.ws.messages.len();
-        self.staff.ws.messages.push(segments::SessionMessageRecord {
-            seq: optimistic_seq,
-            at_ms: now_ms(),
-            message: TaskMessage::Staff(reply.clone()),
-            intent: None,
-            area_id: None,
-        });
-        if let Some(meta) = self.staff.ws.session_meta.as_mut() {
-            meta.last_message_seq = optimistic_seq;
-        }
-        self.staff.ws.sync_list_count();
-        self.staff.ws.remeasure_last_item();
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        let bg_ws = ws_id.clone();
-        let work = cx.background_executor().spawn(async move {
-            store.append_message(&bg_ws, TaskMessage::Staff(reply), None, None)
-        });
-        cx.spawn(async move |app, cx| {
-            if let Ok(record) = work.await {
-                let _ = app.update(cx, |app, cx| {
-                    if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
-                        if let Some(meta) = app.staff.ws.session_meta.as_mut() {
-                            meta.last_message_seq = meta.last_message_seq.max(record.seq);
-                        }
-                        if let Some(slot) = app.staff.ws.messages.get_mut(idx) {
-                            slot.seq = record.seq;
-                            slot.at_ms = record.at_ms;
-                        }
-                        cx.notify();
-                    }
-                });
-            }
         })
         .detach();
     }

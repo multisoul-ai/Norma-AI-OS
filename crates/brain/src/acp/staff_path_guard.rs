@@ -47,12 +47,22 @@ fn path_allowed_inner(
             }
         }
     }
-    policy.project_roots.iter().any(|root| {
+    let in_project = policy.project_roots.iter().any(|root| {
         if !root.is_absolute() {
             return false;
         }
         canonical_or_lexical(root).is_some_and(|real_root| resolved.starts_with(&real_root))
-    })
+    });
+    if in_project {
+        return true;
+    }
+    !for_write
+        && policy.extra_readonly_roots.iter().any(|root| {
+            if !root.is_absolute() {
+                return false;
+            }
+            canonical_or_lexical(root).is_some_and(|real_root| resolved.starts_with(&real_root))
+        })
 }
 
 /// 校验路径是否为 `sandbox_dir/.tmp-*.json` 直接子文件（禁止子目录、符号链接与 `..` 逃逸）。

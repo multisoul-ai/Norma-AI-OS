@@ -13,6 +13,7 @@ pub(crate) use delivery::{emits_ready_signal, AGENT_OUTPUT_QUIET, AGENT_STARTUP_
 pub(crate) use delivery::{output_is_quiet, quiet_allows_typing, startup_can_type};
 mod activity;
 mod appearance;
+mod clear_modal;
 mod composer;
 mod composer_model_picker;
 mod decision_card;
@@ -46,6 +47,7 @@ mod questions;
 mod radar_metrics;
 mod radar_panel;
 mod right_pane;
+pub(crate) mod slash_menu;
 mod task_list;
 mod task_row;
 mod task_time;
@@ -461,3 +463,7 @@ mod composer_model_picker_interaction_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/staff_wish_guard_tests.rs"]
 mod wish_guard_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_skills_clear_tests.rs"]
+mod skills_clear_tests;

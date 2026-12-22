@@ -211,6 +211,8 @@ pub(crate) struct WorkspaceStaffState {
     pub map_worker_input: Option<Entity<InputState>>,
     /// 回复通道属于对应工作空间的 Worker，切换视图时仍要保活。
     pub worker_requests: BTreeMap<String, WorkerRequests>,
+    /// 斜杠技能菜单、选中技能胶囊、`/clear` 确认弹窗与会话代际守卫状态。
+    pub slash: super::slash_menu::StaffSlashState,
 }
 
 impl Default for WorkspaceStaffState {
@@ -303,6 +305,7 @@ impl Default for WorkspaceStaffState {
             map_worker_drawer_open: false,
             map_worker_input: None,
             worker_requests: BTreeMap::new(),
+            slash: Default::default(),
         }
     }
 }
@@ -316,6 +319,8 @@ impl WorkspaceStaffState {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         // 已确认的写入携带原工作空间 ID，切换视图时继续按顺序落盘。
+        let mut slash = std::mem::take(&mut self.slash);
+        slash.reset_for_workspace();
         *self = Self {
             loaded_workspace_id: workspace_id,
             worker_requests: std::mem::take(&mut self.worker_requests),
@@ -328,6 +333,7 @@ impl WorkspaceStaffState {
                 &mut self.model_preferences_pending_saves,
             ),
             workspace_epoch: self.workspace_epoch.wrapping_add(1),
+            slash,
             ..Self::default()
         };
     }

@@ -228,6 +228,89 @@ impl WorkspaceSessionStore {
         Ok(meta)
     }
 
+    /// `/clear` 清空当前工作空间对话、分段消息与上下文摘要，并轮换 `session_id`；
+    /// 保留活跃提案、在跑 Worker、待回答问题、愿望、地图与决策账本。
+    pub fn clear_conversation(&self, desktop_workspace_id: &str) -> io::Result<StaffSessionMeta> {
+        self.clear_conversation_with_session_id(
+            desktop_workspace_id,
+            uuid::Uuid::new_v4().simple().to_string(),
+        )
+    }
+
+    pub fn clear_conversation_with_session_id(
+        &self,
+        desktop_workspace_id: &str,
+        new_session_id: String,
+    ) -> io::Result<StaffSessionMeta> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut meta = self.load_or_init_session(desktop_workspace_id)?;
+        let dir = self.workspace_dir(desktop_workspace_id);
+        segments::clear_all_segments(&dir)?;
+        meta.session_id = new_session_id;
+        meta.acp_session_id = None;
+        meta.memory_summary.clear();
+        meta.summary_watermark_seq = 0;
+        meta.prompt_cursor_seq = 0;
+        meta.last_message_seq = 0;
+        meta.segment_index = 0;
+        meta.round = 0;
+        meta.updated_at_ms = now_ms();
+        self.save_session(&meta)?;
+        Ok(meta)
+    }
+
+    /// 仅当当前磁盘 `session_id` 仍匹配预期代际时才追加消息，防止 `/clear` 后的迟到回包污染新对话。
+    pub fn append_message_if_session(
+        &self,
+        desktop_workspace_id: &str,
+        expected_session_id: &str,
+        message: TaskMessage,
+        intent: Option<MessageIntent>,
+        area_id: Option<String>,
+    ) -> io::Result<Option<segments::SessionMessageRecord>> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut meta = self.load_or_init_session(desktop_workspace_id)?;
+        if meta.session_id != expected_session_id {
+            return Ok(None);
+        }
+        meta.last_message_seq += 1;
+        let record = segments::SessionMessageRecord {
+            seq: meta.last_message_seq,
+            at_ms: now_ms(),
+            message,
+            intent,
+            area_id,
+        };
+        let dir = self.workspace_dir(desktop_workspace_id);
+        segments::append_message(&dir, &mut meta.segment_index, &record)?;
+        meta.updated_at_ms = record.at_ms;
+        self.save_session(&meta)?;
+        Ok(Some(record))
+    }
+
+    /// 仅当当前磁盘 `session_id` 仍匹配预期代际时才回写增量摘要，防止旧摘要器把旧记忆写回清空后的会话。
+    pub fn save_summary_if_session(
+        &self,
+        desktop_workspace_id: &str,
+        expected_session_id: &str,
+        summary: String,
+        watermark_seq: u64,
+    ) -> io::Result<Option<StaffSessionMeta>> {
+        let lock = self.lock_workspace(desktop_workspace_id);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut meta = self.load_or_init_session(desktop_workspace_id)?;
+        if meta.session_id != expected_session_id {
+            return Ok(None);
+        }
+        meta.memory_summary = summary;
+        meta.summary_watermark_seq = watermark_seq;
+        meta.updated_at_ms = now_ms();
+        self.save_session(&meta)?;
+        Ok(Some(meta))
+    }
+
     pub fn append_decision(&self, record: &DecisionRecord) -> io::Result<()> {
         decisions::append_decision(&self.decisions_path(&record.desktop_workspace_id), record)
     }
