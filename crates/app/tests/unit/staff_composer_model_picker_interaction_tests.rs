@@ -297,3 +297,87 @@ fn composer_menu_keyboard_escape_outside_click_focus_return_and_preserves_state(
         );
     });
 }
+
+/// 760×520 时保留左栏和项目筛选条。生成中关联愿望，加两张 120px 图与超过七行的草稿，
+/// 项目长名不能挤掉“显示全部”。发送和停止要留在中栏内，且不能遮住正文。回到空会话后收起放不下的欢迎标题。
+#[test]
+fn composer_short_window_keeps_actions_below_filtered_wish_draft() {
+    let dir = tempfile::tempdir().expect("isolated dir");
+    let _env = ScopedTestBrainDir::set(&dir.path().join("brain"));
+    let mut test = TestAppContext::single();
+    let (app, cx) = setup_staff_composer_window(
+        &mut test,
+        dir.path(),
+        BackendCatalog::Ready(rich_codex_catalog()),
+    );
+    let image = super::content_layout_tests::portrait_path(dir.path());
+    app.update_in(cx, |app, window, cx| {
+        app.staff.ws.project_pulse_filter =
+            Some("Atlas Desktop and Mobile Synchronization Preview".into());
+        app.staff.ws.wishes.push(Wish {
+            id: "w1".into(),
+            title: "Review the release checklist".into(),
+            note: None,
+            owner: WishOwner::Agent,
+            created_by: WishCreator::User,
+            area_id: None,
+            project_name_snapshot: None,
+            status: WishStatus::Open,
+            previous_status: None,
+            map_id: None,
+            created_at_ms: 1,
+            updated_at_ms: 1,
+        });
+        app.staff.ws.attached_wish_id = Some("w1".into());
+        app.staff.ws.generating = true;
+        app.staff.ws.streaming_reply = Some(StaffReply::new(1, ReplyTrigger::User));
+        app.set_staff_model_selection(
+            Some("gpt-5.4-long-preview".into()),
+            Some("medium".into()),
+            cx,
+        );
+        app.staff.images_key = app.current_staff_image_key();
+        app.staff.images = vec![image; 2];
+        app.staff
+            .input
+            .clone()
+            .expect("input")
+            .update(cx, |input, cx| {
+                input.set_value("Review this screenshot\n".repeat(10), window, cx);
+            });
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(760.), px(520.)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let chat = cx.debug_bounds("staff-workspace-chat").expect("中栏");
+    let clear = cx.debug_bounds("staff-lens-clear").expect("显示全部");
+    assert!(
+        clear.right() < chat.right() && clear.left() > chat.left(),
+        "筛选说明较长时，显示全部按钮应完整保留在中栏内 {clear:?} {chat:?}"
+    );
+    let editor = cx.debug_bounds("staff-composer-editor").expect("正文");
+    let chip = cx
+        .debug_bounds("staff-clear-attached-wish")
+        .expect("关联愿望");
+    assert!(chip.bottom() <= editor.top(), "愿望标签不得覆盖输入文字");
+    for id in ["staff-ws-send", "staff-ws-stop"] {
+        let button = cx.debug_bounds(id).expect("操作键");
+        assert!(
+            button.top() >= editor.bottom() && button.bottom() < chat.bottom(),
+            "{id} 应在正文下方且未被中栏裁切 {button:?} {editor:?} {chat:?}"
+        );
+    }
+    app.update(cx, |app, cx| {
+        app.staff.ws.generating = false;
+        app.staff.ws.streaming_reply = None;
+        app.staff.ws.attached_wish_id = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(
+        cx.debug_bounds("staff-welcome").is_none(),
+        "矮窗筛选条和双图长稿之间不应露出半行欢迎标题"
+    );
+}

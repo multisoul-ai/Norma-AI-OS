@@ -24,6 +24,15 @@ fn composer_upward_menus_selection_linkage_default_restore_and_empty_state() {
         BackendCatalog::Ready(rich_codex_catalog()),
     );
 
+    let panel = cx.debug_bounds("staff-ws-composer").expect("输入面板");
+    let send = cx.debug_bounds("staff-ws-send").expect("发送按钮");
+    let effort = cx
+        .debug_bounds("staff-composer-effort-trigger")
+        .expect("强度");
+    assert!(
+        send.left() - effort.right() <= px(12.) && effort.left() > panel.center().x,
+        "默认短名称的强度按钮应紧邻最右的发送按钮，不能跟在加号后面 {effort:?} {send:?}"
+    );
     let model_btn = cx
         .debug_bounds("staff-composer-model-trigger")
         .expect("默认应显示模型触发器");
@@ -306,5 +315,184 @@ fn composer_model_controls_stay_contained_in_narrow_column_and_light_theme() {
     assert!(
         menu.left() >= px(0.) && menu.right() <= px(520.) && menu.top() >= px(0.),
         "窄栏上弹菜单必须完整落在窗口边界内：{menu:?}"
+    );
+}
+
+/// 在 760px 三列切换边界，给八个项目和模型同时使用长名称，模拟生成时打开项目菜单。
+/// 从默认项向下选中第一项，核对上弹边界、完整名称的折行、勾选及两组控件的可见性。
+#[test]
+fn composer_project_menu_wraps_names_and_keeps_send_and_stop_reachable() {
+    let dir = tempfile::tempdir().expect("isolated dir");
+    let _env = ScopedTestBrainDir::set(&dir.path().join("brain"));
+    let mut test = TestAppContext::single();
+    let (app, cx) = setup_staff_composer_window(
+        &mut test,
+        dir.path(),
+        BackendCatalog::Ready(rich_codex_catalog()),
+    );
+    app.update(cx, |app, cx| {
+        app.desktop_workspace.areas = (1..=8)
+            .map(|i| storage::DesktopProjectArea {
+                id: format!("atlas-{i}"),
+                desktop_workspace_id: "ws-picker-ui".into(),
+                project_key: format!("atlas-{i}").into(),
+                root: dir.path().join(format!("atlas-{i}")),
+                display_name: format!(
+                    "{} {i}",
+                    "Atlas Desktop and Mobile Synchronization Preview ".repeat(2)
+                ),
+                added_at_unix_ms: 0,
+                wallpaper: None,
+            })
+            .collect();
+        app.set_staff_model_selection(
+            Some("gpt-5.4-long-preview".into()),
+            Some("medium".into()),
+            cx,
+        );
+        app.staff.ws.generating = true;
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(760.), px(780.)));
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    let project = cx
+        .debug_bounds("staff-composer-target-project")
+        .expect("项目");
+    cx.simulate_click(project.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    let menu = cx
+        .debug_bounds("staff-composer-project-menu")
+        .expect("项目应使用不透明的统一选择面板");
+    let item = cx.debug_bounds("staff-project-item-1").expect("长项目名");
+    assert!(
+        menu.bottom() <= project.top() && menu.right() <= px(760.),
+        "菜单应向上展开且位于窗口内"
+    );
+    assert!(
+        item.size.height > px(40.) && item.right() <= menu.right(),
+        "长名称须折行并留在菜单内 {item:?}"
+    );
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    let end = cx.debug_bounds("staff-project-item-8").expect("末项");
+    assert!(
+        end.bottom() <= menu.bottom() && end.top() >= menu.top(),
+        "上移应循环滚到末项 {menu:?} {end:?}"
+    );
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(
+        cx.debug_bounds("staff-composer-project-menu").is_none(),
+        "选中后菜单应关闭"
+    );
+    app.read_with(cx, |app, _| {
+        assert_eq!(
+            app.staff.ws.composer_target_area_id.as_deref(),
+            Some("atlas-1"),
+            "项目应按 ID 选中"
+        );
+    });
+    for width in [360., 760., 1180., 1280., 1560.] {
+        cx.simulate_resize(size(px(width), px(780.)));
+        cx.update(|w, cx| w.draw(cx).clear(cx));
+        let panel = cx.debug_bounds("staff-ws-composer").expect("面板");
+        let mut previous: Option<gpui::Bounds<gpui::Pixels>> = None;
+        for id in [
+            "staff-ws-attach-image",
+            "staff-composer-target-project",
+            "staff-composer-model-trigger",
+            "staff-composer-effort-trigger",
+            "staff-ws-stop",
+            "staff-ws-send",
+        ] {
+            let button = cx.debug_bounds(id).expect("所有操作均须可见");
+            assert!(
+                button.left() > panel.left()
+                    && button.right() < panel.right()
+                    && button.bottom() < panel.bottom(),
+                "{width}px 时 {id} 应在面板内 {button:?} {panel:?}"
+            );
+            if let Some(prev) = previous {
+                assert!(
+                    button.left() >= prev.right() || button.top() >= prev.bottom(),
+                    "{width}px 时 {id} 不应重叠"
+                );
+            }
+            previous = Some(button);
+        }
+    }
+}
+
+/// 760×780 保留左栏，双图和 10 行长草稿把欢迎区压到约 300px。
+/// 比较加图前后首尾边界，欢迎区应留出上下间距，四条建议仍可点。
+#[test]
+fn composer_tall_draft_keeps_welcome_between_header_and_editor() {
+    let dir = tempfile::tempdir().expect("isolated dir");
+    let _env = ScopedTestBrainDir::set(&dir.path().join("brain"));
+    let mut test = TestAppContext::single();
+    let (app, cx) = setup_staff_composer_window(
+        &mut test,
+        dir.path(),
+        BackendCatalog::Ready(rich_codex_catalog()),
+    );
+    let image = super::content_layout_tests::portrait_path(dir.path());
+    cx.simulate_resize(size(px(760.), px(780.)));
+    for with_images in [false, true] {
+        if with_images {
+            app.update_in(cx, |app, window, cx| {
+                app.staff.images = vec![image.clone(); 2];
+                app.staff
+                    .input
+                    .clone()
+                    .expect("editor")
+                    .update(cx, |input, cx| {
+                        input.set_value("Line of wrapped draft\n".repeat(10), window, cx);
+                    });
+                cx.notify();
+            });
+        }
+        cx.run_until_parked();
+        cx.update(|w, cx| w.draw(cx).clear(cx));
+        let header = cx.debug_bounds("staff-pulse-bar").expect("项目筛选栏");
+        let welcome = cx.debug_bounds("staff-welcome").expect("欢迎内容");
+        let last = cx.debug_bounds("staff-starter-4").expect("第四条建议");
+        let editor = cx.debug_bounds("staff-ws-composer").expect("输入框");
+        assert!(
+            welcome.top() >= header.bottom() + px(12.),
+            "欢迎内容不能越过顶栏 {header:?} {welcome:?}"
+        );
+        assert!(
+            last.bottom() + px(16.) <= editor.top(),
+            "末条建议与输入框应留出顶部间距 {last:?} {editor:?}"
+        );
+        assert_eq!(
+            cx.debug_bounds("staff-image-1").is_some(),
+            with_images,
+            "仅添加图片后有第二张预览"
+        );
+    }
+    // 将窗口压到 520px，保留 10 行草稿，补到四图上限。两排原尺寸图片会把发送按钮推出窗口。
+    app.update(cx, |app, cx| {
+        app.staff.images = vec![image; 4];
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(760.), px(520.)));
+    cx.run_until_parked();
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    let panel = cx.debug_bounds("staff-ws-composer").expect("输入框");
+    let send = cx.debug_bounds("staff-ws-send").expect("发送");
+    let fourth = cx.debug_bounds("staff-image-3").expect("第四张图");
+    let header = cx.debug_bounds("staff-pulse-bar").expect("顶栏");
+    assert!(
+        panel.top() > header.bottom() && send.bottom() < px(520.),
+        "四图长文不能遮住顶栏或底栏 {panel:?} {send:?}"
+    );
+    assert!(
+        fourth.right() < panel.right() && fourth.size.width == fourth.size.height,
+        "最后一张图应完整方正 {fourth:?}"
     );
 }

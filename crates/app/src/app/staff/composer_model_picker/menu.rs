@@ -1,4 +1,4 @@
-//! 模型与推理强度上弹菜单的触发器胶囊、浮层表面与可折行菜单行渲染。
+//! 项目、模型与推理强度上弹菜单的触发器、浮层表面与可折行菜单行渲染。
 
 use super::state::{ComposerPickerKind, ComposerPickerPalette, FocusRestore};
 use crate::app::MultisoulApp;
@@ -67,7 +67,6 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let kind = spec.kind;
         let is_open = self.staff.model_picker.open == Some(kind);
-        let emphasized = spec.selected_id.is_some() || is_open;
         let trigger_focus = self
             .picker_trigger_focus(kind)
             .expect("picker trigger focus initialized");
@@ -77,6 +76,12 @@ impl MultisoulApp {
         let focused = trigger_focus.is_focused(window);
         let trigger_focus_key = trigger_focus.clone();
         let (wrap_id, popover_id, btn_id, menu_id) = match kind {
+            ComposerPickerKind::Project => (
+                "staff-composer-project-wrap",
+                "staff-composer-project-popover",
+                "staff-composer-target-project",
+                "staff-composer-project-menu",
+            ),
             ComposerPickerKind::Model => (
                 "staff-composer-model-wrap",
                 "staff-composer-model-popover",
@@ -90,7 +95,7 @@ impl MultisoulApp {
                 "staff-composer-effort-menu",
             ),
         };
-        let variant = if emphasized {
+        let variant = if is_open {
             ButtonCustomVariant::new(cx)
                 .color(rgba(palette.trigger_customized_bg).into())
                 .foreground(rgba(palette.trigger_customized_fg).into())
@@ -99,14 +104,16 @@ impl MultisoulApp {
         } else {
             ButtonCustomVariant::new(cx)
                 .color(rgba(palette.trigger_rest_bg).into())
-                .foreground(rgba(palette.trigger_fg).into())
+                .foreground(
+                    rgba(if kind == ComposerPickerKind::Effort {
+                        palette.item_muted_fg
+                    } else {
+                        palette.trigger_fg
+                    })
+                    .into(),
+                )
                 .hover(rgba(palette.trigger_hover_bg).into())
                 .active(rgba(palette.trigger_active_bg).into())
-        };
-        let border_col = if emphasized {
-            palette.trigger_customized_border
-        } else {
-            palette.trigger_border
         };
         let tooltip = format!("{} · {}", spec.tooltip_prefix, spec.label);
         let viewport = window.viewport_size();
@@ -115,19 +122,27 @@ impl MultisoulApp {
         let menu_content = is_open
             .then(|| self.render_picker_menu_body(menu_id, &spec, palette, menu_w, max_list_h, cx));
         let app_toggle = cx.weak_entity();
+        let project_dot = (kind == ComposerPickerKind::Project)
+            .then(|| {
+                spec.items
+                    .iter()
+                    .position(|(id, _)| Some(id) == spec.selected_id.as_ref())
+            })
+            .flatten()
+            .map(|ix| super::super::appearance::project_dot_color(self.staff_theme(), ix));
         let label_text = spec.label;
         let caret = Icon::new(if is_open {
             IconName::ChevronUp
         } else {
             IconName::ChevronDown
         })
-        .size(px(12.))
+        .size(px(10.))
         .flex_shrink_0();
 
         div()
             .id(wrap_id)
             .debug_selector(move || wrap_id.into())
-            .rounded_full()
+            .rounded(px(9.))
             .border_1()
             .border_color(rgba(if focused {
                 palette.focus_ring
@@ -152,7 +167,11 @@ impl MultisoulApp {
             }))
             .child(
                 Popover::new(popover_id)
-                    .anchor(Anchor::BottomLeft)
+                    .anchor(if kind == ComposerPickerKind::Project {
+                        Anchor::BottomLeft
+                    } else {
+                        Anchor::BottomRight
+                    })
                     .offset(px(6.))
                     .open(is_open)
                     .track_focus(&menu_focus)
@@ -175,19 +194,29 @@ impl MultisoulApp {
                             .track_focus(&trigger_focus)
                             .tab_stop(true)
                             .xsmall()
-                            .h(px(26.))
-                            .px(px(9.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(rgba(border_col))
+                            .h(px(28.))
+                            .px(px(5.))
+                            .rounded(px(8.))
                             .aria_expanded(is_open)
-                            .tooltip(tooltip)
+                            .when(!is_open, |button| {
+                                button.map(self.composer_hint(spec.tooltip_prefix))
+                            })
+                            .accessibility_label(tooltip)
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(5.))
+                                    .gap(px(3.))
                                     .min_w_0()
+                                    .when_some(project_dot, |row, color| {
+                                        row.child(
+                                            div()
+                                                .size(px(6.))
+                                                .flex_none()
+                                                .rounded_full()
+                                                .bg(rgba(color)),
+                                        )
+                                    })
                                     .child(
                                         div()
                                             .max_w(px(spec.label_max_w))
@@ -195,8 +224,7 @@ impl MultisoulApp {
                                             .overflow_hidden()
                                             .whitespace_nowrap()
                                             .text_ellipsis()
-                                            .text_size(px(11.5))
-                                            .font_medium()
+                                            .text_size(px(12.5))
                                             .child(label_text),
                                     )
                                     .child(caret),
@@ -223,6 +251,7 @@ impl MultisoulApp {
         item_values.push(None);
         item_values.extend(spec.items.iter().map(|(id, _)| Some(id.clone())));
         let list_id = match kind {
+            ComposerPickerKind::Project => "staff-composer-project-list",
             ComposerPickerKind::Model => "staff-composer-model-list",
             ComposerPickerKind::Effort => "staff-composer-effort-list",
         };
@@ -241,7 +270,7 @@ impl MultisoulApp {
                     row_index: 0,
                     target_id: None,
                     label: &spec.default_label,
-                    subtitle: Some(&spec.default_hint),
+                    subtitle: (!spec.default_hint.is_empty()).then_some(spec.default_hint.as_str()),
                     checked: spec.selected_id.is_none(),
                 },
                 palette,
@@ -250,6 +279,7 @@ impl MultisoulApp {
             .child(
                 div()
                     .h(px(1.))
+                    .flex_none()
                     .mx(px(6.))
                     .my(px(3.))
                     .bg(rgba(palette.separator)),
@@ -347,6 +377,7 @@ impl MultisoulApp {
             palette.item_pressed_bg
         };
         let prefix = match kind {
+            ComposerPickerKind::Project => "staff-project-item",
             ComposerPickerKind::Model => "staff-model-item",
             ComposerPickerKind::Effort => "staff-effort-item",
         };
@@ -360,6 +391,7 @@ impl MultisoulApp {
             .id(row_id)
             .debug_selector(move || row_sel.clone())
             .cursor_pointer()
+            .flex_none()
             .w_full()
             .min_w_0()
             .min_h(px(34.))

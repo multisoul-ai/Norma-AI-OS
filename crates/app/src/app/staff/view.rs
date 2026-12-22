@@ -44,6 +44,14 @@ impl MultisoulApp {
             0.0
         };
 
+        // 中栏扣除两侧面板、各自的间隙与外层水平内边距。
+        let chat_width = (viewport_w
+            - 24.
+            - content_drawer_space
+            - if show_left { 270. + 12. } else { 0. }
+            - if show_wide_right { right_w + 12. } else { 0. })
+        .max(320.);
+
         div()
             .id("staff-workspace")
             .debug_selector(|| "staff-workspace".into())
@@ -73,7 +81,7 @@ impl MultisoulApp {
                     .when(show_left, |body| {
                         body.child(self.render_staff_wish_list(window, cx))
                     })
-                    .child(self.render_workspace_staff_chat(window, cx))
+                    .child(self.render_workspace_staff_chat(chat_width, window, cx))
                     .when(show_wide_right, |body| {
                         body.child(self.render_staff_right_pane(right_w, window, cx))
                     }),

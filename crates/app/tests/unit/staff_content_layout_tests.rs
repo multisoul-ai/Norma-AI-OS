@@ -8,7 +8,7 @@ struct ContentHost {
     text: String,
 }
 
-fn portrait_path(root: &std::path::Path) -> String {
+pub(super) fn portrait_path(root: &std::path::Path) -> String {
     let directory = root.join(".mobile-images");
     std::fs::create_dir_all(&directory).expect("image directory");
     let path = directory.join(format!("{}.png", "a".repeat(64)));
@@ -57,9 +57,9 @@ impl gpui::Render for ContentHost {
 }
 
 /// 场景：单图/四图草稿在窄窗换行，预览不能缩成薄片或覆盖文字与按钮。
-/// 数据构造：120×240竖图，104×78预览，最多四张；320/520/900px宽、400px高窗口。
+/// 数据构造：120×240竖图，120×120预览，最多四张；320/520/900px宽、400px高窗口。
 /// 执行过程：渲染真实消息列表及composer，逐个读取图片、输入框和按钮边界。
-/// 预期结果：每张图保留78px高度、位于输入框内且在文字输入区上方，按钮仍完整。
+/// 预期结果：每个预览槽保留120px边长、位于输入框内且在文字输入区上方，按钮仍完整。
 #[test]
 fn staff_draft_images_reserve_space_inside_composer() {
     let dir = tempfile::tempdir().expect("isolated project");
@@ -97,9 +97,9 @@ fn staff_draft_images_reserve_space_inside_composer() {
                 .debug_bounds("staff-preview-content-0")
                 .expect("image element");
             assert_eq!(
-                content.size.height,
-                px(78.),
-                "图片元素须使用预览高度，不能按原图比例长到208px"
+                content.size,
+                size(px(120.), px(120.)),
+                "竖图必须裁到 120px 正方形，不能按原始宽高比撑高行"
             );
             for index in 0..count {
                 let image = cx
@@ -112,7 +112,24 @@ fn staff_draft_images_reserve_space_inside_composer() {
                         ][index],
                     )
                     .expect("preview");
-                assert!(image.size.height >= px(78.), "预览不能被压缩：{image:?}");
+                assert_eq!(
+                    image.size, content.size,
+                    "缩略图槽与图片本身必须等大：{image:?}"
+                );
+                if index == 1 {
+                    assert_eq!(
+                        image.left(),
+                        content.right() + px(10.),
+                        "最窄两列仍保持 10px 间距"
+                    );
+                }
+                if index == 3 && width == 320. {
+                    assert_eq!(
+                        image.top(),
+                        content.bottom() + px(10.),
+                        "四图应在窄栏分成两排"
+                    );
+                }
                 assert!(
                     image.left() >= composer.left() && image.right() <= composer.right(),
                     "图片须在输入框横向范围内：{image:?} / {composer:?}"

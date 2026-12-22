@@ -1,6 +1,6 @@
 //! 幕僚图片走既有聊天上传：PNG/JPEG、2 MiB、边长 2048、每条最多 4 张，写入 `.mobile-images`。
 use super::*;
-use gpui::{div, img, prelude::*, px, Context, ObjectFit};
+use gpui::{div, img, prelude::*, px, Context, Focusable, ObjectFit};
 use std::{fs, path::PathBuf};
 use ui::component::{
     button::{Button, ButtonVariants},
@@ -13,6 +13,15 @@ pub(super) use codec::{
     prepare_staff_clipboard_image, staff_can_send, staff_image_from_clipboard, staff_outgoing,
     store_picked_image,
 };
+
+fn draft_preview(path: PathBuf) -> gpui::Img {
+    // GPUI 默认以原图宽高比参与布局，Cover 只影响绘制。
+    img(path)
+        .size_full()
+        .aspect_square()
+        .rounded(px(10.))
+        .object_fit(ObjectFit::Cover)
+}
 
 impl MultisoulApp {
     pub(super) fn current_staff_image_key(&self) -> Option<StaffImageDraftKey> {
@@ -152,43 +161,66 @@ impl MultisoulApp {
         }
     }
 
-    pub(super) fn staff_image_chips(&self, cx: &mut Context<Self>) -> gpui::Div {
-        let mut row = div().flex().flex_none().flex_wrap().gap(px(10.)).pb(px(8.));
-        let uploading = self.staff_image_uploads_active() > 0;
-        for (index, path) in self.current_staff_images().iter().cloned().enumerate() {
+    pub(super) fn staff_image_chips(
+        &self,
+        chat_width: Option<f32>,
+        window: &gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let images = self.current_staff_images();
+        // 矮窗的七行草稿与两排预览会把发送栏推出窗口。扣除两侧各 2px 边框、
+        // 20px 外边距及 8+4px 内边距，剩余宽度在图片与 10px 间隙间均分。
+        let side = match chat_width {
+            Some(width) if window.viewport_size().height < px(720.) => {
+                let count = images.len().max(1) as f32;
+                let available = (width - 68. - (count - 1.) * 10.) / count;
+                // 520px 高度下，筛选条、愿望标签和换行的工具栏还需要约三行正文的空间。
+                let has_context = self.staff.ws.project_pulse_filter.is_some()
+                    || self.staff.ws.attached_wish_id.is_some();
+                let max_side = if has_context && window.viewport_size().height < px(600.) {
+                    60.
+                } else {
+                    120.
+                };
+                px(available.floor().min(max_side))
+            }
+            _ => px(120.),
+        };
+        let mut row = div().flex().flex_none().flex_wrap().gap(px(10.)).px(px(4.));
+        let disabled = self.staff.busy || self.staff_image_uploads_active() > 0;
+        for (index, path) in images.iter().enumerate() {
+            let group = format!("staff-preview-{index}");
+            let path = PathBuf::from(path);
+            let remove = Button::new(("staff-image-remove", index))
+                .debug_selector(move || format!("staff-image-remove-{index}"))
+                .custom(self.staff_image_remove_style(cx))
+                .with_size(px(18.))
+                .size(px(22.))
+                .rounded_full()
+                .opacity(0.)
+                .group_hover(group.clone(), |style| style.opacity(1.))
+                .focus(|style| style.opacity(1.))
+                .icon(IconName::Close)
+                .map(self.composer_hint(t("staff.remove_image")))
+                .disabled(disabled)
+                .on_click(cx.listener(move |app, _, window, cx| {
+                    app.remove_staff_image(index, cx);
+                    if let Some(input) = &app.staff.input {
+                        input.focus_handle(cx).focus(window, cx);
+                    }
+                }));
             row = row.child(
                 div()
                     .id(("staff-image", index))
                     .debug_selector(move || format!("staff-image-{index}"))
-                    .w(px(104.))
-                    .h(px(78.))
+                    .group(group)
+                    .size(side)
                     .flex_none()
-                    .overflow_hidden()
                     .child(
-                        img(PathBuf::from(path))
-                            .debug_selector(move || format!("staff-preview-content-{index}"))
-                            .w_full()
-                            .h(px(78.))
-                            // The image's intrinsic aspect ratio can otherwise override block height.
-                            .max_h(px(78.))
-                            .rounded(px(10.))
-                            .object_fit(ObjectFit::Contain),
+                        draft_preview(path)
+                            .debug_selector(move || format!("staff-preview-content-{index}")),
                     )
-                    .child(
-                        div().absolute().top(px(4.)).right(px(4.)).child(
-                            Button::new(("staff-image-remove", index))
-                                .debug_selector(move || format!("staff-image-remove-{index}"))
-                                .custom(self.staff_image_remove_style(cx))
-                                .with_size(px(18.))
-                                .rounded_full()
-                                .icon(IconName::Close)
-                                .tooltip(t("staff.remove_image"))
-                                .disabled(self.staff.busy || uploading)
-                                .on_click(cx.listener(move |app, _, _, cx| {
-                                    app.remove_staff_image(index, cx);
-                                })),
-                        ),
-                    ),
+                    .child(div().absolute().top(px(5.)).right(px(5.)).child(remove)),
             );
         }
         row

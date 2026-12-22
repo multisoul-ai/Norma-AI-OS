@@ -325,11 +325,20 @@ impl MultisoulApp {
                 .child(
                     div()
                         .flex()
+                        .min_w_0()
                         .items_center()
                         .gap(px(7.))
-                        .child(div().size(px(6.)).rounded_full().bg(rgba(theme.accent)))
                         .child(
                             div()
+                                .flex_none()
+                                .size(px(6.))
+                                .rounded_full()
+                                .bg(rgba(theme.accent)),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
                                 .text_size(px(11.5))
                                 .text_color(rgba(theme.accent))
                                 .child(tf("staff.pulse.lens_active", &[("name", name)])),
@@ -337,6 +346,7 @@ impl MultisoulApp {
                 )
                 .child(
                     Button::new("staff-lens-clear")
+                        .debug_selector(|| "staff-lens-clear".into())
                         .custom(self.staff_link_style(cx))
                         .xsmall()
                         .h(px(22.))
