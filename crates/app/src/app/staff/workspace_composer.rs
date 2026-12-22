@@ -2,7 +2,7 @@
 
 use super::appearance::project_dot_color;
 use super::*;
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, rgba, Div, Focusable, Window};
+use gpui::{div, prelude::*, px, rgba, Div, Focusable, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
     input::Textarea,
@@ -10,7 +10,6 @@ use ui::component::{
     Disableable, IconName, Sizable,
 };
 use ui::i18n::{format as tf, text as t};
-use ui::icons::with_alpha;
 
 impl MultisoulApp {
     pub(super) fn render_workspace_composer(
@@ -86,11 +85,7 @@ impl MultisoulApp {
             .flex_none()
             .flex()
             .flex_col()
-            .child(div().h(px(16.)).w_full().bg(linear_gradient(
-                180.,
-                linear_color_stop(rgba(with_alpha(theme.panel, 0)), 0.),
-                linear_color_stop(rgba(theme.panel), 1.),
-            )))
+            .pt(px(16.))
             .child(
                 div().px(px(20.)).pb(px(18.)).child(
                     div()

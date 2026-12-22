@@ -122,7 +122,9 @@ impl Render for MultisoulApp {
                 }
             }
             AppScreen::DesktopWorkspace if self.staff.enabled => {
-                root = root.child(self.render_staff_workspace(window, cx));
+                root = root
+                    .child(self.render_workspace_backdrop())
+                    .child(self.render_staff_workspace(window, cx));
             }
             AppScreen::DesktopWorkspace => {
                 root = root.child(self.render_workspace_backdrop());

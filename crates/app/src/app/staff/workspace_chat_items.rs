@@ -241,6 +241,7 @@ impl MultisoulApp {
                                         gpui::SharedString::from(format!("ws-wk-res-{index}")),
                                         crate::preview::rich_link::linkify_inline_paths(text),
                                     )
+                                    .style(appearance::reply_style(theme))
                                     .on_link_click(crate::app::staff::handle_link_click)
                                     .selectable(true)
                                     .h_auto(),
@@ -328,6 +329,7 @@ impl MultisoulApp {
                                 gpui::SharedString::from(format!("ws-staff-md-{index}-{pos}")),
                                 md,
                             )
+                            .style(appearance::reply_style(theme))
                             .on_link_click(crate::app::staff::handle_link_click)
                             .selectable(true)
                             .h_auto()

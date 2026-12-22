@@ -303,7 +303,6 @@ impl MultisoulApp {
             .w(px(270.))
             .flex_none()
             .h_full()
-            .bg(rgba(theme.graphite))
             .flex()
             .flex_col()
             .child(header)

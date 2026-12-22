@@ -87,6 +87,7 @@ impl MessageBlock for Reply<'_> {
                                     )),
                                     markdown,
                                 )
+                                .style(crate::app::staff::appearance::reply_style(theme))
                                 .on_link_click(crate::app::staff::handle_link_click)
                                 .selectable(true)
                                 .h_auto()

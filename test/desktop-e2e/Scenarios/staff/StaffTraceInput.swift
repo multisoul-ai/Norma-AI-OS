@@ -31,7 +31,6 @@ public enum StaffTraceInput {
 
         try Catalog.seedWorkspace(database: database, name: "Norma 全场景工作空间")
         try Catalog.suppressFeatureGuide(database: database)
-        try VoiceConfigurationFixture.theme(database: database, id: "ink-black")
         projectDirs = try StaffKnowledgeMapShowcaseData.installProjects(
             database: database,
             workspaceName: "Norma 全场景工作空间"
@@ -41,6 +40,35 @@ public enum StaffTraceInput {
             throw E2EError.env("未找到预置的 showcase 工作空间")
         }
         let wsAreas = catalog.areas.filter { $0.workspaceId == ws.id }
+        try Catalog.seedSetting(database: database, key: "wallpaper.kind", value: "builtin")
+        try Catalog.seedSetting(database: database, key: "wallpaper.value", value: "wallpapers/norma-silver-moonscape.png")
+        try Catalog.seedSetting(database: database, key: "appearance.theme.v1", value: "graphite")
+        try session.launch(language: "en")
+        try await session.resize(width: 1440, height: 870)
+        try await session.step("浅色月景壁纸下检查幕僚空态和窄窗浮层") {
+            try await enterStaff(session)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "empty", text: "三栏空态可见银色月景壁纸，英文提示与输入框清晰。")
+            ]), "wallpaper-empty.png")
+            try await session.resize(width: 720, height: 760)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "folded", text: "左右栏已收起，聊天区透出月景，输入框完整。")
+            ]), "wallpaper-folded.png")
+            try await session.visualClick("点击聊天区项目栏最右端的面板切换图标打开推进图")
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "drawer", text: "右侧推进图抽屉完整显示，背景文字未穿透。")
+            ]), "wallpaper-drawer.png")
+            try await session.visualClick("点击推进图抽屉右上角关闭按钮")
+            try await session.visualClick("点击窗口顶部栏右侧的侧栏切换按钮展开愿望清单")
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "overlay", text: "愿望清单以不透明浮层打开，底下的聊天文字不会穿透。")
+            ]), "wallpaper-overlay.png")
+            return "浅色壁纸、空态与窄窗侧栏"
+        }
+        session.stop()
+
+        try Catalog.seedSetting(database: database, key: "appearance.theme.v1", value: "ink-black")
+        try Catalog.seedSetting(database: database, key: "wallpaper.value", value: "wallpapers/norma-violet-nebula.png")
         try StaffKnowledgeMapShowcaseData.seedWorkspaceState(
             brainRoot: root,
             workspaceID: ws.id,
@@ -51,9 +79,10 @@ public enum StaffTraceInput {
         try session.launch(language: "zh-Hans")
         try await session.resize(width: 1440, height: 870)
         try await session.step("进入带长表格的幕僚会话，展开右侧执行流") {
-            try await session.visualClick("点击 Norma 全场景工作空间 卡片进入")
-            try await session.visualClick("点击 Norma-AI-OS 项目卡片进入画布")
-            try await session.visualClick("点击底栏最左侧的圆形头像进入幕僚模式")
+            try await enterStaff(session)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "wallpaper", text: "三栏透出同一张紫色星云壁纸，表头「事件」「说明」与正文一样清晰，推进图节点和连线清晰。")
+            ]), "wallpaper-dark.png")
             try await session.visualClick("点击推进图中的执行流按钮")
             try await session.visualClick("点击中栏底部消息输入框")
             let draft = "abcdefghijklmnopqrstuvwx"
@@ -74,5 +103,11 @@ public enum StaffTraceInput {
             try session.save(scrolled, "trace-scroll.png")
             return "逐字输入用时 \(elapsed) 秒（包含驱动每次等待 60ms）"
         }
+    }
+
+    private static func enterStaff(_ session: Session) async throws {
+        try await session.visualClick("点击 Norma 全场景工作空间 卡片进入")
+        try await session.visualClick("点击 Norma-AI-OS 项目卡片进入画布")
+        try await session.visualClick("点击底栏最左侧的圆形头像进入幕僚模式")
     }
 }
