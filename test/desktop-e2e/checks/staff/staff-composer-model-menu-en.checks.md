@@ -1,13 +1,19 @@
-# Staff Composer Model & Effort Upward Menus Checklist (English Sapphire Night)
+# Staff model and effort menus in English (Ink Black)
 
-| Screenshot | Must See | Must Not See |
-| --- | --- | --- |
-| `01-default-with-draft.png` | Sapphire Night theme with orange/blue thumbnail, two-line draft, existing Staff reply above, and compact `Default model` + `Default effort` pills next to `+`. | Clipped triggers, lost draft, or shifted Send button. |
-| `02-model-menu-open-wrap.png` | Opaque upward menu above `Default model`, checkmark on `Default model`, and long model name wrapping cleanly across multiple lines. | Downward clipping, horizontal overflow, or translucent bleed-through. |
-| `03-effort-menu-open.png` | `GPT-5.4` selected; upward effort menu shows `Default effort` checked plus 4 levels including `Extra High`. | Missing effort levels or off-screen popover. |
-| `04-selected-gpt54-xhigh.png` | Footer pills show `GPT-5.4` and `Extra High` highlighted; draft, image attachment, and Staff reply intact. | Cleared draft, lost attachment, or interrupted reply. |
-| `05-long-model-linked-efforts.png` | Long-name 2-effort model truncates cleanly in pill, resets effort to `Default effort`, and effort menu lists only 2 levels (no `Extra High`). | Stale `Extra High` or pill overflow. |
-| `06-narrow-column-menu.png` | At 620×780 narrow width, footer controls stay inside composer with Send visible and upward menu clamped inside window bounds. | Horizontal clipping or off-window menu. |
-| `07-effort-hidden.png` | Switching to `GPT Fast Instant` hides the effort pill completely while preserving draft, attachment, and reply. | Effort button still visible for unsupported model. |
-| `08-restored-default.png` | Selecting `Default model` restores `Default model` and `Default effort` while preserving draft, attachment, and reply. | Effort pill fails to return. |
-| `09-empty-catalog-menu.png` | Empty catalog hides effort pill; opened model menu checks `Default model` and shows clear empty-state message. | Blank menu or crash. |
+Run `bash scripts/desktop-e2e.sh staff-composer-model-menu-en --visual`. Open every original PNG below. Until restart, the initial reply, orange and blue thumbnail, and two-line draft must remain intact. Check that menus open upward, have opaque backgrounds, and distinguish keyboard focus from the selected value.
+
+| Screenshot | What to verify |
+| --- | --- |
+| `06-narrow-model-hint.png` | The model hint fits in the 620px window. It disappears on opening the menu, where the full model name wraps. |
+| `01-default-with-draft.png` | Add and project controls sit on the left. Default model, Default effort, and the circular Send button sit on the right. The thumbnail, two lines of text, and footer have separate space. |
+| `02-model-menu-open-wrap.png` | Default model is checked. GPT-5.4 and GPT Fast Instant are legible. The full long name wraps without touching the checkmark. |
+| `03-effort-menu-open.png` | GPT-5.4 is selected. Default effort is checked, with Low, Medium, High, and Extra High available. |
+| `04-selected-gpt54-xhigh.png` | The menu closes and the footer shows GPT-5.4 and Extra High. |
+| `05-long-model-linked-efforts.png`, `05-esc-closed.png` | The long name truncates to one line in the trigger. Effort resets to Default effort with only Low and Medium available. Escape closes the menu. |
+| `06-narrow-column-menu.png`, `06-outside-closed.png` | At 620 × 780, Send remains visible and the menu stays inside the window with the long model checked. Clicking outside closes the menu without disturbing the draft or attachment. |
+| `07-effort-hidden.png` | GPT Fast Instant hides the effort control. Other controls remain aligned. |
+| `08-restored-default.png` | Default model and Default effort both return. The original reply, image and draft are intact. |
+| `09-empty-catalog-menu.png`, `09-empty-closed.png` | After restart, the empty catalog shows only the checked Default model and an empty-state message. Enter dismisses the menu without an error banner. |
+| `10-project-list.png`, `10-project-end.png`, `10-project-selected.png` | Long project names wrap in separate rows. Up scrolls to the full last row. Choosing the first project closes the menu and preserves footer alignment. |
+
+The scenario checks each selection and reset in `staff_preferences.json`, plus the workspace message log and attachment files.

@@ -379,16 +379,6 @@ impl MultisoulApp {
             .active(rgba(with_alpha(theme.destructive, 72)).into())
     }
 
-    /// 中性表面添加附件按钮（与原型一致，移除旧亮蓝实心圆）。
-    pub(crate) fn staff_image_attach_style(&self, cx: &gpui::App) -> ButtonCustomVariant {
-        let theme = self.staff_theme();
-        ButtonCustomVariant::new(cx)
-            .color(rgba(with_alpha(theme.text_primary, 22)).into())
-            .foreground(rgba(theme.text_primary).into())
-            .hover(rgba(with_alpha(theme.text_primary, 38)).into())
-            .active(rgba(with_alpha(theme.text_primary, 54)).into())
-    }
-
     /// 缩略图角上的移除钮：浅底深色叉，压在图片上仍能看清。
     pub(crate) fn staff_image_remove_style(&self, cx: &gpui::App) -> ButtonCustomVariant {
         ButtonCustomVariant::new(cx)

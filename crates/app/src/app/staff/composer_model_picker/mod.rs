@@ -1,4 +1,4 @@
-//! 幕僚输入栏模型与推理强度上弹菜单的状态控制、焦点恢复与键盘交互；
+//! 幕僚输入栏项目、模型与推理强度上弹菜单的状态控制、焦点恢复与键盘交互；
 //! 运行时能力与偏好落盘经 `model_settings.rs` 约定接口调用。
 
 mod menu;
@@ -19,6 +19,10 @@ impl MultisoulApp {
         &mut self,
         cx: &mut Context<Self>,
     ) {
+        if self.staff.model_picker.project_trigger_focus.is_none() {
+            self.staff.model_picker.project_trigger_focus = Some(cx.focus_handle().tab_stop(true));
+            self.staff.model_picker.project_menu_focus = Some(cx.focus_handle().tab_stop(false));
+        }
         if self.staff.model_picker.model_trigger_focus.is_none() {
             self.staff.model_picker.model_trigger_focus = Some(cx.focus_handle().tab_stop(true));
         }
@@ -35,6 +39,7 @@ impl MultisoulApp {
 
     pub(super) fn picker_trigger_focus(&self, kind: ComposerPickerKind) -> Option<FocusHandle> {
         match kind {
+            ComposerPickerKind::Project => self.staff.model_picker.project_trigger_focus.clone(),
             ComposerPickerKind::Model => self.staff.model_picker.model_trigger_focus.clone(),
             ComposerPickerKind::Effort => self.staff.model_picker.effort_trigger_focus.clone(),
         }
@@ -42,6 +47,7 @@ impl MultisoulApp {
 
     pub(super) fn picker_menu_focus(&self, kind: ComposerPickerKind) -> Option<FocusHandle> {
         match kind {
+            ComposerPickerKind::Project => self.staff.model_picker.project_menu_focus.clone(),
             ComposerPickerKind::Model => self.staff.model_picker.model_menu_focus.clone(),
             ComposerPickerKind::Effort => self.staff.model_picker.effort_menu_focus.clone(),
         }
@@ -49,6 +55,7 @@ impl MultisoulApp {
 
     pub(super) fn capture_pre_picker_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
         let on_any_menu = [
+            self.staff.model_picker.project_menu_focus.as_ref(),
             self.staff.model_picker.model_menu_focus.as_ref(),
             self.staff.model_picker.effort_menu_focus.as_ref(),
         ]
@@ -102,6 +109,10 @@ impl MultisoulApp {
                 trigger.or(pre_focus)
             };
         let checked_ix = match kind {
+            ComposerPickerKind::Project => checked_menu_index(
+                &self.composer_project_options(cx),
+                self.composer_project_id(),
+            ),
             ComposerPickerKind::Model => {
                 let pairs: Vec<(String, String)> = options
                     .iter()
@@ -177,6 +188,7 @@ impl MultisoulApp {
         let options = self.staff_model_options(cx);
         let (cur_model, cur_effort) = self.staff_model_selection(cx);
         match kind {
+            ComposerPickerKind::Project => self.staff.ws.composer_target_area_id = value,
             ComposerPickerKind::Model => {
                 let next_effort = reconcile_effort_on_model_change(
                     &options,
@@ -269,8 +281,60 @@ impl MultisoulApp {
         }
     }
 
+    fn composer_project_id(&self) -> Option<&str> {
+        self.staff.ws.composer_target_area_id.as_deref().or(self
+            .staff
+            .ws
+            .project_pulse_filter
+            .as_deref())
+    }
+
+    fn composer_project_options(&self, cx: &gpui::App) -> Vec<(String, String)> {
+        self.workspace_projects_summary(cx)
+            .into_iter()
+            .map(|p| (p.area_id, p.name))
+            .collect()
+    }
+
+    pub(super) fn composer_project_menu(
+        &mut self,
+        chat_width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let items = self.composer_project_options(cx);
+        if items.is_empty() {
+            if self.staff.model_picker.open == Some(ComposerPickerKind::Project) {
+                self.close_staff_model_menu(FocusRestore::IfMenuOrNone, window, cx);
+            }
+            return None;
+        }
+        let current = items
+            .iter()
+            .find(|(id, _)| Some(id.as_str()) == self.composer_project_id());
+        let automatic = t("staff.composer.auto_project");
+        let title = t("staff.map.dispatch_project");
+        Some(self.render_picker_control(
+            PickerControlSpec {
+                kind: ComposerPickerKind::Project,
+                label: current.map_or_else(|| automatic.to_owned(), |(_, name)| name.clone()),
+                default_label: automatic.to_owned(),
+                default_hint: String::new(),
+                menu_title: title.to_owned(),
+                tooltip_prefix: title.to_owned(),
+                empty_hint: None,
+                selected_id: current.map(|(id, _)| id.clone()),
+                items,
+                label_max_w: if chat_width < 520. { 92. } else { 132. },
+                menu_max_w: 288.,
+            },
+            picker_palette(self.staff_theme()),
+            window,
+            cx,
+        ))
+    }
+
     /// 渲染幕僚输入栏底部的模型与推理强度两个紧凑上弹菜单（不支持强度时自动隐藏第二个菜单）。
-    /// 返回扁平的触发器列表直接挂入输入栏左侧 `flex_wrap`，避免双层嵌套换行把按钮拆成多竖行。
     pub(in crate::app::staff) fn render_staff_model_controls(
         &mut self,
         compact: bool,
@@ -306,7 +370,7 @@ impl MultisoulApp {
                 empty_hint: Some(t("staff.composer.models_empty").to_owned()),
                 selected_id: sel_model,
                 items: model_items,
-                label_max_w: if compact { 108.0 } else { 136.0 },
+                label_max_w: if compact { 70.0 } else { 128.0 },
                 menu_max_w: 272.0,
             },
             palette,
@@ -330,7 +394,7 @@ impl MultisoulApp {
                     empty_hint: None,
                     selected_id: sel_effort,
                     items: efforts,
-                    label_max_w: if compact { 80.0 } else { 96.0 },
+                    label_max_w: if compact { 56.0 } else { 88.0 },
                     menu_max_w: 216.0,
                 },
                 palette,

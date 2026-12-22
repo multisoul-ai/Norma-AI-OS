@@ -141,6 +141,16 @@ public enum StaffComposerModelFixture {
             send({'jsonrpc': '2.0', 'id': mid, 'result': {}})
         elif method == 'session/prompt':
             sid = msg['params']['sessionId']
+            # 仅在图片场景的第二轮暂停，让真实应用接收排队消息和停止操作。
+            if os.path.exists(os.path.join(root, 'hold-reply')):
+                with open(os.path.join(root, 'waiting'), 'w') as marker:
+                    marker.write(sid)
+                while True:
+                    event = read()
+                    if event.get('method') == 'session/cancel' and event['params']['sessionId'] == sid:
+                        send({'jsonrpc': '2.0', 'id': mid, 'result': {'stopReason': 'cancelled'}})
+                        break
+                continue
             reply = '已收到任务上下文，随时可调整模型与推理强度。'
             send({'jsonrpc': '2.0', 'method': 'session/update', 'params': {
                 'sessionId': sid,

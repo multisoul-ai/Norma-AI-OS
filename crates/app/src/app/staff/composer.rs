@@ -1,9 +1,10 @@
 use super::images::staff_can_send;
 use super::*;
-use gpui::{div, prelude::*, px, rgba, Div, Focusable, Window};
+use gpui::{div, prelude::*, px, rgba, Div, Focusable, Stateful, Window};
 use ui::component::{
-    button::{Button, ButtonVariants},
+    button::{Button, ButtonCustomVariant, ButtonVariants},
     input::{InputEvent, Textarea},
+    tooltip::Tooltip,
     Disableable, IconName, Sizable,
 };
 use ui::i18n::text as t;
@@ -14,7 +15,7 @@ impl MultisoulApp {
         self.ensure_staff_model_picker_focus(cx);
         if self.staff.input.is_none() {
             let input = cx.new(|cx| {
-                TextareaState::new(window, cx).auto_grow(1, 5).placeholder(
+                TextareaState::new(window, cx).auto_grow(2, 7).placeholder(
                     ui::i18n::input_placeholder("staff.message_placeholder", window, cx),
                 )
             });
@@ -77,109 +78,178 @@ impl MultisoulApp {
                         .rounded(px(2.))
                         .bg(rgba(theme.text_primary)),
                 )
-                .tooltip(t("staff.stop_generation"))
+                .map(self.composer_hint(t("staff.stop_generation")))
                 .on_click(cx.listener(move |app, _, window, cx| {
                     app.stop_staff_turn(&id, round);
                     input_focus.focus(window, cx);
                 }))
         });
-        // 底部留白：原来提示行占的位置，输入框不贴着面板底边。
-        div().px(px(20.)).pt(px(8.)).pb(px(24.)).flex_none().child(
-            div().max_w(px(760.)).mx_auto().flex().flex_col().child(
+        let panel = self
+            .staff_input_panel("staff-composer", None, window, cx)
+            .child(self.staff_editor(self.staff.busy, Self::send_staff_message, cx))
+            .child(
                 div()
-                    .id("staff-composer")
-                    .debug_selector(|| "staff-composer".into())
-                    .border_1()
-                    .border_color(rgba(if input.focus_handle(cx).is_focused(window) {
-                        theme.accent_cyan
-                    } else {
-                        self.staff_line()
-                    }))
-                    .rounded(px(22.))
-                    .bg(rgba(theme.panel_high))
-                    .pl(px(18.))
-                    .pr(px(8.))
-                    .py(px(8.))
                     .flex()
-                    .flex_col()
-                    .when(!self.current_staff_images().is_empty(), |composer| {
-                        composer.child(self.staff_image_chips(cx))
-                    })
-                    .capture_action(cx.listener(
-                        |app, action: &ui::component::input::Enter, window, cx| {
-                            if !action.shift {
-                                app.send_staff_message(window, cx);
-                                cx.stop_propagation();
-                            }
-                        },
-                    ))
-                    .capture_action(cx.listener(|app, _: &ui::component::input::Paste, _, cx| {
-                        if app.paste_staff_clipboard_image(cx) {
-                            cx.stop_propagation();
-                        }
-                    }))
+                    .items_center()
+                    .justify_between()
+                    .child(self.staff_attach_button("staff-attach-image", self.staff.busy, cx))
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(8.))
+                            .items_center()
+                            .gap(px(6.))
+                            .children(stop)
                             .child(
-                                div().w_full().min_h(px(34.)).max_h(px(120.)).child(
-                                    Textarea::new(input)
-                                        .appearance(false)
-                                        .text_size(px(14.))
-                                        .disabled(self.staff.busy),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        Button::new("staff-attach-image")
-                                            .debug_selector(|| "staff-attach-image".into())
-                                            .custom(self.staff_image_attach_style(cx))
-                                            .with_size(px(32.))
-                                            .rounded_full()
-                                            .icon(IconName::Plus)
-                                            .tooltip(t("staff.attach_image"))
-                                            .disabled(
-                                                self.staff.busy
-                                                    || self.staff_image_uploads_active() > 0,
-                                            )
-                                            .on_click(cx.listener(|app, _, _, cx| {
-                                                app.pick_staff_image(cx)
-                                            })),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(8.))
-                                            .children(stop)
-                                            .child(
-                                                Button::new("staff-send")
-                                                    .debug_selector(|| "staff-send".into())
-                                                    .custom(self.staff_primary_style(cx))
-                                                    .with_size(px(34.))
-                                                    .rounded_full()
-                                                    .icon(IconName::ArrowUp)
-                                                    .tooltip(t("staff.send"))
-                                                    .disabled(!staff_can_send(
-                                                        self.staff.busy,
-                                                        self.staff_image_uploads_active() > 0,
-                                                        &input.read(cx).value(),
-                                                        self.current_staff_images().len(),
-                                                    ))
-                                                    .on_click(
-                                                        cx.listener(Self::send_staff_message_click),
-                                                    ),
-                                            ),
-                                    ),
+                                self.staff_send_button("staff-send", self.staff.busy, cx)
+                                    .map(self.composer_hint(t("staff.send")))
+                                    .size(px(34.))
+                                    .on_click(cx.listener(Self::send_staff_message_click)),
                             ),
                     ),
-            ),
+            );
+        div().px(px(20.)).pt(px(8.)).pb(px(24.)).flex_none().child(
+            div()
+                .max_w(px(760.))
+                .mx_auto()
+                .flex()
+                .flex_col()
+                .child(panel),
         )
+    }
+
+    pub(super) fn staff_input_panel(
+        &self,
+        id: &'static str,
+        chat_width: Option<f32>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = self.staff_theme();
+        let input = self.staff.input.as_ref().expect("staff input initialized");
+        let focused = input.focus_handle(cx).is_focused(window);
+        div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .border_1()
+            .border_color(rgba(if focused {
+                theme.accent
+            } else {
+                self.staff_line()
+            }))
+            .rounded(px(20.))
+            .bg(rgba(theme.panel_high))
+            .px(px(8.))
+            .pt(px(12.))
+            .pb(px(7.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .when(!self.current_staff_images().is_empty(), |panel| {
+                panel.child(self.staff_image_chips(chat_width, window, cx))
+            })
+    }
+
+    // 仅在正文里拦截发送和粘贴，保留附件和菜单按钮自身的 Enter 行为。
+    pub(super) fn staff_editor(
+        &self,
+        disabled: bool,
+        submit: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let input = self.staff.input.as_ref().expect("staff input initialized");
+        div()
+            .w_full()
+            .min_w_0()
+            .debug_selector(|| "staff-composer-editor".into())
+            .capture_action(cx.listener(
+                move |app, action: &ui::component::input::Enter, window, cx| {
+                    if !action.shift {
+                        submit(app, window, cx);
+                        cx.stop_propagation();
+                    }
+                },
+            ))
+            .capture_action(cx.listener(|app, _: &ui::component::input::Paste, _, cx| {
+                if app.paste_staff_clipboard_image(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                Textarea::new(input)
+                    .appearance(false)
+                    .xsmall()
+                    .text_size(px(14.))
+                    .text_color(rgba(self.staff_theme().text_primary))
+                    .disabled(disabled),
+            )
+    }
+
+    // 通用 popover 在部分主题下半透明，悬停提示需要遮住下层文字。
+    pub(super) fn composer_hint(
+        &self,
+        text: impl Into<gpui::SharedString>,
+    ) -> impl FnOnce(Button) -> Button {
+        let theme = self.staff_theme();
+        let text = text.into();
+        move |mut button| {
+            button = button.accessibility_label(text.clone());
+            button.interactivity().tooltip(move |window, cx| {
+                Tooltip::new(text.clone())
+                    .bg(rgba(theme.panel))
+                    .text_color(rgba(theme.text_primary))
+                    .m_0()
+                    .mx(px(18.))
+                    .mt(px(18.))
+                    .build(window, cx)
+            });
+            button
+        }
+    }
+
+    pub(super) fn staff_attach_button(
+        &self,
+        id: &'static str,
+        busy: bool,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        Button::new(id)
+            .debug_selector(move || id.into())
+            .custom(self.staff_button_style(false, cx))
+            .with_size(px(24.))
+            .size(px(32.))
+            .rounded_full()
+            .icon(IconName::Plus)
+            .map(self.composer_hint(t("staff.attach_image")))
+            .disabled(busy || self.staff_image_uploads_active() > 0)
+            .on_click(cx.listener(|app, _, _, cx| app.pick_staff_image(cx)))
+    }
+
+    pub(super) fn staff_send_button(
+        &self,
+        id: &'static str,
+        busy: bool,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let input = self.staff.input.as_ref().expect("staff input initialized");
+        let can_send = staff_can_send(
+            busy,
+            self.staff_image_uploads_active() > 0,
+            &input.read(cx).value(),
+            self.current_staff_images().len(),
+        );
+        let theme = self.staff_theme();
+        let style = ButtonCustomVariant::new(cx)
+            .color(rgba(theme.text_primary).into())
+            .foreground(rgba(theme.panel).into())
+            .hover(rgba(ui::icons::with_alpha(theme.text_primary, 220)).into())
+            .active(rgba(ui::icons::with_alpha(theme.text_primary, 185)).into());
+        Button::new(id)
+            .debug_selector(move || id.into())
+            .custom(style)
+            .with_size(px(23.))
+            .size(px(30.))
+            .rounded_full()
+            .icon(IconName::ArrowUp)
+            .disabled(!can_send)
     }
 }

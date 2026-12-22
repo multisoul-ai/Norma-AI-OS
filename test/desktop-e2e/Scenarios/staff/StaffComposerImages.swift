@@ -3,142 +3,177 @@ import E2EKit
 import Fixtures
 import Foundation
 
-/// 真实粘贴、移除和发送，检查预览与用户气泡在宽窄窗口中的内容边界。
+/// 粘贴横竖图、鼠标和键盘移除、窄栏长草稿、图文发送与带愿望的排队/停止。全程核对工作空间消息日志。
 @MainActor
 public enum StaffComposerImages {
     public nonisolated static let name = "staff-composer-images"
     public nonisolated static let englishName = "staff-composer-images-en"
 
     public static func run(_ session: Session, english: Bool = false) async throws {
-        let root = try StaffFixture.install()
-        var project: URL?
-        let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR"]
-        let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
-        defer {
-            session.stop()
-            for key in keys {
-                if let value = previous[key] ?? nil { setenv(key, value, 1) } else { unsetenv(key) }
+        let project = "Atlas Desktop and Mobile Synchronization Preview"
+        try await StaffComposer.withProject(session, english: english, name: "Composer Images", projectName: project) { app in
+            try await session.step("空草稿、输入焦点和长项目名称") {
+                try await app.open()
+                try await app.save("01-empty")
+                try await session.resize(width: 760, height: 780)
+                try await app.save("01-empty-760")
+                try await session.resize(width: 1280, height: 860)
+                try await app.click(510, 754)
+                try await app.save("01-focused")
+                try await app.checkHint(342, 806, name: "01-add-hover", label: "添加图片或英文等价文字")
+                try await app.click(400, 806)
+                try await app.save("01-project-menu")
+                try await session.visualClick("选择底栏项目菜单中的 Atlas Desktop 项目，不点中栏顶端的项目筛选器")
+                try await app.click(510, 754)
+                try await app.save("01-project-selected")
+                return "选择长名称项目，首条消息将核对实际项目 ID"
             }
-            for path in [root, project].compactMap({ $0 }) { try? FileManager.default.removeItem(at: path) }
-        }
-        setenv("ZDOTDIR", root.path, 1)
-        setenv("NORMA_BRAIN_DIR", root.path, 1)
-        setenv("CLAUDE_CONFIG_DIR", root.appendingPathComponent("claude-config").path, 1)
-        let language = english ? "en" : "zh-Hans"
-        try session.launch(language: language)
-        _ = try await session.capturePixels()
-        let database = try session.databaseURL()
-        guard let dataRoot = session.dataRoot else { throw E2EError.env("缺少隔离数据根目录") }
-        session.stop()
-        try Catalog.seedWorkspace(database: database, name: "Composer Images")
-        try Catalog.suppressFeatureGuide(database: database)
-        try VoiceConfigurationFixture.theme(database: database, id: english ? "sapphire-night" : "ink-black")
-        project = try CanvasProjectFixture.install(dataRoot: dataRoot, workspaceName: "Composer Images")
-        try session.launch(language: language)
 
-        let icon = VisualCriterion(id: "attach-icon", text: "中央消息输入框左下角蓝色圆形添加图片按钮内有清晰白色加号，不能只有纯蓝圆；右侧仍为发送上箭头。")
-        let hint = VisualCriterion(id: "shortcut", text: english ? "输入框下方保留 Enter to send 与 Shift + Enter for a new line 提示。" : "输入框下方保留 Enter 发送与 Shift + Enter 换行提示。")
-        try await session.step("空草稿显示添加图片的加号") {
-            try await session.visualClick("点击 Composer Images 工作空间卡片进入")
-            try await session.visualClick("点击 E2E Project 项目进入画布")
-            try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
-            try session.save(try await session.visualCheck([icon, hint]), "01-empty.png")
-            return "空草稿左侧加号可见，发送箭头和快捷键提示保留"
-        }
-        try await session.step("粘贴图片后仍显示加号且有缩略图") {
-            try await session.visualClick("点击中央底部消息输入框的文字输入区域")
-            try await pasteImage(session, width: 120, height: 240)
-            try session.save(try await session.visualCheck([
-                icon, hint,
-                VisualCriterion(id: "thumbnail", text: "图片预览完整在输入框内部：橙色竖图四边的白框完整可见、中央蓝块可见，右上角有移除叉号；预览与下方占位文字分开、不重叠。没有裁切、撑出输入框或图片路径文字。如果仍在上传，判 wait。")
-            ]), "02-image.png")
-            return "真实粘贴产生图片缩略图，左下角保持白色加号"
-        }
-        try await session.step("移除图片后回到空草稿") {
-            try await session.visualClick("点击输入框内图片缩略图右上角的叉号移除图片")
-            try session.save(try await session.visualCheck([
-                icon,
-                VisualCriterion(id: "removed", text: "输入框内已没有橙蓝图片缩略图或移除叉号，恢复空草稿；左侧添加图片按钮仍有加号，未发送消息。")
-            ]), "03-removed.png")
-            return "移除图片后加号继续可见"
-        }
-        let text = "再开发一个坦克。STREAM-BETA " + String(repeating: "保留完整用户文字 TANK，不要超出自己的气泡。", count: 3)
-        try await session.step("横竖图片与输入文字分开，缩窗仍完整") {
-            try await session.visualClick("点击中央底部消息输入框的文字输入区域")
-            try await pasteImage(session, width: 120, height: 240)
-            _ = try await session.visualCheck([VisualCriterion(id: "first-image", text: "输入框内已出现橙色竖图预览；仍在上传判wait。")])
-            try await pasteImage(session, width: 320, height: 80)
-            try await session.type(text)
-            for width in [900, 1280] {
-                try await session.resize(width: CGFloat(width), height: 860)
-                try session.save(try await session.visualCheck([
-                    icon, hint,
-                    VisualCriterion(id: "draft-contained", text: "输入框内有两张预览，一张竖图、一张横图；每张橙图的白色四边完整可见（叉号仅覆盖右上小角），图片下方单独排列以再开发一个坦克开头的多行文字。两张图不被裁切、不撑出输入框、不覆盖文字；文字不覆盖下方加号或发送按钮。")
-                ]), "04-draft-\(width).png")
+            try await session.step("粘贴竖图，移入和移出缩略图，再点击移除") {
+                try await app.pasteImage(width: 120, height: 240, count: 1)
+                try await app.save("02-image")
+                try await app.hover(385, 675)
+                try await app.save("02-hover")
+                try await app.hover(510, 754)
+                try await app.save("02-leave")
+                try await app.hover(385, 675)
+                try await session.visualClick("点击竖图预览右上角的移除叉号。核对叉号完全处于图片预览边界内，未遮挡其他控件")
+                try await app.wait("已删除未发送的竖图文件") { try app.imagePaths().isEmpty }
+                try await app.save("03-removed")
+                guard try app.users().isEmpty else { throw E2EError.product("点击移除不应发送消息") }
+                return "竖图已从草稿和磁盘移除，未创建消息"
             }
-            return "横竖图均完整缩放，输入文字与图片分开"
-        }
-        try await session.step("回车发送后文字和图片留在用户气泡内") {
-            try await session.shortcut(key: 36, modifiers: [])
-            for _ in 0..<100 {
-                let messages = try StaffFixture.tasks(root).first?["messages"] as? [[String: Any]] ?? []
-                if messages.contains(where: { $0["User"] != nil }) { break }
-                try await Task.sleep(nanoseconds: 200_000_000)
-            }
-            let messages = try StaffFixture.tasks(root).first?["messages"] as? [[String: Any]] ?? []
-            let sent = messages.compactMap { ($0["User"] as? [String: Any])?["text"] as? String }
-            guard sent.count == 1, let first = sent.first, first.hasPrefix(text + "\n\n[[norma-images]]") else {
-                throw E2EError.product("回车必须发送一条包含原文和图片的用户消息")
-            }
-            for width in [1280, 900] {
-                try await session.resize(width: CGFloat(width), height: 860)
-                try await session.scroll(xFraction: 0.6, yFraction: 0.4, deltaY: 3000)
-                try session.save(try await session.visualCheck([
-                    icon, hint,
-                    VisualCriterion(id: "sent-contained", text: "右对齐用户气泡内显示以再开发一个坦克开头的多行文字及两张橙蓝图片（竖图和横图），白色四边完整可见。文字与图片不互相重叠，均在同一个气泡背景及内边距以内；气泡不压住底部输入框。"),
-                    VisualCriterion(id: "draft-cleared", text: "底部输入框已恢复占位文字，没有残留图片预览或已发送文字。")
-                ]), "05-sent-\(width).png")
-            }
-            return "回车发送一条原文与双图消息，宽窄窗均无溢出"
-        }
-        try await session.step("发送箭头仍可点击发送") {
-            try await session.visualClick("点击底部消息输入框的文字输入区域")
-            try await session.type("再开发一个坦克 SEND-BUTTON STREAM-BETA")
-            try await session.visualClick("点击输入框右下角的蓝色发送上箭头")
-            try await session.scroll(xFraction: 0.6, yFraction: 0.5, deltaY: -3000)
-            try session.save(try await session.visualCheck([
-                icon,
-                VisualCriterion(id: "button-sent", text: "对话底部出现包含再开发一个坦克 SEND-BUTTON STREAM-BETA的新用户气泡，文字完整在气泡内；上方前一条图文气泡的底边与新气泡之间留有间距，没有图片或文字跨出气泡覆盖下一条消息或底部输入框。输入框恢复占位文字；若发送尚未完成判wait。")
-            ]), "06-button-sent.png")
-            let messages = try StaffFixture.tasks(root).first?["messages"] as? [[String: Any]] ?? []
-            guard messages.filter({ $0["User"] != nil }).count == 2 else { throw E2EError.product("发送按钮必须创建第二条用户消息") }
-            return "发送按钮创建第二条用户消息"
-        }
-    }
 
-    private static func pasteImage(_ session: Session, width: CGFloat, height: CGFloat) async throws {
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.lockFocus()
-        NSColor.white.setFill()
-        NSRect(x: 0, y: 0, width: width, height: height).fill()
-        NSColor.systemOrange.setFill()
-        NSRect(x: 6, y: 6, width: width - 12, height: height - 12).fill()
-        NSColor.systemBlue.setFill()
-        NSRect(x: width / 4, y: height / 4, width: width / 2, height: height / 2).fill()
-        image.unlockFocus()
-        guard let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
-            throw E2EError.env("无法生成剪贴板 PNG 夹具")
+            let text = english
+                ? "Review both images. " + String(repeating: "Keep the caption and both screenshots together. ", count: 3) + "END"
+                : "请检查这两张图。" + String(repeating: "图文需要保留完整，不能超出消息气泡。", count: 3) + "END"
+            try await session.step("键盘聚焦与移除最后一张图片，横竖图和长草稿在窄栏折行") {
+                try await app.click(510, 754)
+                try await app.pasteImage(width: 120, height: 240, count: 1)
+                let portrait = try app.imagePaths()
+                try await app.pasteImage(width: 320, height: 80, count: 2)
+                try await session.shortcut(key: 48, modifiers: [0x38]) // Shift + Tab
+                try await app.save("03-keyboard-focus")
+                try await session.shortcut(key: 49, modifiers: []) // Space
+                try await app.wait("只移除键盘聚焦的横图") { try app.imagePaths() == portrait }
+                try await app.save("03-keyboard-removed")
+                try await app.click(510, 754)
+                try await app.pasteImage(width: 320, height: 80, count: 2)
+                try await session.type(text)
+                try await session.resize(width: 760, height: 780)
+                // 760px 恰好保留左栏，实际中栏比隐藏左栏的 620px 窗更窄。追加的 10 行超过输入框高度上限。
+                try await session.type((1...10).map { "\nLine \($0) — Keep this text visible." }.joined())
+                try await app.save("04-overflow-760")
+                // 保留左栏并把窗口缩矮，验证四图上限下仍能聚焦和移除末张，且发送栏在窗口内。
+                let pair = Set(try app.imagePaths())
+                try await app.pasteImage(width: 200, height: 200, count: 3)
+                try await app.pasteImage(width: 90, height: 180, count: 4)
+                try await session.resize(width: 760, height: 520)
+                for remaining in [3, 2] {
+                    try await session.shortcut(key: 48, modifiers: [0x38])
+                    if remaining == 3 {
+                        try session.save(try await session.visualCheck([
+                            VisualCriterion(id: "short", text: "矮窗内四张方图同排，最后一张有移除焦点，末行 Line 10 和整个发送栏都可见。")
+                        ]), "04-four-short.png")
+                    }
+                    try await session.shortcut(key: 49, modifiers: [])
+                    try await app.wait("四图依次移除至 \(remaining) 张") { try app.imagePaths().count == remaining }
+                }
+                guard Set(try app.imagePaths()) == pair else { throw E2EError.product("应保留原始横竖两图") }
+                // 项目筛选条会占用中栏高度，双图不应再撑满 120px 并挤掉底栏。
+                try await app.click(406, 82)
+                try await app.save("04-filtered-short")
+                try await app.click(325, 82)
+                try await session.resize(width: 760, height: 780)
+                try await app.click(420, 640)
+                try await session.selectAll()
+                try await session.type(text)
+                for width in [900, 1280] {
+                    try await session.resize(width: CGFloat(width), height: 860)
+                    try await app.save("04-draft-\(width)")
+                }
+                guard try app.users().isEmpty else { throw E2EError.product("删除附件、换行和缩放均不应提前发送草稿") }
+                return "键盘只删除横图，重新粘贴双图后保留草稿"
+            }
+            try await session.step("回车发送图文消息并检查宽窄两种气泡") {
+                try await session.shortcut(key: 36, modifiers: [])
+                try await app.wait("首条图文回复完成") { try app.replies() == ["Done"] }
+                let sent = try app.users()
+                guard sent.count == 1, let first = sent.first, first.hasPrefix(text + "\n\n[[norma-images]]\n"),
+                      first.hasSuffix("\n[[/norma-images]]"),
+                      let refs = first.split(separator: "\n").dropLast().last,
+                      let paths = try JSONSerialization.jsonObject(with: Data(refs.utf8)) as? [String],
+                      paths.count == 2, Set(paths) == Set(try app.imagePaths()),
+                      try app.records().first?["area_id"] as? String == app.area.id else {
+                    throw E2EError.product("回车必须仅发送一条消息，且项目、正文和两个附件路径均精确匹配")
+                }
+                for width in [1280, 900] {
+                    try await session.resize(width: CGFloat(width), height: 860)
+                    try await session.scroll(xFraction: 0.5, yFraction: 0.4, deltaY: 3000)
+                    try await app.save("05-sent-\(width)")
+                }
+                return "项目、正文和两个实际附件路径均匹配"
+            }
+
+            let wish = english
+                ? "Review the desktop and mobile release checklist with the team before publishing the next preview build"
+                : "在发布下一个预览版本前，和团队一起核对桌面端与移动端同步功能的全部上线验证清单"
+            try await session.step("关联长标题愿望并点击圆形发送按钮") {
+                try await session.resize(width: 1280, height: 860)
+                try await app.click(100, 115)
+                try await session.type(wish)
+                try await session.shortcut(key: 36, modifiers: [])
+                let wishesURL = app.workspace.appendingPathComponent("wishes.json")
+                func wishID() -> String? {
+                    guard let data = try? Data(contentsOf: wishesURL),
+                          let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+                    else { return nil }
+                    return rows.first { $0["title"] as? String == wish }?["id"] as? String
+                }
+                try await app.wait("新增长标题愿望") { wishID() != nil }
+                try await session.visualClick("点击左侧新建的长标题愿望行右侧 ⋯ 菜单")
+                try await session.visualClick("点击愿望行菜单内的「交给 Norma」或对应英文项")
+                try await app.save("06-attached-wish")
+                try Data().write(to: app.root.appendingPathComponent("hold-reply"))
+                let send = CGPoint(x: 775, y: 805)
+                try await app.checkHint(send.x, send.y, name: "06-send-hover", label: "Enter 发送快捷键")
+                try await session.press(local: send, on: try await session.capturePixels()) {
+                    try session.save(try await session.capturePixels(), "06-send-pressed.png")
+                }
+                try await app.wait("第二轮等待首个回复分片") {
+                    FileManager.default.fileExists(atPath: app.root.appendingPathComponent("waiting").path)
+                }
+                try await session.scroll(xFraction: 0.5, yFraction: 0.4, deltaY: -3000)
+                try await app.save("06-button-sent")
+                let sent = try app.users()
+                guard sent.count == 2, sent.last == wish, let id = wishID(),
+                      let intent = try app.records().last?["intent"] as? [String: Any],
+                      intent["kind"] as? String == "attach_wish", intent["wish_id"] as? String == id else {
+                    throw E2EError.product("发送按钮必须提交第二条消息，保留愿望标题及关联 ID")
+                }
+                return "发送按钮创建第二条消息，附带正确的愿望意图"
+            }
+
+            try await session.step("等待首字时继续排队，点击停止并恢复草稿") {
+                let draft = "QUEUED • review the second image"
+                // 显示停止键时，英文工具栏会换行，正文随之上移。
+                try await session.visualClick("点击第二轮生成中输入框内的占位文字，避开下方的项目和模型按钮")
+                try await session.type(draft)
+                try await app.save("07-generating-draft")
+                try await session.shortcut(key: 36, modifiers: [])
+                try session.save(try await session.visualCheck([
+                    VisualCriterion(id: "queue", text: "显示 1 条排队提示，正文已清空，停止按钮仍可见，没有第三条用户消息。")
+                ]), "07-queued.png")
+                guard try app.users().count == 2 else { throw E2EError.product("排队消息不应提前作为用户消息落盘") }
+                try await app.click(741, 805)
+                try await app.wait("停止第二轮") { try app.replies() == ["Done", "Stopped"] }
+                try session.save(try await session.visualCheck([
+                    VisualCriterion(id: "stop", text: "第二轮显示停止反馈，输入框回填完整草稿「\(draft)」。没有排队提示、停止按钮或第三条用户气泡。"),
+                    VisualCriterion(id: "footer", text: "输入区左下角有加号及单行项目名，右下角有模型、强度和可用的圆形发送箭头。按钮与文字均在面板内且互不遮挡。")
+                ]), "08-stopped.png")
+                guard try app.users().count == 2 else { throw E2EError.product("已取消排队的草稿不能自动重发") }
+                return "回复状态依次为 Done、Stopped，停止后仅保留两条已发送用户消息"
+            }
         }
-        let clipboard = NSPasteboard.general
-        let saved = (clipboard.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
-            return copy
-        }
-        defer { clipboard.clearContents(); if !saved.isEmpty { clipboard.writeObjects(saved) } }
-        clipboard.clearContents()
-        clipboard.setData(png, forType: .png)
-        try await session.shortcut(key: 9, modifiers: [0x37])
     }
 }

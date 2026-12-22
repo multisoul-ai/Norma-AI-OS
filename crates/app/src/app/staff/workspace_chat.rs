@@ -39,6 +39,7 @@ impl Render for StaffMessages {
 impl MultisoulApp {
     pub(super) fn render_workspace_staff_chat(
         &mut self,
+        chat_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -236,7 +237,7 @@ impl MultisoulApp {
                     .child(messages.cached(gpui::StyleRefinement::default().size_full())),
             );
         } else {
-            col = col.child(self.render_workspace_chat_empty(cx));
+            col = col.child(self.render_workspace_chat_empty(window, cx));
         }
 
         if let Some(error) = &self.staff.error {
@@ -277,10 +278,20 @@ impl MultisoulApp {
 
         col.children(self.render_map_worker_chat_cards(cx))
             .children(self.render_hitl_checkpoint_banner(cx))
-            .child(self.render_workspace_composer(window, cx))
+            .child(self.render_workspace_composer(chat_width, window, cx))
     }
 
-    fn render_workspace_chat_empty(&self, cx: &mut Context<Self>) -> Div {
+    fn render_workspace_chat_empty(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let space = div().id("staff-welcome-scroll").flex_1().min_h_0();
+        let compact = !self.staff.images.is_empty();
+        // 矮窗带图长稿与筛选条之间可能放不下一行标题，留白给草稿。
+        if compact && window.viewport_size().height < px(660.) {
+            return space;
+        }
         let theme = self.staff_theme();
         let starters = [
             ("staff-starter-1", "staff.chat.starter_1"),
@@ -290,6 +301,7 @@ impl MultisoulApp {
         ];
         let mut chips = div()
             .mt(px(8.))
+            .w_full()
             .max_w(px(540.))
             .flex()
             .flex_wrap()
@@ -299,6 +311,8 @@ impl MultisoulApp {
             let prompt = t(key).to_owned();
             chips = chips.child(
                 Button::new(id)
+                    .debug_selector(move || id.into())
+                    .max_w_full()
                     .custom(self.staff_neutral_style(cx))
                     .small()
                     .h(px(34.))
@@ -306,7 +320,8 @@ impl MultisoulApp {
                     .rounded_full()
                     .border_1()
                     .border_color(rgba(self.staff_line()))
-                    .label(prompt.clone())
+                    .map(self.composer_hint(prompt.clone()))
+                    .child(div().min_w_0().truncate().child(prompt.clone()))
                     .on_click(cx.listener(move |app, _, _, cx| {
                         let area = app.staff.ws.project_pulse_filter.clone();
                         app.send_workspace_staff_message(prompt.clone(), None, area, cx);
@@ -314,30 +329,39 @@ impl MultisoulApp {
             );
         }
 
-        div()
-            .flex_1()
-            .min_h_0()
+        let welcome = div()
+            .debug_selector(|| "staff-welcome".into())
+            .flex_none()
+            .my_auto()
             .flex()
             .flex_col()
-            .justify_center()
             .items_center()
             .gap(px(12.))
-            .p(px(28.))
-            .child(staff_avatar_badge(self, 56.0))
+            .px(px(16.))
+            .when(!compact, |col| col.child(staff_avatar_badge(self, 56.0)))
             .child(
                 div()
                     .text_size(px(20.))
+                    .text_center()
                     .font_semibold()
                     .child(t("staff.chat.empty_title")),
             )
-            .child(
-                div()
-                    .max_w(px(460.))
-                    .text_size(px(13.5))
-                    .text_center()
-                    .text_color(rgba(theme.text_secondary))
-                    .child(t("staff.chat.empty_hint")),
-            )
-            .child(chips)
+            .when(!compact, |col| {
+                col.child(
+                    div()
+                        .max_w(px(460.))
+                        .text_size(px(13.5))
+                        .text_center()
+                        .text_color(rgba(theme.text_secondary))
+                        .child(t("staff.chat.empty_hint")),
+                )
+            })
+            .child(chips);
+        space
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .child(welcome)
     }
 }

@@ -276,8 +276,8 @@ fn staff_composer_shows_the_attach_control_and_selected_image() {
         .debug_bounds("staff-image-0")
         .expect("已选图片应出现在输入区");
     assert!(
-        chip.size.width > px(90.) && chip.size.height > px(60.),
-        "预览应是缩略图，而不是带文字的小条：{chip:?}"
+        chip.size == size(px(120.), px(120.)),
+        "宽栏缩略图应为设计指定的 120px 正方形：{chip:?}"
     );
     let remove = cx
         .debug_bounds("staff-image-remove-0")
@@ -296,4 +296,26 @@ fn staff_composer_shows_the_attach_control_and_selected_image() {
         image.size.height > px(40.),
         "图片槽应占住高度，而不是协议文本"
     );
+}
+
+/// 用尚未解码的图片构造预览，检查图片自身声明了正方形及四个 10px 圆角，
+/// 防止回退到依赖父容器矩形裁剪、或由原图比例改变预览尺寸。
+#[test]
+fn draft_preview_rounds_the_image_itself() {
+    let mut preview = super::draft_preview("portrait.png".into());
+    let style = preview.style();
+    assert_eq!(
+        style.aspect_ratio,
+        Some(1.),
+        "图片加载前后均须采用正方形槽位"
+    );
+    let corners = &style.corner_radii;
+    for radius in [
+        corners.top_left,
+        corners.top_right,
+        corners.bottom_left,
+        corners.bottom_right,
+    ] {
+        assert_eq!(radius, Some(px(10.).into()), "10px 圆角必须画在图片本身");
+    }
 }
