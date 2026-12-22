@@ -78,7 +78,9 @@ impl MultisoulApp {
         }
         let ws = &self.staff.ws;
         let target = match intent {
-            Some(i) => ws.maps.values().find(|m| m.wish_id == i.wish_id()),
+            Some(i) => i
+                .wish_id()
+                .and_then(|wid| ws.maps.values().find(|m| m.wish_id == wid)),
             None => ws.focused_map(),
         };
         let Some(map) = target.filter(|m| {

@@ -32,16 +32,20 @@ impl MultisoulApp {
             })
             .map(|wish| wish.title.clone());
 
+        let selected_skill_chip = self.render_selected_skill_chip(cx);
+        let slash_menu = self.render_staff_slash_menu(chat_width, window, cx);
         let panel = self
             .staff_input_panel("staff-ws-composer", Some(chat_width), window, cx)
             .when_some(attached_wish, |panel, title| {
                 panel.child(self.attached_wish_chip(title, cx))
             })
+            .when_some(selected_skill_chip, |panel, chip| panel.child(chip))
             .child(self.staff_editor(false, Self::submit_workspace_composer, cx))
             .child(self.workspace_composer_toolbar(chat_width, window, cx));
         div().flex_none().flex().flex_col().pt(px(16.)).child(
             div().px(px(20.)).pb(px(18.)).child(
                 div()
+                    .relative()
                     .max_w(px(760.))
                     .mx_auto()
                     .flex()
@@ -66,7 +70,8 @@ impl MultisoulApp {
                                 )),
                         )
                     })
-                    .child(panel),
+                    .child(panel)
+                    .children(slash_menu),
             ),
         )
     }
@@ -178,6 +183,9 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.accept_highlighted_slash_item(window, cx) {
+            return;
+        }
         self.sync_staff_images_slot();
         if self.staff_image_uploads_active() > 0 {
             return;
@@ -186,12 +194,18 @@ impl MultisoulApp {
             return;
         };
         let raw = input.read(cx).value().trim().to_owned();
-        if raw.is_empty() && self.staff.images.is_empty() {
+        if raw.is_empty()
+            && self.staff.images.is_empty()
+            && self.staff.ws.slash.selected_skill.is_none()
+        {
             return;
         }
         if self.desktop_workspace.active_id.is_none() {
             self.staff.error = Some(error_message("island.staff_no_workspace".into()));
             cx.notify();
+            return;
+        }
+        if self.try_submit_workspace_slash_or_skill(&raw, window, cx) {
             return;
         }
         let text = match super::images::staff_outgoing(&raw, &self.staff.images) {

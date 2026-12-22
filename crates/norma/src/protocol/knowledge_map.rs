@@ -277,15 +277,23 @@ pub enum MessageIntent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         effort: Option<String>,
     },
+    /// 用户在幕僚输入框通过 `/` 显式调用已安装技能。
+    InvokeSkill {
+        skill_name: String,
+        skill_path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wish_id: Option<String>,
+    },
 }
 
 impl MessageIntent {
-    pub fn wish_id(&self) -> &str {
+    pub fn wish_id(&self) -> Option<&str> {
         match self {
             Self::ChartMap { wish_id }
             | Self::ExpandFog { wish_id, .. }
             | Self::AttachWish { wish_id }
-            | Self::ApproveMap { wish_id, .. } => wish_id,
+            | Self::ApproveMap { wish_id, .. } => Some(wish_id),
+            Self::InvokeSkill { wish_id, .. } => wish_id.as_deref(),
         }
     }
 }

@@ -129,6 +129,7 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
+        let load_epoch = self.staff.ws.slash.conversation_epoch;
         self.staff.ws.loading = true;
         let load_ws = ws_id.clone();
         let active_maps = super::map_worker_runtime::active_map_ids(&load_ws);
@@ -186,9 +187,11 @@ impl MultisoulApp {
                         decisions,
                         prefs,
                     )) => {
-                        app.staff.ws.session_meta = Some(meta);
-                        app.staff.ws.messages = messages;
-                        app.staff.ws.has_more_messages = has_more;
+                        if app.staff.ws.slash.conversation_epoch == load_epoch {
+                            app.staff.ws.session_meta = Some(meta);
+                            app.staff.ws.messages = messages;
+                            app.staff.ws.has_more_messages = has_more;
+                        }
                         app.staff
                             .ws
                             .apply_wishes_snapshot(wishes_snap.wishes, wishes_snap.version);
@@ -222,89 +225,6 @@ impl MultisoulApp {
                 }
                 cx.notify();
             });
-        })
-        .detach();
-    }
-
-    pub(crate) fn load_more_workspace_messages(&mut self, cx: &mut Context<Self>) {
-        if self.staff.ws.loading_more_messages || !self.staff.ws.has_more_messages {
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let Some(before_seq) = self.staff.ws.messages.first().map(|r| r.seq) else {
-            return;
-        };
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        self.staff.ws.loading_more_messages = true;
-        let load_ws = ws_id.clone();
-        let work = cx.background_executor().spawn(async move {
-            segments::read_page(
-                &store.workspace_dir(&load_ws),
-                Some(before_seq),
-                INITIAL_MESSAGE_PAGE,
-            )
-        });
-        cx.spawn(async move |app, cx| {
-            let result = work.await;
-            let _ = app.update(cx, |app, cx| {
-                app.staff.ws.loading_more_messages = false;
-                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
-                    return;
-                }
-                if let Ok(mut older) = result {
-                    app.staff.ws.has_more_messages =
-                        older.first().is_some_and(|first| first.seq > 1);
-                    let added = older.len();
-                    older.append(&mut app.staff.ws.messages);
-                    app.staff.ws.messages = older;
-                    app.staff.ws.prepend_list_items(added);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    pub(crate) fn jump_to_workspace_message_seq(&mut self, seq: u64, cx: &mut Context<Self>) {
-        if let Some(pos) = self.staff.ws.messages.iter().position(|r| r.seq == seq) {
-            self.staff.ws.highlighted_message = Some((seq, Instant::now()));
-            self.staff.ws.list_state.scroll_to_reveal_item(pos);
-            cx.notify();
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        let load_ws = ws_id.clone();
-        let work = cx.background_executor().spawn(async move {
-            segments::read_around_seq(&store.workspace_dir(&load_ws), seq, 30)
-        });
-        cx.spawn(async move |app, cx| {
-            if let Ok(window_records) = work.await {
-                let _ = app.update(cx, |app, cx| {
-                    if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
-                        return;
-                    }
-                    if !window_records.is_empty() {
-                        app.staff.ws.messages = window_records;
-                        app.staff.ws.has_more_messages =
-                            app.staff.ws.messages.first().is_some_and(|r| r.seq > 1);
-                        app.staff.ws.sync_list_count();
-                        if let Some(pos) = app.staff.ws.messages.iter().position(|r| r.seq == seq) {
-                            app.staff.ws.highlighted_message = Some((seq, Instant::now()));
-                            app.staff.ws.list_state.scroll_to_reveal_item(pos);
-                        }
-                        cx.notify();
-                    }
-                });
-            }
         })
         .detach();
     }

@@ -309,3 +309,137 @@ fn workspace_gate_binding_history_and_report_dedup_limiter() {
         "超过工作空间 4 条/10 分钟上限必须限流"
     );
 }
+
+/// 场景：`/clear` 清空当前工作空间对话、历史消息分段、工具记录与摘要，并阻断旧回合/旧摘要器的迟到写入，同时完整保留愿望、地图、提案、决策账本与模型偏好。
+/// 数据构造：写入 3 条对话与 Worker 回报、设置 `memory_summary`、创建愿望与推进图、记录 `active_proposals`/`active_workers`、保存决策与模型偏好。
+/// 执行过程：记录旧 `session_id`，调用 `clear_conversation`，再尝试用旧 `session_id` 调用 `append_message_if_session` 与 `save_summary_if_session`，随后用新 `session_id` 发送新消息。
+/// 预期结果：
+///   - 正断言：`session_id` 轮换、`messages-*.jsonl` 清空、`memory_summary`/`round`/`last_message_seq`/`prompt_cursor_seq`/`summary_watermark_seq` 全部归零；新 `session_id` 写入成功；愿望、地图、提案、在跑 Worker、决策和偏好完整保留。
+///   - 负断言：旧 `session_id` 的迟到消息与迟到摘要返回 `Ok(None)`，绝不复活旧内容。
+#[test]
+fn clear_conversation_wipes_chat_and_blocks_stale_session_writes_while_preserving_tasks() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = WorkspaceSessionStore::new(dir.path().to_path_buf());
+    let ws_dir = store.workspace_dir("ws-clear");
+    store
+        .append_message(
+            "ws-clear",
+            TaskMessage::User {
+                text: "旧问题".into(),
+            },
+            None,
+            None,
+        )
+        .expect("append user");
+    store
+        .append_message(
+            "ws-clear",
+            TaskMessage::WorkerFinished {
+                node_id: 0,
+                dispatch_id: "d-old".into(),
+                outcome: norma::protocol::WorkerOutcome::Succeeded,
+                text: "旧 Worker 回报".into(),
+            },
+            None,
+            None,
+        )
+        .expect("append worker result");
+
+    let mut meta = store.load_or_init_session("ws-clear").expect("meta");
+    let old_session_id = meta.session_id.clone();
+    meta.acp_session_id = Some("acp-old".into());
+    meta.memory_summary = "旧对话摘要".into();
+    meta.summary_watermark_seq = 2;
+    meta.round = 9;
+    let proposal: norma::protocol::StaffProposal = serde_json::from_value(serde_json::json!({
+        "id": 7, "agent": "claude", "title": "保留提案", "prompt": "go", "why": "why", "approved": false
+    }))
+    .expect("proposal");
+    meta.active_proposals.push(proposal);
+    meta.active_workers
+        .push(Worker::new("Simon", "Codex", "Keep", 1, "d-keep"));
+    store.save_session(&meta).expect("save meta");
+
+    let wish = store
+        .staff_create_wish(
+            "ws-clear",
+            WishOwner::Agent,
+            "保留愿望".into(),
+            None,
+            None,
+            None,
+        )
+        .expect("wish");
+    let pref = brain::session_store::preferences::WorkspaceModelOverride {
+        model: Some("gpt-5.4".into()),
+        effort: Some("high".into()),
+    };
+    store
+        .update_backend_preference("ws-clear", brain::BackendKind::Codex, pref.clone(), 123)
+        .expect("pref");
+
+    let cleared = store.clear_conversation("ws-clear").expect("clear");
+    assert_ne!(
+        cleared.session_id, old_session_id,
+        "清空必须轮换 session_id"
+    );
+    assert_eq!(cleared.acp_session_id, None);
+    assert!(cleared.memory_summary.is_empty(), "清空必须重置旧对话摘要");
+    assert_eq!(cleared.summary_watermark_seq, 0);
+    assert_eq!(cleared.prompt_cursor_seq, 0);
+    assert_eq!(cleared.last_message_seq, 0);
+    assert_eq!(cleared.segment_index, 0);
+    assert_eq!(cleared.round, 0);
+    assert_eq!(cleared.active_proposals.len(), 1, "待决策提案必须保留");
+    assert_eq!(cleared.active_workers.len(), 1, "运行中 Worker 必须保留");
+    assert!(
+        segments::list_segment_indices(&ws_dir)
+            .expect("list segments")
+            .is_empty(),
+        "全部 messages-*.jsonl 分段文件必须被移除"
+    );
+
+    let stale_append = store
+        .append_message_if_session(
+            "ws-clear",
+            &old_session_id,
+            TaskMessage::User {
+                text: "迟到消息".into(),
+            },
+            None,
+            None,
+        )
+        .expect("stale append");
+    assert!(stale_append.is_none(), "旧 session_id 迟到消息不得落盘");
+
+    let stale_summary = store
+        .save_summary_if_session("ws-clear", &old_session_id, "迟到摘要".into(), 2)
+        .expect("stale summary");
+    assert!(stale_summary.is_none(), "旧 session_id 迟到摘要不得覆写");
+
+    let fresh = store
+        .append_message_if_session(
+            "ws-clear",
+            &cleared.session_id,
+            TaskMessage::User {
+                text: "全新一轮".into(),
+            },
+            None,
+            None,
+        )
+        .expect("fresh append")
+        .expect("new session append should succeed");
+    assert_eq!(fresh.seq, 1, "清空后新消息从 seq=1 重新编号");
+
+    let wishes = store.list_wishes("ws-clear").expect("wishes");
+    assert_eq!(wishes.len(), 1, "愿望清单必须保留");
+    assert_eq!(wishes[0].id, wish.id);
+    assert_eq!(
+        store
+            .load_preferences("ws-clear")
+            .expect("prefs")
+            .for_backend(brain::BackendKind::Codex),
+        pref,
+        "工作空间模型偏好必须保留"
+    );
+}

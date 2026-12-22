@@ -135,6 +135,8 @@ impl super::MultisoulApp {
         let opts = summarizer_session_options(&backend, None, sandbox_dir, &base_env);
         let watermark = meta.summary_watermark_seq;
         let existing = meta.memory_summary.clone();
+        let expected_session_id = meta.session_id.clone();
+        let epoch = self.staff.ws.slash.conversation_epoch;
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
             let dir = store.workspace_dir(&bg_ws);
@@ -142,20 +144,23 @@ impl super::MultisoulApp {
             let (summary, new_watermark) =
                 run_incremental_summary(&opts, &existing, &delta, &cancel, Duration::from_secs(45))
                     .ok()??;
-            let mut latest = store.load_or_init_session(&bg_ws).ok()?;
-            latest.memory_summary = summary;
-            latest.summary_watermark_seq = new_watermark;
-            store.save_session(&latest).ok()?;
-            Some(latest)
+            store
+                .save_summary_if_session(&bg_ws, &expected_session_id, summary, new_watermark)
+                .ok()?
         });
         cx.spawn(async move |app, cx| {
             let updated = work.await;
             let _ = app.update(cx, |app, cx| {
-                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str()) {
+                if app.desktop_workspace.active_id.as_deref() == Some(ws_id.as_str())
+                    && app.staff.ws.slash.conversation_epoch == epoch
+                {
                     app.staff.ws.summarizing = false;
                     app.staff.ws.summary_cancel = None;
-                    if let Some(meta) = updated {
-                        app.staff.ws.session_meta = Some(meta);
+                    if let Some(saved) = updated {
+                        if let Some(meta) = app.staff.ws.session_meta.as_mut() {
+                            meta.memory_summary = saved.memory_summary;
+                            meta.summary_watermark_seq = saved.summary_watermark_seq;
+                        }
                     }
                     cx.notify();
                 }

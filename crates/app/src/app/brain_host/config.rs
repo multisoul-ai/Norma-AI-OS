@@ -136,7 +136,7 @@ pub(super) fn parse_quiet_secs(value: Option<&str>) -> std::time::Duration {
 }
 
 /// 默认 `~/.norma/brain`；`NORMA_BRAIN_DIR` 可整体改位置，用于隔离测试。
-pub(super) fn state_dir() -> Option<PathBuf> {
+pub(crate) fn state_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("NORMA_BRAIN_DIR").filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }

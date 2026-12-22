@@ -55,6 +55,7 @@ impl WorkerPermissionPolicy {
                 .cloned()
                 .unwrap_or_else(|| PathBuf::from("/")),
             project_roots: self.project_roots.clone(),
+            extra_readonly_roots: Vec::new(),
             brain_state_root: self.brain_state_root.clone(),
             allow_write: !self.scope.read_only,
         }
