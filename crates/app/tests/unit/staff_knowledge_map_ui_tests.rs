@@ -433,7 +433,7 @@ fn radar_counts_each_wish_awaiting_review_once() {
     ws.maps.insert(map.id.clone(), map);
     assert_eq!(ws.radar_progress(), (0, 1, 1), "终点待验收");
     ws.wishes[0].status = WishStatus::Done;
-    assert_eq!(ws.radar_progress(), (1, 1, 0));
+    assert_eq!(ws.radar_progress(), (1, 1, 0), "已完成愿望不再待验收");
     ws.wishes[0].status = WishStatus::Archived;
-    assert_eq!(ws.radar_progress(), (0, 0, 0));
+    assert_eq!(ws.radar_progress(), (0, 0, 0), "已归档愿望不参与统计");
 }
