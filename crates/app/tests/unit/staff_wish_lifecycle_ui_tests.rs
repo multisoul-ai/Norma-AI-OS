@@ -32,6 +32,7 @@ fn mk_wish(id: &str, owner: WishOwner, status: WishStatus, map_id: Option<&str>)
 
 fn mk_map(map_id: &str, wish_id: &str, node_status: NodeStatus) -> KnowledgeMap {
     KnowledgeMap {
+        host_schedule: None,
         id: map_id.into(),
         wish_id: wish_id.into(),
         area_id: Some("area-a".into()),

@@ -1,6 +1,7 @@
 import E2EKit
 import Fixtures
 import Foundation
+import CryptoKit
 
 /// 验收幕僚 V2 完整闭环：单会话 + 愿望清单 + Search/map create/wrapped patch + 建图推进决策卡（含智能体选择）
 /// + 自动派发无找不到工作区错误 + 单 Worker 复用连续自动推进 + 人工决策卡拍板 + 迷雾展开 + 放大横图/决策/雷达/窄窗。
@@ -9,11 +10,12 @@ public enum StaffKnowledgeMap {
     public nonisolated static let name = "staff-knowledge-map"
     public nonisolated static let englishName = "staff-knowledge-map-en"
 
-    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false) async throws {
-        let root = try StaffKnowledgeMapFixture.install()
+    public static func run(_ session: Session, english: Bool = false, autonomy: Bool = false, hosted: Bool = false, stopped: Bool = false) async throws {
+        let root = try StaffKnowledgeMapFixture.install(in: hosted ? session.dataRoot : nil)
         if autonomy { try Data().write(to: root.appendingPathComponent("autonomy-test")) }
+        if stopped { try Data().write(to: root.appendingPathComponent("stop-test")) }
         var project: URL?
-        let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR"]
+        let keys = ["ZDOTDIR", "NORMA_BRAIN_DIR", "CLAUDE_CONFIG_DIR", "NORMA_HOST_SCHEDULER_V1", "NORMA_HOST_CHECKS_V1","NORMA_HOST_FIXTURE_SHA256"]
         let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, ProcessInfo.processInfo.environment[$0]) })
         defer {
             session.stop()
@@ -26,6 +28,14 @@ public enum StaffKnowledgeMap {
             for path in [root, project].compactMap({ $0 }) {
                 try? FileManager.default.removeItem(at: path)
             }
+        }
+        if hosted {
+            let adapter = try Data(contentsOf: root.appendingPathComponent("adapters/node_modules/.bin/claude-agent-acp"))
+            let digest = SHA256.hash(data: adapter).map { String(format: "%02x", $0) }.joined()
+            setenv("NORMA_HOST_FIXTURE_SHA256", digest, 1)
+            setenv("NORMA_HOST_SCHEDULER_V1", "1", 1)
+            let checks = (1...3).map { ["artifact": "step\($0).txt", "command": "check \($0)", "success": "ok-\($0)"] }
+            setenv("NORMA_HOST_CHECKS_V1", String(decoding: try JSONEncoder().encode(checks), as: UTF8.self), 1)
         }
         setenv("ZDOTDIR", root.path, 1)
         setenv("NORMA_BRAIN_DIR", root.path, 1)
@@ -76,7 +86,7 @@ public enum StaffKnowledgeMap {
                 if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
                    let obj = StaffKnowledgeMapFixture.readJSON(url),
                    let rev = obj["revision"] as? Int,
-                   rev >= 2 {
+                   hosted ? (rev == 1 && (obj["host_schedule"] as? [String: Any])?["control"] as? String == "unapproved") : rev >= 2 {
                     created = true
                     break
                 }
@@ -106,6 +116,14 @@ public enum StaffKnowledgeMap {
             return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
         }
 
+        if stopped {
+            try await StaffHostScheduler.verifyStop(session, root: root, approve: approveBtn)
+            return
+        }
+        if hosted {
+            try await StaffHostScheduler.verify(session, root: root, approve: approveBtn)
+            return
+        }
         if autonomy {
             try await StaffWorkerAutonomy.verify(session, root: root, approve: approveBtn, english: english)
             return

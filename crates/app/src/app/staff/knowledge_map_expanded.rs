@@ -22,7 +22,7 @@ impl MultisoulApp {
         if !self.staff.ws.map_expanded {
             return None;
         }
-        let map = self.staff.ws.focused_map()?.clone();
+        let map = self.display_worker_map()?;
         let theme = self.staff_theme();
         let metrics = compute_metrics(&map);
         let selected_node = self.staff.ws.selected_node(&map).cloned();
@@ -344,7 +344,7 @@ impl MultisoulApp {
                                     "{} · {} · {}",
                                     category_label(node.category),
                                     actor_label(node.actor),
-                                    node_status_label(&node)
+                                    node_status_label(&node, map.host_schedule.is_some())
                                 )),
                         ),
                 )

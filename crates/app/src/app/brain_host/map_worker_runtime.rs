@@ -25,6 +25,7 @@ pub(super) struct MapWorkerKey {
 
 pub(super) enum WorkerCommand {
     Prompt {
+        resume: bool,
         text: String,
         focus_node_id: Option<String>,
     },
@@ -33,6 +34,10 @@ pub(super) enum WorkerCommand {
 }
 
 pub(super) enum MapWorkerUiEvent {
+    Snapshot {
+        ws_id: String,
+        map: Box<KnowledgeMap>,
+    },
     RunUpdated {
         ws_id: String,
         run: MapWorkerRun,
@@ -169,6 +174,7 @@ pub(super) fn send_to_live(
     map_id: &str,
     text: String,
     interrupt: bool,
+    resume: bool,
     focus_node_id: Option<String>,
 ) -> Option<(String, usize)> {
     let key = MapWorkerKey {
@@ -179,6 +185,7 @@ pub(super) fn send_to_live(
     let handle = guard.get(&key)?;
     let queued = handle.queued.fetch_add(1, Ordering::Relaxed) + 1;
     let _ = handle.inbox_tx.send(WorkerCommand::Prompt {
+        resume,
         text,
         focus_node_id,
     });
@@ -253,15 +260,21 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         })
     };
     if let Some((true, run_id)) = same_config {
-        let text = spec
-            .prompt_override
-            .unwrap_or_else(|| "继续推进推进图上所有就绪的 AI 节点并实时更新状态。".to_owned());
+        let managed = spec.map.host_schedule.is_some();
+        let text = spec.prompt_override.unwrap_or_else(|| {
+            if managed {
+                String::new()
+            } else {
+                "继续推进推进图上所有就绪的 AI 节点并实时更新状态。".to_owned()
+            }
+        });
         let interrupt = spec.focus_node_id.is_some();
         let _ = send_to_live(
             &spec.ws_id,
             &spec.map.id,
             text,
             interrupt,
+            true,
             spec.focus_node_id,
         );
         return ("resumed", run_id);

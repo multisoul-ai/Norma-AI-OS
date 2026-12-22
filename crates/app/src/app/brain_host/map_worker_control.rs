@@ -4,7 +4,68 @@ use brain::acp::worker_scope::WorkerScope;
 use brain::lane::map_worker_continuation::{PAUSE_REASON_REVIEW, PAUSE_REASON_USER};
 use norma::protocol::{MapWorkerStatus, MessageIntent};
 
+use crate::app::staff::workspace_state::WishCompleteConfirm;
+use norma::protocol::WishStatus;
 impl MultisoulApp {
+    pub(super) fn resume_interrupted_reviews(&mut self, ws: &str, cx: &mut Context<Self>) {
+        if self.brain.installed.is_none() {
+            return;
+        }
+        let ids: Vec<_> = self
+            .staff
+            .ws
+            .maps
+            .values()
+            .filter(|m| {
+                m.host_schedule.as_ref().is_some_and(|s| {
+                    s.version == 1
+                        && s.control == norma::protocol::HostControl::Enabled
+                        && s.attempt.as_ref().is_some_and(|a| {
+                            a.stage == norma::protocol::HostStage::Review
+                                && a.reviews < 2
+                                && !a.evidence.is_empty()
+                                && a.snapshot != a.baseline
+                                && a.review_id.is_none()
+                        })
+                }) && super::map_worker_runtime::active_run_id(ws, &m.id).is_none()
+            })
+            .map(|m| m.id.clone())
+            .collect();
+        for id in ids {
+            if let Err(err) = self.start_or_resume_map_worker(id, Default::default(), cx) {
+                self.staff.error = Some(crate::app::staff::error_message(err));
+            }
+        }
+    }
+
+    pub(crate) fn user_request_toggle_wish(&mut self, wish_id: String, cx: &mut Context<Self>) {
+        let Some(wish) = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .find(|w| w.id == wish_id && w.status != WishStatus::Archived)
+        else {
+            return;
+        };
+        if wish.status == WishStatus::Done {
+            self.user_set_wish_status(&wish_id, WishStatus::Open, false, cx);
+            return;
+        }
+        let active = self.staff.ws.active_workers_for_wish(&wish_id);
+        let worker_active = self.staff.ws.wish_has_map_work(wish);
+        if !active.is_empty() || worker_active {
+            self.staff.ws.wish_complete_confirm = Some(WishCompleteConfirm {
+                wish_id,
+                wish_title: wish.title.clone(),
+                running_workers: active.len() + usize::from(worker_active),
+            });
+            cx.notify();
+            return;
+        }
+        self.user_set_wish_status(&wish_id, WishStatus::Done, false, cx);
+    }
+
     pub(super) fn apply_worker_restriction(
         &mut self,
         text: &str,
@@ -32,7 +93,9 @@ impl MultisoulApp {
         }
         let id = map.id.clone();
         // 撤回授权即使在排队模式下也要终止旧的 ACP 会话。失败时不能让旧策略继续生效。
-        let resume = !self.worker_paused_by_user(&id)
+        let managed = map.host_schedule.is_some();
+        let resume = !managed
+            && !self.worker_paused_by_user(&id)
             && self
                 .staff
                 .ws
@@ -66,13 +129,35 @@ impl MultisoulApp {
         self.stop_and_release_map_worker(&id, cx);
         self.staff.ws.maps.insert(id.clone(), updated.clone());
         if let Some(store) = self.workspace_session_store() {
-            cx.background_executor()
-                .spawn(async move {
-                    if let Err(e) = store.install_worker_config(&ws_id, &updated) {
-                        tracing::warn!(code=%e.code,"worker restriction could not be saved");
+            let persist_ws = ws_id.clone();
+            let work = cx
+                .background_executor()
+                .spawn(async move { store.install_worker_config(&persist_ws, &updated) });
+            cx.spawn(async move |app, cx| {
+                let saved = work.await;
+                let _ = app.update(cx, |app, cx| {
+                    if app.desktop_workspace.active_id.as_ref() != Some(&ws_id) {
+                        return;
                     }
-                })
-                .detach();
+                    match saved {
+                        Ok(m)
+                            if managed
+                                && app
+                                    .staff
+                                    .ws
+                                    .maps
+                                    .get(&m.id)
+                                    .is_none_or(|old| old.revision <= m.revision) =>
+                        {
+                            app.staff.ws.maps.insert(m.id.clone(), m);
+                        }
+                        Err(e) => app.staff.error = Some(crate::app::staff::error_message(e.code)),
+                        _ => {}
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
         }
         if resume {
             if let Err(e) = self.start_or_resume_map_worker(
@@ -98,7 +183,24 @@ impl MultisoulApp {
                 .is_some_and(|r| r.pause_reason.as_deref() == Some(PAUSE_REASON_USER))
     }
     pub(super) fn require_worker_wake_allowed(&self, id: &str) -> Result<(), String> {
-        if self.worker_paused_by_user(id) {
+        if self.worker_paused_by_user(id)
+            || self
+                .staff
+                .ws
+                .maps
+                .get(id)
+                .and_then(|m| m.host_schedule.as_ref())
+                .is_some_and(|s| {
+                    s.control != norma::protocol::HostControl::Enabled
+                        || s.attempt.as_ref().is_some_and(|a| {
+                            matches!(
+                                a.stage,
+                                norma::protocol::HostStage::Interrupted
+                                    | norma::protocol::HostStage::Review
+                            )
+                        })
+                })
+        {
             return Err(PAUSE_REASON_USER.into());
         }
         if self.staff.ws.map_worker_runs.get(id).is_some_and(|r| {

@@ -30,6 +30,7 @@ pub fn create_map(
     validate_dag(&nodes, &destination_id)?;
     let changed: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
     let mut map = KnowledgeMap {
+        host_schedule: None,
         id: map_id.into(),
         wish_id: wish_id.into(),
         area_id: map_area_id,
@@ -58,6 +59,9 @@ pub fn apply_patch(
     now_ms: i64,
     anchor_seq: Option<u64>,
 ) -> Result<MapReceipt, MapError> {
+    if map.host_schedule.is_some() {
+        return Err(super::hosted::error(super::hosted::MANAGED));
+    }
     if map.revision != expected_revision {
         return Err(MapError::conflict(expected_revision, map.revision));
     }

@@ -46,7 +46,7 @@ impl MultisoulApp {
                 .get(&map.id)
                 .is_none_or(|run| run.status == norma::protocol::MapWorkerStatus::Running)
             {
-                running_steps += m.running_count;
+                running_steps += m.running_count.saturating_sub(m.review_count);
             }
             needs_steps += m.waiting_hitl_count;
             review_steps += m.review_count;

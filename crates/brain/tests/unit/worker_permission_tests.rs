@@ -98,9 +98,12 @@ fn worker_permission_answer_auto_allows_safe_search_and_hosts_real_blocks() {
             "session/request_permission",
             &json!({"options": options, "toolCall": call}),
             PermissionCtx {
+                cancel: &std::sync::atomic::AtomicBool::new(false),
                 staff: None,
                 worker: Some(&policy),
                 permission_host: Some(&mut host),
+                questions: None,
+                stop: &mut None,
                 cwd: &repo_a,
                 deny_all: false,
                 backend: BackendKind::Antigravity,
@@ -172,8 +175,8 @@ fn worker_limits_one_shot_and_refused_calls() {
         } else {
             json!([{"optionId":"allow","kind":"allow_once"},{"optionId":"no","kind":"reject_once"}])
         };
-        answer(&mut rpc,&json!(id),"session/request_permission",&json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":cmd}}}),PermissionCtx{
-            staff:None,worker:Some(&policy),permission_host:Some(&mut host),cwd:dir.path(),deny_all:false,backend:BackendKind::ClaudeCode,
+        answer(&mut rpc,&json!(id),"session/request_permission",&json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":cmd}}}),PermissionCtx{cancel:&std::sync::atomic::AtomicBool::new(false),
+            staff:None,worker:Some(&policy),permission_host:Some(&mut host),questions:None,stop:&mut None,cwd:dir.path(),deny_all:false,backend:BackendKind::ClaudeCode,
         },&mut |_|{}).expect("成功回传");
         assert_eq!(host.waiting(), id == 3, "只有首次越界需要用户，id={id}");
         host.poll(&mut rpc, false).expect("poll");
@@ -184,4 +187,57 @@ fn worker_limits_one_shot_and_refused_calls() {
         assert_eq!(choice == "allow", id == 1, "仅首次删除应放行，id={id}");
         assert_ne!(choice, "always", "不得升级永久授权");
     }
+}
+
+/// 模拟新检索已进入自动许可处理，在写出之前另一条人工请求收到拒绝。
+/// 检查真实 RPC 记录，两条请求都不能得到允许，拒绝原因须送回主循环。
+#[test]
+fn worker_permission_decline_during_automatic_grant_wins() {
+    let dir = tempfile::tempdir().unwrap();
+    let policy = WorkerPermissionPolicy {
+        scope: Default::default(),
+        norma_bin: "norma".into(),
+        project_roots: vec![dir.path().into()],
+        brain_state_root: None,
+    };
+    let (tx, rx) = mpsc::channel();
+    let mut host = PermissionHost::new(
+        "map",
+        Arc::new(move |_| {
+            let (send, recv) = mpsc::channel();
+            tx.send(send).unwrap();
+            recv
+        }),
+    );
+    let opts =
+        json!([{"kind":"allow_once","optionId":"yes"},{"kind":"reject_once","optionId":"no"}]);
+    assert!(
+        host.open(
+            &json!(1),
+            &json!({"options":opts}),
+            "read",
+            "outside",
+            "outside"
+        ),
+        "先挂起原请求"
+    );
+    let decline = rx.recv().unwrap();
+    let mut rpc = CaptureRpc::default();
+    let mut stop = None;
+    answer(&mut rpc,&json!(2),"session/request_permission",
+        &json!({"options":opts,"toolCall":{"name":"Bash","kind":"execute","rawInput":{"command":"rg test ."}}}),
+        PermissionCtx{cancel:&std::sync::atomic::AtomicBool::new(false),staff:None,worker:Some(&policy),permission_host:Some(&mut host),questions:None,stop:&mut stop,cwd:dir.path(),deny_all:false,backend:BackendKind::ClaudeCode},
+        &mut |_|decline.send(WorkerPermissionReply{allowed:false}).unwrap()).unwrap();
+    assert_eq!(
+        stop,
+        Some("staff.map_worker.request_declined"),
+        "保留原拒绝原因"
+    );
+    assert_eq!(rpc.responses.len(), 2, "两个请求均应关闭");
+    assert!(
+        rpc.responses
+            .iter()
+            .all(|(_, r)| r["outcome"]["optionId"] != "yes"),
+        "禁止在拒绝后发送自动允许"
+    );
 }

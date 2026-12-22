@@ -4,8 +4,8 @@ import E2EKit
 /// 工作空间常驻幕僚知识地图 E2E 夹具：提供脚本化 ACP 适配器，真实执行 `Search`、`map create/patch/expand-fog/set-node-status`
 /// 与 `task assign`（含单 Worker 复用 `--worker`）全链路 CLI。
 public enum StaffKnowledgeMapFixture {
-    public static func install() throws -> URL {
-        let root = URL(fileURLWithPath: "/private/tmp")
+    public static func install(in parent: URL? = nil) throws -> URL {
+        let root = (parent ?? URL(fileURLWithPath: "/private/tmp"))
             .appendingPathComponent("norma-staff-kmap-\(UUID().uuidString)")
         for directory in ["bin", "adapters/node_modules/.bin"] {
             try FileManager.default.createDirectory(
@@ -210,6 +210,50 @@ public enum StaffKnowledgeMapFixture {
             if found_bin != 'norma':
                 cached_bin = found_bin
 
+            if text.startswith('独立只读复核'):
+                assert not is_map_worker
+                data = json.loads(text.splitlines()[-1])
+                assert data['artifact'].startswith('demo ') and data['evidence']
+                record('reviews.jsonl', {'id': data['review_id'], 'node':data['node']})
+                if not os.path.exists(os.path.join(root,'allow-review')):
+                    for _ in range(900):
+                        if os.path.exists(os.path.join(root,'allow-review')): break
+                        time.sleep(.1)
+                    else: raise TimeoutError('review fixture awaiting visual confirmation')
+                reply = {k:data[k] for k in ('attempt_id','review_id','evidence')}
+                reply.update(decision='pass', reason='verified')
+                stream_reply(sid, [json.dumps(reply)])
+                send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                continue
+
+            if is_map_worker and 'NORMA_RESULT_V1' in text:
+                worker_turn += 1
+                data = json.loads(text.splitlines()[-1])
+                reply = {k:data[k] for k in ('attempt_id','turn_id','node_id')}
+                record('turns.jsonl', dict(reply, sid=sid, pid=os.getpid()))
+                emit_plan(sid, [{'status':'in_progress','content':'Checking project'}])
+                if worker_turn == 1:
+                    for _ in range(9000):
+                        if os.path.exists(os.path.join(root,'allow-work')): break
+                        time.sleep(.1)
+                    else: raise TimeoutError('worker fixture awaiting visual confirmation')
+                    reply.update(outcome='continue',summary='More checks required',evidence=[])
+                else:
+                    check = data['check']
+                    with open(check['artifact'],'w') as f: f.write('demo ' + data['turn_id'])
+                    tid = 'check-' + str(worker_turn)
+                    for update in [
+                        {'sessionUpdate':'tool_call','toolCallId':tid,'kind':'execute','title':'Check',
+                         'rawInput':{'cwd':os.getcwd(),'command':check['command']}},
+                        {'sessionUpdate':'tool_call_update','toolCallId':tid,'status':'completed',
+                         '_meta':{'terminal_exit':{'terminal_id':tid,'exit_code':0,'signal':None}},
+                         'content':[{'type':'content','content':{'type':'text','text':check['success']}}]}]:
+                        send({'jsonrpc':'2.0','method':'session/update','params':{'sessionId':sid,'update':update}})
+                    reply.update(outcome='submitted', summary='Verified', evidence=[tid])
+                stream_reply(sid, ['NORMA_RESULT_V1 ' + json.dumps(reply)])
+                send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                continue
+
             if is_map_worker:
                 worker_turn += 1
                 if autonomy:
@@ -217,6 +261,13 @@ public enum StaffKnowledgeMapFixture {
                         snap = extract_worker_map_json(text)
                         worker_map_id = snap['map_id']
                         rev = snap['revision']
+                        if os.path.exists(os.path.join(root,'stop-test')):
+                            result=run_cmd(sid,[cached_bin,'brain','map','set-node-status',worker_map_id,'--rev',str(rev),'--node','n_research','--status','running'])
+                            assert result and result.returncode == 0
+                            allowed = req_perm(sid, {'name':'Read','kind':'read','rawInput':{'file_path':os.path.join(root,'outside.txt')}})
+                            record('worker_permission.jsonl',{'allowed':allowed})
+                            send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                            continue
                         search = "echo '=== routes ==='\nrg -n '/acode/v[0-9]' . --glob '*.ts'"
                         ok = req_perm(sid, {'name':'run_command','kind':'execute','rawInput':{'CommandLine':search}})
                         record('autonomy.jsonl', {'search':ok})
@@ -346,6 +397,8 @@ public enum StaffKnowledgeMapFixture {
                         {'id':'dest','title':'Ship & verify' if is_en else '验收上线','question_or_goal':'Pass all checks & visual QA' if is_en else '通过全部检查并最终验收','category':'destination','actor':'hitl','area_id':project_name,'blocked_by':['n_exec']}
                     ]
                 }
+                if os.path.exists(os.path.join(root,'stop-test')):
+                    payload['nodes'][0]['question_or_goal']='Check module boundaries, cross-project dependencies and the links between each verification step before starting the next task.'
                 if autonomy:
                     payload['nodes']=[n for n in payload['nodes'] if n['id'] not in ['n_design','n_fog']]
                     payload['nodes'][2]['blocked_by']=['n_proto']
@@ -380,7 +433,7 @@ public enum StaffKnowledgeMapFixture {
                     ['专属 ACP Worker 已完成「调研现有实现」与「实现核心原型」并更新推进图，现抵达 **👤 人工决策关卡（拍板接口方案）**，请在下方决策卡拍板确认。']
                 )
 
-            if autonomy and ('回合交卷' in text or (fmap and fmap.get('execution_approved'))):
+            if autonomy and not os.path.exists(os.path.join(root, 'worker_permission.jsonl')) and ('回合交卷' in text or (fmap and fmap.get('execution_approved'))):
                 chunks=['All three steps verified.' if is_en else '已核对三步结果，请验收。']
             stream_reply(sid, chunks, delay=0.10)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})

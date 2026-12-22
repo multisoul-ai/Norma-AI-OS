@@ -97,3 +97,12 @@ pub(crate) fn probe_per_model_efforts(
         }
     }
 }
+
+/// 建一次会话读出后端可选的模型，然后关掉。用于设置页列出 Codex、OpenCode、Antigravity 的模型。
+pub fn discover_models(
+    backend: &crate::backend::Backend,
+    cwd: PathBuf,
+    env: Vec<(String, String)>,
+) -> Result<Vec<crate::backend::ModelChoice>, AcpError> {
+    Ok(super::discover::discover_backend_catalog(backend, cwd, env)?.model_choices())
+}

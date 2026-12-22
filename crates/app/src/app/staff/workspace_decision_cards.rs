@@ -85,7 +85,7 @@ impl MultisoulApp {
             .or_else(|| map.default_agent.clone())
             .or_else(|| {
                 self.installed_map_worker_backends()
-                    .next()
+                    .find(|b| map.host_schedule.is_none() || b.kind.slug() == "claude")
                     .map(|b| b.kind.slug().to_owned())
             })
             .unwrap_or_else(|| "claude".to_owned());
@@ -204,6 +204,14 @@ impl MultisoulApp {
                     ),
             );
 
+        if map.host_schedule.is_some() {
+            card = card.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.map_worker.pilot")),
+            );
+        }
         if !human_titles.is_empty() {
             let preview = human_titles
                 .iter()
@@ -285,7 +293,12 @@ impl MultisoulApp {
     /// 当已同意推进的地图到达人工决策/验收关卡时，在输入框上方直接推送决策卡供用户拍板并自动续推。
     pub(super) fn render_hitl_checkpoint_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
         let map = self.staff.ws.focused_map()?;
-        if !map.execution_approved {
+        if !map.execution_approved
+            || map
+                .host_schedule
+                .as_ref()
+                .is_some_and(|s| s.control != norma::protocol::HostControl::AwaitingAcceptance)
+        {
             return None;
         }
         if self

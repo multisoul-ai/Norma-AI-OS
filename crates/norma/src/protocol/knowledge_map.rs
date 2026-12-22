@@ -166,6 +166,8 @@ pub struct MapDecisionGist {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct KnowledgeMap {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_schedule: Option<super::HostSchedule>,
     pub id: String,
     pub wish_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -289,6 +291,16 @@ impl MessageIntent {
 }
 
 impl MapNode {
+    /// 仅用于旧图展示和删除保护。保留独立画布卡、人工请求与已有的真实交卷。
+    pub fn stale_worker_node(&self, run: Option<&super::MapWorkerRun>) -> bool {
+        self.status == NodeStatus::Running
+            && self.actor == NodeActor::Ai
+            && self.card_ref.is_none()
+            && self.pending_question_id.is_none()
+            && self.worker_state != Some(NodeWorkerState::FinishedPendingReview)
+            && run.is_some_and(|r| !r.status.is_active())
+    }
+
     pub fn protects_wish_from_deletion(&self) -> bool {
         matches!(self.status, NodeStatus::Running | NodeStatus::WaitingHitl)
             || self.worker_state == Some(NodeWorkerState::Active)

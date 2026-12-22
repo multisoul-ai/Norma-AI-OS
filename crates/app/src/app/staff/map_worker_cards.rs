@@ -367,6 +367,21 @@ impl MultisoulApp {
         }
 
         let mut drawer = div().flex().flex_col().gap(px(5.)).child(list);
+        if self
+            .staff
+            .ws
+            .maps
+            .get(map_id)
+            .and_then(|m| m.host_schedule.as_ref())
+            .is_some_and(|s| {
+                !matches!(
+                    s.control,
+                    norma::protocol::HostControl::Enabled | norma::protocol::HostControl::Paused
+                )
+            })
+        {
+            return drawer;
+        }
         if let Some(input) = self.staff.ws.map_worker_input.clone() {
             let can_send = !input.read(cx).value().trim().is_empty();
             let q_input = input.clone();

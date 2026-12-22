@@ -63,6 +63,8 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         .and_then(|v| v.last().map(|e| e.seq))
         .unwrap_or(0);
     let mut run = MapWorkerRun {
+        activity: None,
+        attempt_id: None,
         run_id: run_id.clone(),
         map_id: map_id.clone(),
         status: MapWorkerStatus::Running,
@@ -109,6 +111,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         let tail = super::map_worker_runtime::drain_commands(&inbox_rx, &turn_cancel);
         // 暂停是信箱中的屏障，丢弃此前排队的指令；后续显式指令保留顺序。
         let mut messages = Vec::new();
+        let mut resume = first;
         let mut paused = false;
         let mut focus = None;
         for command in incoming.into_iter().chain(tail) {
@@ -120,11 +123,13 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
                     focus = None;
                 }
                 WorkerCommand::Prompt {
+                    resume: explicit,
                     text,
                     focus_node_id,
                 } => {
                     queued.fetch_sub(1, Ordering::Relaxed);
                     paused = false;
+                    resume |= explicit;
                     messages.push(text);
                     if focus_node_id.is_some() {
                         focus = focus_node_id;
@@ -137,6 +142,15 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         run.queued_messages = queued.load(Ordering::Relaxed);
         if paused {
+            if spec.map.host_schedule.is_some() {
+                schedule::stop(
+                    &spec,
+                    &run,
+                    PAUSE_REASON_USER,
+                    norma::protocol::HostControl::Paused,
+                );
+                session = None;
+            }
             next = None;
             run.status = MapWorkerStatus::PausedHitl;
             run.pause_reason = Some(PAUSE_REASON_USER.into());
@@ -155,6 +169,14 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             continue;
         };
         if shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        if first && spec.map.host_schedule.is_some() && !session_api::fixture_allowed(&spec) {
+            fail_turn(
+                &spec,
+                &mut run,
+                brain::knowledge_map::hosted::UNSUPPORTED.into(),
+            );
             break;
         }
         if first && spec.project_roots.len() == 1 {
@@ -180,6 +202,12 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             break;
         };
         if first {
+            if map.host_schedule.is_some() {
+                let _ = spec.ui_tx.try_send(MapWorkerUiEvent::Snapshot {
+                    ws_id: ws_id.clone(),
+                    map: Box::new(map.clone()),
+                });
+            }
             spec.map = map.clone();
         }
         first = false;
@@ -200,6 +228,30 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             persist_and_emit_run(&spec, &run);
             break;
         }
+        if map.host_schedule.is_some() {
+            let mut driver = schedule::Driver {
+                spec: &spec,
+                run: &mut run,
+                session: &mut session,
+                seq: &mut trace_seq,
+                token: &token,
+                cancel: &turn_cancel,
+            };
+            match driver.turn(map, &text, resume) {
+                Ok(true) => next = Some((String::new(), None)),
+                Ok(false) => {}
+                Err(brain::knowledge_map::hosted::STALE) => {}
+                Err(reason) => {
+                    *driver.session = None;
+                    if !turn_cancel.load(Ordering::Acquire) || reason == ERROR_MAP_LOAD {
+                        driver.failed(reason);
+                    } else {
+                        schedule::stop(&spec, &run, reason, norma::protocol::HostControl::Paused);
+                    }
+                }
+            }
+            continue;
+        }
         let before = MapProgressSnapshot::from_map(&map);
         let prompt = if session.is_some() {
             build_map_worker_followup_prompt(&map, &text, focus.as_deref())
@@ -215,6 +267,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             })
         };
         run.status = MapWorkerStatus::Running;
+        run.activity = None;
         run.active_focus_node_id = focus;
         run.last_error = None;
         run.pause_reason = None;
@@ -233,21 +286,28 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             }
         }
         let live = session.as_mut().expect("opened above");
-        let outcome = live.prompt_observed(
+        let mut progress = schedule::Activity::default();
+        let outcome = live.prompt_ticked(
             &prompt,
             &[],
             &turn_cancel,
             None,
             &mut |item| record_acp_trace(&spec, &mut trace_seq, &item),
-            &mut |_| {},
+            &mut |item| progress.update(&spec, &mut run, item),
         );
         if shutdown.load(Ordering::Acquire) {
             break;
         }
+        let stopped = live.request_stop();
         if matches!(outcome, Err(AcpError::Closed | AcpError::Timeout)) {
             session = None;
         }
-        if turn_cancel.load(Ordering::Acquire) || queued.load(Ordering::Acquire) > 0 {
+        if turn_cancel.load(Ordering::Acquire) {
+            continue;
+        }
+        if let Some(reason) = stopped {
+            fail_turn(&spec, &mut run, reason.into());
+            session = None;
             continue;
         }
         let (kind, reply) = match outcome {
@@ -271,10 +331,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         };
         let outcome = continuation.decide_after_turn(&before, &latest, kind, &reply);
         run.no_progress_continues = continuation.no_progress_continues;
-        if shutdown.load(Ordering::Acquire)
-            || turn_cancel.load(Ordering::Acquire)
-            || queued.load(Ordering::Acquire) > 0
-        {
+        if shutdown.load(Ordering::Acquire) || turn_cancel.load(Ordering::Acquire) {
             continue;
         }
         next = settle_turn(&spec, &mut trace_seq, &mut run, &latest, outcome, &reply);
@@ -290,101 +347,11 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
     });
 }
 
-fn open_worker_session(
-    spec: &MapWorkerLaunchSpec,
-    token: &str,
-    cancel: &AtomicBool,
-    declined: Arc<AtomicBool>,
-) -> Result<AcpSession, AcpError> {
-    let cwd = spec
-        .project_roots
-        .first()
-        .cloned()
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
-    let route_id = format!("map-worker:{}:{}", spec.ws_id, spec.map.id);
-    let base_env = super::config::adapter_env("", &spec.ws_id, &route_id);
-    let options = SessionOptions {
-        kind: spec.backend.kind,
-        program: spec.backend.program.clone(),
-        args: spec.backend.args.clone(),
-        cwd,
-        env: map_worker_env(&base_env, token, &spec.ws_id),
-        meta: brain::backend::map_worker_session_meta(
-            spec.backend.kind,
-            spec.model.as_deref(),
-            &spec.project_roots,
-        ),
-        mode: brain::backend::session_mode(spec.backend.kind).map(str::to_owned),
-        model: spec.model.clone(),
-        effort: spec.effort.clone(),
-        effort_config_id: None,
-        strict_model: spec.model.is_some(),
-        strict_effort: spec.effort.is_some(),
-        handshake_timeout: Duration::from_secs(60),
-        staff_shell: None,
-        staff_sandbox: None,
-        deny_all_permissions: false,
-    };
-    let scope = WorkerScope::for_map(&spec.map);
-    let policy = WorkerPermissionPolicy {
-        scope,
-        norma_bin: spec.norma_bin.clone(),
-        project_roots: spec.project_roots.clone(),
-        brain_state_root: Some(spec.state_dir.clone()),
-    };
-    let mut session = AcpSession::start_map_worker_cancellable(&options, policy, cancel)?;
-    let store = spec.store.clone();
-    let (ws, map) = (spec.ws_id.clone(), spec.map.id.clone());
-    let tx = spec.ui_tx.clone();
-    let ws_id = spec.ws_id.clone();
-    let on_close: brain::acp::worker_hosts::WorkerRequestClosed = Arc::new(move |id, accepted| {
-        if !accepted {
-            declined.store(true, Ordering::Relaxed);
-        }
-        let _ = tx.try_send(MapWorkerUiEvent::RequestClosed {
-            ws_id: ws_id.clone(),
-            id,
-        });
-    });
-    let perm_tx = spec.ui_tx.clone();
-    let perm_ws = spec.ws_id.clone();
-    session.set_permission_host(Some(
-        PermissionHost::new(
-            spec.map.id.clone(),
-            Arc::new(move |request| {
-                let (reply_tx, reply_rx) = mpsc::channel();
-                let _ = perm_tx.try_send(MapWorkerUiEvent::PermissionRequested {
-                    ws_id: perm_ws.clone(),
-                    request,
-                    reply_tx,
-                });
-                reply_rx
-            }),
-        )
-        .on_close(on_close.clone())
-        .with_reservation(Arc::new(move |key| {
-            store.claim_worker_effect(&ws, &map, key).unwrap_or(false)
-        })),
-    ));
-    let q_tx = spec.ui_tx.clone();
-    let q_ws = spec.ws_id.clone();
-    session.set_workspace_question_host(Some(
-        WorkspaceQuestionHost::new(
-            spec.map.id.clone(),
-            Arc::new(move |request| {
-                let (reply_tx, reply_rx) = mpsc::channel();
-                let _ = q_tx.try_send(MapWorkerUiEvent::QuestionRequested {
-                    ws_id: q_ws.clone(),
-                    request,
-                    reply_tx,
-                });
-                reply_rx
-            }),
-        )
-        .on_close(on_close),
-    ));
-    Ok(session)
-}
+#[path = "map_worker_session.rs"]
+mod session_api;
+use session_api::open_worker_session;
+#[path = "map_worker_schedule.rs"]
+mod schedule;
 
 fn fail_turn(spec: &MapWorkerLaunchSpec, run: &mut MapWorkerRun, error: String) {
     run.status = MapWorkerStatus::Failed;
@@ -403,12 +370,15 @@ fn fail_turn(spec: &MapWorkerLaunchSpec, run: &mut MapWorkerRun, error: String) 
 }
 
 fn persist_and_emit_run(spec: &MapWorkerLaunchSpec, run: &MapWorkerRun) {
-    if super::map_worker_runtime::active_run_id(&spec.ws_id, &spec.map.id).as_deref()
-        != Some(&run.run_id)
-    {
+    if matches!(
+        spec.store.save_current_worker_run(&spec.ws_id, run, || {
+            super::map_worker_runtime::active_run_id(&spec.ws_id, &spec.map.id).as_deref()
+                == Some(&run.run_id)
+        }),
+        Ok(false)
+    ) {
         return;
     }
-    let _ = spec.store.save_worker_run(&spec.ws_id, run);
     let _ = spec.ui_tx.try_send(MapWorkerUiEvent::RunUpdated {
         ws_id: spec.ws_id.clone(),
         run: run.clone(),

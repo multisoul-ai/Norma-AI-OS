@@ -168,6 +168,7 @@ impl MultisoulApp {
             };
             let is_crit = layout.critical_set.contains(&node.id);
             let style = NodeCardStyle {
+                hosted: map.host_schedule.is_some(),
                 rect,
                 dist: layout.dist_to_destination.get(&node.id).copied(),
                 selected: selected_id == Some(node.id.as_str()),

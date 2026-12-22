@@ -7,7 +7,19 @@ use std::path::Path;
 fn repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("project");
     for args in [
-        vec!["init", "-q"],
+        vec!["init", "-q", "-b", "norma/map-123"],
+        vec![
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        ],
         vec![
             "remote",
             "add",
@@ -198,6 +210,12 @@ fn permission_follows_verified_origin_and_explicit_goal() {
     let root = repo();
     let p = policy(root.path(), "修复并提交 PR 到 dev");
     let push = "git push origin norma/map-123";
+    let oid = std::process::Command::new("git")
+        .current_dir(root.path())
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .expect("读取测试提交");
+    let commit = String::from_utf8(oid.stdout).unwrap();
     for cmd in [
         json!(push),
         json!(["/bin/zsh", "-lc", push]),
@@ -211,8 +229,10 @@ fn permission_follows_verified_origin_and_explicit_goal() {
                 &json!([]),
                 root.path()
             ),
-            WorkerPermissionDecision::AutoAllow,
-            "同一操作的不同封装必须一致"
+            WorkerPermissionDecision::AllowOnce {
+                key: format!("push:norma/map-123:{}", commit.trim())
+            },
+            "同一分支同一对象的不同封装必须共用占位"
         );
     }
     for goal in [
@@ -239,6 +259,24 @@ fn permission_follows_verified_origin_and_explicit_goal() {
             "跟踪模式也要校验日志路径"
         );
     }
+    let renamed = std::process::Command::new("git")
+        .current_dir(root.path())
+        .args(["branch", "-m", "renamed"])
+        .status()
+        .expect("重命名测试分支");
+    assert!(
+        renamed.success() && !allows(&p, push),
+        "不存在的分支没有可核实的对象"
+    );
+    assert!(
+        std::process::Command::new("git")
+            .current_dir(root.path())
+            .args(["branch", "-m", "norma/map-123"])
+            .status()
+            .unwrap()
+            .success(),
+        "恢复原始分支"
+    );
     let status = std::process::Command::new("git")
         .current_dir(root.path())
         .args([

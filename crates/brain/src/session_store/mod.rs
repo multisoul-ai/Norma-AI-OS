@@ -2,6 +2,7 @@
 //! `~/.norma/brain/workspaces/<ws-hash>/{sandbox/,session.json,messages-NNNN.jsonl,wishes.json,maps/*.json,staff_decisions.jsonl,attachments/}`
 
 pub mod decisions;
+mod hosted;
 pub mod legacy_archive;
 pub mod map_worker_store;
 pub mod maps;

@@ -14,9 +14,12 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub(super) struct PermissionCtx<'a> {
+    pub cancel: &'a std::sync::atomic::AtomicBool,
     pub staff: Option<&'a StaffSandboxPolicy>,
     pub worker: Option<&'a WorkerPermissionPolicy>,
     pub permission_host: Option<&'a mut PermissionHost>,
+    pub questions: Option<&'a mut super::worker_hosts::WorkspaceQuestionHost>,
+    pub stop: &'a mut Option<&'static str>,
     pub cwd: &'a Path,
     pub deny_all: bool,
     pub backend: BackendKind,
@@ -31,9 +34,12 @@ pub(super) fn answer(
     sink: &mut dyn FnMut(TraceItem),
 ) -> Result<(), AcpError> {
     let PermissionCtx {
+        cancel,
         staff,
         worker,
-        permission_host,
+        mut permission_host,
+        questions,
+        stop,
         cwd,
         deny_all,
         backend,
@@ -78,9 +84,9 @@ pub(super) fn answer(
         match decision {
             WorkerPermissionDecision::AutoAllow | WorkerPermissionDecision::AllowOnce { .. } => {
                 let approval = pick_kind(params, &["allow_once"]).filter(|_| match &decision {
-                    WorkerPermissionDecision::AllowOnce { key } => {
-                        permission_host.is_some_and(|host| host.claim(key))
-                    }
+                    WorkerPermissionDecision::AllowOnce { key } => permission_host
+                        .as_deref_mut()
+                        .is_some_and(|host| host.claim(key)),
                     _ => true,
                 });
                 let title = if approval.is_some() {
@@ -104,6 +110,20 @@ pub(super) fn answer(
                     })
                 });
                 sink(item);
+                // 权限评估与轨迹处理期间可能刚刚收到拒绝，写 RPC 前再统一结算。
+                *stop = super::worker_hosts::flush_worker_requests(
+                    conn,
+                    permission_host,
+                    questions,
+                    cancel,
+                    false,
+                )?;
+                let outcome = if stop.is_some() || cancel.load(std::sync::atomic::Ordering::Acquire)
+                {
+                    json!({"outcome":"cancelled"})
+                } else {
+                    outcome
+                };
                 return conn
                     .respond(id, json!({"outcome": outcome}))
                     .map_err(|_| AcpError::Closed);

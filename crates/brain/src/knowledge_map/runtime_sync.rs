@@ -31,6 +31,9 @@ pub fn has_actionable_ai_work(map: &KnowledgeMap) -> bool {
 
 /// 校验节点是否允许派发 Worker：仅 `Ai` 节点、非迷雾/终点、且处于 `Ready` 或 `Failed`。
 pub fn validate_dispatchable(map: &KnowledgeMap, node_id: &str) -> Result<(), MapError> {
+    if map.host_schedule.is_some() {
+        return Err(super::hosted::error(super::hosted::MANAGED));
+    }
     let node = map.nodes.iter().find(|n| n.id == node_id).ok_or_else(|| {
         MapError::new(
             "map.node_not_found",
@@ -65,6 +68,20 @@ pub fn user_complete_node(
     summary: Option<String>,
     now_ms: i64,
 ) -> Result<MapReceipt, MapError> {
+    if map.host_schedule.is_some() {
+        if super::hosted::validate(map)?.control != norma::protocol::HostControl::AwaitingAcceptance
+            || node_id != map.destination_id
+            || map.nodes.iter().any(|n| n.pending_question_id.is_some())
+        {
+            return Err(super::hosted::error(super::hosted::MANAGED));
+        }
+        let host = map
+            .host_schedule
+            .as_mut()
+            .ok_or_else(|| super::hosted::error(super::hosted::MANAGED))?;
+        host.control = norma::protocol::HostControl::Accepted;
+        host.pending_notice = None;
+    }
     let target = map
         .nodes
         .iter_mut()
@@ -133,13 +150,16 @@ pub fn user_exclude_node(
             "Archive the wish instead",
         ));
     }
+    super::hosted::editable(map, node_id, false)?;
     let prereqs = map.nodes[pos].blocked_by.clone();
     map.nodes[pos].status = NodeStatus::Excluded;
     map.nodes[pos].worker_state = None;
     map.nodes[pos].exclusion_reason = reason;
     map.nodes[pos].updated_by = DecisionActor::User;
     map.decisions_so_far.retain(|gist| gist.node_id != node_id);
-    rewrite_dependents(&mut map.nodes, node_id, &prereqs);
+    if map.host_schedule.is_none() {
+        rewrite_dependents(&mut map.nodes, node_id, &prereqs);
+    }
     recompute_readiness(map);
     map.revision += 1;
     map.updated_at_ms = now_ms;
@@ -151,6 +171,7 @@ pub fn user_restore_node(
     node_id: &str,
     now_ms: i64,
 ) -> Result<MapReceipt, MapError> {
+    super::hosted::editable(map, node_id, true)?;
     let target = map
         .nodes
         .iter_mut()
@@ -356,6 +377,40 @@ pub fn mark_worker_failed(
 /// 启动自愈：当本推进图不存在活跃 Worker 时，把意外残留的孤儿 `Running` 节点退回 `Pending` 并重算就绪态，
 /// 避免 App 崩溃重启后因 `protects_wish_from_deletion` 锁死愿望删除。
 pub fn reconcile_orphaned_running_nodes(map: &mut KnowledgeMap, now_ms: i64) -> Vec<String> {
+    if let Some(host) = &map.host_schedule {
+        use norma::protocol::HostStage;
+        let Some(a) = host
+            .attempt
+            .as_ref()
+            .filter(|a| host.version == 1 && a.stage != HostStage::Interrupted)
+        else {
+            return vec![];
+        };
+        let id = a.node_id.clone();
+        if a.stage == HostStage::Review {
+            if a.review_id.is_none() {
+                return vec![];
+            }
+            let a = map
+                .host_schedule
+                .as_mut()
+                .unwrap()
+                .attempt
+                .as_mut()
+                .unwrap();
+            a.review_id = None;
+            a.reason = Some(super::hosted::REVIEW.into());
+        } else {
+            super::hosted::interrupt(
+                map,
+                super::hosted::INTERRUPTED,
+                norma::protocol::HostControl::Paused,
+            );
+        }
+        map.updated_at_ms = now_ms;
+        map.revision += 1;
+        return vec![id];
+    }
     let mut recovered = Vec::new();
     for node in &mut map.nodes {
         if node.status == NodeStatus::Running {

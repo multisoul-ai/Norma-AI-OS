@@ -1,7 +1,7 @@
 //! 用户愿望主权操作：创建、勾选完成、软删除（含运行中保护与确认弹窗）和恢复，串行持久化并同步版本号。
 
 use super::*;
-use crate::app::staff::workspace_state::{PendingWishOp, WishCompleteConfirm};
+use crate::app::staff::workspace_state::PendingWishOp;
 use brain::session_store::{WishListSnapshot, WishStoreError, WorkspaceSessionStore};
 use norma::protocol::{Wish, WishOwner, WishStatus};
 use std::sync::Arc;
@@ -26,6 +26,7 @@ enum WishOpOutcome {
     Created(Result<(Wish, WishListSnapshot), WishStoreError>),
     StatusUpdated {
         result: Result<(Wish, WishListSnapshot), WishStoreError>,
+        map: Option<Box<norma::protocol::KnowledgeMap>>,
         fallback_snapshot: Option<WishListSnapshot>,
     },
     Deleted {
@@ -71,33 +72,6 @@ impl MultisoulApp {
         );
     }
 
-    pub(crate) fn user_request_toggle_wish(&mut self, wish_id: String, cx: &mut Context<Self>) {
-        let Some(wish) = self
-            .staff
-            .ws
-            .wishes
-            .iter()
-            .find(|w| w.id == wish_id && w.status != WishStatus::Archived)
-        else {
-            return;
-        };
-        if wish.status == WishStatus::Done {
-            self.user_set_wish_status(&wish_id, WishStatus::Open, false, cx);
-            return;
-        }
-        let active = self.staff.ws.active_workers_for_wish(&wish_id);
-        if !active.is_empty() {
-            self.staff.ws.wish_complete_confirm = Some(WishCompleteConfirm {
-                wish_id,
-                wish_title: wish.title.clone(),
-                running_workers: active.len(),
-            });
-            cx.notify();
-            return;
-        }
-        self.user_set_wish_status(&wish_id, WishStatus::Done, false, cx);
-    }
-
     pub(crate) fn user_set_wish_status(
         &mut self,
         wish_id: &str,
@@ -127,6 +101,7 @@ impl MultisoulApp {
             PendingWishOp::SetStatus {
                 ws_id,
                 wish_id: wish_id.to_owned(),
+                stop_workers,
                 status,
             },
             cx,
@@ -315,12 +290,23 @@ impl MultisoulApp {
                     project_name,
                 )),
                 PendingWishOp::SetStatus {
-                    wish_id, status, ..
+                    wish_id,
+                    status,
+                    stop_workers,
+                    ..
                 } => {
-                    let result = store.user_set_wish_status(&bg_ws, &wish_id, status);
+                    let result = store.set_wish_and_workers(&bg_ws, &wish_id, status, stop_workers);
                     let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
+                    let map = result
+                        .as_ref()
+                        .ok()
+                        .filter(|_| stop_workers)
+                        .and_then(|(wish, _)| wish.map_id.as_ref())
+                        .and_then(|id| store.load_map(&bg_ws, id).ok().flatten())
+                        .map(Box::new);
                     WishOpOutcome::StatusUpdated {
                         result,
+                        map,
                         fallback_snapshot,
                     }
                 }
@@ -393,8 +379,20 @@ impl MultisoulApp {
             }
             WishOpOutcome::StatusUpdated {
                 result: Ok((_, snap)),
+                map,
                 ..
             } => {
+                if let Some(map) = map {
+                    if self
+                        .staff
+                        .ws
+                        .maps
+                        .get(&map.id)
+                        .is_none_or(|old| old.revision <= map.revision)
+                    {
+                        self.staff.ws.maps.insert(map.id.clone(), *map);
+                    }
+                }
                 self.staff.ws.wish_error = None;
                 self.staff
                     .ws
@@ -403,6 +401,7 @@ impl MultisoulApp {
             WishOpOutcome::StatusUpdated {
                 result: Err(err),
                 fallback_snapshot,
+                ..
             } => {
                 if let Some(snap) = fallback_snapshot {
                     self.staff

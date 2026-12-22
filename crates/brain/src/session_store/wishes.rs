@@ -108,6 +108,16 @@ impl WorkspaceSessionStore {
         wish_id: &str,
         status: WishStatus,
     ) -> Result<(Wish, WishListSnapshot), WishStoreError> {
+        self.set_wish_and_workers(desktop_workspace_id, wish_id, status, false)
+    }
+
+    pub fn set_wish_and_workers(
+        &self,
+        desktop_workspace_id: &str,
+        wish_id: &str,
+        status: WishStatus,
+        stop_workers: bool,
+    ) -> Result<(Wish, WishListSnapshot), WishStoreError> {
         let lock = self.lock_workspace(desktop_workspace_id);
         let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut wishes = self
@@ -122,6 +132,23 @@ impl WorkspaceSessionStore {
         }
         if status == WishStatus::Archived {
             return Err(WishStoreError::InvalidStatus);
+        }
+        if stop_workers && status == WishStatus::Done {
+            if let Some(id) = wish.map_id.as_ref() {
+                self.cancel_hosted_wish(desktop_workspace_id, id, wish_id)
+                    .map_err(|e| WishStoreError::Io(e.to_string()))?;
+                if let Some(mut run) = self
+                    .load_worker_run(desktop_workspace_id, id)
+                    .map_err(|e| WishStoreError::Io(e.to_string()))?
+                {
+                    run.status = norma::protocol::MapWorkerStatus::Idle;
+                    run.queued_messages = 0;
+                    run.pause_reason = None;
+                    run.last_error = None;
+                    self.save_worker_run(desktop_workspace_id, &run)
+                        .map_err(|e| WishStoreError::Io(e.to_string()))?;
+                }
+            }
         }
         wish.status = status;
         wish.updated_at_ms = now_ms();
@@ -394,10 +421,16 @@ impl WorkspaceSessionStore {
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "missing or mismatched wish map")
             })?;
+        let run = self.load_worker_run(desktop_workspace_id, map_id)?;
         if map
-            .nodes
-            .iter()
-            .any(|node| node.protects_wish_from_deletion())
+            .host_schedule
+            .as_ref()
+            .is_some_and(|s| s.attempt.is_some())
+            || run.as_ref().is_some_and(|r| r.status.is_active())
+            || map.nodes.iter().any(|node| {
+                node.protects_wish_from_deletion()
+                    && !(map.host_schedule.is_none() && node.stale_worker_node(run.as_ref()))
+            })
         {
             return Ok(true);
         }

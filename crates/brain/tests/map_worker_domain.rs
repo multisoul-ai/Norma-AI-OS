@@ -345,6 +345,8 @@ fn worker_store_isolation_and_orphan_running_recovery() {
     let rev_before = running_map.revision;
 
     let run = MapWorkerRun {
+        activity: None,
+        attempt_id: None,
         run_id: "run-9".into(),
         map_id: map.id.clone(),
         status: MapWorkerStatus::Running,
@@ -423,21 +425,6 @@ fn worker_store_isolation_and_orphan_running_recovery() {
     );
 }
 
-/// 模拟 PR 创建已发出但回包前退出。重建存储后阻止同图再次创建，另一图仍有独立机会。
-#[test]
-fn worker_effect_claim_survives_restart_and_is_scoped() {
-    let dir = tempfile::tempdir().expect("store");
-    let store = || WorkspaceSessionStore::new(dir.path().to_owned());
-    let claim = |map: &str| {
-        store()
-            .claim_worker_effect("ws-1", map, "pr:branch")
-            .expect("claim")
-    };
-    assert!(claim("map-a"), "首次可发起");
-    assert!(!claim("map-a"), "恢复时必须先核实结果，不能重复创建");
-    assert!(claim("map-b"), "其他图独立");
-}
-
 /// 模拟用户收窄授权后迟到的旧启动请求。覆盖旧配置会让已经撤销的提交权限复活。
 #[test]
 fn late_relaunch_cannot_replace_a_newer_grant() {
@@ -475,6 +462,10 @@ fn final_acceptance_closes_the_saved_run() {
     let dir = tempfile::tempdir().unwrap();
     let store = WorkspaceSessionStore::new(dir.path().to_path_buf());
     let mut map = sample_parallel_map();
+    let (wish, _) = store
+        .staff_create_wish_versioned("ws", WishOwner::Agent, "验收".into(), None, None, None)
+        .unwrap();
+    map.wish_id = wish.id;
     map.execution_approved = true;
     for n in &mut map.nodes {
         n.status = if n.id == map.destination_id {

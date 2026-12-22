@@ -30,6 +30,7 @@ fn sample_map() -> KnowledgeMap {
         updated_by: DecisionActor::Staff,
     };
     KnowledgeMap {
+        host_schedule: None,
         id: "m-1".into(),
         wish_id: "w-1".into(),
         area_id: None,
@@ -141,6 +142,11 @@ fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptanc
     );
 
     map.nodes[1].actor = NodeActor::Hitl;
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "另有可执行 AI 节点时延后人工决策"
+    );
+    map.nodes[2].status = NodeStatus::Done;
     let gate = actionable_human_checkpoint(&map).expect("Hitl 就绪节点必须触发人工决策卡");
     assert_eq!(gate.0.id, "n2", "应命中就绪的 Hitl 节点 n2");
     assert!(!gate.1, "普通 Hitl 决策节点不应误标为终点验收");
@@ -153,7 +159,11 @@ fn actionable_human_checkpoint_only_triggers_for_human_gates_and_final_acceptanc
 
     map.nodes[1].pending_question_id = None;
     map.nodes[1].status = NodeStatus::Done;
-    map.nodes[2].status = NodeStatus::Done;
+    assert!(
+        actionable_human_checkpoint(&map).is_none(),
+        "终点尚未就绪时不能验收"
+    );
+    map.nodes[3].status = NodeStatus::Ready;
     let accept = actionable_human_checkpoint(&map).expect("全部前置完成后必须触发终点验收卡");
     assert_eq!(accept.0.id, "dest", "应命中终点验收节点 dest");
     assert!(accept.1, "终点节点必须标记为最终验收");
@@ -177,7 +187,9 @@ fn map_worker_radar_preserves_status_after_permission_denial() {
     host.update(cx, |app, cx| {
         app.desktop_workspace.active_id = Some("ws".into());
         app.staff.ws.reset_for_workspace(Some("ws".into()));
-        let map = sample_map();
+        let mut map = sample_map();
+        map.nodes[1].status = NodeStatus::Running;
+        app.staff.ws.focused_map_id = Some(map.id.clone());
         app.staff.ws.maps.insert(map.id.clone(), map);
         for (status, label) in [
             (MapWorkerStatus::Running, "staff.map_worker.status_running"),
@@ -205,6 +217,22 @@ fn map_worker_radar_preserves_status_after_permission_denial() {
             }))
             .expect("还原 Worker 状态");
             app.staff.ws.map_worker_runs.insert("m-1".into(), run);
+            let shown = app.display_worker_map().expect("取得显示副本");
+            assert_eq!(
+                shown.nodes[1].status,
+                if status.is_active() {
+                    NodeStatus::Running
+                } else {
+                    NodeStatus::Failed
+                },
+                "停止后未核实的节点不能待验收"
+            );
+            assert_eq!(shown.nodes[1].worker_state, None, "中断不得伪造交卷");
+            assert_eq!(
+                app.staff.ws.maps["m-1"].nodes[1].status,
+                NodeStatus::Running,
+                "展示不能改写原图"
+            );
             let cards = app.collect_workspace_active_workers(cx);
             assert_eq!(cards.len(), 1, "每张图只保留一张卡片");
             let activity = cards[0].activity;

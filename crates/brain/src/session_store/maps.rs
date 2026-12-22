@@ -105,6 +105,9 @@ impl WorkspaceSessionStore {
         let lock = self.lock_workspace(ws);
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut current = self.require_active_map_unlocked(ws, &requested.id)?;
+        if current.host_schedule.is_some() {
+            return self.install_host_config(ws, current, requested);
+        }
         if current.destination_summary != requested.destination_summary
             || current.wish_id != requested.wish_id
         {
@@ -149,12 +152,19 @@ impl WorkspaceSessionStore {
         }
         current.default_agent = requested.default_agent.clone();
         current.updated_at_ms = now_ms();
-        self.save_map(ws, &current)
+        self.write_map_locked(ws, &current)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         Ok(current)
     }
 
-    pub fn save_map(&self, desktop_workspace_id: &str, map: &KnowledgeMap) -> io::Result<()> {
+    pub(super) fn write_map_locked(
+        &self,
+        desktop_workspace_id: &str,
+        map: &KnowledgeMap,
+    ) -> io::Result<()> {
+        if map.host_schedule.is_some() {
+            self.ensure_host_owner()?;
+        }
         let path = self.map_path(desktop_workspace_id, &map.id)?;
         let bytes = serde_json::to_vec_pretty(map)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
@@ -204,7 +214,7 @@ impl WorkspaceSessionStore {
             ));
         }
         let map_id = format!("map-{}", uuid::Uuid::new_v4().simple());
-        let (map, receipt) = create_map(
+        let (mut map, receipt) = create_map(
             map_id.clone(),
             wish_id,
             payload,
@@ -212,7 +222,16 @@ impl WorkspaceSessionStore {
             now_ms(),
             anchor_seq,
         )?;
-        self.save_map(desktop_workspace_id, &map)
+        if self.pilot_enabled() {
+            crate::knowledge_map::hosted::enroll(&mut map);
+            if let Some(host) = map.host_schedule.as_mut() {
+                host.checks = std::env::var("NORMA_HOST_CHECKS_V1")
+                    .ok()
+                    .and_then(|json| serde_json::from_str(&json).ok())
+                    .unwrap_or_default();
+            }
+        }
+        self.write_map_locked(desktop_workspace_id, &map)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         wish.map_id = Some(map_id);
         wish.updated_at_ms = map.updated_at_ms;
@@ -282,7 +301,7 @@ impl WorkspaceSessionStore {
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut map = self.require_active_map_unlocked(desktop_workspace_id, map_id)?;
         let receipt = set_node_status_as_worker(&mut map, update)?;
-        self.save_map(desktop_workspace_id, &map)
+        self.write_map_locked(desktop_workspace_id, &map)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         Ok((map, receipt))
     }
@@ -311,6 +330,20 @@ impl WorkspaceSessionStore {
         })
     }
 
+    pub fn user_rework_map_node(
+        &self,
+        ws: &str,
+        id: &str,
+        node: &str,
+    ) -> Result<(KnowledgeMap, MapReceipt), MapError> {
+        self.update_active_map(ws, id, |map| {
+            crate::knowledge_map::hosted::rework(map, node)?;
+            map.revision += 1;
+            map.updated_at_ms = now_ms();
+            Ok(MapReceipt::from_map(map, vec![node.to_owned()]))
+        })
+    }
+
     pub fn user_restore_map_node(
         &self,
         desktop_workspace_id: &str,
@@ -322,7 +355,7 @@ impl WorkspaceSessionStore {
         })
     }
 
-    fn require_active_map_unlocked(
+    pub(super) fn require_active_map_unlocked(
         &self,
         desktop_workspace_id: &str,
         map_id: &str,
@@ -355,10 +388,11 @@ impl WorkspaceSessionStore {
                 })?
             }
         };
-        if wishes
-            .iter()
-            .any(|w| w.id == map.wish_id && w.status == WishStatus::Archived)
-        {
+        if !wishes.iter().any(|w| {
+            w.id == map.wish_id
+                && w.status != WishStatus::Archived
+                && (map.host_schedule.is_none() || w.map_id.as_ref() == Some(&map.id))
+        }) {
             return Err(MapError::new(
                 "wish.not_found",
                 format!("wish `{}` is archived", map.wish_id),
@@ -378,7 +412,7 @@ impl WorkspaceSessionStore {
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut map = self.require_active_map_unlocked(desktop_workspace_id, map_id)?;
         let receipt = update(&mut map)?;
-        self.save_map(desktop_workspace_id, &map)
+        self.write_map_locked(desktop_workspace_id, &map)
             .map_err(|e| MapError::new("map.io_error", e.to_string(), "Retry later"))?;
         if map
             .nodes

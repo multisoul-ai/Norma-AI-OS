@@ -52,6 +52,10 @@ impl MapWorkerStatus {
 /// 推进图唯一 ACP Worker 的高频运行态，独立持久化到 `maps/<map_id>.worker.json`，绝不触发 `KnowledgeMap.revision`。
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct MapWorkerRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
     pub run_id: String,
     pub map_id: String,
     #[serde(default)]
@@ -145,4 +149,72 @@ impl MapWorkerAction {
             | Self::Status { map_id } => map_id,
         }
     }
+}
+
+/// 隔离试点由启动方固定检查，不从模型输出构造命令。
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostCheck {
+    pub artifact: std::path::PathBuf,
+    pub command: String,
+    pub success: String,
+}
+
+/// 仅由宿主生成。缺少该字段的图继续沿用原有协议。
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HostSchedule {
+    pub version: u32,
+    pub checks: Vec<HostCheck>,
+    pub control: HostControl,
+    pub attempt: Option<HostAttempt>,
+    pub stalled: u32,
+    pub receipts: std::collections::BTreeMap<String, HostReceipt>,
+    pub pending_notice: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HostControl {
+    Unapproved,
+    Enabled,
+    Paused,
+    Cancelled,
+    AwaitingAcceptance,
+    Accepted,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HostStage {
+    Dispatching,
+    Running,
+    Review,
+    Interrupted,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HostAttempt {
+    pub id: String,
+    pub node_id: String,
+    pub run_id: String,
+    pub turn_id: String,
+    pub stage: HostStage,
+    pub created_at_ms: i64,
+    pub revision: u64,
+    pub review_id: Option<String>,
+    pub reviews: u32,
+    pub summary: String,
+    pub evidence: Vec<String>,
+    pub baseline: String,
+    pub snapshot: String,
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HostReceipt {
+    pub attempt_id: String,
+    pub key: String,
+    pub fingerprint: String,
+    pub revision: u64,
+    pub decision: String,
 }
