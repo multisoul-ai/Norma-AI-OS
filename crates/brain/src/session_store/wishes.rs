@@ -137,6 +137,17 @@ impl WorkspaceSessionStore {
             if let Some(id) = wish.map_id.as_ref() {
                 self.cancel_hosted_wish(desktop_workspace_id, id, wish_id)
                     .map_err(|e| WishStoreError::Io(e.to_string()))?;
+                if let Some(mut run) = self
+                    .load_worker_run(desktop_workspace_id, id)
+                    .map_err(|e| WishStoreError::Io(e.to_string()))?
+                {
+                    run.status = norma::protocol::MapWorkerStatus::Idle;
+                    run.queued_messages = 0;
+                    run.pause_reason = None;
+                    run.last_error = None;
+                    self.save_worker_run(desktop_workspace_id, &run)
+                        .map_err(|e| WishStoreError::Io(e.to_string()))?;
+                }
             }
         }
         wish.status = status;
@@ -410,17 +421,16 @@ impl WorkspaceSessionStore {
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "missing or mismatched wish map")
             })?;
+        let run = self.load_worker_run(desktop_workspace_id, map_id)?;
         if map
             .host_schedule
             .as_ref()
             .is_some_and(|s| s.attempt.is_some())
-            || self
-                .load_worker_run(desktop_workspace_id, map_id)?
-                .is_some_and(|r| r.status.is_active())
-            || map
-                .nodes
-                .iter()
-                .any(|node| node.protects_wish_from_deletion())
+            || run.as_ref().is_some_and(|r| r.status.is_active())
+            || map.nodes.iter().any(|node| {
+                node.protects_wish_from_deletion()
+                    && !(map.host_schedule.is_none() && node.stale_worker_node(run.as_ref()))
+            })
         {
             return Ok(true);
         }

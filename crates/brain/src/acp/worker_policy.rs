@@ -376,6 +376,25 @@ fn extract_workdir(raw: &Value, cwd: &Path) -> Option<PathBuf> {
     Some(dir.unwrap_or_else(|| cwd.to_path_buf()))
 }
 
+/// 仅排除可确认无副作用的读取，未知脚本按潜在写入保守处理。
+pub(super) fn needs_reservation(call: &Value) -> bool {
+    let Ok(commands) = extract_commands(&call["rawInput"]) else {
+        return true;
+    };
+    match commands.as_slice() {
+        [] => !matches!(call["kind"].as_str(), Some("read" | "search")),
+        [command] => !plain_arguments(command, 0).is_some_and(|args| {
+            matches!(
+                args[0].as_str(),
+                "cat" | "ls" | "pwd" | "head" | "tail" | "wc" | "grep" | "rg"
+            ) && !args
+                .iter()
+                .any(|a| a.starts_with("--pre") || a.starts_with("--output"))
+        }),
+        _ => true,
+    }
+}
+
 /// 同一命令的外层 shell 和引号不是新授权。只用于抑制重复询问，不用于放行。
 pub(super) fn denied_request_key(raw: &Value, locations: &Value) -> String {
     let base = Path::new(".");

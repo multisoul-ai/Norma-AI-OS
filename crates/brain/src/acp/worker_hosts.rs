@@ -145,8 +145,7 @@ impl PermissionHost {
         self.pending.push(PendingPermission {
             request_id: req_id,
             fingerprint,
-            reserve: !matches!(params["toolCall"]["kind"].as_str(), Some("read" | "search"))
-                || !params["toolCall"]["rawInput"]["command"].is_null(),
+            reserve: super::worker_policy::needs_reservation(&params["toolCall"]),
             rpc_id: rpc_id.clone(),
             allow_option,
             reject_option,
@@ -343,8 +342,10 @@ pub(super) fn flush_worker_requests(
             let result = if allowed && !valid {
                 reason = Some(if Instant::now() >= item.deadline {
                     EXPIRED
-                } else {
+                } else if failed || cancel.load(Ordering::Acquire) {
                     LOST
+                } else {
+                    "staff.map_worker.once_only"
                 });
                 json!({"outcome":{"outcome":"cancelled"}})
             } else {

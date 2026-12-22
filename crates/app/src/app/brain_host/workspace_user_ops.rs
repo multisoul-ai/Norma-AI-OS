@@ -246,11 +246,13 @@ impl MultisoulApp {
         if snapshot.wish_id != wish_id {
             return;
         }
-        if snapshot.host_schedule.is_some() && !matches!(agent.as_str(), "claude" | "codex") {
+        if snapshot.host_schedule.is_some() && agent != "claude" {
             self.staff.error = Some(ui::i18n::message("staff.map_worker.unsupported_host", &[]));
             cx.notify();
             return;
         }
+        // 托管图以后台写入成功后返回的快照为准，启动失败时保留授权入口。
+        let previous = snapshot.clone();
         let grant = norma::protocol::MapWorkerGrant {
             repository: None,
             confirmed_goal: snapshot.destination_summary.clone(),
@@ -305,16 +307,8 @@ impl MultisoulApp {
             autonomous: false,
             policy_key: None,
         };
-        self.staff.ws.decisions.insert(0, decision.clone());
-        if let Some(store) = self.workspace_session_store() {
-            cx.background_executor()
-                .spawn(async move {
-                    let _ = store.append_decision(&decision);
-                })
-                .detach();
-        }
         // 直接拉起本推进图唯一 ACP Worker；仅在无可用 ACP 后端时记录错误提示。
-        match self.start_or_resume_map_worker(
+        let launched = self.start_or_resume_map_worker(
             map_id.clone(),
             super::map_worker_host::MapWorkerStartArgs {
                 backend: Some(agent.clone()),
@@ -323,8 +317,21 @@ impl MultisoulApp {
                 ..Default::default()
             },
             cx,
-        ) {
+        );
+        if previous.host_schedule.is_some() || launched.is_err() {
+            self.staff.ws.maps.insert(map_id.clone(), previous);
+        }
+        match launched {
             Ok(_) => {
+                self.staff.ws.decisions.insert(0, decision.clone());
+                if let Some(store) = self.workspace_session_store() {
+                    cx.background_executor()
+                        .spawn(async move {
+                            let _ = store.append_decision(&decision);
+                        })
+                        .detach();
+                }
+
                 self.staff.ws.focused_wish_id = Some(wish_id);
                 self.staff.ws.focused_map_id = Some(map_id);
                 self.staff.ws.map_worker_drawer_open = true;

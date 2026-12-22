@@ -26,6 +26,7 @@ enum WishOpOutcome {
     Created(Result<(Wish, WishListSnapshot), WishStoreError>),
     StatusUpdated {
         result: Result<(Wish, WishListSnapshot), WishStoreError>,
+        map: Option<Box<norma::protocol::KnowledgeMap>>,
         fallback_snapshot: Option<WishListSnapshot>,
     },
     Deleted {
@@ -296,8 +297,16 @@ impl MultisoulApp {
                 } => {
                     let result = store.set_wish_and_workers(&bg_ws, &wish_id, status, stop_workers);
                     let fallback_snapshot = fallback_on_stale(&store, &bg_ws, &result);
+                    let map = result
+                        .as_ref()
+                        .ok()
+                        .filter(|_| stop_workers)
+                        .and_then(|(wish, _)| wish.map_id.as_ref())
+                        .and_then(|id| store.load_map(&bg_ws, id).ok().flatten())
+                        .map(Box::new);
                     WishOpOutcome::StatusUpdated {
                         result,
+                        map,
                         fallback_snapshot,
                     }
                 }
@@ -370,8 +379,20 @@ impl MultisoulApp {
             }
             WishOpOutcome::StatusUpdated {
                 result: Ok((_, snap)),
+                map,
                 ..
             } => {
+                if let Some(map) = map {
+                    if self
+                        .staff
+                        .ws
+                        .maps
+                        .get(&map.id)
+                        .is_none_or(|old| old.revision <= map.revision)
+                    {
+                        self.staff.ws.maps.insert(map.id.clone(), *map);
+                    }
+                }
                 self.staff.ws.wish_error = None;
                 self.staff
                     .ws
@@ -380,6 +401,7 @@ impl MultisoulApp {
             WishOpOutcome::StatusUpdated {
                 result: Err(err),
                 fallback_snapshot,
+                ..
             } => {
                 if let Some(snap) = fallback_snapshot {
                     self.staff

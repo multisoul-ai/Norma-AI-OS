@@ -171,7 +171,11 @@ impl WorkspaceStaffState {
             let active_nodes = map
                 .nodes
                 .iter()
-                .filter(|n| n.protects_wish_from_deletion())
+                .filter(|n| {
+                    n.protects_wish_from_deletion()
+                        && !(map.host_schedule.is_none()
+                            && n.stale_worker_node(self.map_worker_runs.get(map_id)))
+                })
                 .count();
             if active_nodes > 0 {
                 return Some(WishRunningReason::ActiveNodes(active_nodes));

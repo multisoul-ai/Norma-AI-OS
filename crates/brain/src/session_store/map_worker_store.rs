@@ -39,6 +39,22 @@ impl WorkspaceSessionStore {
             .join(format!("{map_id}.trace.jsonl")))
     }
 
+    /// 停止与后台保存共用工作空间锁。等待锁期间已被替换的实例不得再写入。
+    pub fn save_current_worker_run(
+        &self,
+        ws: &str,
+        run: &MapWorkerRun,
+        current: impl FnOnce() -> bool,
+    ) -> io::Result<bool> {
+        let lock = self.lock_workspace(ws);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !current() {
+            return Ok(false);
+        }
+        self.save_worker_run(ws, run)?;
+        Ok(true)
+    }
+
     /// 原子写入 `maps/<map_id>.worker.json`；绝不修改 `maps/<map_id>.json` 或推进图 `revision`。
     pub fn save_worker_run(
         &self,

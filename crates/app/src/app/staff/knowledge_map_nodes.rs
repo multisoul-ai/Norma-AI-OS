@@ -16,6 +16,7 @@ use ui::icons::with_alpha;
 
 pub(super) struct NodeCardStyle {
     pub rect: LocalRect,
+    pub hosted: bool,
     pub dist: Option<usize>,
     pub selected: bool,
     pub highlighted: bool,
@@ -376,7 +377,7 @@ impl MultisoulApp {
                                     .child(if is_fog {
                                         t("staff.map.status_fog_ready")
                                     } else {
-                                        node_status_label(node)
+                                        node_status_label(node, style.hosted)
                                     }),
                             ),
                     ),
@@ -403,14 +404,23 @@ pub(super) fn actor_label(actor: NodeActor) -> &'static str {
     })
 }
 
-pub(super) fn node_status_label(node: &MapNode) -> &'static str {
+pub(super) fn node_status_label(node: &MapNode, hosted: bool) -> &'static str {
+    if node.status == NodeStatus::Failed
+        && node.failure_reason.as_deref() == Some("staff.map_worker.needs_check")
+    {
+        return t("staff.map_worker.needs_check");
+    }
     if node.category == MapNodeCategory::Fog && node.status != NodeStatus::Done {
         return t("staff.map.status_fog");
     }
     if node.status == NodeStatus::Running
         && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
     {
-        return t("staff.map.status_pending_review");
+        return if hosted {
+            t("staff.map_worker.checking")
+        } else {
+            t("staff.map.status_pending_review")
+        };
     }
     t(match node.status {
         NodeStatus::Pending => "staff.map.status_pending",

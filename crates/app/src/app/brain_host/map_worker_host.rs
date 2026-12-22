@@ -175,6 +175,9 @@ impl MultisoulApp {
         let Some(map) = self.staff.ws.maps.get_mut(&map_id) else {
             return Err("map.not_found".to_owned());
         };
+        if map.host_schedule.is_some() && backend.kind != BackendKind::ClaudeCode {
+            return Err("staff.map_worker.unsupported_host".into());
+        }
         if map.host_schedule.is_some()
             && (!map.execution_approved
                 || map

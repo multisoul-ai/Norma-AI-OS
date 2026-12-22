@@ -26,7 +26,16 @@ impl MultisoulApp {
                 .text_color(rgba(theme.text_secondary))
                 .child(t("staff.card.agent_picker")),
         );
+        let hosted = self
+            .staff
+            .ws
+            .maps
+            .get(&draft_key)
+            .is_some_and(|m| m.host_schedule.is_some());
         for (kind, installed) in avail {
+            if hosted && kind.slug() != "claude" {
+                continue;
+            }
             let slug = kind.slug().to_owned();
             let is_selected = slug.eq_ignore_ascii_case(selected);
             let key = draft_key.clone();

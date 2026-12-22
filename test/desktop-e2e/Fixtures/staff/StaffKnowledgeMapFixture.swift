@@ -261,6 +261,13 @@ public enum StaffKnowledgeMapFixture {
                         snap = extract_worker_map_json(text)
                         worker_map_id = snap['map_id']
                         rev = snap['revision']
+                        if os.path.exists(os.path.join(root,'stop-test')):
+                            result=run_cmd(sid,[cached_bin,'brain','map','set-node-status',worker_map_id,'--rev',str(rev),'--node','n_research','--status','running'])
+                            assert result and result.returncode == 0
+                            allowed = req_perm(sid, {'name':'Read','kind':'read','rawInput':{'file_path':os.path.join(root,'outside.txt')}})
+                            record('worker_permission.jsonl',{'allowed':allowed})
+                            send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})
+                            continue
                         search = "echo '=== routes ==='\nrg -n '/acode/v[0-9]' . --glob '*.ts'"
                         ok = req_perm(sid, {'name':'run_command','kind':'execute','rawInput':{'CommandLine':search}})
                         record('autonomy.jsonl', {'search':ok})
@@ -390,6 +397,8 @@ public enum StaffKnowledgeMapFixture {
                         {'id':'dest','title':'Ship & verify' if is_en else '验收上线','question_or_goal':'Pass all checks & visual QA' if is_en else '通过全部检查并最终验收','category':'destination','actor':'hitl','area_id':project_name,'blocked_by':['n_exec']}
                     ]
                 }
+                if os.path.exists(os.path.join(root,'stop-test')):
+                    payload['nodes'][0]['question_or_goal']='Check module boundaries, cross-project dependencies and the links between each verification step before starting the next task.'
                 if autonomy:
                     payload['nodes']=[n for n in payload['nodes'] if n['id'] not in ['n_design','n_fog']]
                     payload['nodes'][2]['blocked_by']=['n_proto']
@@ -424,7 +433,7 @@ public enum StaffKnowledgeMapFixture {
                     ['专属 ACP Worker 已完成「调研现有实现」与「实现核心原型」并更新推进图，现抵达 **👤 人工决策关卡（拍板接口方案）**，请在下方决策卡拍板确认。']
                 )
 
-            if autonomy and ('回合交卷' in text or (fmap and fmap.get('execution_approved'))):
+            if autonomy and not os.path.exists(os.path.join(root, 'worker_permission.jsonl')) and ('回合交卷' in text or (fmap and fmap.get('execution_approved'))):
                 chunks=['All three steps verified.' if is_en else '已核对三步结果，请验收。']
             stream_reply(sid, chunks, delay=0.10)
             send({'jsonrpc':'2.0','id':mid,'result':{'stopReason':'end_turn'}})

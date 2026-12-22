@@ -104,3 +104,32 @@ pub(super) fn open_worker_session(
     ));
     Ok(session)
 }
+
+/// 首批只运行 E2E 启动器在隔离目录中写入并固定摘要的 ACP 脚本。
+pub(super) fn fixture_allowed(spec: &MapWorkerLaunchSpec) -> bool {
+    if !cfg!(debug_assertions)
+        || spec.backend.kind != brain::backend::BackendKind::ClaudeCode
+        || !spec.backend.args.is_empty()
+    {
+        return false;
+    }
+    let Some(root) = std::env::var_os("NORMA_TEST_DATA_ROOT").map(PathBuf::from) else {
+        return false;
+    };
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    let Ok(file) = spec.backend.program.canonicalize() else {
+        return false;
+    };
+    if root.parent().is_none()
+        || !file.starts_with(root)
+        || !file.ends_with("adapters/node_modules/.bin/claude-agent-acp")
+    {
+        return false;
+    }
+    std::fs::read_to_string(file).is_ok_and(|script| {
+        std::env::var("NORMA_HOST_FIXTURE_SHA256").ok()
+            == Some(brain::knowledge_map::hosted::digest(&script))
+    })
+}

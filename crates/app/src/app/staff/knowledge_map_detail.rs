@@ -88,7 +88,10 @@ impl MultisoulApp {
                                             .child(format!(
                                                 "{} · {}",
                                                 actor_label(node.actor),
-                                                node_status_label(node)
+                                                node_status_label(
+                                                    node,
+                                                    map.host_schedule.is_some()
+                                                )
                                             )),
                                     ),
                             )
@@ -191,7 +194,11 @@ impl MultisoulApp {
                 div()
                     .text_size(px(11.))
                     .text_color(rgba(theme.destructive))
-                    .child(reason.to_owned()),
+                    .child(
+                        known_error_message(reason)
+                            .map(|msg| msg.as_str().to_owned())
+                            .unwrap_or_else(|| reason.to_owned()),
+                    ),
             );
         }
         if let Some(res) = node.resolution_summary.as_deref() {

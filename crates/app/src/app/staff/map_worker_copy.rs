@@ -28,9 +28,14 @@ pub(super) fn permission_reason(reason: &str, locale: Locale) -> String {
 pub(super) fn trace_copy(entry: &MapWorkerTraceEntry, locale: Locale) -> (String, String) {
     let label = |key| text_for(locale, key).to_owned();
     match (entry.kind, entry.title.as_str()) {
-        (MapWorkerTraceKind::Tool, "staff.map_worker.tool_activity") => {
-            (label("staff.map_worker.tool_activity"), String::new())
-        }
+        (MapWorkerTraceKind::Tool, "staff.map_worker.tool_activity") => (
+            label(if entry.status.as_deref() == Some("completed") {
+                "staff.map_worker.tool_finished"
+            } else {
+                "staff.map_worker.tool_record"
+            }),
+            String::new(),
+        ),
         (MapWorkerTraceKind::TurnEnd, "本轮结束") => {
             let detail = entry
                 .detail

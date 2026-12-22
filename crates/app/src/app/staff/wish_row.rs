@@ -27,8 +27,13 @@ impl MultisoulApp {
             .as_deref()
             .and_then(|id| self.staff.ws.maps.get(id));
         let metrics = map.map(compute_metrics);
-        let has_running =
-            map.is_some_and(|m| m.nodes.iter().any(|n| n.status == NodeStatus::Running));
+        let has_running = map.is_some_and(|m| {
+            m.nodes.iter().any(|n| {
+                n.status == NodeStatus::Running
+                    && (m.host_schedule.is_some()
+                        || !n.stale_worker_node(self.staff.ws.map_worker_runs.get(&m.id)))
+            })
+        });
         let has_alert = map.is_some_and(|m| {
             m.nodes
                 .iter()

@@ -11,27 +11,44 @@ use std::time::Instant;
 pub(super) struct Activity {
     emitted: i64,
     saved: i64,
+    pending: bool,
+    quiet: bool,
 }
 impl Activity {
+    fn due(&mut self, now: i64, latest: i64, changed: bool) -> bool {
+        self.pending |= changed;
+        let quiet = now.saturating_sub(latest) >= 90_000;
+        if self.quiet == quiet && (!self.pending || now.saturating_sub(self.emitted) < 250) {
+            return false;
+        }
+        self.emitted = now;
+        self.pending = false;
+        self.quiet = quiet;
+        true
+    }
+
     pub(super) fn update(
         &mut self,
         spec: &MapWorkerLaunchSpec,
         run: &mut MapWorkerRun,
-        item: &TraceItem,
+        item: Option<&TraceItem>,
     ) {
-        let key = match item.kind {
-            TraceKind::ToolCall | TraceKind::ToolResult => "staff.map_worker.tool_activity",
-            TraceKind::Reply => "staff.map_worker.reply_activity",
-            TraceKind::Plan => "staff.map_worker.plan_activity",
-            _ => return,
-        };
         let now = now_ms();
-        run.last_activity_ms = now;
-        run.activity = Some(key.into());
-        if now - self.emitted < 250 || !current(spec, run) {
+        let key = match item.map(|i| &i.kind) {
+            Some(TraceKind::ToolCall | TraceKind::ToolResult) => {
+                Some("staff.map_worker.tool_activity")
+            }
+            Some(TraceKind::Reply) => Some("staff.map_worker.reply_activity"),
+            Some(TraceKind::Plan) => Some("staff.map_worker.plan_activity"),
+            _ => None,
+        };
+        if let Some(key) = key {
+            run.last_activity_ms = now;
+            run.activity = Some(key.into());
+        }
+        if !self.due(now, run.last_activity_ms, key.is_some()) || !current(spec, run) {
             return;
         }
-        self.emitted = now;
         if now - self.saved >= 5000 {
             self.saved = now;
             persist_and_emit_run(spec, run);
@@ -165,14 +182,10 @@ impl Driver<'_> {
         text: &str,
         resume: bool,
     ) -> ResultOf<bool> {
-        use brain::backend::BackendKind;
         let spec = self.spec;
         if spec.project_roots.len() != 1
             || WorkerScope::for_map(&map).has_explicit_action()
-            || !matches!(
-                spec.backend.kind,
-                BackendKind::ClaudeCode | BackendKind::Codex
-            )
+            || !session_api::fixture_allowed(spec)
             || super::super::map_worker_runtime::has_other_active_worker_sharing_repo(
                 &spec.ws_id,
                 &map.id,
@@ -246,7 +259,7 @@ impl Driver<'_> {
             let run = &mut self.run;
             let cancel = self.cancel;
             let seq = &mut self.seq;
-            let result = live.prompt_observed(
+            let result = live.prompt_ticked(
                 &prompt,
                 &[],
                 cancel,
@@ -267,6 +280,10 @@ impl Driver<'_> {
                     }
                 },
                 &mut |item| {
+                    let Some(item) = item else {
+                        activity.update(spec, run, None);
+                        return;
+                    };
                     if !started
                         && matches!(
                             item.kind,
@@ -294,7 +311,7 @@ impl Driver<'_> {
                             }
                         }
                     }
-                    activity.update(spec, run, item);
+                    activity.update(spec, run, Some(item));
                 },
             );
             live.observe_updates(None);
@@ -396,6 +413,9 @@ fn attempt(map: &KnowledgeMap) -> ResultOf<&norma::protocol::HostAttempt> {
 /// 复核会话不继承 Worker 的 token、工作目录、写权限或工具。仅支持能关闭工具的引擎。
 fn review(spec: &MapWorkerLaunchSpec, cancel: &AtomicBool, data: &str) -> Option<String> {
     use brain::backend::BackendKind;
+    if !session_api::fixture_allowed(spec) {
+        return None;
+    }
     let timer = Instant::now();
     let timeout = Duration::from_secs(120);
     let mut options = session_api::options(spec, "");
@@ -435,4 +455,16 @@ fn review(spec: &MapWorkerLaunchSpec, cancel: &AtomicBool, data: &str) -> Option
     result
         .ok()
         .filter(|_| ok && !tool && timer.elapsed() < timeout)
+}
+
+/// 一条计划后 50ms 收到工具事件，随后工具保持静默。即使再无事件，也要补发末条并仅提醒一次空闲。
+#[test]
+fn activity_publishes_the_tail_and_quiet_transition() {
+    let mut a = Activity::default();
+    assert!(a.due(1000, 1000, true), "立即发出首条计划");
+    assert!(!a.due(1050, 1050, true), "同一窗口中的工具事件暂存");
+    assert!(a.due(1300, 1050, false), "静默轮询补发末条工具事件");
+    assert!(!a.due(2000, 1050, false), "没有新事件不重复通知");
+    assert!(a.due(91050, 1050, false), "静默九十秒时刷新");
+    assert!(!a.due(95000, 1050, false), "只通知一次静默");
 }

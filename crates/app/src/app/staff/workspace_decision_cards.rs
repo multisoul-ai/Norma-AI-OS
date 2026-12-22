@@ -85,7 +85,7 @@ impl MultisoulApp {
             .or_else(|| map.default_agent.clone())
             .or_else(|| {
                 self.installed_map_worker_backends()
-                    .next()
+                    .find(|b| map.host_schedule.is_none() || b.kind.slug() == "claude")
                     .map(|b| b.kind.slug().to_owned())
             })
             .unwrap_or_else(|| "claude".to_owned());

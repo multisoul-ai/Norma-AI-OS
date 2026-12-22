@@ -116,3 +116,37 @@ impl SessionLink {
         }
     }
 }
+
+use super::{client::AcpSession, trace::TraceItem};
+use std::sync::atomic::AtomicBool;
+
+impl AcpSession {
+    /// 发一条 prompt，返回助手的文字回复。期间的权限请求一律放行。
+    pub fn prompt(
+        &mut self,
+        text: &str,
+        cancel: &AtomicBool,
+        timeout: Duration,
+        sink: &mut dyn FnMut(TraceItem),
+    ) -> Result<String, AcpError> {
+        self.prompt_observed(text, &[], cancel, Some(timeout), sink, &mut |_| {})
+    }
+
+    /// Observe raw progress before audit trace coalescing; observations are not persisted replies.
+    /// `timeout == None` 时没有截止，只靠适配器结束或 `cancel`。
+    pub fn prompt_observed(
+        &mut self,
+        text: &str,
+        images: &[super::content::PromptImage],
+        cancel: &AtomicBool,
+        timeout: Option<Duration>,
+        sink: &mut dyn FnMut(TraceItem),
+        progress: &mut dyn FnMut(&TraceItem),
+    ) -> Result<String, AcpError> {
+        self.prompt_ticked(text, images, cancel, timeout, sink, &mut |tick| {
+            if let Some(item) = tick {
+                progress(item);
+            }
+        })
+    }
+}

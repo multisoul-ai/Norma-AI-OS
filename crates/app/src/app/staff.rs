@@ -340,6 +340,8 @@ pub(super) fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedTex
         "staff.proposal_unavailable" => "staff.proposal_unavailable",
         "staff.approval_required" => "staff.approval_required",
         "staff.worker_not_ready" | "staff.worker_needs_attention" => "staff.worker_needs_attention",
+        "staff.map_worker.once_only" => "staff.map_worker.once_only",
+        "staff.map_worker.needs_check" => "staff.map_worker.needs_check",
         "staff.map_worker.request_timeout" => "staff.map_worker.request_timeout",
         "staff.map_worker.request_disconnected" => "staff.map_worker.request_disconnected",
         "staff.map_worker.pending_check" => "staff.map_worker.pending_check",

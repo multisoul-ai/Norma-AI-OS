@@ -370,6 +370,12 @@ impl WorkerScope {
                     .output()
                     .ok()?;
                 let commit = std::str::from_utf8(&output.stdout).ok()?.trim();
+                if !output.status.success()
+                    || !matches!(commit.len(), 40 | 64)
+                    || !commit.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return None;
+                }
                 Some(External::Once(format!("push:{branch}:{commit}")))
             }
             ["git", "push", "--force-with-lease", "origin", b] if self.force && *b == branch => {

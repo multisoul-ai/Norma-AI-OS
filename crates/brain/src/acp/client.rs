@@ -237,27 +237,15 @@ impl AcpSession {
         )
     }
 
-    /// 发一条 prompt，返回助手的文字回复。期间的权限请求一律放行。
-    pub fn prompt(
-        &mut self,
-        text: &str,
-        cancel: &AtomicBool,
-        timeout: Duration,
-        sink: &mut dyn FnMut(TraceItem),
-    ) -> Result<String, AcpError> {
-        self.prompt_observed(text, &[], cancel, Some(timeout), sink, &mut |_| {})
-    }
-
-    /// Observe raw progress before audit trace coalescing; observations are not persisted replies.
-    /// `timeout == None` 时没有截止，只靠适配器结束或 `cancel`。
-    pub fn prompt_observed(
+    /// 每轮收包时先给一次空回调，静默期也能按时发布最后一条可见活动。
+    pub fn prompt_ticked(
         &mut self,
         text: &str,
         images: &[super::content::PromptImage],
         cancel: &AtomicBool,
         timeout: Option<Duration>,
         sink: &mut dyn FnMut(TraceItem),
-        progress: &mut dyn FnMut(&TraceItem),
+        progress: &mut dyn FnMut(Option<&TraceItem>),
     ) -> Result<String, AcpError> {
         self.drain_stale()?;
         self.request_stop = None;
@@ -321,6 +309,7 @@ impl AcpSession {
                     self.abort();
                     return Err(AcpError::Timeout);
                 }
+                progress(None);
                 let incoming = match self.conn.recv(Duration::from_millis(100)) {
                     Ok(incoming) => incoming,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
@@ -382,7 +371,7 @@ impl AcpSession {
                             reply.push_str(update["content"]["text"].as_str().unwrap_or_default());
                         }
                         if let Some(item) = classify_update(update) {
-                            progress(&item);
+                            progress(Some(&item));
                             for out in merger.push(item) {
                                 sink(out);
                             }
@@ -422,15 +411,20 @@ impl AcpSession {
                                 staff: staff_gate.as_ref(),
                                 worker: worker_gate.as_ref(),
                                 permission_host: self.permission_host.as_mut(),
+                                questions: self.workspace_questions.as_mut(),
+                                stop: &mut self.request_stop,
                                 cwd: &self.cwd,
                                 deny_all,
                                 backend: self.kind,
                             },
                             &mut |item| {
-                                progress(&item);
+                                progress(Some(&item));
                                 sink(item);
                             },
                         )?;
+                        if self.request_stop.is_some() {
+                            deadline = Some(Instant::now() + Duration::from_millis(450));
+                        }
                     }
                     _ => {}
                 }

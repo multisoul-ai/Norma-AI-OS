@@ -6,6 +6,39 @@ import Foundation
 @MainActor
 enum StaffHostScheduler {
     nonisolated static let name = "staff-host-scheduler"
+    nonisolated static let stoppedName = "staff-worker-stopped-en"
+
+    static func verifyStop(_ session: Session, root: URL, approve: String) async throws {
+        try await session.step("旧图运行时拒绝审批，节点不得假报待验收") {
+            try await session.visualClick("点击中栏 \(approve)")
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "permission", text: "中栏显示允许与拒绝按钮，右栏等待批准。")
+            ]), "03-permission.png")
+            try await session.visualClick("点击审批卡 Deny 按钮")
+            var declined = false
+            for _ in 0..<60 {
+                let run = StaffKnowledgeMapFixture.workspaceWorkerRunFiles(root).first.flatMap(StaffKnowledgeMapFixture.readJSON)
+                declined = run?["last_error"] as? String == "staff.map_worker.request_declined"
+                if declined { break }
+                try await Task.sleep(nanoseconds: 200_000_000)
+            }
+            guard declined, let map = StaffKnowledgeMapFixture.workspaceMapFiles(root).first.flatMap(StaffKnowledgeMapFixture.readJSON),
+                  let nodes = map["nodes"] as? [[String: Any]], nodes.first?["status"] as? String == "running",
+                  StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_permission.jsonl")).first?["allowed"] as? Bool == false
+            else { throw E2EError.product("旧图拒绝夹具未保留原始运行节点") }
+            try await Task.sleep(nanoseconds: 500_000_000)
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "stopped", text: "拒绝后右栏出现失败原因，调研节点显示 Check needed，审批卡已撤下，聊天没有误报三项已完成。")
+            ]), "04-stopped.png")
+            try await session.visualClick("点击右栏首个 Audit codebase 节点查看详情")
+            try session.save(try await session.visualCheck([
+                VisualCriterion(id: "detail", text: "旧图调研节点详情中长目标有折行，未出现已交卷、确认完成或原始错误键。")
+            ]), "05-detail.png")
+            return "拒绝后只修正展示，保留旧图状态"
+        }
+    }
+
     static func verify(_ session: Session, root: URL, approve: String) async throws {
         func records(_ name: String) -> [[String: Any]] {
             StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent(name + ".jsonl"))

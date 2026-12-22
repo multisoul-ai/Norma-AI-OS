@@ -344,7 +344,7 @@ impl MultisoulApp {
                                     "{} · {} · {}",
                                     category_label(node.category),
                                     actor_label(node.actor),
-                                    node_status_label(&node)
+                                    node_status_label(&node, map.host_schedule.is_some())
                                 )),
                         ),
                 )

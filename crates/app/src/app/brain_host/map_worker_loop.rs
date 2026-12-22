@@ -171,6 +171,14 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         if shutdown.load(Ordering::Acquire) {
             break;
         }
+        if first && spec.map.host_schedule.is_some() && !session_api::fixture_allowed(&spec) {
+            fail_turn(
+                &spec,
+                &mut run,
+                brain::knowledge_map::hosted::UNSUPPORTED.into(),
+            );
+            break;
+        }
         if first && spec.project_roots.len() == 1 {
             let bound = WorkerScope::for_map(&spec.map).bind(&spec.project_roots[0]);
             if let Some(grant) = spec
@@ -279,7 +287,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         let live = session.as_mut().expect("opened above");
         let mut progress = schedule::Activity::default();
-        let outcome = live.prompt_observed(
+        let outcome = live.prompt_ticked(
             &prompt,
             &[],
             &turn_cancel,
@@ -362,12 +370,15 @@ fn fail_turn(spec: &MapWorkerLaunchSpec, run: &mut MapWorkerRun, error: String) 
 }
 
 fn persist_and_emit_run(spec: &MapWorkerLaunchSpec, run: &MapWorkerRun) {
-    if super::map_worker_runtime::active_run_id(&spec.ws_id, &spec.map.id).as_deref()
-        != Some(&run.run_id)
-    {
+    if matches!(
+        spec.store.save_current_worker_run(&spec.ws_id, run, || {
+            super::map_worker_runtime::active_run_id(&spec.ws_id, &spec.map.id).as_deref()
+                == Some(&run.run_id)
+        }),
+        Ok(false)
+    ) {
         return;
     }
-    let _ = spec.store.save_worker_run(&spec.ws_id, run);
     let _ = spec.ui_tx.try_send(MapWorkerUiEvent::RunUpdated {
         ws_id: spec.ws_id.clone(),
         run: run.clone(),

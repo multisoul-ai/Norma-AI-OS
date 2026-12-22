@@ -71,16 +71,13 @@ impl MultisoulApp {
     // 仅投影到显示副本，不替 Worker 提交结果，也不污染重试时的业务状态。
     pub(super) fn display_worker_map(&self) -> Option<KnowledgeMap> {
         let mut map = self.staff.ws.focused_map()?.clone();
-        if self
-            .staff
-            .ws
-            .map_worker_runs
-            .get(&map.id)
-            .is_some_and(|r| !r.status.is_active())
-        {
+        if map.host_schedule.is_none() {
+            let run = self.staff.ws.map_worker_runs.get(&map.id);
             for n in &mut map.nodes {
-                if n.status == norma::protocol::NodeStatus::Running && n.card_ref.is_none() {
-                    n.worker_state = Some(norma::protocol::NodeWorkerState::FinishedPendingReview);
+                if n.stale_worker_node(run) {
+                    n.status = norma::protocol::NodeStatus::Failed;
+                    n.worker_state = None;
+                    n.failure_reason = Some("staff.map_worker.needs_check".into());
                 }
             }
         }
@@ -222,7 +219,11 @@ impl MultisoulApp {
         let queued = run.as_ref().map_or(0, |r| r.queued_messages);
         let drawer_open = self.staff.ws.map_worker_drawer_open;
         let map_id = map.id.clone();
-        let avail = self.map_worker_backend_availability();
+        let avail = self
+            .map_worker_backend_availability()
+            .into_iter()
+            .filter(|(kind, _)| host.is_none() || kind.slug() == "claude")
+            .collect::<Vec<_>>();
         let app_weak = cx.weak_entity();
         let shared_repo = self
             .desktop_workspace

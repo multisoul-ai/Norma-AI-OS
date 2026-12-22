@@ -128,3 +128,52 @@ fn worker_request_stop_wins_over_queued_allow() {
         );
     }
 }
+
+/// 同一张图中再次显式批准项目外检索应可读，删除占位冲突必须单独报告。
+/// 令占位函数始终失败，确认只读查询不依赖该占位，写操作没有拿到许可。
+#[test]
+fn worker_manual_reads_do_not_consume_write_reservations() {
+    let pipe = Pipe::new();
+    let mut rpc = pipe.attach("worker");
+    let mut host = PermissionHost::new(
+        "map",
+        Arc::new(|_| {
+            let (tx, rx) = mpsc::channel();
+            tx.send(WorkerPermissionReply { allowed: true }).unwrap();
+            rx
+        }),
+    )
+    .with_reservation(Arc::new(|_| false));
+    for (id, cmd) in [
+        (1, "rg text ../outside"),
+        (2, "rg text ../outside"),
+        (3, "rm ../outside"),
+    ] {
+        let params = json!({"toolCall":{"kind":"execute","rawInput":{"command":cmd}},"options":[{"kind":"allow_once","optionId":"yes"}]});
+        assert!(
+            host.open(&json!(id), &params, "execute", cmd, "outside"),
+            "每次都要明确批准"
+        );
+        let reason = flush_worker_requests(
+            &mut rpc,
+            Some(&mut host),
+            None,
+            &AtomicBool::new(false),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            reason,
+            (id == 3).then_some("staff.map_worker.once_only"),
+            "占位冲突不可误报断连"
+        );
+    }
+    assert_eq!(
+        pipe.sent()
+            .iter()
+            .filter(|m| m["result"]["outcome"]["optionId"] == "yes")
+            .count(),
+        2,
+        "两条只读操作均获准"
+    );
+}

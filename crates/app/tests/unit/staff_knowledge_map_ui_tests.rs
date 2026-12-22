@@ -187,7 +187,9 @@ fn map_worker_radar_preserves_status_after_permission_denial() {
     host.update(cx, |app, cx| {
         app.desktop_workspace.active_id = Some("ws".into());
         app.staff.ws.reset_for_workspace(Some("ws".into()));
-        let map = sample_map();
+        let mut map = sample_map();
+        map.nodes[1].status = NodeStatus::Running;
+        app.staff.ws.focused_map_id = Some(map.id.clone());
         app.staff.ws.maps.insert(map.id.clone(), map);
         for (status, label) in [
             (MapWorkerStatus::Running, "staff.map_worker.status_running"),
@@ -215,6 +217,22 @@ fn map_worker_radar_preserves_status_after_permission_denial() {
             }))
             .expect("还原 Worker 状态");
             app.staff.ws.map_worker_runs.insert("m-1".into(), run);
+            let shown = app.display_worker_map().expect("取得显示副本");
+            assert_eq!(
+                shown.nodes[1].status,
+                if status.is_active() {
+                    NodeStatus::Running
+                } else {
+                    NodeStatus::Failed
+                },
+                "停止后未核实的节点不能待验收"
+            );
+            assert_eq!(shown.nodes[1].worker_state, None, "中断不得伪造交卷");
+            assert_eq!(
+                app.staff.ws.maps["m-1"].nodes[1].status,
+                NodeStatus::Running,
+                "展示不能改写原图"
+            );
             let cards = app.collect_workspace_active_workers(cx);
             assert_eq!(cards.len(), 1, "每张图只保留一张卡片");
             let activity = cards[0].activity;
