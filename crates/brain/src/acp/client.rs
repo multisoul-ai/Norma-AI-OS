@@ -2,10 +2,10 @@
 
 use super::antigravity_config::AcpSessionRole;
 use super::client_types::SessionLink;
-use super::handshake::{handshake, handshake_role};
+use super::handshake::handshake_role;
 use super::hub::Port;
 use super::permission;
-use super::staff_shell::StaffSandboxPolicy;
+use super::staff_shell::{managed_brain_skill_dir, StaffSandboxPolicy};
 use super::trace::{classify_update, Merger, TraceItem};
 use super::wire::{Connection, Incoming, Rpc};
 use super::worker_hosts::{PermissionHost, WorkerPermissionPolicy, WorkspaceQuestionHost};
@@ -31,6 +31,7 @@ pub struct AcpSession {
     cwd: PathBuf,
     staff_sandbox: Option<StaffSandboxPolicy>,
     worker_permission: Option<WorkerPermissionPolicy>,
+    brain_skill_dir: Option<PathBuf>,
     deny_all_permissions: bool,
     keep_alive_on_cancel: bool,
     kind: crate::backend::BackendKind,
@@ -63,6 +64,42 @@ impl AcpSession {
         policy: WorkerPermissionPolicy,
         cancel: &AtomicBool,
     ) -> Result<Self, AcpError> {
+        Self::start_owned(
+            options,
+            AcpSessionRole::MapWorker,
+            cancel,
+            None,
+            Some(policy),
+            managed_brain_skill_dir(options.kind, &options.env),
+            true,
+        )
+    }
+
+    fn start_with_questions(
+        options: &SessionOptions,
+        cancel: &AtomicBool,
+        staff: bool,
+    ) -> Result<Self, AcpError> {
+        Self::start_owned(
+            options,
+            AcpSessionRole::for_session(staff, options),
+            cancel,
+            StaffSandboxPolicy::for_session(options),
+            None,
+            None,
+            false,
+        )
+    }
+
+    fn start_owned(
+        options: &SessionOptions,
+        role: AcpSessionRole,
+        cancel: &AtomicBool,
+        staff_sandbox: Option<StaffSandboxPolicy>,
+        worker_permission: Option<WorkerPermissionPolicy>,
+        brain_skill_dir: Option<PathBuf>,
+        keep_alive_on_cancel: bool,
+    ) -> Result<Self, AcpError> {
         if cancel.load(Ordering::Relaxed) {
             return Err(AcpError::Cancelled);
         }
@@ -72,60 +109,11 @@ impl AcpSession {
             &options.cwd,
             &options.env,
             options.kind,
-            AcpSessionRole::MapWorker,
+            role,
         )
         .map_err(AcpError::Spawn)?;
-        let (session_id, created) = handshake_role(
-            &mut conn,
-            options,
-            cancel,
-            AcpSessionRole::MapWorker,
-            true,
-            &mut || {},
-        )?;
-        Ok(Self {
-            conn: SessionLink::Owned(conn),
-            session_id,
-            created,
-            questions: None,
-            workspace_questions: None,
-            permission_host: None,
-            cwd: options.cwd.clone(),
-            staff_sandbox: None,
-            worker_permission: Some(policy),
-            deny_all_permissions: options.deny_all_permissions,
-            keep_alive_on_cancel: true,
-            kind: options.kind,
-            stale_prompt: None,
-            request_stop: None,
-            observer: None,
-        })
-    }
-
-    fn start_with_questions(
-        options: &SessionOptions,
-        cancel: &AtomicBool,
-        staff: bool,
-    ) -> Result<Self, AcpError> {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(AcpError::Cancelled);
-        }
-        let mut conn = Connection::spawn_with_role(
-            &options.program,
-            &options.args,
-            &options.cwd,
-            &options.env,
-            options.kind,
-            staff,
-        )
-        .map_err(AcpError::Spawn)?;
-        let (session_id, created) = handshake(&mut conn, options, cancel, staff, true, &mut || {})?;
-        let staff_sandbox = options.staff_sandbox.clone().or_else(|| {
-            options
-                .staff_shell
-                .clone()
-                .map(|bin| StaffSandboxPolicy::single_project(bin, options.cwd.clone()))
-        });
+        let (session_id, created) =
+            handshake_role(&mut conn, options, cancel, role, true, &mut || {})?;
         Ok(Self {
             conn: SessionLink::Owned(conn),
             session_id,
@@ -135,9 +123,10 @@ impl AcpSession {
             permission_host: None,
             cwd: options.cwd.clone(),
             staff_sandbox,
-            worker_permission: None,
+            worker_permission,
+            brain_skill_dir,
             deny_all_permissions: options.deny_all_permissions,
-            keep_alive_on_cancel: false,
+            keep_alive_on_cancel,
             kind: options.kind,
             stale_prompt: None,
             request_stop: None,
@@ -164,6 +153,7 @@ impl AcpSession {
             cwd,
             staff_sandbox,
             worker_permission: None,
+            brain_skill_dir: None,
             deny_all_permissions,
             keep_alive_on_cancel: true,
             kind,
@@ -421,6 +411,7 @@ impl AcpSession {
                                 cwd: &self.cwd,
                                 deny_all,
                                 backend: self.kind,
+                                brain_skill_dir: self.brain_skill_dir.as_deref(),
                             },
                             &mut |item| {
                                 progress(Some(&item));

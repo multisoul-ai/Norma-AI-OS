@@ -10,11 +10,11 @@ mod paths;
 use super::staff_path_guard::is_sandbox_tmp_json;
 use super::staff_shell::StaffSandboxPolicy;
 use super::worker_shell_lex::{parse_shell, Heredoc, RedirKind, ShellCommand, Word};
-pub(in crate::acp) use paths::expand_tilde;
 pub(super) use paths::{
     contains_outside_os_path, is_sensitive_or_outside_value, join_resolved, shell_path_allowed,
     SAFE_DEV_PATHS, SAFE_SYS_PREFIXES,
 };
+pub(in crate::acp) use paths::{expand_tilde, shell_join};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

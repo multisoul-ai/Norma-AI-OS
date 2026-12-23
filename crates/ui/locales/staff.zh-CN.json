@@ -76,6 +76,7 @@
   "staff.response_waiting": "正在思考…",
   "staff.response_working": "正在执行操作…",
   "staff.response_failed": "本次响应未完成，可补充消息后重试。",
+  "staff.turn_denied_interrupted": "有工具调用被沙盒权限拒绝并中断了本轮响应，可展开上方步骤查看详情。",
   "staff.execution_plan": "执行计划",
   "staff.activity_failed": "失败",
   "staff.activity_denied": "已拒绝",

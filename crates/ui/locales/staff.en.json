@@ -76,6 +76,7 @@
   "staff.response_waiting": "Thinking…",
   "staff.response_working": "Working…",
   "staff.response_failed": "Response interrupted. Send another message to retry.",
+  "staff.turn_denied_interrupted": "A tool call was denied by the sandbox policy and interrupted this response. Expand the steps above for details.",
   "staff.execution_plan": "Plan",
   "staff.activity_failed": "Failed",
   "staff.activity_denied": "Denied",

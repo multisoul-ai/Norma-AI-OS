@@ -228,11 +228,7 @@ impl SharedHub {
             })?;
         drop(probe);
         let port = self.port_for(&session_id).map_err(|_| AcpError::Closed)?;
-        let sandbox = options.staff_sandbox.clone().or_else(|| {
-            options.staff_shell.clone().map(|bin| {
-                super::staff_shell::StaffSandboxPolicy::single_project(bin, options.cwd.clone())
-            })
-        });
+        let sandbox = super::staff_shell::StaffSandboxPolicy::for_session(&options);
         Ok(super::client::AcpSession::from_shared(
             port,
             session_id,

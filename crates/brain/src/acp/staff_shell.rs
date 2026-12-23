@@ -5,12 +5,15 @@
 //! - 文件读/搜/写/改：放行当前工作空间 `project_roots` 内路径，以及 `sandbox_dir/.tmp-*.json` 瞬时载荷写入；
 //! - 严禁经符号链接、`..` 或直接路径越界访问 `brain_state_root`（`~/.norma/brain/**`）或工作空间外目录。
 
+use super::client_types::SessionOptions;
 pub use super::staff_path_guard::is_sandbox_tmp_json;
 use super::staff_path_guard::{inside_single_dir, path_allowed_for_write, path_allowed_in_roots};
 #[cfg(test)]
 use super::staff_path_guard::{lexical, resolve_real_path};
 use super::staff_readonly_cmd::readonly_command_allowed;
+use crate::backend::BackendKind;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// 工作空间常驻幕僚沙盒策略：决定允许调用的 `norma` 路径、沙盒目录与当前工作空间全部项目根。
@@ -39,6 +42,50 @@ impl StaffSandboxPolicy {
             allow_write: false,
         }
     }
+
+    /// 注入当前后端托管的 `norma-brain` 技能叶子目录（只读且去重，受 `brain_state_root` 约束）。
+    pub fn push_managed_brain_skill(&mut self, kind: BackendKind, env: &[(String, String)]) {
+        if let Some(dir) = managed_brain_skill_dir(kind, env) {
+            if !self.extra_readonly_roots.contains(&dir) {
+                self.extra_readonly_roots.push(dir);
+            }
+        }
+    }
+
+    /// 按会话配置构造幕僚沙盒策略，并附带当前后端托管的 `norma-brain` 只读技能目录。
+    pub(crate) fn for_session(options: &SessionOptions) -> Option<Self> {
+        let mut policy = options.staff_sandbox.clone().or_else(|| {
+            options
+                .staff_shell
+                .clone()
+                .map(|bin| Self::single_project(bin, options.cwd.clone()))
+        })?;
+        policy.push_managed_brain_skill(options.kind, &options.env);
+        Some(policy)
+    }
+}
+
+/// 解析当前后端托管的 `norma-brain` 技能叶子目录（不放开父级 `skills/`）。
+pub fn managed_brain_skill_dir(kind: BackendKind, env: &[(String, String)]) -> Option<PathBuf> {
+    use norma::orchestration::{CliHomeOverrides, InstallPaths, OrchestrationProvider};
+
+    let home = match env.iter().rev().find(|(key, _)| key == "HOME") {
+        Some((_, value)) => OsString::from(value),
+        None => std::env::var_os("HOME")?,
+    };
+    let home = PathBuf::from(home);
+    if home.as_os_str().is_empty() || !home.is_absolute() {
+        return None;
+    }
+    let provider = match kind {
+        BackendKind::ClaudeCode => OrchestrationProvider::Claude,
+        BackendKind::Codex => OrchestrationProvider::Codex,
+        BackendKind::OpenCode => OrchestrationProvider::OpenCode,
+        BackendKind::Antigravity => OrchestrationProvider::Antigravity,
+    };
+    InstallPaths::for_home_bundle_bin_and_env(&home, Path::new("/"), &CliHomeOverrides::default())
+        .brain_skill_path(provider)
+        .and_then(|path| path.parent().map(Path::to_path_buf))
 }
 
 /// 拆开 `rawInput` 后，所有存在的命令字段都必须是合法的 `norma_bin brain ...`，

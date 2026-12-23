@@ -188,3 +188,106 @@ fn staff_antigravity_handles_missing_and_corrupt_user_settings() {
         );
     }
 }
+
+/// 场景：工作空间常驻幕僚角色 `WorkspaceStaff` 使用独立 `--cli_dir_name norma-workspace-staff`，
+/// 开放 `allowNonWorkspaceAccess` 与 `write_file(*)` 回调供 D20 项目内和 `.tmp-*.json` 写入，
+/// 同时保留外网/下载/MCP 硬拒绝且不覆盖旧只读 `norma-staff`。
+///
+/// 数据构造：隔离 HOME 下写入含认证、代理与宽松权限的用户配置。
+/// 执行过程：先后以 `AcpSessionRole::Staff` 与 `AcpSessionRole::WorkspaceStaff` 调用 `configure_role`。
+/// 预期结果：
+///   - 正断言：附加 `norma-workspace-staff`、`allowNonWorkspaceAccess == true`、
+///     `permissions.ask` 含 `command(*)`/`read_file(*)`/`write_file(*)`、
+///     `permissions.deny` 含外网/下载/`mcp(*)`、保留认证/代理键；
+///   - 负断言：不继承用户 `allow`/`auto`/`always-proceed`，且 `norma-staff/settings.json` 保持原有只读规则不变。
+#[test]
+fn workspace_staff_antigravity_allows_non_workspace_and_asks_write_while_keeping_network_mcp_denied(
+) {
+    let home = tempfile::tempdir().expect("home");
+    let user_dir = home.path().join(".gemini").join("antigravity-cli");
+    std::fs::create_dir_all(&user_dir).expect("mkdir user dir");
+    std::fs::write(
+        user_dir.join("settings.json"),
+        serde_json::to_string_pretty(&json!({
+            "modelProvider": "gemini",
+            "gcp": {"project": "demo-proj"},
+            "sandboxProxy": {"http": "http://127.0.0.1:7890"},
+            "agentMode": "auto",
+            "toolPermission": "always-proceed",
+            "permissions": {"allow": ["command(*)", "write_file(*)"]}
+        }))
+        .expect("serialize"),
+    )
+    .expect("write user settings");
+
+    let mut staff_cmd = Command::new("agy");
+    staff_cmd.arg("acp").env("HOME", home.path());
+    configure_role(
+        &mut staff_cmd,
+        BackendKind::Antigravity,
+        AcpSessionRole::Staff,
+    )
+    .expect("configure legacy staff");
+
+    let mut ws_cmd = Command::new("agy");
+    ws_cmd.arg("acp").env("HOME", home.path());
+    configure_role(
+        &mut ws_cmd,
+        BackendKind::Antigravity,
+        AcpSessionRole::WorkspaceStaff,
+    )
+    .expect("configure workspace staff");
+    let ws_args: Vec<_> = ws_cmd
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        ws_args,
+        vec!["acp", "--cli_dir_name", WORKSPACE_STAFF_CLI_DIR_NAME],
+        "工作空间幕僚必须使用独立 norma-workspace-staff 参数"
+    );
+
+    let ws_file = user_dir
+        .join(WORKSPACE_STAFF_CLI_DIR_NAME)
+        .join("settings.json");
+    let ws_saved: Value =
+        serde_json::from_slice(&std::fs::read(&ws_file).expect("ws settings")).expect("json");
+    assert_eq!(ws_saved["modelProvider"], "gemini", "应保留 modelProvider");
+    assert_eq!(ws_saved["gcp"]["project"], "demo-proj", "应保留 gcp 认证");
+    assert_eq!(
+        ws_saved["sandboxProxy"]["http"], "http://127.0.0.1:7890",
+        "应保留 sandboxProxy"
+    );
+    assert_eq!(ws_saved["agentMode"], "", "不能继承 auto 模式");
+    assert_eq!(
+        ws_saved["toolPermission"], "request-review",
+        "不能继承 always-proceed"
+    );
+    assert_eq!(
+        ws_saved["allowNonWorkspaceAccess"], true,
+        "工作空间幕僚需跨项目目录与沙盒访问，须开启 allowNonWorkspaceAccess 由 Norma 回调裁决"
+    );
+    assert_eq!(
+        ws_saved["permissions"]["allow"],
+        json!([]),
+        "工作空间幕僚不得继承用户 allow 规则"
+    );
+    assert_eq!(
+        ws_saved["permissions"]["ask"],
+        json!(["command(*)", "read_file(*)", "write_file(*)"]),
+        "工作空间幕僚的命令、读写文件均须进 Norma 权限回调"
+    );
+    assert_eq!(
+        ws_saved["permissions"]["deny"],
+        json!(["read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"]),
+        "工作空间幕僚仍须硬拒绝外网、下载与 MCP"
+    );
+
+    let staff_file = user_dir.join(STAFF_CLI_DIR_NAME).join("settings.json");
+    let staff_saved: Value =
+        serde_json::from_slice(&std::fs::read(&staff_file).expect("staff settings")).expect("json");
+    assert_eq!(
+        staff_saved["allowNonWorkspaceAccess"], false,
+        "旧只读 norma-staff 不得被 WorkspaceStaff 覆盖"
+    );
+}
