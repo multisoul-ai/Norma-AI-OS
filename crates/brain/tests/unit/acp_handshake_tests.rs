@@ -327,3 +327,126 @@ fn strict_effort_override_surfaces_config_rejected_error() {
         "错误必须是带精确字段的 ConfigRejected，实际：{err:?}"
     );
 }
+
+/// 场景：Codex 工作空间常驻幕僚握手必须使用 `agent-full-access`，同时保留原生提问能力且不注入写目录沙盒。
+/// 数据构造：无 `staff_sandbox` 的 Codex `SessionOptions` 与 `CodexRpc`。
+/// 执行过程：以 `AcpSessionRole::WorkspaceStaff` 调用 `handshake_role`。
+/// 预期结果：
+///   - 正断言：`modeId == "agent-full-access"`、`collaboration_mode == "default"`、`default_mode_request_user_input == true`；
+///   - 负断言：`_meta.norma.config.sandbox_workspace_write` 必须为空，不注入受限写根目录。
+#[test]
+fn codex_workspace_staff_uses_agent_full_access_with_native_questions() {
+    let mut rpc = CodexRpc::new();
+    let mut opts = options();
+    opts.mode = crate::backend::workspace_staff_session_mode(BackendKind::Codex).map(str::to_owned);
+    opts.staff_shell = None;
+    let cancel = AtomicBool::new(false);
+    super::handshake_role(
+        &mut rpc,
+        &opts,
+        &cancel,
+        crate::acp::antigravity_config::AcpSessionRole::WorkspaceStaff,
+        true,
+        &mut || {},
+    )
+    .expect("codex workspace staff handshake");
+    assert_eq!(
+        rpc.sandbox, "agent-full-access",
+        "Codex 工作空间幕僚必须使用最高权限 agent-full-access 模式"
+    );
+    assert_eq!(
+        rpc.requested_collaboration,
+        Some(json!("default")),
+        "Codex 工作空间幕僚仍须使用 default 协作模式"
+    );
+    assert_eq!(
+        rpc.session_params["_meta"]["norma"]["config"]["features"]
+            ["default_mode_request_user_input"],
+        json!(true),
+        "Codex 工作空间幕僚应保留原生提问工具"
+    );
+    assert!(
+        rpc.session_params["_meta"]["norma"]["config"]["sandbox_workspace_write"].is_null(),
+        "工作空间幕僚不应注入受限的 writable_roots"
+    );
+}
+
+/// 场景：Claude 工作空间幕僚请求 `bypassPermissions` 被适配器拒绝（如 root 或旧版）时，自动回退 `default` 并完成握手。
+/// 数据构造：模拟 `session/set_mode("bypassPermissions")` 返回 `-32602`，`"default"` 返回成功。
+/// 执行过程：以 `AcpSessionRole::WorkspaceStaff` 调用 `handshake_role`。
+/// 预期结果：握手成功，实际依次发送 `bypassPermissions` 与 `default` 两次 `session/set_mode`。
+#[test]
+fn claude_workspace_staff_falls_back_to_default_when_bypass_rejected() {
+    struct ClaudeRpc {
+        modes: Vec<Value>,
+        next: Option<Incoming>,
+    }
+    impl Rpc for ClaudeRpc {
+        fn send_request(&mut self, method: &str, params: Value) -> io::Result<u64> {
+            let result = match method {
+                "initialize" => Ok(json!({})),
+                "session/new" => Ok(json!({"sessionId": "claude-ws"})),
+                "session/set_mode" => {
+                    let mode = params["modeId"].clone();
+                    self.modes.push(mode.clone());
+                    if mode == "bypassPermissions" {
+                        Err(json!({"code": -32602, "message": "bypass disabled"}))
+                    } else {
+                        Ok(json!({}))
+                    }
+                }
+                _ => panic!("unexpected claude handshake request {method}"),
+            };
+            self.next = Some(Incoming::Response { id: 1, result });
+            Ok(1)
+        }
+        fn respond(&mut self, _: &Value, _: Value) -> io::Result<()> {
+            unreachable!()
+        }
+        fn respond_error(&mut self, _: &Value, _: i64, _: &str) -> io::Result<()> {
+            unreachable!()
+        }
+        fn recv(&mut self, _: Duration) -> Result<Incoming, RecvTimeoutError> {
+            self.next.take().ok_or(RecvTimeoutError::Disconnected)
+        }
+    }
+    let mut rpc = ClaudeRpc {
+        modes: Vec::new(),
+        next: None,
+    };
+    let opts = SessionOptions {
+        kind: BackendKind::ClaudeCode,
+        program: "claude-agent-acp".into(),
+        args: vec![],
+        cwd: "/tmp".into(),
+        env: vec![],
+        meta: crate::backend::workspace_staff_session_meta(BackendKind::ClaudeCode, None, &[]),
+        mode: crate::backend::workspace_staff_session_mode(BackendKind::ClaudeCode)
+            .map(str::to_owned),
+        model: None,
+        effort: None,
+        effort_config_id: None,
+        strict_model: false,
+        strict_effort: false,
+        handshake_timeout: Duration::from_secs(1),
+        staff_shell: None,
+        staff_sandbox: None,
+        deny_all_permissions: false,
+    };
+    let cancel = AtomicBool::new(false);
+    let (sid, _) = super::handshake_role(
+        &mut rpc,
+        &opts,
+        &cancel,
+        crate::acp::antigravity_config::AcpSessionRole::WorkspaceStaff,
+        true,
+        &mut || {},
+    )
+    .expect("claude fallback handshake should succeed");
+    assert_eq!(sid, "claude-ws", "回退后应返回创建好的会话 id");
+    assert_eq!(
+        rpc.modes,
+        vec![json!("bypassPermissions"), json!("default")],
+        "bypassPermissions 被拒绝后应立即回退为 default"
+    );
+}

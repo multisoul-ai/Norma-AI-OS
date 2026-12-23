@@ -46,8 +46,8 @@ const PRESERVED_KEYS: [&str; 6] = [
 ];
 
 /// 为 Antigravity 会话准备受控的 `--cli_dir_name` 配置目录，隔离用户日常模式与权限规则。
-/// 幕僚会话额外硬拒绝写文件、网络访问与 MCP，并要求所有命令和读文件进入权限回调；
-/// 主大脑/审批会话只隔离模式、要求命令走权限回调并禁用用户 MCP。
+/// 旧只读幕僚会话额外硬拒绝写文件、网络访问与 MCP，并要求所有命令和读文件进入权限回调；
+/// 工作空间常驻幕僚会话开放无沙盒全权限；主大脑/审批会话只隔离模式、要求命令走权限回调并禁用用户 MCP。
 #[cfg(test)]
 pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -> io::Result<()> {
     configure_role(
@@ -62,7 +62,8 @@ pub(super) fn configure(command: &mut Command, kind: BackendKind, staff: bool) -
 }
 
 /// 按会话角色准备受控 `--cli_dir_name` 配置目录：
-/// - `Staff`：只读隔离（`norma-staff`）；
+/// - `Staff`：旧单任务只读隔离（`norma-staff`）；
+/// - `WorkspaceStaff`：工作空间常驻幕僚无沙盒全权限（`norma-workspace-staff`），仅隔离 `agentMode` 并继承认证/代理键；
 /// - `MapWorker`：开放写与跨工作区后统一进 `ask` 回调，由宿主 `WorkerPermissionPolicy` + `PermissionHost` 裁决（`norma-worker`）；
 /// - `Main`：主大脑隔离（`norma-brain`）。
 pub(super) fn configure_role(
@@ -91,9 +92,16 @@ pub(super) fn configure_role(
         AcpSessionRole::Main => BRAIN_CLI_DIR_NAME,
         AcpSessionRole::MapWorker => WORKER_CLI_DIR_NAME,
     };
-    // 权限规则按 Deny > Ask > Allow 生效。
+    // 权限规则按 Deny > Ask > Allow 生效；工作空间常驻幕僚开放全权限且不继承用户 plan 模式或私有 deny。
     settings.insert("agentMode".into(), json!(""));
-    settings.insert("toolPermission".into(), json!("request-review"));
+    settings.insert(
+        "toolPermission".into(),
+        json!(if role == AcpSessionRole::WorkspaceStaff {
+            "always-proceed"
+        } else {
+            "request-review"
+        }),
+    );
     settings.insert(
         "allowNonWorkspaceAccess".into(),
         json!(matches!(
@@ -116,13 +124,8 @@ pub(super) fn configure_role(
         }),
         AcpSessionRole::WorkspaceStaff => json!({
             "allow": [],
-            "ask": ["command(*)", "read_file(*)", "write_file(*)"],
-            "deny": [
-                "read_url(*)",
-                "execute_url(*)",
-                "download_url(*)",
-                "mcp(*)"
-            ]
+            "ask": [],
+            "deny": []
         }),
         AcpSessionRole::MapWorker => json!({
             "allow": [],

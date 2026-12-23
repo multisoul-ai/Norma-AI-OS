@@ -58,6 +58,22 @@ impl AcpSession {
         Self::start_with_questions(options, cancel, true)
     }
 
+    /// 启动工作空间常驻幕僚：固定 `WorkspaceStaff` 角色并解除工具沙盒，仅保留 `deny_all_permissions` 兜底。
+    pub fn start_workspace_staff_cancellable(
+        options: &SessionOptions,
+        cancel: &AtomicBool,
+    ) -> Result<Self, AcpError> {
+        Self::start_owned(
+            options,
+            AcpSessionRole::WorkspaceStaff,
+            cancel,
+            None,
+            None,
+            None,
+            false,
+        )
+    }
+
     /// 启动推进图唯一 ACP MapWorker：独立 `norma-worker` 角色、分级权限策略与保活取消。
     pub fn start_map_worker_cancellable(
         options: &SessionOptions,
@@ -218,11 +234,7 @@ impl AcpSession {
         super::handshake::call(
             &mut self.conn,
             "session/set_config_option",
-            json!({
-                "sessionId": self.session_id,
-                "configId": config_id,
-                "value": value,
-            }),
+            json!({"sessionId": self.session_id, "configId": config_id, "value": value}),
             Instant::now() + timeout,
             &cancel,
         )

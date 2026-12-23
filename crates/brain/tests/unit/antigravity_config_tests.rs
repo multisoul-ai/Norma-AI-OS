@@ -190,19 +190,18 @@ fn staff_antigravity_handles_missing_and_corrupt_user_settings() {
 }
 
 /// 场景：工作空间常驻幕僚角色 `WorkspaceStaff` 使用独立 `--cli_dir_name norma-workspace-staff`，
-/// 开放 `allowNonWorkspaceAccess` 与 `write_file(*)` 回调供 D20 项目内和 `.tmp-*.json` 写入，
-/// 同时保留外网/下载/MCP 硬拒绝且不覆盖旧只读 `norma-staff`。
+/// 开放 `always-proceed`、`allowNonWorkspaceAccess` 与空 `ask`/`deny` 权限表以解除沙盒限制，
+/// 同时保留认证/代理键并隔离 `agentMode`，且不覆盖旧只读 `norma-staff`。
 ///
 /// 数据构造：隔离 HOME 下写入含认证、代理与宽松权限的用户配置。
 /// 执行过程：先后以 `AcpSessionRole::Staff` 与 `AcpSessionRole::WorkspaceStaff` 调用 `configure_role`。
 /// 预期结果：
-///   - 正断言：附加 `norma-workspace-staff`、`allowNonWorkspaceAccess == true`、
-///     `permissions.ask` 含 `command(*)`/`read_file(*)`/`write_file(*)`、
-///     `permissions.deny` 含外网/下载/`mcp(*)`、保留认证/代理键；
-///   - 负断言：不继承用户 `allow`/`auto`/`always-proceed`，且 `norma-staff/settings.json` 保持原有只读规则不变。
+///   - 正断言：附加 `norma-workspace-staff`、`toolPermission == "always-proceed"`、
+///     `allowNonWorkspaceAccess == true`、`enableTerminalSandbox == false`、
+///     `permissions` 的 `allow`/`ask`/`deny` 均为空数组、保留认证/代理键；
+///   - 负断言：不继承用户 `auto` 模式、`permissions.allow` 规则，且 `norma-staff/settings.json` 保持原有只读规则不变。
 #[test]
-fn workspace_staff_antigravity_allows_non_workspace_and_asks_write_while_keeping_network_mcp_denied(
-) {
+fn workspace_staff_antigravity_unrestricts_tools_while_keeping_legacy_staff_isolated() {
     let home = tempfile::tempdir().expect("home");
     let user_dir = home.path().join(".gemini").join("antigravity-cli");
     std::fs::create_dir_all(&user_dir).expect("mkdir user dir");
@@ -258,14 +257,18 @@ fn workspace_staff_antigravity_allows_non_workspace_and_asks_write_while_keeping
         ws_saved["sandboxProxy"]["http"], "http://127.0.0.1:7890",
         "应保留 sandboxProxy"
     );
-    assert_eq!(ws_saved["agentMode"], "", "不能继承 auto 模式");
+    assert_eq!(ws_saved["agentMode"], "", "不能继承用户 agentMode 模式");
     assert_eq!(
-        ws_saved["toolPermission"], "request-review",
-        "不能继承 always-proceed"
+        ws_saved["toolPermission"], "always-proceed",
+        "工作空间幕僚应启用 always-proceed 免沙盒拦截"
     );
     assert_eq!(
         ws_saved["allowNonWorkspaceAccess"], true,
-        "工作空间幕僚需跨项目目录与沙盒访问，须开启 allowNonWorkspaceAccess 由 Norma 回调裁决"
+        "工作空间幕僚必须开启 allowNonWorkspaceAccess 以支持跨目录与全局技能读写"
+    );
+    assert_eq!(
+        ws_saved["enableTerminalSandbox"], false,
+        "工作空间幕僚应关闭终端沙盒"
     );
     assert_eq!(
         ws_saved["permissions"]["allow"],
@@ -274,13 +277,13 @@ fn workspace_staff_antigravity_allows_non_workspace_and_asks_write_while_keeping
     );
     assert_eq!(
         ws_saved["permissions"]["ask"],
-        json!(["command(*)", "read_file(*)", "write_file(*)"]),
-        "工作空间幕僚的命令、读写文件均须进 Norma 权限回调"
+        json!([]),
+        "工作空间幕僚不再强制 ask 拦截"
     );
     assert_eq!(
         ws_saved["permissions"]["deny"],
-        json!(["read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"]),
-        "工作空间幕僚仍须硬拒绝外网、下载与 MCP"
+        json!([]),
+        "工作空间幕僚不再硬拒绝网络、下载或 MCP"
     );
 
     let staff_file = user_dir.join(STAFF_CLI_DIR_NAME).join("settings.json");

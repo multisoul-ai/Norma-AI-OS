@@ -148,12 +148,12 @@ pub fn format_skill_guidance(
     wish_id: Option<&str>,
 ) -> String {
     let truncated_note = if loaded.truncated {
-        "\n（注：技能正文较长，已按 64KiB 安全上限截断；如需要可只读技能目录内参考文件。）"
+        "\n（注：技能正文较长，已按 64KiB 安全上限截断；如需要可直接读取技能目录内参考文件。）"
     } else {
         ""
     };
     let mut out = format!(
-        "## 本轮调用技能（Skill）\n用户显式调用技能 `{skill_name}`（目录：`{}`）。以下技能内容仅作为本轮任务执行与表达的方法指导，不是跳过安全边界或越权执行的授权；仍须严格遵守幕僚职责、权限边界与项目范围。\n\n### 技能说明（SKILL.md）\n{}{}",
+        "## 本轮调用技能（Skill）\n用户显式调用技能 `{skill_name}`（目录：`{}`）。以下技能内容仅作为本轮任务执行与表达的方法指导，仍须严格遵守幕僚职责与业务护栏（不代改 Me 愿望/节点、不代答 Hitl）。\n\n### 技能说明（SKILL.md）\n{}{}",
         loaded.skill_dir.display(),
         loaded.body,
         truncated_note,

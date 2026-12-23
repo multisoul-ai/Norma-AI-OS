@@ -270,10 +270,6 @@ impl MultisoulApp {
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
             let invoked_skill = resolve_turn_invoked_skill(&recent_records, &state_dir)?;
-            let extra_readonly_roots: Vec<std::path::PathBuf> = invoked_skill
-                .as_ref()
-                .map(|s| vec![s.skill_dir.clone()])
-                .unwrap_or_default();
             let backend = config::pick_backend(&settings)
                 .ok_or_else(|| (false, ui::i18n::message("staff.model.no_backend", &[])))?;
             let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
@@ -304,10 +300,7 @@ impl MultisoulApp {
                 prefs_snapshot: &prefs_snapshot,
                 catalog: catalog_snapshots.get(&backend.kind),
                 sandbox_dir: sandbox_dir.clone(),
-                norma_bin,
                 project_roots: &project_roots,
-                extra_readonly_roots: &extra_readonly_roots,
-                state_dir,
                 base_env: &base_env,
                 staff_token: &bg_token,
             })
@@ -320,8 +313,8 @@ impl MultisoulApp {
                     localize_workspace_turn_error(&err),
                 )
             };
-            let mut session =
-                AcpSession::start_staff_cancellable(&options, &bg_cancel).map_err(map_err)?;
+            let mut session = AcpSession::start_workspace_staff_cancellable(&options, &bg_cancel)
+                .map_err(map_err)?;
             let mut step_starts: std::collections::HashMap<String, Instant> =
                 std::collections::HashMap::new();
             let text = session

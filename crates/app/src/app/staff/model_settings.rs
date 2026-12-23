@@ -3,7 +3,6 @@
 use super::*;
 use crate::app::brain_host::{BackendCatalog, BrainSettings};
 use brain::acp::client::{AcpError, SessionOptions};
-use brain::acp::staff_shell::StaffSandboxPolicy;
 use brain::model_config::{
     claude_fallback_catalog, normalize_option_id, resolve_effective_staff_config,
     validate_selection, BackendConfigCatalog, EffectiveSource, EffectiveStaffConfig,
@@ -336,15 +335,12 @@ pub(crate) struct WorkspaceTurnSessionSpec<'a> {
     pub prefs_snapshot: &'a WorkspaceStaffPreferences,
     pub catalog: Option<&'a BackendConfigCatalog>,
     pub sandbox_dir: PathBuf,
-    pub norma_bin: PathBuf,
     pub project_roots: &'a [PathBuf],
-    pub extra_readonly_roots: &'a [PathBuf],
-    pub state_dir: PathBuf,
     pub base_env: &'a [(String, String)],
     pub staff_token: &'a str,
 }
 
-/// 基于发送时快照构造工作空间常驻幕僚本轮的 ACP `SessionOptions`。
+/// 基于发送时快照构造工作空间常驻幕僚本轮的 ACP `SessionOptions`（无工具沙盒限制）。
 pub(crate) fn build_workspace_staff_session_options(
     spec: WorkspaceTurnSessionSpec<'_>,
 ) -> Result<SessionOptions, ui::i18n::LocalizedText> {
@@ -363,35 +359,26 @@ pub(crate) fn build_workspace_staff_session_options(
         effort_source = ?effective.effort_source,
         "工作空间幕僚回合生效模型配置"
     );
-    let policy = StaffSandboxPolicy {
-        norma_bin: spec.norma_bin.clone(),
-        sandbox_dir: spec.sandbox_dir.clone(),
-        project_roots: spec.project_roots.to_vec(),
-        extra_readonly_roots: spec.extra_readonly_roots.to_vec(),
-        brain_state_root: Some(spec.state_dir),
-        allow_write: true,
-    };
     Ok(SessionOptions {
         kind: spec.backend.kind,
         program: spec.backend.program.clone(),
         args: spec.backend.args.clone(),
         cwd: spec.sandbox_dir,
         env: brain::staff::gate::staff_env(spec.base_env, Some(spec.staff_token)),
-        meta: brain::backend::session_meta_with_roots(
+        meta: brain::backend::workspace_staff_session_meta(
             spec.backend.kind,
             effective.model.as_deref(),
-            true,
-            Some(spec.project_roots),
+            spec.project_roots,
         ),
-        mode: brain::backend::session_mode(spec.backend.kind).map(str::to_string),
+        mode: brain::backend::workspace_staff_session_mode(spec.backend.kind).map(str::to_string),
         model: effective.model,
         effort: effective.effort,
         effort_config_id: effective.effort_config_id,
         strict_model: effective.model_source == EffectiveSource::WorkspaceOverride,
         strict_effort: effective.effort_source == EffectiveSource::WorkspaceOverride,
         handshake_timeout: Duration::from_secs(60),
-        staff_shell: Some(spec.norma_bin),
-        staff_sandbox: Some(policy),
+        staff_shell: None,
+        staff_sandbox: None,
         deny_all_permissions: false,
     })
 }

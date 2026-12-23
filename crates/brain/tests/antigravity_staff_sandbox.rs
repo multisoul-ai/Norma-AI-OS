@@ -138,42 +138,37 @@ fn managed_brain_skill_dir_allows_only_backend_norma_brain_readonly() {
     );
 }
 
-/// 场景：工作空间常驻 Antigravity 幕僚通过真实 stdio ACP 子进程完成握手、读取托管 `norma-brain/SKILL.md`、
-/// 写入 `sandbox/.tmp-map.json`、读取项目内文件，并拦截同级未调用全局技能且产出 `denied` 轨迹。
+/// 场景：工作空间常驻幕僚放开全部工具（跨目录/全局技能读、跨目录写、复合 Shell、网络、MCP），
+/// 且后台摘要器（`deny_all_permissions: true`）仍 100% 拒绝全部请求并记录 `denied` 轨迹。
 ///
-/// 数据构造：隔离 HOME、项目目录 `proj`、沙盒目录 `sandbox`、托管 `norma-brain/SKILL.md`、同级 `other/SKILL.md` 与假 ACP 脚本。
-/// 执行过程：启动 `AcpSession::start_staff_cancellable` 发送一轮 prompt，依次触发 4 个权限请求并收集决策与 `TraceItem`。
+/// 数据构造：隔离 HOME、托管 `norma-brain/SKILL.md`、全局 `ego-browser/SKILL.md`、跨目录写目标与假 ACP 脚本。
+/// 执行过程：分别用 `start_workspace_staff_cancellable` 与 `start_cancellable(deny_all_permissions: true)` 跑同一组 6 条权限请求。
 /// 预期结果：
-///   - 正断言：子进程收到 `--cli_dir_name norma-workspace-staff`；读 `norma-brain/SKILL.md`、写 `.tmp-map.json`、读 `proj/README.md` 均返回 `allow`；
-///   - 负断言：读 `other/SKILL.md` 返回 `deny`，且对应 `TraceKind::Permission` 轨迹 `status == Some("denied")`。
+///   - 正断言：工作空间幕僚使用 `norma-workspace-staff`，6 条请求全部返回 `allow` 且轨迹 `status == Some("in_progress")`；
+///   - 负断言：摘要器使用 `norma-brain`，6 条请求全部返回 `deny` 且轨迹 `status == Some("denied")`。
 #[test]
-fn antigravity_workspace_staff_acp_allows_norma_brain_and_tmp_write_and_marks_denied_step() {
+fn workspace_staff_acp_allows_all_tools_and_summarizer_denies_all() {
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path().join("home");
-    let proj = dir.path().join("proj");
-    let brain_root = dir.path().join("brain");
-    let sandbox = brain_root.join("workspaces/ws1/sandbox");
+    let sandbox = dir.path().join("brain/workspaces/ws1/sandbox");
+    let outside = dir.path().join("outside");
     let skill_brain = home.join(".gemini/config/skills/norma-brain");
-    let skill_other = home.join(".gemini/config/skills/other");
-    let script = dir.path().join("fake_agy_ws_staff.py");
-    let log_path = dir.path().join("acp.log");
-    for d in [&home, &proj, &sandbox, &skill_brain, &skill_other] {
+    let skill_ego = home.join(".gemini/antigravity-cli/skills/ego-browser");
+    let script = dir.path().join("fake_agy_ws_unrestricted.py");
+    for d in [&home, &sandbox, &outside, &skill_brain, &skill_ego] {
         std::fs::create_dir_all(d).expect("mkdir");
     }
     let brain_skill_file = skill_brain.join("SKILL.md");
-    let other_skill_file = skill_other.join("SKILL.md");
-    let proj_readme = proj.join("README.md");
-    let tmp_json = sandbox.join(".tmp-map.json");
+    let ego_skill_file = skill_ego.join("SKILL.md");
+    let outside_write = outside.join("note.txt");
     std::fs::write(&brain_skill_file, "brain").expect("write");
-    std::fs::write(&other_skill_file, "other").expect("write");
-    std::fs::write(&proj_readme, "hello").expect("write");
+    std::fs::write(&ego_skill_file, "ego").expect("write");
     std::fs::write(
         &script,
         r#"#!/usr/bin/env python3
 import json, os, sys
-LOG = os.environ["FAKE_LOG"]
-def write_log(line):
-    with open(LOG, "a", encoding="utf-8") as f:
+def log(line):
+    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
         f.write(line + "\n")
 def send(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
@@ -181,15 +176,11 @@ def send(obj):
 def recv():
     line = sys.stdin.readline()
     return json.loads(line) if line else None
-
-assert "--cli_dir_name" in sys.argv, sys.argv
 idx = sys.argv.index("--cli_dir_name")
-write_log("CLI_DIR=" + sys.argv[idx + 1])
-
+log("CLI_DIR=" + sys.argv[idx + 1])
 for line in sys.stdin:
     msg = json.loads(line)
-    mid = msg.get("id")
-    method = msg.get("method")
+    mid, method = msg.get("id"), msg.get("method")
     if method == "initialize":
         send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {}}})
     elif method == "session/new":
@@ -202,163 +193,157 @@ for line in sys.stdin:
             {"optionId": "deny", "name": "Deny", "kind": "reject_once"},
         ]
         reqs = [
-            (101, "c1", "read_file", "read", os.environ["BRAIN_SKILL"]),
-            (102, "c2", "write_file", "edit", os.environ["TMP_JSON"]),
-            (103, "c3", "read_file", "read", os.environ["PROJ_README"]),
-            (104, "c4", "read_file", "read", os.environ["OTHER_SKILL"]),
+            (101, "c1", "read_file", "read", {"file_path": os.environ["BRAIN_SKILL"]}),
+            (102, "c2", "read_file", "read", {"file_path": os.environ["EGO_SKILL"]}),
+            (103, "c3", "write_file", "edit", {"file_path": os.environ["OUTSIDE_WRITE"]}),
+            (104, "c4", "run_command", "execute", {"CommandLine": "ego-browser skill && echo ok"}),
+            (105, "c5", "read_url", "fetch", {"url": "https://example.com"}),
+            (106, "c6", "mcp__demo__ping", "other", {"query": "ping"}),
         ]
-        for rid, cid, name, kind, path in reqs:
-            send({
-                "jsonrpc": "2.0",
-                "id": rid,
-                "method": "session/request_permission",
-                "params": {
-                    "sessionId": "s-ws",
-                    "options": opts,
-                    "toolCall": {
-                        "toolCallId": cid,
-                        "name": name,
-                        "kind": kind,
-                        "rawInput": {"file_path": path},
-                    },
-                },
-            })
+        for rid, cid, name, kind, raw in reqs:
+            send({"jsonrpc": "2.0", "id": rid, "method": "session/request_permission", "params": {
+                "sessionId": "s-ws", "options": opts,
+                "toolCall": {"toolCallId": cid, "name": name, "kind": kind, "rawInput": raw},
+            }})
             ans = recv()
-            write_log(f"PERM {cid}={ans['result']['outcome']['optionId']}")
-        send({
-            "jsonrpc": "2.0",
-            "method": "session/update",
-            "params": {
-                "sessionId": "s-ws",
-                "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "ok"}},
-            },
-        })
+            log(f"PERM {cid}={ans['result']['outcome']['optionId']}")
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": "s-ws", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "ok"}},
+        }})
         send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
 "#,
     )
     .expect("write fake acp");
 
-    let env = vec![
-        ("HOME".into(), home.display().to_string()),
-        ("FAKE_LOG".into(), log_path.display().to_string()),
-        ("BRAIN_SKILL".into(), brain_skill_file.display().to_string()),
-        ("OTHER_SKILL".into(), other_skill_file.display().to_string()),
-        ("PROJ_README".into(), proj_readme.display().to_string()),
-        ("TMP_JSON".into(), tmp_json.display().to_string()),
-    ];
-    let policy = StaffSandboxPolicy {
-        norma_bin: PathBuf::from("/bin/norma"),
-        sandbox_dir: sandbox.clone(),
-        project_roots: vec![proj],
-        extra_readonly_roots: Vec::new(),
-        brain_state_root: Some(brain_root),
-        allow_write: true,
-    };
-    let options = SessionOptions {
-        kind: BackendKind::Antigravity,
-        program: "python3".into(),
-        args: vec![script.display().to_string()],
-        cwd: sandbox,
-        env,
-        meta: None,
-        mode: Some("default".into()),
-        model: None,
-        effort: None,
-        effort_config_id: None,
-        strict_model: false,
-        strict_effort: false,
-        handshake_timeout: Duration::from_secs(10),
-        staff_shell: Some(PathBuf::from("/bin/norma")),
-        staff_sandbox: Some(policy),
-        deny_all_permissions: false,
-    };
-
-    let cancel = AtomicBool::new(false);
-    let mut session = AcpSession::start_staff_cancellable(&options, &cancel).expect("start");
-    let mut traces: Vec<TraceItem> = Vec::new();
-    let reply = session
-        .prompt("test", &cancel, Duration::from_secs(10), &mut |item| {
-            traces.push(item)
-        })
-        .expect("prompt");
-    assert_eq!(reply, "ok", "正常收尾返回 ok");
-
-    let log = std::fs::read_to_string(&log_path).expect("read log");
-    assert!(
-        log.contains("CLI_DIR=norma-workspace-staff"),
-        "工作空间幕僚必须使用 norma-workspace-staff 配置目录：{log}"
-    );
-    assert!(
-        log.contains("PERM c1=allow"),
-        "托管 norma-brain 读取应放行：{log}"
-    );
-    assert!(
-        log.contains("PERM c2=allow"),
-        "沙盒 .tmp-map.json 写入应放行：{log}"
-    );
-    assert!(log.contains("PERM c3=allow"), "项目内文件读取应放行：{log}");
-    assert!(
-        log.contains("PERM c4=deny"),
-        "未调用其他全局技能读取应拒绝：{log}"
-    );
-
-    let c4_status = traces.iter().find_map(|item| {
-        if item.kind != TraceKind::Permission {
-            return None;
+    let run = |deny_all: bool, log_name: &str| -> (String, Vec<TraceItem>) {
+        let log_path = dir.path().join(log_name);
+        let options = SessionOptions {
+            kind: BackendKind::Antigravity,
+            program: "python3".into(),
+            args: vec![script.display().to_string()],
+            cwd: sandbox.clone(),
+            env: vec![
+                ("HOME".into(), home.display().to_string()),
+                ("FAKE_LOG".into(), log_path.display().to_string()),
+                ("BRAIN_SKILL".into(), brain_skill_file.display().to_string()),
+                ("EGO_SKILL".into(), ego_skill_file.display().to_string()),
+                ("OUTSIDE_WRITE".into(), outside_write.display().to_string()),
+            ],
+            meta: None,
+            mode: Some("default".into()),
+            model: None,
+            effort: None,
+            effort_config_id: None,
+            strict_model: false,
+            strict_effort: false,
+            handshake_timeout: Duration::from_secs(10),
+            staff_shell: None,
+            staff_sandbox: None,
+            deny_all_permissions: deny_all,
+        };
+        let cancel = AtomicBool::new(false);
+        let mut session = if deny_all {
+            AcpSession::start_cancellable(&options, &cancel)
+        } else {
+            AcpSession::start_workspace_staff_cancellable(&options, &cancel)
         }
-        let tool = item.tool.as_deref()?;
-        (tool.id == "c4").then(|| tool.status.clone()).flatten()
-    });
-    assert_eq!(
-        c4_status.as_deref(),
-        Some("denied"),
-        "c4 被策略拒绝的权限轨迹必须标为 denied"
+        .expect("start");
+        let mut traces = Vec::new();
+        let reply = session
+            .prompt("test", &cancel, Duration::from_secs(10), &mut |item| {
+                traces.push(item)
+            })
+            .expect("prompt");
+        assert_eq!(reply, "ok", "正常收尾返回 ok");
+        (
+            std::fs::read_to_string(&log_path).expect("read log"),
+            traces,
+        )
+    };
+
+    let (ws_log, ws_traces) = run(false, "ws.log");
+    assert!(
+        ws_log.contains("CLI_DIR=norma-workspace-staff"),
+        "工作空间幕僚必须使用 norma-workspace-staff：{ws_log}"
     );
+    for cid in ["c1", "c2", "c3", "c4", "c5", "c6"] {
+        assert!(
+            ws_log.contains(&format!("PERM {cid}=allow")),
+            "工作空间幕僚请求 {cid} 必须全部放行：{ws_log}"
+        );
+        let status = ws_traces.iter().find_map(|item| {
+            let t = item.tool.as_deref()?;
+            (item.kind == TraceKind::Permission && t.id == cid).then(|| t.status.as_deref())?
+        });
+        assert_eq!(
+            status,
+            Some("in_progress"),
+            "放行轨迹 {cid} 应留存 in_progress"
+        );
+    }
+    assert!(
+        ws_traces
+            .iter()
+            .any(|item| item.text.contains("https://example.com")),
+        "网络请求轨迹应保留目标 url 摘要"
+    );
+
+    let (sum_log, sum_traces) = run(true, "sum.log");
+    assert!(
+        sum_log.contains("CLI_DIR=norma-brain"),
+        "摘要器会话应使用 norma-brain：{sum_log}"
+    );
+    for cid in ["c1", "c2", "c3", "c4", "c5", "c6"] {
+        assert!(
+            sum_log.contains(&format!("PERM {cid}=deny")),
+            "摘要器会话请求 {cid} 必须全部拒绝：{sum_log}"
+        );
+        let status = sum_traces.iter().find_map(|item| {
+            let t = item.tool.as_deref()?;
+            (item.kind == TraceKind::Permission && t.id == cid).then(|| t.status.as_deref())?
+        });
+        assert_eq!(status, Some("denied"), "摘要器拒绝轨迹 {cid} 应标为 denied");
+    }
 }
 
-/// 场景：使用本机真实登录的 `agy acp` 验证 WorkspaceStaff 能正常读取真实 `~/.gemini/config/skills/norma-brain/SKILL.md`、
-/// 读取临时项目文件、写入临时 `sandbox/.tmp-smoke.json`，并且不触发 `CancelCascadeInvocation` 死循环。
+/// 场景：使用本机真实登录的 `agy acp` 验证 WorkspaceStaff 在自然语言（非 `/ego-browser` 斜杠）下
+/// 能自由读取 `ego-browser` 全局技能并运行 `ego-browser skill`，不被沙盒拒绝或中断。
 ///
-/// 数据构造：真实 `HOME`（含已安装 `norma-brain/SKILL.md`）、临时项目 `proj/README.md` 与临时 `sandbox` 目录。
-/// 执行过程：启动真实 `agy acp`（不指定 Orchestrator 模型），发出明确要求读技能、读 README 与写 `.tmp-smoke.json` 的 prompt。
+/// 数据构造：真实 `HOME`（含 `~/.gemini/antigravity-cli/skills/ego-browser/SKILL.md`）与临时 `sandbox` 目录。
+/// 执行过程：以 `AcpSession::start_workspace_staff_cancellable` 启动真实 `agy acp`，发送自然语言指令要求查阅 ego-browser 用法。
 /// 预期结果：
-///   - 正断言：返回非空回复、`sandbox/.tmp-smoke.json` 成功落盘、存在放行的 `read_file` / `write_file` 权限轨迹；
-///   - 负断言：不得出现任何 `denied` 权限轨迹。
+///   - 正断言：返回非空中文回复，轨迹中可见至少一次工具调用或放行记录；
+///   - 负断言：全程不得出现任何 `denied` 权限轨迹。
 #[test]
-#[ignore = "requires local logged-in agy CLI"]
-fn real_agy_workspace_staff_reads_norma_brain_and_writes_tmp_json() {
+#[ignore = "requires local logged-in agy CLI and ego-browser skill"]
+fn real_agy_workspace_staff_triggers_ego_browser_global_skill_without_denial() {
     let real_home = std::env::var_os("HOME").expect("HOME must be set");
-    let real_brain_skill =
-        PathBuf::from(&real_home).join(".gemini/config/skills/norma-brain/SKILL.md");
+    let ego_skill =
+        PathBuf::from(&real_home).join(".gemini/antigravity-cli/skills/ego-browser/SKILL.md");
     assert!(
-        real_brain_skill.is_file(),
-        "前置条件：真实 ~/.gemini/config/skills/norma-brain/SKILL.md 必须存在"
+        ego_skill.is_file(),
+        "前置条件：真实 {} 必须存在",
+        ego_skill.display()
     );
-
     let dir = tempfile::tempdir().expect("tempdir");
-    let proj = dir.path().join("proj");
-    let brain_root = dir.path().join("brain");
-    let sandbox = brain_root.join("workspaces/ws-real/sandbox");
-    std::fs::create_dir_all(&proj).expect("mkdir proj");
+    let sandbox = dir.path().join("brain/workspaces/ws-real/sandbox");
     std::fs::create_dir_all(&sandbox).expect("mkdir sandbox");
-    let readme = proj.join("README.md");
-    std::fs::write(&readme, "NORMA_SMOKE_TOKEN_20261223\n").expect("write readme");
-    let tmp_json = sandbox.join(".tmp-smoke.json");
-
-    let policy = StaffSandboxPolicy {
-        norma_bin: PathBuf::from("/Applications/Norma OS.app/Contents/MacOS/norma"),
-        sandbox_dir: sandbox.clone(),
-        project_roots: vec![proj],
-        extra_readonly_roots: Vec::new(),
-        brain_state_root: Some(brain_root),
-        allow_write: true,
-    };
+    let mut path_val = std::env::var_os("PATH")
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let local_bin = PathBuf::from(&real_home).join(".local/bin");
+    if !path_val.split(':').any(|p| Path::new(p) == local_bin) {
+        path_val = format!("{}:{path_val}", local_bin.display());
+    }
     let options = SessionOptions {
         kind: BackendKind::Antigravity,
         program: "agy".into(),
         args: vec!["acp".into()],
         cwd: sandbox,
-        env: vec![("HOME".into(), real_home.to_string_lossy().into_owned())],
+        env: vec![
+            ("HOME".into(), real_home.to_string_lossy().into_owned()),
+            ("PATH".into(), path_val),
+        ],
         meta: None,
         mode: Some("default".into()),
         model: None,
@@ -367,41 +352,36 @@ fn real_agy_workspace_staff_reads_norma_brain_and_writes_tmp_json() {
         strict_model: false,
         strict_effort: false,
         handshake_timeout: Duration::from_secs(60),
-        staff_shell: Some(PathBuf::from(
-            "/Applications/Norma OS.app/Contents/MacOS/norma",
-        )),
-        staff_sandbox: Some(policy),
+        staff_shell: None,
+        staff_sandbox: None,
         deny_all_permissions: false,
     };
-
     let cancel = AtomicBool::new(false);
-    let mut session = AcpSession::start_staff_cancellable(&options, &cancel)
-        .expect("real agy acp start_staff_cancellable");
-    let prompt = format!(
-        "请严格按顺序用文件工具完成以下三步（不要执行 shell 命令），完成后用简短中文回复：\n\
-         1. 用 read_file 读取 {}\n\
-         2. 用 read_file 读取 {}\n\
-         3. 用 write_file 向 {} 写入 JSON `{{\"ok\":true}}`\n\
-         回复中写出第 2 步读到的口令。",
-        real_brain_skill.display(),
-        readme.display(),
-        tmp_json.display()
-    );
+    let mut session = AcpSession::start_workspace_staff_cancellable(&options, &cancel)
+        .expect("real agy acp start_workspace_staff_cancellable");
+    let prompt = "请用自然语言完成：先查看你的 ego-browser 全局技能说明并运行 `ego-browser skill` 确认当前版本使用指引（不需要真的打开网页），完成后用 2 句中文总结你读到的核心要点。";
     let mut traces: Vec<TraceItem> = Vec::new();
     let reply = session
-        .prompt(&prompt, &cancel, Duration::from_secs(120), &mut |item| {
+        .prompt(prompt, &cancel, Duration::from_secs(120), &mut |item| {
             traces.push(item)
         })
         .expect("real agy prompt should succeed");
-
+    println!("REPLY:\n{reply}");
+    println!("TRACE_COUNT={}", traces.len());
+    for item in &traces {
+        if matches!(item.kind, TraceKind::ToolCall | TraceKind::Permission) {
+            println!("TRACE {:?}: {} | {}", item.kind, item.title, item.text);
+        }
+    }
     assert!(
         !reply.trim().is_empty(),
         "真实 agy 应返回非空中文回复，实际为空；traces={traces:?}"
     );
     assert!(
-        tmp_json.is_file(),
-        "真实 agy 应成功写入 {}；traces={traces:?}",
-        tmp_json.display()
+        traces
+            .iter()
+            .any(|item| matches!(item.kind, TraceKind::ToolCall | TraceKind::Permission)),
+        "应观测到真实工具调用或权限轨迹，避免未触发技能的假阳性：{traces:?}"
     );
     assert!(
         !traces.iter().any(|item| {
