@@ -47,6 +47,7 @@ fn full_autonomy_allows_only_once_and_audits_each_tool() {
                 cancel: &AtomicBool::new(false), staff: None, worker: Some(&policy),
                 permission_host: Some(&mut host), questions: None, stop: &mut None,
                 cwd: root.path(), deny_all: false, backend: BackendKind::ClaudeCode,
+                brain_skill_dir: None,
             }, &mut |item| log.push(item)).unwrap();
         assert_eq!(rpc.responses.len(), id + 1, "每个请求只答一次");
         assert_eq!(rpc.responses[id], (json!(id),json!({"outcome":{"outcome":"selected","optionId":"once"}})), "只允许当次 {tool}");
@@ -108,6 +109,7 @@ fn full_autonomy_allows_repeated_external_commands_until_revoked() {
                 cwd: root.path(),
                 deny_all: false,
                 backend: BackendKind::Codex,
+                brain_skill_dir: None,
             },
             &mut |item| log.push(item),
         )
@@ -148,6 +150,7 @@ fn full_autonomy_allows_repeated_external_commands_until_revoked() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::Codex,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -209,6 +212,7 @@ fn full_autonomy_never_leaks_to_staff_or_deny_all_sessions() {
                 cwd: root.path(),
                 deny_all,
                 backend: BackendKind::ClaudeCode,
+                brain_skill_dir: None,
             },
             &mut |item| log.push(item),
         )

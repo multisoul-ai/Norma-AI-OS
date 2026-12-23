@@ -46,7 +46,7 @@ pub enum WorkerPermissionDecision {
 }
 
 impl WorkerPermissionPolicy {
-    fn as_sandbox(&self) -> StaffSandboxPolicy {
+    fn as_sandbox(&self, extra_readonly_roots: &[PathBuf]) -> StaffSandboxPolicy {
         StaffSandboxPolicy {
             norma_bin: self.norma_bin.clone(),
             sandbox_dir: self
@@ -55,7 +55,7 @@ impl WorkerPermissionPolicy {
                 .cloned()
                 .unwrap_or_else(|| PathBuf::from("/")),
             project_roots: self.project_roots.clone(),
-            extra_readonly_roots: Vec::new(),
+            extra_readonly_roots: extra_readonly_roots.to_vec(),
             brain_state_root: self.brain_state_root.clone(),
             allow_write: !self.scope.read_only,
         }
@@ -71,6 +71,19 @@ impl WorkerPermissionPolicy {
         raw: &Value,
         locations: &Value,
         cwd: &Path,
+    ) -> WorkerPermissionDecision {
+        self.evaluate_with_readonly(tool, kind, raw, locations, cwd, &[])
+    }
+
+    /// 带额外只读白名单（如托管 `norma-brain` 技能叶子目录）裁决 ACP MapWorker 工具权限。
+    pub fn evaluate_with_readonly(
+        &self,
+        tool: &str,
+        kind: &str,
+        raw: &Value,
+        locations: &Value,
+        cwd: &Path,
+        extra_readonly_roots: &[PathBuf],
     ) -> WorkerPermissionDecision {
         let lower_tool = tool.to_ascii_lowercase();
         let lower_kind = kind.to_ascii_lowercase();
@@ -90,7 +103,7 @@ impl WorkerPermissionPolicy {
         {
             return WorkerPermissionDecision::AutoAllow;
         }
-        let sandbox = self.as_sandbox();
+        let sandbox = self.as_sandbox(extra_readonly_roots);
         if is_shell_tool(&lower_tool) || lower_kind == "execute" {
             return self.evaluate_shell(raw, cwd, &sandbox);
         }
@@ -467,7 +480,7 @@ fn extract_commands(raw: &Value) -> Result<Vec<String>, ()> {
                     parts.push(item.as_str().ok_or(())?.to_owned());
                 }
                 if !parts.is_empty() {
-                    out.push(shell_join(&parts));
+                    out.push(super::worker_shell::shell_join(&parts));
                 }
             } else {
                 return Err(());
@@ -480,21 +493,4 @@ fn extract_commands(raw: &Value) -> Result<Vec<String>, ()> {
         }
     }
     Ok(out)
-}
-
-fn shell_join(parts: &[String]) -> String {
-    parts
-        .iter()
-        .map(|p| {
-            if !p.is_empty()
-                && p.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "-_./:@%+=,".contains(c))
-            {
-                p.clone()
-            } else {
-                format!("'{}'", p.replace('\'', "'\\''"))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }

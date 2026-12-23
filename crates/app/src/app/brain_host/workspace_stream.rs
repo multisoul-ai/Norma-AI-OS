@@ -1,7 +1,7 @@
 //! 工作空间单会话 ACP 流式追踪事件转换与局部时间戳格式化。
 
 use brain::acp::trace::{TraceItem, TraceKind};
-use norma::protocol::{step_title_at, PlanItem, StaffReply, StepStatus, StepTitle};
+use norma::protocol::{step_title_at, PlanItem, StaffPart, StaffReply, StepStatus, StepTitle};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -90,6 +90,43 @@ pub(super) fn apply_stream_delta(reply: &mut StaffReply, delta: WorkspaceStreamD
     }
 }
 
+/// 判定空白回合是否由权限拒绝或步骤失败中断：仅当无正文、无卡片/计划、无已完成步骤时返回对应提示。
+pub(super) fn empty_failed_turn_error(
+    reply: &StaffReply,
+    final_text: &str,
+) -> Option<ui::i18n::LocalizedText> {
+    if !reply.text().trim().is_empty() || !final_text.trim().is_empty() {
+        return None;
+    }
+    let has_content = reply.parts.iter().any(|part| match part {
+        StaffPart::Plan(items) => !items.is_empty(),
+        StaffPart::Proposal(_) | StaffPart::Question(_) | StaffPart::MapUpdate(_) => true,
+        StaffPart::Text(_) | StaffPart::Step { .. } => false,
+    });
+    if has_content {
+        return None;
+    }
+    let mut saw_denied = false;
+    let mut saw_failed = false;
+    for part in &reply.parts {
+        if let StaffPart::Step { status, .. } = part {
+            match status {
+                StepStatus::Completed => return None,
+                StepStatus::Denied => saw_denied = true,
+                StepStatus::Failed => saw_failed = true,
+                StepStatus::Running | StepStatus::Interrupted => {}
+            }
+        }
+    }
+    if saw_denied {
+        Some(ui::i18n::message("staff.turn_denied_interrupted", &[]))
+    } else if saw_failed {
+        Some(ui::i18n::message("staff.response_failed", &[]))
+    } else {
+        None
+    }
+}
+
 /// 将 Unix 毫秒时间戳格式化为本地 `HH:MM`。
 pub(crate) fn format_hhmm(at_ms: i64) -> String {
     let secs = (at_ms / 1000) + super::local_offset_secs(at_ms);
@@ -169,3 +206,7 @@ impl super::MultisoulApp {
         .detach();
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/workspace_stream_tests.rs"]
+mod tests;

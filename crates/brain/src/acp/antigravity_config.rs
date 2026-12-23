@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 pub(super) const STAFF_CLI_DIR_NAME: &str = "norma-staff";
+pub(super) const WORKSPACE_STAFF_CLI_DIR_NAME: &str = "norma-workspace-staff";
 pub(super) const BRAIN_CLI_DIR_NAME: &str = "norma-brain";
 pub(super) const WORKER_CLI_DIR_NAME: &str = "norma-worker";
 
@@ -15,7 +16,24 @@ pub(super) const WORKER_CLI_DIR_NAME: &str = "norma-worker";
 pub(crate) enum AcpSessionRole {
     Main,
     Staff,
+    WorkspaceStaff,
     MapWorker,
+}
+
+impl AcpSessionRole {
+    pub(crate) fn for_session(staff: bool, options: &super::client_types::SessionOptions) -> Self {
+        if !staff {
+            Self::Main
+        } else if options
+            .staff_sandbox
+            .as_ref()
+            .is_some_and(|policy| policy.allow_write)
+        {
+            Self::WorkspaceStaff
+        } else {
+            Self::Staff
+        }
+    }
 }
 
 const PRESERVED_KEYS: [&str; 6] = [
@@ -69,6 +87,7 @@ pub(super) fn configure_role(
     let mut settings = read_preserved_auth(&app_dir.join("settings.json"))?;
     let cli_dir_name = match role {
         AcpSessionRole::Staff => STAFF_CLI_DIR_NAME,
+        AcpSessionRole::WorkspaceStaff => WORKSPACE_STAFF_CLI_DIR_NAME,
         AcpSessionRole::Main => BRAIN_CLI_DIR_NAME,
         AcpSessionRole::MapWorker => WORKER_CLI_DIR_NAME,
     };
@@ -77,7 +96,10 @@ pub(super) fn configure_role(
     settings.insert("toolPermission".into(), json!("request-review"));
     settings.insert(
         "allowNonWorkspaceAccess".into(),
-        json!(role == AcpSessionRole::MapWorker),
+        json!(matches!(
+            role,
+            AcpSessionRole::WorkspaceStaff | AcpSessionRole::MapWorker
+        )),
     );
     settings.insert("enableTerminalSandbox".into(), json!(false));
     let permissions = match role {
@@ -86,6 +108,16 @@ pub(super) fn configure_role(
             "ask": ["command(*)", "read_file(*)"],
             "deny": [
                 "write_file(*)",
+                "read_url(*)",
+                "execute_url(*)",
+                "download_url(*)",
+                "mcp(*)"
+            ]
+        }),
+        AcpSessionRole::WorkspaceStaff => json!({
+            "allow": [],
+            "ask": ["command(*)", "read_file(*)", "write_file(*)"],
+            "deny": [
                 "read_url(*)",
                 "execute_url(*)",
                 "download_url(*)",

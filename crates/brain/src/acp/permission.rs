@@ -23,6 +23,7 @@ pub(super) struct PermissionCtx<'a> {
     pub cwd: &'a Path,
     pub deny_all: bool,
     pub backend: BackendKind,
+    pub brain_skill_dir: Option<&'a Path>,
 }
 
 pub(super) fn answer(
@@ -43,6 +44,7 @@ pub(super) fn answer(
         cwd,
         deny_all,
         backend,
+        brain_skill_dir,
     } = ctx;
     if method != "session/request_permission" {
         return conn
@@ -80,7 +82,17 @@ pub(super) fn answer(
         .unwrap_or("tool");
     let tool_kind = call["kind"].as_str().unwrap_or_default();
     if let Some(worker_policy) = worker.filter(|_| !deny_all && staff.is_none()) {
-        let decision = worker_policy.evaluate(tool, tool_kind, raw, &call["locations"], cwd);
+        let extra: Vec<std::path::PathBuf> = brain_skill_dir
+            .map(|p| vec![p.to_path_buf()])
+            .unwrap_or_default();
+        let decision = worker_policy.evaluate_with_readonly(
+            tool,
+            tool_kind,
+            raw,
+            &call["locations"],
+            cwd,
+            &extra,
+        );
         if let Some(host) = permission_host
             .as_deref_mut()
             .filter(|host| host.autonomous())
@@ -106,7 +118,8 @@ pub(super) fn answer(
                         .is_some_and(|host| host.claim(key)),
                     _ => true,
                 });
-                let title = if approval.is_some() {
+                let approved = approval.is_some();
+                let title = if approved {
                     "staff.map_worker.allowed"
                 } else {
                     "staff.map_worker.once_only"
@@ -122,7 +135,7 @@ pub(super) fn answer(
                         name: Some(tool.into()),
                         input: None,
                         description: None,
-                        status: Some("in_progress".into()),
+                        status: Some(if approved { "in_progress" } else { "denied" }.into()),
                         path: None,
                     })
                 });
@@ -176,6 +189,16 @@ pub(super) fn answer(
     };
     let approval = allowed.then(|| pick_kind(params, allow_kinds)).flatten();
     let allowed = allowed && (!single_use_staff || approval.is_some());
+    if !allowed {
+        tracing::warn!(
+            backend = ?backend,
+            tool,
+            tool_kind,
+            wanted,
+            deny_all,
+            "ACP 权限请求被策略拒绝"
+        );
+    }
     let mut item = TraceItem::new(
         TraceKind::Permission,
         if allowed {
@@ -195,7 +218,7 @@ pub(super) fn answer(
             name: Some(tool.into()),
             input: Some(wanted.into()),
             description: None,
-            status: Some("in_progress".into()),
+            status: Some(if allowed { "in_progress" } else { "denied" }.into()),
             path: None,
         })
     });

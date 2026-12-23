@@ -63,6 +63,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -98,6 +99,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -134,6 +136,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -165,6 +168,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -195,6 +199,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )
@@ -230,6 +235,7 @@ fn full_autonomy_respects_denials_missing_allow_once_and_once_reservation() {
             cwd: root.path(),
             deny_all: false,
             backend: BackendKind::ClaudeCode,
+            brain_skill_dir: None,
         },
         &mut |item| log.push(item),
     )

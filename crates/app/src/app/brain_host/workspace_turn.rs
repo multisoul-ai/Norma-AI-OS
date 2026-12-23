@@ -1,7 +1,9 @@
 //! 工作空间常驻幕僚单会话回合调度、流式回复与独立无权限后台摘要器。
 
 use super::workspace_clear::resolve_turn_invoked_skill;
-use super::workspace_stream::{apply_stream_delta, trace_to_stream_delta, WorkspaceStreamDelta};
+use super::workspace_stream::{
+    apply_stream_delta, empty_failed_turn_error, trace_to_stream_delta, WorkspaceStreamDelta,
+};
 use super::*;
 use crate::app::staff::model_settings::{
     build_workspace_staff_session_options, localize_workspace_turn_error, WorkspaceTurnSessionSpec,
@@ -313,7 +315,8 @@ impl MultisoulApp {
             let images = load_fresh_images(&fresh_image_paths);
             let map_err = |err: brain::acp::client::AcpError| {
                 (
-                    matches!(err, brain::acp::client::AcpError::Cancelled),
+                    matches!(err, brain::acp::client::AcpError::Cancelled)
+                        && bg_cancel.load(Ordering::Relaxed),
                     localize_workspace_turn_error(&err),
                 )
             };
@@ -411,12 +414,17 @@ impl MultisoulApp {
                         if reply.text().trim().is_empty() && !text.trim().is_empty() {
                             reply.push_text(&text);
                         }
-                        reply.finish(ReplyStatus::Done, elapsed);
-                        app.staff.ws.prompt_cursor = Some(next_cursor);
-                        if let Some(meta) = app.staff.ws.session_meta.as_mut() {
-                            meta.round = round;
+                        if let Some(error) = empty_failed_turn_error(&reply, &text) {
+                            reply.finish(ReplyStatus::Failed, elapsed);
+                            app.staff.error = Some(error);
+                        } else {
+                            reply.finish(ReplyStatus::Done, elapsed);
+                            app.staff.ws.prompt_cursor = Some(next_cursor);
+                            if let Some(meta) = app.staff.ws.session_meta.as_mut() {
+                                meta.round = round;
+                            }
+                            summarizer_ctx = Some((backend, sandbox_dir, base_env));
                         }
-                        summarizer_ctx = Some((backend, sandbox_dir, base_env));
                     }
                     Err((true, _)) => {
                         reply.finish(ReplyStatus::Stopped, elapsed);

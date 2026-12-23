@@ -37,7 +37,10 @@ pub(crate) fn handshake_role(
     if cancel.load(Ordering::Relaxed) {
         return Err(AcpError::Cancelled);
     }
-    let interactive = matches!(role, AcpSessionRole::Staff | AcpSessionRole::MapWorker);
+    let interactive = matches!(
+        role,
+        AcpSessionRole::Staff | AcpSessionRole::WorkspaceStaff | AcpSessionRole::MapWorker
+    );
     let deadline = Instant::now() + options.handshake_timeout;
     if initialize {
         let mut capabilities =

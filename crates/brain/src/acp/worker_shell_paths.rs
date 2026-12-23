@@ -194,3 +194,20 @@ pub(in crate::acp) fn join_resolved(base: &Path, raw: &str) -> PathBuf {
         base.join(p)
     }
 }
+
+pub(in crate::acp) fn shell_join(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|p| {
+            if !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_./:@%+=,".contains(c))
+            {
+                p.clone()
+            } else {
+                format!("'{}'", p.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
