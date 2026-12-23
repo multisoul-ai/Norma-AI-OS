@@ -1,11 +1,11 @@
-//! 左侧愿望清单单行卡片（18px 圆形状态环、项目圆点、剩 N 项胶囊、悬停「交给 Norma」）与分组标题。
+//! 左侧愿望清单单行卡片（18px 圆形状态环、项目圆点、剩 N 项胶囊、点击归属标签切换负责人）与分组标题。
 
 use super::appearance::project_dot_color;
-use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
+use super::workspace_state::{PendingWishOp, StaffRightPaneMode};
 use super::*;
-use brain::knowledge_map::compute_metrics;
+use brain::knowledge_map::{compute_metrics, MapMetrics};
 use gpui::{div, prelude::*, px, rgba, Div, Stateful};
-use norma::protocol::{NodeStatus, NodeWorkerState, Wish, WishOwner, WishStatus};
+use norma::protocol::{NodeStatus, Wish, WishOwner, WishStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
     Sizable, StyledExt,
@@ -39,34 +39,24 @@ impl MultisoulApp {
                 .iter()
                 .any(|n| matches!(n.status, NodeStatus::WaitingHitl | NodeStatus::Failed))
         });
-        let has_review = map.is_some_and(|m| {
-            m.nodes.iter().any(|n| {
-                n.status == NodeStatus::Running
-                    && n.worker_state == Some(NodeWorkerState::FinishedPendingReview)
-            })
-        });
+        let has_review = map.is_some_and(super::wish_state::map_awaits_review);
         let running_protected = self.staff.ws.wish_running_protection(&wish.id).is_some();
         let projects = self.workspace_projects_summary(cx);
-        let (project_tag, dot_col) = wish
-            .area_id
-            .as_deref()
-            .and_then(|id| {
-                projects
-                    .iter()
-                    .enumerate()
-                    .find(|(_, p)| p.area_id == id)
-                    .map(|(i, p)| (p.name.clone(), Some(project_dot_color(theme, i))))
-            })
-            .unwrap_or_else(|| (t("staff.wishes.multi_project").to_owned(), None));
+        let dot_col = wish.area_id.as_deref().and_then(|id| {
+            projects
+                .iter()
+                .enumerate()
+                .find(|(_, p)| p.area_id == id)
+                .map(|(i, _)| project_dot_color(theme, i))
+        });
 
         let wish_id = wish.id.clone();
         let wish_id_check = wish.id.clone();
-        let wish_id_hand = wish.id.clone();
+        let wish_id_owner = wish.id.clone();
         let map_id = wish.map_id.clone();
         let row_id = format!("staff-wish-row-{}", wish.id);
-        let group_name = gpui::SharedString::from(format!("wish-grp-{}", wish.id));
         let check_id = format!("staff-wish-check-{}", wish.id);
-        let hand_id = format!("staff-wish-hand-{}", wish.id);
+        let owner_id = format!("staff-wish-owner-{}", wish.id);
 
         let (owner_bg, owner_fg) = match wish.owner {
             WishOwner::Me => (with_alpha(theme.accent_warm, 30), theme.accent_warm),
@@ -142,7 +132,17 @@ impl MultisoulApp {
                         .text_color(rgba(theme.graphite))
                         .child("✓")
                 })
-                .when_some(inner_dot, |d, col| {
+                .hover(move |d| d.bg(rgba(with_alpha(theme.accent, 48))))
+                .active(move |d| d.bg(rgba(with_alpha(theme.accent, 76))))
+                .when(has_review && !has_alert && !done, |d| {
+                    d.child(
+                        gpui::svg()
+                            .path("icons/eye.svg")
+                            .size(px(12.))
+                            .text_color(rgba(theme.accent_violet)),
+                    )
+                })
+                .when_some(inner_dot.filter(|_| !has_review || has_alert), |d, col| {
                     d.child(div().size(px(6.)).rounded_full().bg(rgba(col)))
                 })
                 .on_click(cx.listener(move |app, _, _, cx| {
@@ -154,7 +154,6 @@ impl MultisoulApp {
         div()
             .id(gpui::SharedString::from(row_id))
             .flex_none()
-            .group(group_name.clone())
             .px(px(8.))
             .py(px(7.))
             .rounded(px(10.))
@@ -171,12 +170,17 @@ impl MultisoulApp {
             .flex()
             .items_start()
             .gap(px(8.))
-            .on_click(cx.listener(move |app, _, _, cx| {
-                app.staff.ws.focused_wish_id = Some(wish_id.clone());
-                app.staff.ws.focused_map_id = map_id.clone();
-                app.staff.ws.selected_node_id = None;
+            .on_click(cx.listener(move |app, _, window, cx| {
+                app.staff.ws.show_wish(wish_id.clone(), map_id.clone());
                 app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
-                app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
+                if f32::from(window.viewport_size().width) < 1180. {
+                    app.staff.ws.narrow_drawer_open = true;
+                    if super::sidebar_width(window) == 0. {
+                        app.staff.sidebar_open = false;
+                    }
+                } else {
+                    app.staff.ws.right_pane_open = true;
+                }
                 cx.notify();
             }))
             .child(ring)
@@ -190,33 +194,16 @@ impl MultisoulApp {
                     .child(
                         div()
                             .w_full()
-                            .min_w_0()
-                            .flex()
-                            .items_start()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .whitespace_normal()
-                                    .text_size(px(12.5))
-                                    .font_medium()
-                                    .line_height(gpui::relative(1.3))
-                                    .text_color(rgba(if done {
-                                        theme.text_tertiary
-                                    } else {
-                                        theme.text_primary
-                                    }))
-                                    .when(done, |d| d.line_through())
-                                    .child(wish.title.clone()),
-                            )
-                            .child(self.render_wish_row_menu_trigger(
-                                wish,
-                                focused,
-                                running_protected,
-                                cx,
-                            )),
+                            .whitespace_normal()
+                            .text_size(px(12.5))
+                            .line_height(gpui::relative(1.35))
+                            .text_color(rgba(if done {
+                                theme.text_tertiary
+                            } else {
+                                theme.text_primary
+                            }))
+                            .when(done, |d| d.line_through())
+                            .child(wish.title.clone()),
                     )
                     .child(
                         div()
@@ -225,122 +212,124 @@ impl MultisoulApp {
                             .flex_wrap()
                             .gap(px(5.))
                             .child(
-                                div()
+                                Button::new(gpui::SharedString::from(owner_id))
+                                    .custom(
+                                        self.staff_button_style(false, cx)
+                                            .color(rgba(owner_bg).into())
+                                            .foreground(rgba(owner_fg).into()),
+                                    )
+                                    .xsmall()
+                                    .h(px(18.))
                                     .px(px(5.))
-                                    .py(px(1.))
                                     .rounded(px(4.))
-                                    .bg(rgba(owner_bg))
-                                    .text_size(px(9.5))
-                                    .font_semibold()
-                                    .text_color(rgba(owner_fg))
-                                    .child(if wish.owner == WishOwner::Me {
-                                        t("staff.wishes.owner_me")
-                                    } else {
-                                        t("staff.wishes.owner_agent")
-                                    }),
+                                    .tooltip(t("staff.wishes.switch_owner"))
+                                    .child(div().text_size(px(10.)).font_semibold().child(t(
+                                        if wish.owner == WishOwner::Me {
+                                            "staff.wishes.owner_me"
+                                        } else {
+                                            "staff.wishes.owner_agent"
+                                        },
+                                    )))
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if let Some(ws_id) = app.desktop_workspace.active_id.clone()
+                                        {
+                                            app.enqueue_wish_op(
+                                                PendingWishOp::ToggleOwner {
+                                                    ws_id,
+                                                    wish_id: wish_id_owner.clone(),
+                                                },
+                                                cx,
+                                            );
+                                        }
+                                    })),
                             )
-                            .when_some(dot_col, |r, dot| {
-                                r.child(div().size(px(6.)).rounded_full().bg(rgba(dot)))
-                            })
-                            .child(
-                                div()
-                                    .max_w(px(74.))
-                                    .truncate()
-                                    .text_size(px(10.))
-                                    .text_color(rgba(theme.text_tertiary))
-                                    .child(project_tag),
-                            )
-                            .child(match metrics {
-                                Some(m) => {
-                                    let known_rem = m.known_remaining();
+                            .when_some(metrics, |row, m| {
+                                let color = if m.reached {
+                                    theme.success
+                                } else {
+                                    theme.accent
+                                };
+                                row.child(
                                     div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(3.))
                                         .px(px(5.5))
                                         .py(px(1.))
                                         .rounded_full()
-                                        .bg(rgba(with_alpha(
-                                            if m.reached {
-                                                theme.success
-                                            } else {
-                                                theme.accent
-                                            },
-                                            30,
-                                        )))
-                                        .text_size(px(9.5))
+                                        .bg(rgba(with_alpha(color, 30)))
+                                        .text_size(px(10.))
                                         .font_semibold()
-                                        .text_color(rgba(if m.reached {
-                                            theme.success
-                                        } else {
-                                            theme.accent
-                                        }))
-                                        .child(if m.reached {
-                                            t("staff.map.reached_dest").to_owned()
-                                        } else if m.fog_count > 0 {
-                                            format!(
-                                                "{} +{}",
-                                                tf(
-                                                    "staff.wishes.remaining",
-                                                    &[("count", known_rem.to_string())],
-                                                ),
-                                                m.fog_count
-                                            )
-                                        } else {
-                                            tf(
-                                                "staff.wishes.remaining",
-                                                &[("count", known_rem.to_string())],
-                                            )
-                                        })
-                                }
-                                None if !done && wish.owner == WishOwner::Agent => div()
-                                    .px(px(5.5))
-                                    .py(px(1.))
-                                    .rounded_full()
-                                    .bg(rgba(with_alpha(theme.accent_violet, 28)))
-                                    .text_size(px(9.5))
-                                    .text_color(rgba(theme.accent_violet))
-                                    .child(t("staff.wishes.chartable")),
-                                None => div(),
-                            })
-                            .when(!done, |row| {
-                                row.child(
-                                    div()
-                                        .opacity(0.)
-                                        .group_hover(group_name, |s| s.opacity(1.))
-                                        .child(
-                                            Button::new(gpui::SharedString::from(hand_id))
-                                                .custom(self.staff_link_style(cx))
-                                                .xsmall()
-                                                .h(px(19.))
-                                                .px(px(4.))
-                                                .rounded(px(4.))
-                                                .label(t("staff.wishes.hand_to_norma"))
-                                                .on_click(cx.listener(
-                                                    move |app, _, window, cx| {
-                                                        cx.stop_propagation();
-                                                        app.hand_wish_to_norma(
-                                                            wish_id_hand.clone(),
-                                                            window,
-                                                            cx,
-                                                        );
-                                                    },
-                                                )),
-                                        ),
+                                        .text_color(rgba(color))
+                                        .child(branch_icon(color))
+                                        .child(remaining_label(&m)),
                                 )
+                            })
+                            .when(
+                                map.is_none() && !done && wish.owner == WishOwner::Agent,
+                                |row| {
+                                    row.child(
+                                        div()
+                                            .px(px(5.5))
+                                            .py(px(1.))
+                                            .rounded_full()
+                                            .bg(rgba(with_alpha(theme.accent_violet, 28)))
+                                            .text_size(px(10.))
+                                            .text_color(rgba(theme.accent_violet))
+                                            .child(t("staff.wishes.chartable")),
+                                    )
+                                },
+                            )
+                            .when_some(dot_col, |r, dot| {
+                                r.child(div().size(px(6.)).rounded_full().bg(rgba(dot)))
                             }),
                     ),
             )
+            .child(self.render_wish_row_menu_trigger(wish, focused, running_protected, cx))
     }
 }
 
-pub(super) fn section_header(label: &'static str, count: usize, dot: u32, text_color: u32) -> Div {
+pub(super) fn remaining_label(m: &MapMetrics) -> String {
+    if m.reached {
+        t("staff.map.reached_dest").to_owned()
+    } else {
+        tf(
+            if m.fog_count > 0 {
+                "staff.wishes.distance_fog"
+            } else {
+                "staff.wishes.distance"
+            },
+            &[
+                ("count", m.known_remaining().to_string()),
+                ("fog", m.fog_count.to_string()),
+            ],
+        )
+    }
+}
+
+fn branch_icon(color: u32) -> impl IntoElement {
+    gpui::svg()
+        .path("icons/branch.svg")
+        .size(px(11.))
+        .text_color(rgba(color))
+}
+
+pub(super) fn section_header(
+    label: &'static str,
+    count: usize,
+    mapped: bool,
+    text_color: u32,
+) -> Div {
     div()
         .flex_none()
         .px(px(6.))
-        .pt(px(6.))
-        .pb(px(2.))
+        .pt(px(10.))
+        .pb(px(3.))
         .flex()
         .items_center()
         .gap(px(5.))
-        .child(div().size(px(5.)).rounded_full().bg(rgba(dot)))
+        .when(mapped, |row| row.child(branch_icon(text_color)))
         .child(
             div()
                 .text_size(px(10.5))

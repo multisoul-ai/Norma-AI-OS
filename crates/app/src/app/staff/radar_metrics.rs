@@ -1,4 +1,4 @@
-//! 全局雷达统计收集、58px GPUI `canvas` 环形进度绘制与 KPI 卡片。
+//! 全局雷达统计收集、58px GPUI `canvas` 环形进度绘制与 Worker 状态。
 
 use super::*;
 use gpui::{canvas, div, point, prelude::*, px, rgba, Div, PathBuilder, Window};
@@ -30,6 +30,14 @@ pub(super) enum RadarActivity {
 impl RadarActivity {
     pub fn is_running(self) -> bool {
         matches!(self, Self::Running | Self::Map(MapWorkerStatus::Running))
+    }
+
+    pub fn needs_input(self) -> bool {
+        matches!(
+            self,
+            Self::WaitingHitl
+                | Self::Map(MapWorkerStatus::WaitingPermission | MapWorkerStatus::WaitingQuestion)
+        )
     }
 
     pub fn appearance(self, theme: &ui::Theme) -> (&'static str, u32, Mood) {
@@ -95,32 +103,6 @@ impl MultisoulApp {
                     .font_bold()
                     .text_color(rgba(theme.text_primary))
                     .child(format!("{pct}%")),
-            )
-    }
-
-    pub(super) fn radar_kpi_card(&self, label: &'static str, value: usize, color: u32) -> Div {
-        let theme = self.staff_theme();
-        div()
-            .p(px(10.))
-            .rounded(px(12.))
-            .bg(rgba(theme.panel))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
-            .flex()
-            .flex_col()
-            .gap(px(3.))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(rgba(theme.text_secondary))
-                    .child(label),
-            )
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_bold()
-                    .text_color(rgba(color))
-                    .child(value.to_string()),
             )
     }
 
@@ -215,7 +197,7 @@ impl MultisoulApp {
             });
         }
         for map in self.staff.ws.maps.values() {
-            if seen_maps.contains(&map.id) {
+            if seen_maps.contains(&map.id) || self.staff.ws.is_map_wish_archived(&map.id) {
                 continue;
             }
             for node in &map.nodes {

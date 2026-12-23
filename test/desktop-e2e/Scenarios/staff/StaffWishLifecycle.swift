@@ -9,7 +9,9 @@ import Foundation
 public enum StaffWishLifecycle {
     public nonisolated static let name = "staff-wish-lifecycle"
 
-    public static func run(_ session: Session) async throws {
+    public nonisolated static let radarName = "staff-wish-radar"
+
+    public static func run(_ session: Session, radar: Bool = false) async throws {
         guard let data = session.dataRoot else { throw E2EError.env("缺少隔离目录") }
         let home = data.appendingPathComponent("home")
         let brainRoot = home.appendingPathComponent(".norma/brain")
@@ -29,7 +31,7 @@ public enum StaffWishLifecycle {
         let wsName = "Wish Lifecycle WS"
         try Catalog.seedWorkspace(database: database, name: wsName)
         try Catalog.suppressFeatureGuide(database: database)
-        try Catalog.seedSetting(database: database, key: "appearance.theme.v1", value: "ink-black")
+        try Catalog.seedSetting(database: database, key: "appearance.theme.v1", value: radar ? (ProcessInfo.processInfo.environment["NORMA_E2E_RADAR_THEME"] ?? "ink-black") : "ink-black")
         try installProjects(database: database, workspaceName: wsName, data: data)
 
         let catalog = try session.catalog()
@@ -38,7 +40,7 @@ public enum StaffWishLifecycle {
         }
         let areas = catalog.areas.filter { $0.workspaceId == ws.id }
         guard areas.count == 2 else { throw E2EError.env("预置项目未就绪") }
-        let wsDir = try seedFullWorkspace(brainRoot: brainRoot, workspaceID: ws.id, areas: areas)
+        let wsDir = try seedFullWorkspace(brainRoot: brainRoot, workspaceID: ws.id, areas: areas, readyForReview: radar)
         let wishesURL = wsDir.appendingPathComponent("wishes.json")
         let idleMapURL = wsDir.appendingPathComponent("maps/map-idle.json")
         let runningMapURL = wsDir.appendingPathComponent("maps/map-running.json")
@@ -60,7 +62,7 @@ public enum StaffWishLifecycle {
         try session.launch(language: "zh-Hans", homeDirectory: home)
         try await session.resize(width: 1360, height: 840)
 
-        try await session.step("默认态与长内容折行（ink-black 深色，1360x840）") {
+        try await session.step("默认态与长内容折行（1360x840）") {
             try await enterWorkspaceStaff(session, wsName: wsName)
             try await Task.sleep(nanoseconds: 600_000_000)
             try session.save(try await session.visualCheck([
@@ -70,6 +72,62 @@ public enum StaffWishLifecycle {
                 )
             ]), "01-default-dark-wrapping.png")
             return "默认布局、静态菜单入口与长标题折行正常"
+        }
+
+        if radar {
+            try await session.step("从目标返回总览，展开决策并定位推进图") {
+                try await session.visualClick("点击右栏左上角的总览按钮")
+                try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，需你 1、运行中 0、待验收 1。首个目标显示紫色待验收圆点。两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
+                try await session.visualClick("点击活跃 Workers 区的 Daisy")
+                try await check("02b-worker", "左侧核心同步压测目标高亮，右侧定位到运行并发压测节点，并出现待你拍板提示。")
+                try await session.visualClick("点击右栏左上角的总览按钮")
+                try await session.visualClick("点击右栏决策筛选中的待处理")
+                try await check("03-filter", "待处理为零，决策列表显示空态；进度与目标仍然可见。")
+                try await session.visualClick("点击右栏决策筛选中的自主")
+                try await session.visualClick("点击记录中的为什么展开详情")
+                try await check("04-why", "记录已展开，呈现详细信息，定位入口可点击。")
+                try await session.visualClick("点击该决策的推进图定位入口")
+                try await check("05-map", "右侧返回推进图，左侧同步选中对应的第一个目标。")
+                try checkRecords()
+                return "全局筛选与决策定位不改写图或账本"
+            }
+            try await session.step("按归属筛选、切换愿望负责人、展开已完成") {
+                try await session.visualClick("点击左栏标题右侧的我筛选")
+                try await session.visualClick("点击左栏个人发版愿望的标题")
+                try await check("06-personal", "仅保留个人项，长标题折行，右侧详情提供拆解、对话、完成操作。")
+                try await session.visualClick("点击左侧个人发版愿望下方的我标签切换归属")
+                try await waitUntil("负责人切换写入愿望清单") {
+                    try readWishes(wishesURL).contains { $0["id"] as? String == "wish-me-long" && $0["owner"] as? String == "agent" }
+                }
+                try await session.visualClick("点击左栏标题旁的全部")
+                try await session.visualClick("点击左栏已完成分组")
+                try await check("07-expanded", "已完成分组已展开，完成项可辨认，个人发版愿望现在归 Agent，切换归属没有标记完成。")
+                try await session.visualClick("点击左栏已完成分组再次收起")
+                try await session.visualClick("点击右栏左上角返回全局雷达")
+                try await session.resize(width: 1200, height: 660)
+                try await check("08-compact", "已完成已折叠，较矮窗口下全局雷达无重叠且允许独立滚动。")
+                try await session.scroll(xFraction: 0.87, yFraction: 0.8, deltaY: -500)
+                try await check("08b-scrolled", "右栏已向下滚动，决策记录底部可见，左栏和总览标题保持原位。")
+                try checkRecords()
+                return "归属持久化且不改动推进图、决策记录"
+            }
+            try await session.step("英文空态与快速新建") {
+                session.stop()
+                let empty = data.appendingPathComponent("empty-brain")
+                try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+                setenv("NORMA_BRAIN_DIR", empty.path, 1)
+                try session.launch(language: "en", homeDirectory: home)
+                try await session.resize(width: 1280, height: 800)
+                try await enterWorkspaceStaff(session, wsName: wsName)
+                try await check("09-empty", "英文空态包含目标与愿望、全局执行雷达、空进度环和筛选，标题及按钮互不挤压。")
+                try await session.visualClick("点击左栏顶部的 Add a goal or wish 输入框")
+                try await session.type("Review the launch notes")
+                try await check("10-draft", "输入框下出现负责人和项目选项，顶部筛选仍可见。")
+                try await session.shortcut(key: 36, modifiers: [])
+                try await check("11-new", "英文新建愿望显示在左栏，右栏打开目标详情。")
+                return "英文空态与新建完成"
+            }
+            return
         }
 
         try await session.step("运行中保护：运行中愿望菜单禁用删除且不中断任务") {
@@ -301,7 +359,7 @@ public enum StaffWishLifecycle {
         }
     }
 
-    private static func seedFullWorkspace(brainRoot: URL, workspaceID: String, areas: [AreaRow]) throws -> URL {
+    private static func seedFullWorkspace(brainRoot: URL, workspaceID: String, areas: [AreaRow], readyForReview: Bool) throws -> URL {
         let hash = SHA256.hash(data: Data(workspaceID.utf8)).map { String(format: "%02x", $0) }.joined()
         let wsDir = brainRoot.appendingPathComponent("workspaces/\(hash.prefix(16))", isDirectory: true)
         let mapsDir = wsDir.appendingPathComponent("maps", isDirectory: true)
@@ -385,6 +443,7 @@ public enum StaffWishLifecycle {
             "destination_summary": "跨项目多端同步架构验收完成",
             "notes": "保留推进图验证夹具",
             "revision": 2,
+            "execution_approved": readyForReview,
             "updated_at_ms": nowMs - 120_000,
             "decisions_so_far": [
                 [
@@ -415,7 +474,7 @@ public enum StaffWishLifecycle {
                     "question_or_goal": "落地愿望行菜单与软删除恢复",
                     "category": "execution",
                     "actor": "ai",
-                    "status": "ready",
+                    "status": readyForReview ? "done" : "ready",
                     "area_id": aMac.id,
                     "project_name_snapshot": aMac.displayName,
                     "blocked_by": ["n_audit"],
@@ -427,7 +486,7 @@ public enum StaffWishLifecycle {
                     "question_or_goal": "全态视觉验收通过",
                     "category": "destination",
                     "actor": "hitl",
-                    "status": "pending",
+                    "status": readyForReview ? "ready" : "pending",
                     "area_id": aMac.id,
                     "project_name_snapshot": aMac.displayName,
                     "blocked_by": ["n_impl"],
@@ -454,8 +513,9 @@ public enum StaffWishLifecycle {
                     "question_or_goal": "正在执行中",
                     "category": "execution",
                     "actor": "ai",
-                    "status": "running",
-                    "worker_state": "active",
+                    // 启动恢复会重置中断的 running 节点。待用户确认的任务跨重启仍受保护。
+                    "status": "waiting_hitl",
+                    "dispatch_id": "Daisy",
                     "area_id": aMac.id,
                     "project_name_snapshot": aMac.displayName,
                     "blocked_by": [],

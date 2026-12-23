@@ -1,6 +1,5 @@
 //! 永久决策记录单条卡片（3px 语义边条、HH:MM 时间戳、可折叠「为什么」与可逆策略开关）。
 
-use super::workspace_state::StaffRightTab;
 use super::*;
 use crate::app::brain_host::workspace_stream::format_hhmm;
 use brain::session_store::now_ms;
@@ -16,7 +15,8 @@ use ui::icons::with_alpha;
 impl MultisoulApp {
     pub(super) fn render_decision_card(
         &self,
-        rec: DecisionRecord,
+        rec: &DecisionRecord,
+        project_color: Option<u32>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
@@ -33,7 +33,35 @@ impl MultisoulApp {
             (_, DecisionActor::MainBrain) => theme.accent_cyan,
             (_, DecisionActor::Runtime) => theme.text_tertiary,
         };
-        let mut actions = div().flex().items_center().flex_wrap().gap(px(5.));
+        let why_open = self.staff.ws.expanded_decision_why.contains(&rec.id);
+        let has_detail = !rec.detail.trim().is_empty() || rec.policy_key.is_some();
+        let why_id = rec.id.clone();
+        let mut actions =
+            div()
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap(px(5.))
+                .when(has_detail, |row| {
+                    row.child(
+                        Button::new(gpui::SharedString::from(format!("staff-dec-why-{why_id}")))
+                            .custom(self.staff_neutral_style(cx))
+                            .xsmall()
+                            .h(px(22.))
+                            .px(px(7.))
+                            .label(format!(
+                                "{} {}",
+                                t("staff.decisions.why_toggle"),
+                                if why_open { "▴" } else { "▾" }
+                            ))
+                            .on_click(cx.listener(move |app, _, _, cx| {
+                                if !app.staff.ws.expanded_decision_why.remove(&why_id) {
+                                    app.staff.ws.expanded_decision_why.insert(why_id.clone());
+                                }
+                                cx.notify();
+                            })),
+                    )
+                });
         if let Some(seq) = rec.anchor_message_seq {
             let btn_id = format!("staff-dec-chat-{}", rec.id);
             actions = actions.child(
@@ -65,12 +93,10 @@ impl MultisoulApp {
                     .px(px(6.))
                     .label(t("staff.decisions.view_map"))
                     .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff.ws.focused_map_id = Some(map_id.clone());
-                        app.staff.ws.selected_node_id = Some(node_id.clone());
+                        app.staff.ws.show_map_node(map_id.clone(), node_id.clone());
                         app.staff
                             .ws
                             .mark_nodes_highlighted(&map_id, std::slice::from_ref(&node_id));
-                        app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                         cx.notify();
                     })),
             );
@@ -111,7 +137,7 @@ impl MultisoulApp {
                             )
                         })
                 });
-            if card_running {
+            if card_running && (why_open || !has_detail) {
                 let stop_id = format!("staff-dec-stop-{}", rec.id);
                 actions = actions.child(
                     Button::new(gpui::SharedString::from(stop_id))
@@ -140,7 +166,7 @@ impl MultisoulApp {
                 );
             }
         }
-        if let Some(key) = rec.policy_key.clone() {
+        if let Some(key) = rec.policy_key.clone().filter(|_| why_open) {
             let asked = self.staff.ws.policy_ask_overrides.contains(&key);
             let btn_id = format!("staff-dec-ask-{}", rec.id);
             actions = actions.child(
@@ -166,10 +192,6 @@ impl MultisoulApp {
                     })),
             );
         }
-
-        let why_open = self.staff.ws.expanded_decision_why.contains(&rec.id);
-        let has_detail = !rec.detail.trim().is_empty();
-        let why_id = rec.id.clone();
 
         div()
             .id(gpui::SharedString::from(format!(
@@ -197,7 +219,6 @@ impl MultisoulApp {
                         div()
                             .flex()
                             .items_center()
-                            .justify_between()
                             .gap(px(6.))
                             .child(
                                 div()
@@ -222,8 +243,19 @@ impl MultisoulApp {
                                             .child(t(state_key)),
                                     ),
                             )
+                            .when_some(project_color, |row, color| {
+                                row.child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(7.))
+                                        .rounded_full()
+                                        .bg(rgba(color)),
+                                )
+                            })
                             .child(
                                 div()
+                                    .min_w_0()
+                                    .truncate()
                                     .text_size(px(10.5))
                                     .text_color(rgba(theme.text_tertiary))
                                     .child(rec.project_name.clone()),
@@ -236,54 +268,18 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_primary))
                             .child(localized_decision_title(&rec.title)),
                     )
-                    .when(has_detail, |card| {
-                        let detail_text = localized_decision_detail(&rec.detail);
+                    .when(why_open && !rec.detail.trim().is_empty(), |card| {
                         card.child(
                             div()
-                                .flex()
-                                .items_start()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .text_size(px(11.5))
-                                        .text_color(rgba(theme.text_secondary))
-                                        .child(detail_text),
-                                )
-                                .when(rec.autonomous, |r| {
-                                    let toggle_id = format!("staff-dec-why-{why_id}");
-                                    r.child(
-                                        Button::new(gpui::SharedString::from(toggle_id))
-                                            .custom(self.staff_button_style(false, cx))
-                                            .xsmall()
-                                            .flex_none()
-                                            .h(px(20.))
-                                            .px(px(5.))
-                                            .label(format!(
-                                                "{} {}",
-                                                t("staff.decisions.why_toggle"),
-                                                if why_open { "▴" } else { "▾" }
-                                            ))
-                                            .on_click(cx.listener(move |app, _, _, cx| {
-                                                if !app
-                                                    .staff
-                                                    .ws
-                                                    .expanded_decision_why
-                                                    .remove(&why_id)
-                                                {
-                                                    app.staff
-                                                        .ws
-                                                        .expanded_decision_why
-                                                        .insert(why_id.clone());
-                                                }
-                                                cx.notify();
-                                            })),
-                                    )
-                                }),
+                                .text_size(px(11.5))
+                                .whitespace_normal()
+                                .text_color(rgba(theme.text_secondary))
+                                .child(localized_decision_detail(&rec.detail)),
                         )
-                        .when(why_open, |c| {
+                    })
+                    .when(
+                        why_open && rec.autonomous && rec.policy_key.is_some(),
+                        |c| {
                             let policy = rec.policy_key.as_deref().unwrap_or("default-autonomy");
                             c.child(
                                 div()
@@ -301,8 +297,8 @@ impl MultisoulApp {
                                         ],
                                     )),
                             )
-                        })
-                    })
+                        },
+                    )
                     .child(actions),
             )
     }

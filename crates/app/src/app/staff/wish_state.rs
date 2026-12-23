@@ -1,7 +1,7 @@
 //! 工作空间愿望清单 UI 状态与纯函数协调：版本号单调合并、运行中保护、删除后焦点迁移与恢复可见性。
 
-use super::workspace_state::{WishFilter, WorkspaceStaffState};
-use norma::protocol::{Wish, WishOwner, WishStatus};
+use super::workspace_state::{StaffRightTab, WishFilter, WorkspaceStaffState};
+use norma::protocol::{KnowledgeMap, NodeStatus, NodeWorkerState, Wish, WishOwner, WishStatus};
 
 /// 阻止删除运行中愿望的保护原因（不中断任何任务）。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,6 +21,10 @@ pub(crate) enum PendingWishOp {
         area_id: Option<String>,
         project_name: Option<String>,
     },
+    ToggleOwner {
+        ws_id: String,
+        wish_id: String,
+    },
     SetStatus {
         ws_id: String,
         wish_id: String,
@@ -37,6 +41,18 @@ pub(crate) enum PendingWishOp {
         ws_id: String,
         wish_id: String,
     },
+}
+
+impl PendingWishOp {
+    pub(crate) fn workspace_id(&self) -> &str {
+        match self {
+            Self::Create { ws_id, .. }
+            | Self::SetStatus { ws_id, .. }
+            | Self::ToggleOwner { ws_id, .. }
+            | Self::Delete { ws_id, .. }
+            | Self::Restore { ws_id, .. } => ws_id,
+        }
+    }
 }
 
 /// 合并发送的消息只有一个主意图，关联的每条愿望都要保护到该轮结束。
@@ -74,7 +90,58 @@ impl WishTurn {
     }
 }
 
+/// 节点交卷和整张推进图到达终点都需要验收，同一愿望只计一次。
+pub(super) fn map_awaits_review(map: &KnowledgeMap) -> bool {
+    brain::lane::map_worker_continuation::ready_for_review(map)
+        || map.nodes.iter().any(|node| {
+            node.status == NodeStatus::Running
+                && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
+        })
+}
+
 impl WorkspaceStaffState {
+    pub(super) fn radar_progress(&self) -> (usize, usize, usize) {
+        let mut done = 0;
+        let mut total = 0;
+        let mut reviews = 0;
+        for wish in &self.wishes {
+            match wish.status {
+                WishStatus::Archived => continue,
+                WishStatus::Done => done += 1,
+                WishStatus::Open => {
+                    let map = wish.map_id.as_ref().and_then(|id| self.maps.get(id));
+                    reviews += usize::from(map.is_some_and(map_awaits_review));
+                }
+            }
+            total += 1;
+        }
+        (done, total, reviews)
+    }
+
+    pub(super) fn show_radar(&mut self) {
+        self.focused_wish_id = None;
+        self.focused_map_id = None;
+        self.selected_node_id = None;
+        self.map_expanded = false;
+        self.map_worker_drawer_open = false;
+        self.right_tab = StaffRightTab::Radar;
+    }
+
+    pub(crate) fn show_wish(&mut self, wish_id: String, map_id: Option<String>) {
+        self.focused_wish_id = Some(wish_id);
+        self.focused_map_id = map_id;
+        self.selected_node_id = None;
+        self.map_worker_drawer_open = false;
+        self.right_tab = StaffRightTab::KnowledgeMap;
+    }
+
+    pub(super) fn show_map_node(&mut self, map_id: String, node_id: String) {
+        if let Some(map) = self.maps.get(&map_id) {
+            self.show_wish(map.wish_id.clone(), Some(map_id));
+            self.selected_node_id = Some(node_id);
+        }
+    }
+
     pub(crate) fn wish_has_map_work(&self, wish: &Wish) -> bool {
         wish.map_id.as_ref().is_some_and(|id| {
             self.map_worker_runs
@@ -231,12 +298,10 @@ impl WorkspaceStaffState {
             .is_some_and(|map| self.wish_unavailable(&map.wish_id))
     }
 
-    /// 返回当前筛选与展开状态下愿望清单中活跃条目的视觉顺序，用于删除选中项后自然落到相邻项。
-    pub fn visible_active_wish_ids(&self) -> Vec<String> {
+    pub(super) fn filtered_wishes(&self) -> Vec<&Wish> {
         let pulse_area = self.project_pulse_filter.as_deref();
         let filter = self.wish_filter;
-        let visible: Vec<&Wish> = self
-            .wishes
+        self.wishes
             .iter()
             .filter(|w| {
                 w.status != WishStatus::Archived
@@ -245,10 +310,14 @@ impl WorkspaceStaffState {
                         WishFilter::All => true,
                         WishFilter::Me => w.owner == WishOwner::Me,
                         WishFilter::Agent => w.owner == WishOwner::Agent,
-                        WishFilter::Done => w.status == WishStatus::Done,
                     }
             })
-            .collect();
+            .collect()
+    }
+
+    /// 返回当前筛选与展开状态下愿望清单中活跃条目的视觉顺序，用于删除选中项后自然落到相邻项。
+    pub fn visible_active_wish_ids(&self) -> Vec<String> {
+        let visible = self.filtered_wishes();
         let mut order = Vec::with_capacity(visible.len());
         for w in visible
             .iter()
@@ -262,7 +331,7 @@ impl WorkspaceStaffState {
         {
             order.push(w.id.clone());
         }
-        if self.wish_completed_open || filter == WishFilter::Done {
+        if self.wish_completed_open {
             for w in visible.iter().filter(|w| w.status == WishStatus::Done) {
                 order.push(w.id.clone());
             }
@@ -340,7 +409,6 @@ impl WorkspaceStaffState {
             WishFilter::All => false,
             WishFilter::Me => restored.owner != WishOwner::Me,
             WishFilter::Agent => restored.owner != WishOwner::Agent,
-            WishFilter::Done => restored.status != WishStatus::Done,
         };
         if hidden_by_filter {
             self.wish_filter = WishFilter::All;
@@ -348,8 +416,6 @@ impl WorkspaceStaffState {
         if restored.status == WishStatus::Done {
             self.wish_completed_open = true;
         }
-        self.focused_wish_id = Some(restored.id.clone());
-        self.focused_map_id = restored.map_id.clone();
-        self.selected_node_id = None;
+        self.show_wish(restored.id.clone(), restored.map_id.clone());
     }
 }

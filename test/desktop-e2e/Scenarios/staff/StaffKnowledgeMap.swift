@@ -68,14 +68,14 @@ public enum StaffKnowledgeMap {
         try session.launch(language: language, homeDirectory: isolatedHome)
         try await session.resize(width: 1360, height: 840)
 
-        let wishesTitle = english ? "Wishes" : "愿望清单"
+        let wishesTitle = english ? "Goals & wishes" : "目标与愿望"
         let chartBtn = english ? "Chart Map" : "一键拆解"
         let approveBtn = english ? "Approve & auto-drive" : "同意并持续推进"
         let hitlBtn = english ? "Approve & continue" : "确认通过并继续推进"
         let expandFogBtn = english ? "Expand Fog" : "拨开迷雾"
         let expandMapBtn = english ? "Expand" : "放大全图"
         let decisionsTab = english ? "Decisions" : "决策记录"
-        let radarTab = english ? "Radar" : "全局雷达"
+        let radarTab = english ? "Overview" : "总览"
 
         try await session.step("进入工作空间常驻幕僚单会话，检查顶部脉冲条与三栏骨架") {
             session.videoCaption("进入隔离测试项目，打开幕僚会话")
@@ -83,7 +83,7 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击 E2E Project 项目进入画布")
             try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为推进图(Progress Map)/决策记录(Decisions)/全局雷达(Radar)三标签圆角面板。无文字重叠或裁切。")
+                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为全局执行雷达 (Execution radar) 圆角面板，包含空进度环和决策筛选。无文字重叠或裁切。")
             ]), "01-three-pane-empty.png")
             return "工作空间单会话三栏骨架正常"
         }
@@ -93,7 +93,7 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击左侧 \(wishesTitle) 栏顶部的愿望输入框")
             try await session.type(english ? "Ship Progress Map V2" : "完成推进图 V2 重构")
             try await session.shortcut(key: 36, modifiers: [])
-            try await session.visualClick("点击右侧推进图空白区的 \(chartBtn) 按钮")
+            try await session.visualClick("点击右侧目标详情中的 \(chartBtn) 按钮")
             let deadline = Date().addingTimeInterval(35)
             var created = false
             while Date() < deadline {
@@ -287,7 +287,7 @@ public enum StaffKnowledgeMap {
                 throw E2EError.product("点击拨开迷雾后 revision 未递增")
             }
             try await Task.sleep(nanoseconds: 500_000_000)
-            try await session.visualClick("点击右侧面板顶部分段标签栏最右侧的 \(expandMapBtn) 按钮")
+            try await session.visualClick("点击右侧面板顶部分段标签栏最右侧的 \(expandMapBtn) 放大图标")
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右横向拓扑流完整渲染知识地图直至 ★ 终点锚卡，无重叠或裁切。")
             ]), "04-expanded-horizontal.png")
@@ -298,9 +298,9 @@ public enum StaffKnowledgeMap {
                 VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建图里程碑、同意推进、人工决策确认等记录），无重叠裁切。")
             ]), "05-decisions-tab.png")
             session.videoCaption("查看全局雷达，核对停止后的在跑数量")
-            try await session.visualClick("点击右侧面板顶部的 \(radarTab) 标签")
+            try await session.visualClick("点击右侧面板左上角的 \(radarTab) 按钮")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "radar-tab", text: "右侧切换为 \(radarTab) 视图，展示 4 格 KPI 卡片及活跃/已完成 Worker 墙。拒绝后在跑 Worker 与运行中均为 0，原 Worker 卡片显示执行异常 / Failed。")
+                VisualCriterion(id: "radar-tab", text: "右侧返回全局执行雷达，展示愿望进度环、目标进度、Worker 和内嵌决策。拒绝后运行中计数为 0，原 Worker 卡片显示执行异常 / Failed。")
             ]), "06-radar-tab.png")
             try await session.resize(width: 980, height: 760)
             session.videoCaption("窄窗口中核对 Worker 状态")

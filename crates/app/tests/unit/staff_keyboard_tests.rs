@@ -119,12 +119,12 @@ fn staff_wish_history_escapes_before_narrow_sidebar() {
             .debug_bounds("staff-legacy-archive-toggle")
             .expect("历史入口");
         let input = cx.debug_bounds("staff-wish-input").expect("愿望输入框");
-        let owner = cx
-            .debug_bounds("staff-wish-owner-toggle")
-            .expect("归属按钮");
+        let filter = cx.debug_bounds("staff-wish-filter-all").expect("全部筛选");
         assert!(
-            button.bottom() <= input.top() && button.right() <= owner.left(),
-            "历史入口应在输入框上方且不得挤压右侧控件，{button:?} {input:?} {owner:?}"
+            button.bottom() <= input.top()
+                && button.right() <= filter.left()
+                && filter.bottom() <= input.top(),
+            "历史入口应在输入框上方且不得挤压同行归属筛选，{button:?} {input:?} {filter:?}"
         );
         assert!(
             cx.debug_bounds("staff-legacy-archive-close").is_none(),

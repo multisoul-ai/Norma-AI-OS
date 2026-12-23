@@ -441,7 +441,7 @@ impl MultisoulApp {
                     .bg(rgba(self.staff_panel_subtle()))
                     .flex()
                     .flex_col()
-                    .child(self.render_decisions_tab(window, cx)),
+                    .child(self.render_decisions_tab(false, cx)),
             );
         }
 

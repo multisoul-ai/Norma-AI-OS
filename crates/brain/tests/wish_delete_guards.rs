@@ -366,3 +366,42 @@ fn legacy_archived_wish_without_previous_status_restores_to_open() {
         "恢复后必须保留原 map_id"
     );
 }
+
+/// 归属按钮连续点击两次应回到个人项，保留项目与完成状态。删除后再点击不得复活或改写记录。
+#[test]
+fn owner_toggle_is_serial_and_cannot_change_archived_wishes() {
+    let dir = tempfile::tempdir().expect("隔离目录");
+    let store = WorkspaceSessionStore::new(dir.path().to_owned());
+    let (wish, _) = store
+        .user_create_wish("ws", "复盘".into(), WishOwner::Me, Some("p".into()), None)
+        .expect("创建个人愿望");
+    let (_, initial) = store
+        .user_set_wish_status("ws", &wish.id, WishStatus::Done)
+        .expect("完成愿望");
+    let (agent, changed) = store
+        .user_toggle_wish_owner("ws", &wish.id)
+        .expect("转交 Agent");
+    assert_eq!(agent.owner, WishOwner::Agent, "归属改为 Agent");
+    assert_eq!(agent.status, WishStatus::Done, "完成状态保留");
+    assert_eq!(agent.area_id.as_deref(), Some("p"), "不改变项目");
+    assert_eq!(changed.version, initial.version + 1, "一次变更只递增一次");
+    store
+        .user_toggle_wish_owner("ws", &wish.id)
+        .expect("交还个人");
+    assert_eq!(
+        store.list_wishes("ws").expect("重新读取")[0].owner,
+        WishOwner::Me,
+        "第二次切换以落盘归属为准"
+    );
+    let (_, archived) = store.user_archive_wish("ws", &wish.id).expect("归档");
+    assert_eq!(
+        store.user_toggle_wish_owner("ws", &wish.id),
+        Err(WishStoreError::AlreadyDeleted),
+        "归档后拒绝切换"
+    );
+    assert_eq!(
+        store.list_wishes_versioned("ws").expect("快照"),
+        archived,
+        "拒绝时不写盘"
+    );
+}
