@@ -358,6 +358,43 @@ pub fn session_mode(kind: BackendKind) -> Option<&'static str> {
     }
 }
 
+/// 工作空间常驻幕僚的 `session/new` `_meta`：不裁剪工具、不阻断跨目录读，恢复用户全局技能与 MCP。
+pub fn workspace_staff_session_meta(
+    kind: BackendKind,
+    model: Option<&str>,
+    project_roots: &[PathBuf],
+) -> Option<Value> {
+    if kind != BackendKind::ClaudeCode {
+        return None;
+    }
+    let dirs: Vec<String> = project_roots
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let mut options = json!({
+        "settingSources": ["user", "project", "local"],
+        "strictMcpConfig": false,
+        // 大脑与幕僚会话不写 ~/.claude/projects，避免挤进用户的 /resume 列表。
+        "persistSession": false,
+        "allowDangerouslySkipPermissions": true,
+        "additionalDirectories": dirs
+    });
+    if let Some(model) = model {
+        options["model"] = json!(model);
+    }
+    Some(json!({"claudeCode": {"options": options}}))
+}
+
+/// 工作空间常驻幕僚的 ACP 会话模式：跨后端取适配器支持的最高权限模式。
+pub fn workspace_staff_session_mode(kind: BackendKind) -> Option<&'static str> {
+    match kind {
+        BackendKind::ClaudeCode => Some("bypassPermissions"),
+        BackendKind::Codex => Some("agent-full-access"),
+        BackendKind::Antigravity => Some("default"),
+        BackendKind::OpenCode => None,
+    }
+}
+
 /// Codex（reasoning_effort）与 Antigravity（thought_level）的推理/思考强度：
 /// 主会话随策略取 low、medium、high，审批会话始终 low。其他后端不设。
 pub fn effort_for(kind: BackendKind, strategy: Strategy, main: bool) -> Option<&'static str> {

@@ -276,12 +276,19 @@ fn staff_section_lists_exactly_the_commands_staff_may_run() {
         "limit_reached",
         "never modify files",
         "exactly one task",
+        "single non-chained read-only",
+        "read-only inspection commands",
+        "Never chain commands",
     ] {
         assert!(
             !staff.contains(denied),
             "staff must not contain deprecated or denied item {denied}"
         );
     }
+    assert!(
+        !text.contains("Never chain commands"),
+        "hosted norma-brain skill must not keep obsolete non-chaining restriction"
+    );
     let brain = section(&text, "## Brain", "## Approval");
     assert!(
         brain.contains("`answer ") && brain.contains("`assign "),

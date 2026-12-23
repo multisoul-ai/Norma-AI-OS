@@ -85,12 +85,13 @@ pub(crate) fn handshake_role(
         .as_str()
         .ok_or_else(|| AcpError::Remote("session/new 没有返回 sessionId".into()))?
         .to_string();
-    // MapWorker 与多项目沙盒 Staff 均用 workspace-write；旧单任务无沙盒 Staff 保持 read-only。
+    // 工作空间常驻幕僚使用 agent-full-access；MapWorker 与多项目沙盒 Staff 用 workspace-write；旧单任务无沙盒 Staff 保持 read-only。
     let mode = if codex_interactive {
-        if role == AcpSessionRole::MapWorker || options.staff_sandbox.is_some() {
-            Some("workspace-write")
-        } else {
-            Some("read-only")
+        match role {
+            AcpSessionRole::WorkspaceStaff => Some("agent-full-access"),
+            AcpSessionRole::MapWorker => Some("workspace-write"),
+            _ if options.staff_sandbox.is_some() => Some("workspace-write"),
+            _ => Some("read-only"),
         }
     } else {
         options.mode.as_deref()
@@ -115,7 +116,30 @@ pub(crate) fn handshake_role(
             {
                 return Err(error);
             }
-            tracing::warn!(%error, mode, "大脑会话模式设置失败");
+            if role == AcpSessionRole::WorkspaceStaff
+                && options.kind == crate::backend::BackendKind::ClaudeCode
+                && mode == "bypassPermissions"
+                && matches!(error, AcpError::Remote(_))
+            {
+                tracing::warn!(%error, "Claude bypassPermissions 模式被拒绝，回退到 default");
+                if let Err(fallback_error) = call(
+                    conn,
+                    "session/set_mode",
+                    json!({"sessionId": session_id, "modeId": "default"}),
+                    deadline,
+                    cancel,
+                ) {
+                    if matches!(
+                        fallback_error,
+                        AcpError::Cancelled | AcpError::Closed | AcpError::Timeout
+                    ) {
+                        return Err(fallback_error);
+                    }
+                    tracing::warn!(error = %fallback_error, "Claude default 模式回退失败");
+                }
+            } else {
+                tracing::warn!(%error, mode, "大脑会话模式设置失败");
+            }
         }
     }
     let collaboration = codex_interactive.then(|| "default".to_owned());

@@ -363,3 +363,75 @@ fn model_choices_come_from_the_model_config_option() {
     );
     assert!(model_choices(&serde_json::json!({"sessionId": "s"})).is_empty());
 }
+
+/// 场景：工作空间常驻幕僚在四个后端上均使用无裁剪、无沙盒最高权限配置，同时保留旧 `session_meta` / `session_mode` 行为。
+/// 数据构造：两个工作空间项目根与模型名 `opus`；覆盖 ClaudeCode、Codex、Antigravity、OpenCode。
+/// 执行过程：分别调用 `workspace_staff_session_meta`、`workspace_staff_session_mode`，并与旧 `session_meta` / `session_mode` 对比。
+/// 预期结果：
+///   - 正断言：Claude 开放 `settingSources: ["user","project","local"]`、`strictMcpConfig: false`、`allowDangerouslySkipPermissions: true`、`additionalDirectories`、模式 `bypassPermissions`；Codex 模式为 `agent-full-access`；Antigravity 模式为 `default`；
+///   - 负断言：Claude 无 `tools`/`settings` 限制且 `persistSession: false`；Codex/Antigravity/OpenCode 无 Claude meta；OpenCode 模式为 `None`；旧 `session_meta` 仍保留限制。
+#[test]
+fn workspace_staff_session_meta_and_mode_unrestrict_all_backends() {
+    let roots = vec![PathBuf::from("/work/a"), PathBuf::from("/work/b")];
+    let meta = workspace_staff_session_meta(BackendKind::ClaudeCode, Some("opus"), &roots)
+        .expect("Claude 工作空间幕僚应返回 meta");
+    let opts = &meta["claudeCode"]["options"];
+    assert_eq!(
+        opts["settingSources"],
+        serde_json::json!(["user", "project", "local"]),
+        "应恢复用户、项目与本地配置（含全局技能）"
+    );
+    assert_eq!(opts["strictMcpConfig"], false, "应放开用户 MCP 配置");
+    assert_eq!(opts["persistSession"], false, "仍不污染用户 /resume 列表");
+    assert_eq!(
+        opts["allowDangerouslySkipPermissions"], true,
+        "应允许 bypassPermissions 模式"
+    );
+    assert_eq!(
+        opts["additionalDirectories"],
+        serde_json::json!(["/work/a", "/work/b"]),
+        "应注入工作空间全部项目根"
+    );
+    assert_eq!(opts["model"], "opus", "应透传指定模型");
+    assert!(opts["tools"].is_null(), "不得裁剪 Claude 工具集");
+    assert!(
+        opts["settings"].is_null(),
+        "不得注入 permissions.ask 或 blockReadsOutsideWorkingDirectories"
+    );
+    assert_eq!(
+        workspace_staff_session_mode(BackendKind::ClaudeCode),
+        Some("bypassPermissions"),
+        "Claude 工作空间幕僚应请求 bypassPermissions"
+    );
+    assert_eq!(
+        workspace_staff_session_mode(BackendKind::Codex),
+        Some("agent-full-access"),
+        "Codex 工作空间幕僚应请求 agent-full-access"
+    );
+    assert_eq!(
+        workspace_staff_session_mode(BackendKind::Antigravity),
+        Some("default"),
+        "Antigravity 工作空间幕僚使用 default（免拦截由 settings.json 控制）"
+    );
+    assert_eq!(
+        workspace_staff_session_mode(BackendKind::OpenCode),
+        None,
+        "OpenCode 沿用适配器默认模式"
+    );
+    for kind in [
+        BackendKind::Codex,
+        BackendKind::Antigravity,
+        BackendKind::OpenCode,
+    ] {
+        assert!(
+            workspace_staff_session_meta(kind, None, &roots).is_none(),
+            "{kind:?} 不应使用 Claude 专属 meta"
+        );
+    }
+    let legacy = session_meta(BackendKind::ClaudeCode, None, true).expect("legacy staff");
+    assert_eq!(
+        legacy["claudeCode"]["options"]["tools"],
+        serde_json::json!(["Bash", "Read"]),
+        "旧单任务幕僚仍须维持原工具白名单不受影响"
+    );
+}

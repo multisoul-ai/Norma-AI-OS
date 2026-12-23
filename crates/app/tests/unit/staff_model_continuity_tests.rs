@@ -128,16 +128,14 @@ for line in sys.stdin:
             prefs_snapshot: prefs,
             catalog: None,
             sandbox_dir: sandbox.clone(),
-            norma_bin: PathBuf::from("/bin/norma"),
             project_roots: &[],
-            extra_readonly_roots: &[],
-            state_dir: dir.path().join("brain"),
             base_env: &base_env,
             staff_token: "tok",
         })
         .expect("build options");
         let mut session =
-            AcpSession::start_staff_cancellable(&opts, &AtomicBool::new(false)).expect("start");
+            AcpSession::start_workspace_staff_cancellable(&opts, &AtomicBool::new(false))
+                .expect("start");
         let reply_text = session
             .prompt(
                 &prompt_text,
@@ -225,15 +223,12 @@ for line in sys.stdin:
         prefs_snapshot: &bad_prefs,
         catalog: None,
         sandbox_dir: sandbox,
-        norma_bin: PathBuf::from("/bin/norma"),
         project_roots: &[],
-        extra_readonly_roots: &[],
-        state_dir: dir.path().join("brain"),
         base_env: &base_env,
         staff_token: "tok",
     })
     .expect("build bad options");
-    let err = AcpSession::start_staff_cancellable(&bad_opts, &AtomicBool::new(false))
+    let err = AcpSession::start_workspace_staff_cancellable(&bad_opts, &AtomicBool::new(false))
         .err()
         .expect("后端拒绝显式强度覆写时必须失败");
     assert!(
@@ -256,4 +251,73 @@ for line in sys.stdin:
         ),
         "ConfigRejected 必须映射为精确国际化错误提示"
     );
+}
+
+/// 场景：验证 `build_workspace_staff_session_options` 在全部 4 个后端上均解除幕僚沙盒限制并透传最高权限模式。
+/// 数据构造：两个项目根与默认 `BrainSettings`，分别构造 Antigravity、ClaudeCode、Codex、OpenCode 的 `Backend`。
+/// 执行过程：逐一调用 `build_workspace_staff_session_options`。
+/// 预期结果：
+///   - 正断言：各后端的 `meta`/`mode` 严格匹配 `workspace_staff_session_meta`/`workspace_staff_session_mode`；
+///   - 负断言：所有后端的 `staff_shell`、`staff_sandbox` 均为 `None`，`deny_all_permissions` 均为 `false`。
+#[test]
+fn build_workspace_staff_session_options_unrestricts_all_backends() {
+    let project_roots = vec![PathBuf::from("/work/repo-a"), PathBuf::from("/work/repo-b")];
+    let prefs = WorkspaceStaffPreferences::default();
+    let sandbox_dir = PathBuf::from("/tmp/ws-sandbox");
+    for kind in [
+        BackendKind::Antigravity,
+        BackendKind::ClaudeCode,
+        BackendKind::Codex,
+        BackendKind::OpenCode,
+    ] {
+        let backend = Backend {
+            kind,
+            program: "fake".into(),
+            args: vec![],
+        };
+        let settings = BrainSettings {
+            enabled: true,
+            backend: Some(kind),
+            strategy: Strategy::Auto,
+            ..BrainSettings::default()
+        };
+        let opts = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
+            workspace_id: "ws-unrestricted",
+            backend: &backend,
+            settings: &settings,
+            prefs_snapshot: &prefs,
+            catalog: None,
+            sandbox_dir: sandbox_dir.clone(),
+            project_roots: &project_roots,
+            base_env: &[],
+            staff_token: "staff-tok",
+        })
+        .expect("build options should succeed");
+        assert!(
+            opts.staff_shell.is_none(),
+            "{kind:?} 工作空间幕僚不得挂载 staff_shell 门禁"
+        );
+        assert!(
+            opts.staff_sandbox.is_none(),
+            "{kind:?} 工作空间幕僚不得挂载 staff_sandbox 门禁"
+        );
+        assert!(
+            !opts.deny_all_permissions,
+            "{kind:?} 工作空间幕僚不得设置 deny_all_permissions"
+        );
+        assert_eq!(
+            opts.meta,
+            brain::backend::workspace_staff_session_meta(
+                kind,
+                opts.model.as_deref(),
+                &project_roots,
+            ),
+            "{kind:?} meta 必须与 workspace_staff_session_meta 一致"
+        );
+        assert_eq!(
+            opts.mode.as_deref(),
+            brain::backend::workspace_staff_session_mode(kind),
+            "{kind:?} mode 必须与 workspace_staff_session_mode 一致"
+        );
+    }
 }

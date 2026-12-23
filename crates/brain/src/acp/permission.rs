@@ -1,4 +1,5 @@
-//! 主会话和审批会话的权限请求直接放行。幕僚会话按 `StaffSandboxPolicy` 校验；摘要会话全拒绝。
+//! 主会话、审批会话与工作空间幕僚会话（无 `staff`/`worker` 策略且非 `deny_all`）的权限请求直接放行并留轨迹。
+//! 旧单任务幕僚会话按 `StaffSandboxPolicy` 校验；MapWorker 按 `WorkerPermissionPolicy` 校验；摘要会话全拒绝。
 use super::staff_shell::{
     staff_command_allowed_in_policy, staff_read_allowed_with_locations,
     staff_write_allowed_in_policy, StaffSandboxPolicy,
@@ -75,6 +76,10 @@ pub(super) fn answer(
         .or_else(|| raw["dir"].as_str())
         .or_else(|| raw["directory"].as_str())
         .or_else(|| raw["root"].as_str())
+        .or_else(|| raw["url"].as_str())
+        .or_else(|| raw["Url"].as_str())
+        .or_else(|| raw["query"].as_str())
+        .or_else(|| raw["Query"].as_str())
         .unwrap_or_default();
     let tool = call["name"]
         .as_str()
