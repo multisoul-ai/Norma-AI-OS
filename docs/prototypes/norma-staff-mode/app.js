@@ -46,6 +46,7 @@ function render(){
   renderStaff(need, run);
 }
 function renderStaff(need, run){
+  sidebar.remember();
   const orph = st.sel === 'orphans', t = orph ? {id:'orphans',files:[],messages:[],workers:[],project:'Norma-AI-OS'} : task(), q = st.q.trim().toLowerCase(), s = orph ? 'waiting' : derive(t);
   const match = x => (!q || (x.title + x.workers.map(w => w.agent)).toLowerCase().includes(q)) && (st.f === 'all' || derive(x) === st.f);
   const vis = tasks.filter(match);
@@ -66,6 +67,7 @@ function renderStaff(need, run){
   $('#staff').innerHTML = `
   <header class="sh">${orb()}<span class="name">Norma</span><span class="sub">幕僚</span><div class="grow"></div>
    <button class="pillb">${ico('cube')}Norma OS${ico('chev')}</button><button class="pillb">Norma-AI-OS${ico('chev')}</button>
+   <button class="ib" data-do="toggle" aria-controls="overview" aria-label="${sidebar.toggleLabel}" title="${sidebar.toggleLabel}">${ico('pane')}</button>
    <button class="ib" data-act="full" aria-pressed="${st.full}" title="${st.full?'退出全屏 (Esc)':'全屏 (⌃⌘F)'}" aria-label="全屏">${ico(st.full?'unfull':'full')}</button>
    <button class="ib" data-act="mode" data-v="canvas" title="回到画布" aria-label="回到画布">${ico('close')}</button></header>
   <aside class="left col"><button class="new" data-act="new">${ico('plus')}把下一件事，交给 Norma<kbd>⌘N</kbd></button>
@@ -78,10 +80,13 @@ function renderStaff(need, run){
    <div class="msgs" id="msgs"><div class="date">今天 09:41</div>${t.messages.map(m => msg(t, m)).join('')}</div>
    <form class="composer" data-act="send"><div class="to">${ico('up','')}发送到 <b>Norma</b> · ${t.project}</div><div class="box"><textarea rows="1" placeholder="${t.phase==='Done'?'发送新消息会重新打开任务…':'继续和 Norma 沟通…'}" aria-label="给 Norma 的消息">${esc(st.drafts[t.id]||'')}</textarea><button class="send" type="submit" aria-label="发送" ${st.drafts[t.id]?.trim()?'':'disabled'}>${ico('up')}</button></div></form>
    <div class="hint"><span>消息仅用于原型演示</span><span><kbd>⌘</kbd> <kbd>↵</kbd> 发送</span></div>`}</section>
-  <aside class="right col"><div class="tabbar"><button class="ib" aria-label="切换侧栏" title="文件列表" data-act="files">${ico('cube')}</button>${tabBar}<button class="ib add" data-act="files" aria-label="打开文件" title="打开文件">${ico('plus')}</button></div>
+  <aside class="right col" aria-label="${sidebar.title}">
+   <div id="overview"></div>
+   <div class="task-files" hidden><div class="tabbar"><button class="ib" aria-label="切换侧栏" title="文件列表" data-act="files">${ico('cube')}</button>${tabBar}<button class="ib add" data-act="files" aria-label="打开文件" title="打开文件">${ico('plus')}</button></div>
    ${st.file ? `<div class="fsub">${ico('file')}<span>${esc(name(st.file))}</span><button class="chipf" data-act="files" aria-expanded="${st.filesOpen}">文件 ${t.files.length}</button></div>` : ''}
-   ${st.filesOpen ? `<div class="flist">${list}</div>` : ''}<div class="doc">${body}</div></aside>
+   ${st.filesOpen ? `<div class="flist">${list}</div>` : ''}<div class="doc">${body}</div></div></aside>
   <footer class="foot"><i class="dotm"></i>${need} 件需要你<span>·</span>${run} 个处理中<div class="grow"></div><span>各任务独立推进 · 对话留在任务中</span><kbd>esc</kbd></footer>`;
+  sidebar.paint();
   const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight;
 }
 function workerCard(w, i){
@@ -135,7 +140,7 @@ document.addEventListener('click', e => {
   else if (a === 'edit') { const ta = $('.composer textarea'); ta.value = task().messages.filter(m => m.ask).pop().text; ta.dispatchEvent(new Event('input', {bubbles:true})); ta.focus(); }
   else if (a === 'new') { const t = {id:'t'+(++seq),project:'Norma-AI-OS',title:'新任务 · 等待拆解',updated:'刚刚',phase:'Active',workers:[],files:[],messages:[{who:'norma',text:'想推进什么？说说目标，我来拆成 Worker 并安排 Agent。'}]}; tasks.unshift(t); st.sel = t.id; render(); $('.composer textarea').focus(); }
 });
-document.addEventListener('submit', e => { e.preventDefault(); const v = e.target.querySelector('textarea').value.trim(); if (!v) return; const t = task(); reopen(t); t.messages.push({who:'you',text:v},{who:'norma',text:'收到。我会沿用本任务的上下文协调相关 Worker。（示例回复）'}); st.drafts[t.id] = ''; render(); });
+document.addEventListener('submit', e => { if (!e.target.matches('.composer')) return; e.preventDefault(); const v = e.target.querySelector('textarea').value.trim(); if (!v) return; const t = task(); reopen(t); t.messages.push({who:'you',text:v},{who:'norma',text:'收到。我会沿用本任务的上下文协调相关 Worker。（示例回复）'}); st.drafts[t.id] = ''; render(); });
 document.addEventListener('change', e => { if (e.target.matches('select[data-act=phase]')) { const t = task(); t.phase = e.target.value; render(); } });
 document.addEventListener('input', e => {
   if (e.target.matches('.search input')) { st.q = e.target.value; const p = e.target.selectionStart; render(); const s = $('.search input'); s.focus(); s.setSelectionRange(p, p); }
@@ -149,5 +154,6 @@ document.addEventListener('keydown', e => {
   else if (k === 'escape' && st.full) { exitFull(); render(); }
 });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && st.full) { st.full = false; render(); } });
+const sidebar = createSidebar($('#staff'));
 if (new URLSearchParams(location.search).get('mode') === 'canvas') st.mode = 'canvas';
 render();
