@@ -114,6 +114,10 @@ impl CompletionJudge {
             "Notification" | "PreCompact" | "PostCompact" => {
                 vec![CompletionAction::Forward(event.clone())]
             }
+            // InfCode 的 TurnEnd 只报告回合边界，晚于 Stop 时也要保留原确认窗口和回复。
+            "TurnEnd" if event.profile == AgentProfile::InfCode => {
+                vec![CompletionAction::Forward(event.clone())]
+            }
             "SubagentStop" => self.on_subagent_stop(event),
             "SubagentStart" => {
                 self.register_subagent(event);
