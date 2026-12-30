@@ -102,9 +102,10 @@ impl MultisoulApp {
         &mut self,
         ws_id: String,
         op: StaffMapOp,
-        is_map_worker: bool,
+        worker_run: Option<String>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        let is_map_worker = worker_run.is_some();
         if !is_map_worker {
             if let Some(parent) = &self.staff.ws.active_turn_wish_id {
                 let owns = |id: &str| {
@@ -255,8 +256,11 @@ impl MultisoulApp {
                         now_ms: now_ms(),
                         anchor_seq,
                     };
-                    let res = if is_map_worker {
-                        store.worker_set_node_status(&bg_ws, &map_id, update)
+                    let res = if let Some(run) = worker_run {
+                        store.apply_worker_receipt(&bg_ws, &map_id, update, &run, || {
+                            super::map_worker_runtime::active_run_id(&bg_ws, &map_id).as_ref()
+                                == Some(&run)
+                        })
                     } else {
                         store.ai_set_node_status(&bg_ws, &map_id, update)
                     };
@@ -313,9 +317,12 @@ impl MultisoulApp {
                         wish.id == map.wish_id
                             && wish.status != norma::protocol::WishStatus::Archived
                             && wish.map_id.as_deref() == Some(map.id.as_str())
-                    }) && (app.staff.ws.focused_map_id.is_none()
-                        || app.staff.ws.active_turn_wish_id.as_deref()
-                            == Some(map.wish_id.as_str()));
+                    }) && !is_map_worker
+                        && app
+                            .staff
+                            .ws
+                            .chat_wish()
+                            .is_some_and(|w| w.id == map.wish_id);
                     app.staff
                         .ws
                         .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);

@@ -353,14 +353,16 @@ impl MultisoulApp {
         window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
-        let (ws_id, is_map_worker) = match caller {
-            WorkspaceBrainCaller::MapWorker(binding) => (binding.desktop_workspace_id, true),
+        let (ws_id, worker_run) = match caller {
+            WorkspaceBrainCaller::MapWorker(binding) => {
+                (binding.desktop_workspace_id, Some(binding.run_id))
+            }
             WorkspaceBrainCaller::Main | WorkspaceBrainCaller::Staff => (
                 self.desktop_workspace
                     .active_id
                     .clone()
                     .ok_or_else(|| "island.staff_no_workspace".to_owned())?,
-                false,
+                None,
             ),
         };
         match op {
@@ -392,7 +394,7 @@ impl MultisoulApp {
                 Ok(gpui::Task::ready(Ok(out.to_string())))
             }
             BrainOp::Wish { op } => self.execute_workspace_wish_op(ws_id, op, cx),
-            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, is_map_worker, cx),
+            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, worker_run, cx),
             BrainOp::Task { op } => self.execute_workspace_task_op(ws_id, op, window, cx),
             BrainOp::Propose {
                 agent,

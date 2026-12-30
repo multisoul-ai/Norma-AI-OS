@@ -142,7 +142,9 @@ impl MultisoulApp {
             let name = n.map_or(&map.destination_summary, |n| &n.title);
             self.send_workspace_staff_message(
                 format!("{} · {name}\n{text}", t("staff.matter.explain")),
-                Some(MessageIntent::AttachWish {
+                Some(MessageIntent::ExplainNode {
+                    map_id: mid,
+                    node_id: node,
                     wish_id: map.wish_id,
                 }),
                 map.area_id,

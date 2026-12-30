@@ -50,7 +50,7 @@ impl MultisoulApp {
             Some(i) => i
                 .wish_id()
                 .and_then(|wid| ws.maps.values().find(|m| m.wish_id == wid)),
-            None => ws.focused_map(),
+            None => ws.chat_wish().and_then(|_| ws.focused_map()),
         };
         let Some(map) = target.filter(|m| {
             m.execution_approved

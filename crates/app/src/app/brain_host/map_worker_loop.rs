@@ -97,11 +97,12 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         spec.focus_node_id.clone(),
     ));
     let mut first = true;
+    let mut pending = std::collections::VecDeque::new();
     loop {
         if shutdown.load(Ordering::Acquire) {
             break;
         }
-        let incoming = if next.is_some() {
+        let incoming = if next.is_some() || !pending.is_empty() {
             inbox_rx.try_recv().ok()
         } else {
             match inbox_rx.recv_timeout(WORKER_IDLE_TIMEOUT) {
@@ -110,31 +111,23 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             }
         };
         let tail = super::map_worker_runtime::drain_commands(&inbox_rx, &turn_cancel);
-        // 暂停是信箱中的屏障，丢弃此前排队的指令；后续显式指令保留顺序。
-        let mut messages = Vec::new();
-        let mut resume = first;
         let mut paused = false;
-        let mut focus = None;
         for command in incoming.into_iter().chain(tail) {
             match command {
                 WorkerCommand::Shutdown => break,
                 WorkerCommand::Pause => {
                     paused = true;
-                    messages.clear();
-                    focus = None;
+                    queued.fetch_sub(pending.len(), Ordering::Relaxed);
+                    pending.clear();
+                    next = None;
                 }
                 WorkerCommand::Prompt {
-                    resume: explicit,
+                    resume,
                     text,
                     focus_node_id,
                 } => {
-                    queued.fetch_sub(1, Ordering::Relaxed);
                     paused = false;
-                    resume |= explicit;
-                    messages.push(text);
-                    if focus_node_id.is_some() {
-                        focus = focus_node_id;
-                    }
+                    pending.push_back((resume, text, focus_node_id));
                 }
             }
         }
@@ -160,13 +153,11 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             persist_and_emit_run(&spec, &run);
             continue;
         }
-        if !messages.is_empty() {
-            if first {
-                if let Some((original, _)) = next.take() {
-                    messages.insert(0, original);
-                }
-            }
-            next = Some((messages.join("\n"), focus));
+        let mut resume = first;
+        if let Some((explicit, text, focus)) = pending.pop_front() {
+            run.queued_messages = queued.fetch_sub(1, Ordering::Relaxed) - 1;
+            resume |= explicit;
+            next = Some((text, focus));
         }
         let Some((text, focus)) = next.take() else {
             continue;
@@ -265,6 +256,7 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         }
         flush_autonomy_traces(&spec, &trace_seq);
         let before = MapProgressSnapshot::from_map(&map);
+        let text = delivery::instructions(&map, text);
         let prompt = if session.is_some() {
             build_map_worker_followup_prompt(&map, &text, focus.as_deref())
         } else {

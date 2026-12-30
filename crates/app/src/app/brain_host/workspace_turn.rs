@@ -28,7 +28,9 @@ impl MultisoulApp {
         area_id: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        self.apply_worker_restriction(&text, intent.as_ref(), area_id.as_deref(), cx);
+        if !matches!(intent, Some(MessageIntent::ExplainNode { .. })) {
+            self.apply_worker_restriction(&text, intent.as_ref(), area_id.as_deref(), cx);
+        }
         self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
     }
 
@@ -231,61 +233,8 @@ impl MultisoulApp {
             shared.revoke_staff_token(&staff_token);
             return;
         };
-        let target = self.staff.ws.active_turn_wish_id.as_deref();
-        let wishes: Vec<_> = self
-            .staff
-            .ws
-            .wishes
-            .iter()
-            .filter(|w| target.is_none_or(|id| w.id == id))
-            .cloned()
-            .collect();
-        let maps: Vec<_> = self
-            .staff
-            .ws
-            .maps
-            .values()
-            .filter(|m| {
-                target.is_none_or(|id| {
-                    m.wish_id == id && wishes.iter().any(|w| w.map_id.as_ref() == Some(&m.id))
-                })
-            })
-            .cloned()
-            .collect();
-        let focused_map_id = maps
-            .first()
-            .filter(|_| target.is_some())
-            .map(|m| m.id.clone());
-        let area = wishes.first().and_then(|w| w.area_id.as_deref());
-        let project_roots: Vec<_> = self
-            .desktop_workspace
-            .areas
-            .iter()
-            .filter(|a| {
-                a.desktop_workspace_id == ws_id && (target.is_none() || area == Some(a.id.as_str()))
-            })
-            .map(|a| a.root.clone())
-            .collect();
-        let mut projects = self.workspace_projects_summary(cx);
-        if target.is_some() {
-            projects.retain(|p| {
-                project_roots
-                    .iter()
-                    .any(|r| r == std::path::Path::new(&p.root))
-            });
-            meta.memory_summary.clear();
-            meta.active_workers.clear();
-            meta.active_proposals.clear();
-            meta.active_questions.clear();
-        }
-        let recent_records: Vec<_> = self
-            .staff
-            .ws
-            .messages
-            .iter()
-            .filter(|r| r.intent.as_ref().and_then(MessageIntent::wish_id) == target)
-            .cloned()
-            .collect();
+        let (wishes, maps, focused_map_id, project_roots, projects, recent_records, explain) =
+            self.discussion_context(&ws_id, &mut meta, cx);
         let fresh_after_seq = self
             .staff
             .ws
@@ -342,7 +291,7 @@ impl MultisoulApp {
             // H1：显式传递非空 route_id，使 `norma brain ...` CLI 进程环境完整通过本地校验。
             let route_id = format!("staff-ws:{bg_ws}");
             let base_env = config::adapter_env(&bg_token, &bg_ws, &route_id);
-            let options = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
+            let mut options = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
                 workspace_id: &bg_ws,
                 backend: &backend,
                 settings: &settings,
@@ -354,6 +303,16 @@ impl MultisoulApp {
                 staff_token: &bg_token,
             })
             .map_err(|msg| (false, msg))?;
+            if explain {
+                super::discussion::tool_free(&mut options).ok_or_else(|| {
+                    (
+                        false,
+                        crate::app::staff::error_message(
+                            "staff.map_worker.unsupported_host".into(),
+                        ),
+                    )
+                })?;
+            }
             let images = load_fresh_images(&fresh_image_paths);
             let map_err = |err: brain::acp::client::AcpError| {
                 (
@@ -362,8 +321,12 @@ impl MultisoulApp {
                     localize_workspace_turn_error(&err),
                 )
             };
-            let mut session = AcpSession::start_workspace_staff_cancellable(&options, &bg_cancel)
-                .map_err(map_err)?;
+            let mut session = if explain {
+                AcpSession::start_cancellable(&options, &bg_cancel)
+            } else {
+                AcpSession::start_workspace_staff_cancellable(&options, &bg_cancel)
+            }
+            .map_err(map_err)?;
             let mut step_starts: std::collections::HashMap<String, Instant> =
                 std::collections::HashMap::new();
             let text = session

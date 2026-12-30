@@ -424,27 +424,12 @@ pub(super) fn readonly(
     cancel: &AtomicBool,
     prompt: &str,
 ) -> Option<String> {
-    use brain::backend::BackendKind;
     let timer = Instant::now();
     let timeout = Duration::from_secs(120);
     let mut options = session_api::options(spec, "");
     let empty = tempfile::tempdir().ok()?;
     options.cwd = empty.path().into();
-    options.env.retain(|(k, _)| k == "PATH");
-    options
-        .env
-        .push(("NORMA_BRAIN_TOKEN".into(), String::new()));
-    options.deny_all_permissions = true;
-    options.mode = None;
-    options.meta = Some(match options.kind {
-        BackendKind::ClaudeCode => {
-            json!({"claudeCode":{"options":{"tools":[],"settingSources":[],"strictMcpConfig":true,"persistSession":false}}})
-        }
-        BackendKind::Codex => {
-            json!({"norma":{"config":{"sandbox_mode":"read-only","approval_policy":"never","features":{"shell_tool":false},"mcp_servers":{},"web_search":"disabled"}}})
-        }
-        _ => return None,
-    });
+    super::super::discussion::tool_free(&mut options)?;
     let mut session = AcpSession::start_cancellable(&options, cancel).ok()?;
     let mut ok = false;
     let mut tool = false;

@@ -5,7 +5,7 @@ use crate::session_store::segments::SessionMessageRecord;
 use crate::session_store::StaffSessionMeta;
 use norma::protocol::{
     parse_image_message, KnowledgeMap, MapNodeCategory, MessageIntent, NodeStatus, NodeWorkerState,
-    ReplyTrigger, StaffPart, TaskMessage, Wish, WishStatus, WorkspaceProjectSummary,
+    StaffPart, TaskMessage, Wish, WishStatus, WorkspaceProjectSummary,
 };
 use serde_json::{json, Value};
 use std::path::Path;
@@ -110,93 +110,9 @@ pub fn load_fresh_images(paths: &[String]) -> Vec<crate::acp::PromptImage> {
     super::staff_images::load_valid(paths)
 }
 
-/// 思考中排队的用户输入（保留 `MessageIntent` 与 `area_id`）。
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct QueuedUserInput {
-    pub text: String,
-    pub intent: Option<MessageIntent>,
-    pub area_id: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PendingWakeQueue {
-    pending_event: bool,
-    queued_inputs: Vec<QueuedUserInput>,
-}
-
-impl PendingWakeQueue {
-    pub fn record_wake(&mut self, trigger: ReplyTrigger) {
-        if trigger == ReplyTrigger::Event {
-            self.pending_event = true;
-        }
-    }
-
-    pub fn push_user_input(&mut self, text: String) {
-        self.push_user_request(text, None, None);
-    }
-
-    pub fn push_user_request(
-        &mut self,
-        text: String,
-        intent: Option<MessageIntent>,
-        area_id: Option<String>,
-    ) {
-        self.queued_inputs.push(QueuedUserInput {
-            text,
-            intent,
-            area_id,
-        });
-    }
-
-    /// 取出下一次合并唤醒；只要存在未消费用户消息或排队输入即优先 `ReplyTrigger::User`。
-    pub fn take_next(&mut self, has_unconsumed_user_msg: bool) -> Option<ReplyTrigger> {
-        let had_event = std::mem::take(&mut self.pending_event);
-        if has_unconsumed_user_msg || !self.queued_inputs.is_empty() {
-            return Some(ReplyTrigger::User);
-        }
-        had_event.then_some(ReplyTrigger::Event)
-    }
-
-    /// 用户点击「停止生成」或本轮结束时取出排队用户输入，但保留 `pending_event` 不吞后台唤醒。
-    pub fn drain_queued_inputs(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.queued_inputs)
-            .into_iter()
-            .map(|item| item.text)
-            .collect()
-    }
-
-    pub fn pop_request(&mut self) -> Option<QueuedUserInput> {
-        (!self.queued_inputs.is_empty()).then(|| self.queued_inputs.remove(0))
-    }
-
-    pub fn drain_queued_requests(&mut self) -> Vec<QueuedUserInput> {
-        std::mem::take(&mut self.queued_inputs)
-    }
-
-    pub fn queued_count(&self) -> usize {
-        self.queued_inputs.len()
-    }
-
-    pub fn contains_wish(&self, id: &str) -> bool {
-        self.queued_inputs.iter().any(|item| {
-            item.intent
-                .as_ref()
-                .and_then(MessageIntent::wish_id)
-                .is_some_and(|wid| wid == id)
-        })
-    }
-
-    pub fn contains_text(&self, needle: &str) -> bool {
-        self.queued_inputs
-            .iter()
-            .any(|item| item.text.contains(needle))
-    }
-
-    pub fn clear(&mut self) {
-        self.pending_event = false;
-        self.queued_inputs.clear();
-    }
-}
+#[path = "wake_queue.rs"]
+mod wake_queue;
+pub use wake_queue::{PendingWakeQueue, QueuedUserInput};
 
 fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
     let available = |id: &str| {
@@ -210,7 +126,8 @@ fn resolve_focused_map_id(input: &WorkspacePromptInput<'_>) -> Option<String> {
     }
     for rec in input.recent_records.iter().rev() {
         match &rec.intent {
-            Some(MessageIntent::ExpandFog { map_id, .. })
+            Some(MessageIntent::ExplainNode { map_id, .. })
+            | Some(MessageIntent::ExpandFog { map_id, .. })
             | Some(MessageIntent::ApproveMap { map_id, .. }) => {
                 if available(map_id) {
                     return Some(map_id.clone());
@@ -428,6 +345,7 @@ fn latest_intent_guidance(input: &WorkspacePromptInput<'_>, after_seq: u64) -> O
         }
     }
     match intent {
+        MessageIntent::ExplainNode { node_id, .. } => Some(format!("只解释节点 {node_id}，不调用工具、不执行或变更计划。")),
         MessageIntent::ChartMap { wish_id } => {
             let wish = input.wishes.iter().find(|w| w.id == *wish_id);
             let area = wish

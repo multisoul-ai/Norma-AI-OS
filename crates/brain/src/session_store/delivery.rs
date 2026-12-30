@@ -76,38 +76,45 @@ impl WorkspaceSessionStore {
         )
     }
 
-    pub fn claim_requirements(
+    /// A ready node has not consumed anything yet. Bind acknowledgement to
+    /// the exact worker transition and revision, under the workspace lock.
+    pub fn apply_worker_receipt(
         &self,
         ws: &str,
-        expected: &KnowledgeMap,
+        id: &str,
+        update: crate::knowledge_map::NodeStatusUpdate,
         run: &str,
-    ) -> Result<KnowledgeMap, MapError> {
-        self.change_delivery(
-            ws,
-            expected,
-            || true,
-            |map| {
-                if !map.execution_approved {
-                    return Err(stale());
-                }
-                let mut changed = false;
-                for req in &mut map.delivery.changes {
-                    if req.received.is_none()
-                        && map.nodes.iter().any(|n| {
-                            n.id == req.node
-                                && matches!(n.status, NodeStatus::Ready | NodeStatus::Running)
-                        })
-                    {
-                        req.received = Some(run.into());
-                        changed = true;
-                    }
-                }
-                if changed {
-                    map.revision += 1;
-                }
-                Ok(())
-            },
-        )
+        current: impl Fn() -> bool,
+    ) -> Result<(KnowledgeMap, crate::knowledge_map::MapReceipt), MapError> {
+        let lock = self.lock_workspace(ws);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.require_active_map_unlocked(ws, id)?;
+        let node = update.node_id.clone();
+        if !current()
+            || !map.execution_approved
+            || map.delivery.blocked.is_some()
+            || map
+                .delivery
+                .target
+                .as_ref()
+                .is_some_and(|target| *target != node)
+            || map
+                .nodes
+                .iter()
+                .any(|n| n.id == node && matches!(n.status, NodeStatus::Done | NodeStatus::Pending))
+        {
+            return Err(stale());
+        }
+        let received = matches!(update.status, NodeStatus::Running | NodeStatus::Done);
+        let receipt = crate::knowledge_map::set_node_status_as_worker(&mut map, update)?;
+        if received {
+            delivery::acknowledge(&mut map.delivery, &node, run);
+        }
+        if !current() {
+            return Err(stale());
+        }
+        self.write_map_locked(ws, &map).map_err(io)?;
+        Ok((map, receipt))
     }
 }
 

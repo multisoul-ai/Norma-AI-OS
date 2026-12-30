@@ -5,6 +5,16 @@ use norma::protocol::{
     Correction, Delivered, HostControl, KnowledgeMap, NodeActor, NodeStatus as Status, Requirement,
 };
 
+pub fn acknowledge(state: &mut norma::protocol::Delivery, node: &str, run: &str) {
+    for change in state
+        .changes
+        .iter_mut()
+        .filter(|c| c.node == node && c.received.is_none())
+    {
+        change.received = Some(run.into());
+    }
+}
+
 fn stale() -> MapError {
     hosted::error(hosted::STALE)
 }

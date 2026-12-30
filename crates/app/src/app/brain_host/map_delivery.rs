@@ -40,20 +40,6 @@ pub(super) fn prepare(
         finish(spec, run, &map, cancel, queued, next);
         return None;
     }
-    let map = if map.delivery.changes.iter().any(|r| r.received.is_none()) {
-        match spec
-            .store
-            .claim_requirements(&spec.ws_id, &map, &run.run_id)
-        {
-            Ok(m) => m,
-            Err(_) => {
-                pause(spec, run, hosted::STALE);
-                return None;
-            }
-        }
-    } else {
-        map
-    };
     publish(spec, &map);
     Some(map)
 }
@@ -149,4 +135,24 @@ struct Verdict {
     reason: String,
     checked: Vec<String>,
     defects: Vec<String>,
+}
+
+pub(super) fn instructions(map: &KnowledgeMap, text: String) -> String {
+    let mut text = text;
+    for change in map.delivery.changes.iter().filter(|c| {
+        c.received.is_none()
+            && map.nodes.iter().any(|n| {
+                n.id == c.node
+                    && matches!(
+                        n.status,
+                        norma::protocol::NodeStatus::Ready | norma::protocol::NodeStatus::Running
+                    )
+            })
+    }) {
+        text.push_str(&format!(
+            "\n[{} / rev {}] {}",
+            change.node, change.revision, change.after
+        ));
+    }
+    text
 }

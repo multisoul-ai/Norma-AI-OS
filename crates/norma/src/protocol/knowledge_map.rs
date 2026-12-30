@@ -257,6 +257,11 @@ pub struct DecisionRecord {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MessageIntent {
+    ExplainNode {
+        wish_id: String,
+        map_id: String,
+        node_id: String,
+    },
     ChartMap {
         wish_id: String,
     },
@@ -291,7 +296,8 @@ pub enum MessageIntent {
 impl MessageIntent {
     pub fn wish_id(&self) -> Option<&str> {
         match self {
-            Self::ChartMap { wish_id }
+            Self::ExplainNode { wish_id, .. }
+            | Self::ChartMap { wish_id }
             | Self::ExpandFog { wish_id, .. }
             | Self::AttachWish { wish_id }
             | Self::ApproveMap { wish_id, .. } => Some(wish_id),

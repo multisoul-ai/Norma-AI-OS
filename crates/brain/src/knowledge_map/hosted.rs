@@ -305,6 +305,7 @@ pub fn started(map: &mut KnowledgeMap) -> Result<(), MapError> {
         .iter_mut()
         .find(|n| n.id == a.node_id)
         .ok_or_else(|| error(STALE))?;
+    super::delivery::acknowledge(&mut map.delivery, &node.id, &a.run_id);
     node.status = Status::Running;
     node.worker_state = Some(NodeWorkerState::Active);
     node.updated_by = DecisionActor::Runtime;

@@ -226,12 +226,13 @@ impl MultisoulApp {
                     .map_or(0, |m| m.last_message_seq),
             )
             .saturating_add(1);
-        let intent = self
-            .staff
-            .ws
-            .active_turn_wish_id
-            .clone()
-            .map(|wish_id| MessageIntent::AttachWish { wish_id });
+        let intent = self.staff.ws.explanation().cloned().or_else(|| {
+            self.staff
+                .ws
+                .active_turn_wish_id
+                .clone()
+                .map(|wish_id| MessageIntent::AttachWish { wish_id })
+        });
         let idx = self.staff.ws.messages.len();
         self.staff.ws.messages.push(SessionMessageRecord {
             seq: optimistic_seq,
