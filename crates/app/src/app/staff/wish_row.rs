@@ -26,7 +26,9 @@ impl MultisoulApp {
             .map_id
             .as_deref()
             .and_then(|id| self.staff.ws.maps.get(id));
-        let metrics = map.map(compute_metrics);
+        let metrics = map
+            .filter(|m| m.delivery.blocked.is_none())
+            .map(compute_metrics);
         let has_running = map.is_some_and(|m| {
             m.nodes.iter().any(|n| {
                 n.status == NodeStatus::Running

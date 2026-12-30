@@ -146,6 +146,7 @@ impl MultisoulApp {
                 w.id == map.wish_id && w.status == norma::protocol::WishStatus::Done
             });
         let locked = delivered
+            || map.delivery.blocked.is_some()
             || !map.execution_approved
             || host.is_some_and(|s| {
                 matches!(

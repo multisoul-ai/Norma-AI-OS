@@ -176,6 +176,9 @@ impl MultisoulApp {
         let Some(mut map) = self.staff.ws.maps.get(&map_id).cloned() else {
             return Err("map.not_found".to_owned());
         };
+        if map.delivery.blocked.is_some() {
+            return Err(brain::knowledge_map::hosted::LIMIT.into());
+        }
         if map.host_schedule.is_some() && backend.kind != BackendKind::ClaudeCode {
             return Err("staff.map_worker.unsupported_host".into());
         }
@@ -276,14 +279,13 @@ impl MultisoulApp {
             .active_id
             .clone()
             .ok_or_else(|| "island.staff_no_workspace".to_owned())?;
-        if self
-            .staff
-            .ws
-            .maps
-            .get(&map_id)
-            .is_some_and(|m| m.host_schedule.is_some())
-        {
-            self.require_worker_wake_allowed(&map_id)?;
+        if let Some(map) = self.staff.ws.maps.get(&map_id) {
+            if map.delivery.blocked.is_some() {
+                return Err(brain::knowledge_map::hosted::LIMIT.into());
+            }
+            if map.host_schedule.is_some() {
+                self.require_worker_wake_allowed(&map_id)?;
+            }
         }
         if let Some((run_id, queued)) = map_worker_runtime::send_to_live(
             &ws_id,
