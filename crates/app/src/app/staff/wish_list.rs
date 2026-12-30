@@ -160,8 +160,8 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_secondary))
                             .child("☼"),
                     )
-                    .on_click(cx.listener(|app, _, window, cx| {
-                        app.toggle_settings_panel(cx);
+                    .on_click(cx.listener(|app, event, window, cx| {
+                        app.on_toolbar_settings(event, window, cx);
                         app.select_settings_section(
                             crate::settings::panel::SettingsSection::Themes,
                             window,
