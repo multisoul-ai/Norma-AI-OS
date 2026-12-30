@@ -131,25 +131,52 @@ impl MultisoulApp {
     }
 
     pub(super) fn wish_filter_chips(&self, cx: &mut Context<Self>) -> Div {
-        let current = self.staff.ws.wish_filter;
+        self.filter_row(
+            self.staff.ws.wish_filter,
+            [
+                (
+                    WishFilter::All,
+                    "staff-wish-filter-all",
+                    "staff.wishes.filter_all",
+                ),
+                (
+                    WishFilter::Me,
+                    "staff-wish-filter-me",
+                    "staff.wishes.filter_me",
+                ),
+                (
+                    WishFilter::Agent,
+                    "staff-wish-filter-agent",
+                    "staff.wishes.filter_agent",
+                ),
+            ],
+            false,
+            |app, kind| app.staff.ws.wish_filter = kind,
+            cx,
+        )
+    }
+    pub(super) fn status_filter_chips(&self, cx: &mut Context<Self>) -> Div {
+        self.filter_row(
+            self.staff.ws.status_filter,
+            [
+                (None, "staff-status-all", "staff.wishes.filter_all"),
+                (Some(0), "staff-status-attention", "staff.matter.attention"),
+                (Some(1), "staff-status-working", "staff.matter.working"),
+            ],
+            true,
+            |app, kind| app.staff.ws.status_filter = kind,
+            cx,
+        )
+    }
+    fn filter_row<T: Copy + Eq + 'static>(
+        &self,
+        current: T,
+        items: [(T, &'static str, &'static str); 3],
+        stretch: bool,
+        select: fn(&mut Self, T),
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = self.staff_theme();
-        let items = [
-            (
-                WishFilter::All,
-                "staff-wish-filter-all",
-                "staff.wishes.filter_all",
-            ),
-            (
-                WishFilter::Me,
-                "staff-wish-filter-me",
-                "staff.matter.attention",
-            ),
-            (
-                WishFilter::Agent,
-                "staff-wish-filter-agent",
-                "staff.matter.working",
-            ),
-        ];
         let mut row = div()
             .min_w_0()
             .flex()
@@ -175,7 +202,7 @@ impl MultisoulApp {
                     }))
                     .xsmall()
                     .h(px(24.))
-                    .flex_none()
+                    .when(stretch, |b| b.flex_1())
                     .px(px(3.))
                     .rounded_full()
                     .child(
@@ -189,7 +216,7 @@ impl MultisoulApp {
                             .child(t(key)),
                     )
                     .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff.ws.wish_filter = kind;
+                        select(app, kind);
                         cx.notify();
                     })),
             );

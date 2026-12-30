@@ -212,6 +212,7 @@ impl MultisoulApp {
             .when_some(self.staff.ws.wish_search.as_ref(), |head, search| {
                 head.child(Input::new(search).small().cleanable(true))
             })
+            .child(self.status_filter_chips(cx))
             .when(can_add, |head| head.child(self.wish_draft_controls(cx)))
             .when_some(pulse_area.as_deref(), |head, area| {
                 head.child(self.wish_project_filter(area, cx))
@@ -236,11 +237,20 @@ impl MultisoulApp {
                     .py(px(18.))
                     .text_size(px(12.))
                     .text_color(rgba(theme.text_tertiary))
-                    .child(t(if self.staff.ws.wish_query.is_empty() {
-                        "staff.wishes.empty"
-                    } else {
-                        "staff.matter.no_match"
-                    })),
+                    .child(t(
+                        if self.staff.ws.wish_query.is_empty()
+                            && !self
+                                .staff
+                                .ws
+                                .wishes
+                                .iter()
+                                .any(|w| w.status != WishStatus::Archived)
+                        {
+                            "staff.wishes.empty"
+                        } else {
+                            "staff.matter.no_match"
+                        },
+                    )),
             );
         } else {
             for (i, key) in groups.into_iter().enumerate() {

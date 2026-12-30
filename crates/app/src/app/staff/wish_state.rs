@@ -337,12 +337,13 @@ impl WorkspaceStaffState {
                                     .iter()
                                     .any(|n| n.title.to_lowercase().contains(query))
                             }))
+                    && self.status_filter.is_none_or(|group| {
+                        w.status == WishStatus::Open && self.matter_group(w) == group
+                    })
                     && match filter {
                         WishFilter::All => true,
-                        WishFilter::Me => w.status == WishStatus::Open && self.matter_group(w) == 0,
-                        WishFilter::Agent => {
-                            w.status == WishStatus::Open && self.matter_group(w) == 1
-                        }
+                        WishFilter::Me => w.owner == WishOwner::Me,
+                        WishFilter::Agent => w.owner == WishOwner::Agent,
                     }
             })
             .collect()
@@ -445,6 +446,17 @@ impl WorkspaceStaffState {
         };
         if hidden_by_filter {
             self.wish_filter = WishFilter::All;
+        }
+        if self.status_filter.is_some_and(|group| {
+            restored.status != WishStatus::Open || self.matter_group(restored) != group
+        }) {
+            self.status_filter = None;
+        }
+        if !self.wish_query.is_empty()
+            && !self.filtered_wishes().iter().any(|w| w.id == restored.id)
+        {
+            self.wish_query.clear();
+            self.wish_search = None;
         }
         if restored.status == WishStatus::Done {
             self.wish_completed_open = true;
