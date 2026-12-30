@@ -1,6 +1,6 @@
 use norma::protocol::{MessageIntent, ReplyTrigger};
 /// 思考中排队的用户输入（保留 `MessageIntent` 与 `area_id`）。
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct QueuedUserInput {
     pub text: String,
     pub intent: Option<MessageIntent>,
@@ -10,7 +10,7 @@ pub struct QueuedUserInput {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PendingWakeQueue {
     pending_event: bool,
-    queued_inputs: Vec<QueuedUserInput>,
+    pub queued_inputs: Vec<QueuedUserInput>,
 }
 
 impl PendingWakeQueue {

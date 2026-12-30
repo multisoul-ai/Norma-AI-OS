@@ -80,52 +80,59 @@ impl MultisoulApp {
         });
         cx.spawn(async move |app, cx| {
             let result = work.await;
-            let _ = app.update(cx, |app, cx| {
-                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
-                    return;
-                }
-                match result {
-                    Ok((map, receipt, milestone)) => {
-                        if is_complete
-                            && map.nodes.iter().any(|n| {
-                                n.id == map.destination_id
-                                    && n.status == norma::protocol::NodeStatus::Done
-                            })
-                        {
-                            app.stop_and_release_map_worker(&map.id, cx);
-                            if let Some(run) = app.staff.ws.map_worker_runs.get_mut(&map.id) {
-                                run.status = norma::protocol::MapWorkerStatus::Completed;
+            let _ =
+                app.update(cx, |app, cx| {
+                    if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str()) {
+                        return;
+                    }
+                    match result {
+                        Ok((map, receipt, milestone)) => {
+                            if is_complete
+                                && map.nodes.iter().any(|n| {
+                                    n.id == map.destination_id
+                                        && n.status == norma::protocol::NodeStatus::Done
+                                })
+                            {
+                                app.stop_and_release_map_worker(&map.id, cx);
+                                if let Some(run) = app.staff.ws.map_worker_runs.get_mut(&map.id) {
+                                    run.status = norma::protocol::MapWorkerStatus::Completed;
+                                }
                             }
-                        }
-                        let should_continue = (is_complete || is_rework)
-                            && !app.worker_paused_by_user(&map.id)
-                            && map.execution_approved
-                            && brain::knowledge_map::has_actionable_ai_work(&map);
-                        let continue_map_id = should_continue.then(|| map.id.clone());
-                        app.staff
-                            .ws
-                            .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
-                        app.staff.ws.maps.insert(map.id.clone(), map);
-                        if let Some(m) = milestone {
-                            app.staff.ws.decisions.insert(0, m);
-                        }
-                        if let Some(mid) = continue_map_id {
-                            let _ = app.send_map_worker_instruction(
+                            let should_continue = (is_complete || is_rework)
+                                && !app.worker_paused_by_user(&map.id)
+                                && map.execution_approved
+                                && (brain::knowledge_map::has_actionable_ai_work(&map)
+                                    || (map.automatic_delivery()
+                                        && brain::lane::map_worker_continuation::ready_for_review(
+                                            &map,
+                                        )));
+                            let continue_map_id = should_continue.then(|| map.id.clone());
+                            app.staff
+                                .ws
+                                .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
+                            app.staff.ws.maps.insert(map.id.clone(), map);
+                            if let Some(m) = milestone {
+                                app.staff.ws.decisions.insert(0, m);
+                            }
+                            if let Some(mid) = continue_map_id {
+                                if super::map_worker_runtime::active_run_id(&ws_id,&mid).is_none(){
+                                app.staff.matters.confirm=app.staff.ws.maps.get(&mid).cloned();
+                            } else if let Err(err)=app.send_map_worker_instruction(
                                 mid,
                                 "用户已完成人工关卡拍板，请继续推进推进图上所有新解锁的 AI 节点。"
                                     .to_owned(),
                                 false,
                                 None,
                                 cx,
-                            );
+                            ){app.staff.error=Some(crate::app::staff::error_message(err));}
+                            }
+                        }
+                        Err(err) => {
+                            app.staff.error = Some(crate::app::staff::error_message(err.code));
                         }
                     }
-                    Err(err) => {
-                        app.staff.error = Some(crate::app::staff::error_message(err.code));
-                    }
-                }
-                cx.notify();
-            });
+                    cx.notify();
+                });
         })
         .detach();
     }

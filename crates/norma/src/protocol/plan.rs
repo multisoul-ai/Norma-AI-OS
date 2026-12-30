@@ -1,5 +1,15 @@
 use super::{KnowledgeMap, NodeStatus};
 impl KnowledgeMap {
+    /// Legacy maps without an explicit execution grant retain their original manual checkpoint.
+    pub fn automatic_delivery(&self) -> bool {
+        self.execution_approved
+            && self
+                .worker_config
+                .as_ref()
+                .and_then(|config| config.grant.as_ref())
+                .is_some()
+    }
+
     /// Progress writes and read receipts do not alter the plan the user saw.
     pub fn same_plan(&self, other: &Self) -> bool {
         self.id == other.id

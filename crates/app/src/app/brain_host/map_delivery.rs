@@ -88,6 +88,11 @@ pub(super) fn finish(
         return;
     }
     let result = spec.store.change_delivery(&spec.ws_id, map, current, |m| {
+        if v.decision == "blocked" {
+            m.delivery.blocked = Some(v.reason.clone());
+            m.revision += 1;
+            return Ok(());
+        }
         if !matches!(v.decision.as_str(), "pass" | "rework")
             || (v.decision == "pass") != v.defects.is_empty()
         {
@@ -139,6 +144,9 @@ struct Verdict {
 
 pub(super) fn instructions(map: &KnowledgeMap, text: String) -> String {
     let mut text = text;
+    if let Some(target) = &map.delivery.target {
+        text.push_str(&format!("\nRework only node {target}. All other outputs are read-only. Report stale references without editing them."));
+    }
     for change in map.delivery.changes.iter().filter(|c| {
         c.received.is_none()
             && map.nodes.iter().any(|n| {

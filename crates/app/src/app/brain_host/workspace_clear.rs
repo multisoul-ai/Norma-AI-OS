@@ -166,7 +166,12 @@ impl MultisoulApp {
                 app.staff.ws.slash.clearing_conversation = false;
                 match result {
                     Ok(meta) => {
+                        let drafts = brain::session_store::drafts::Drafts {
+                            session: meta.session_id.clone(),
+                            ..Default::default()
+                        };
                         app.staff.ws.session_meta = Some(meta);
+                        app.restore_staff_drafts(drafts);
                         app.flush_pending_after_clear(cx);
                     }
                     Err(err) => {

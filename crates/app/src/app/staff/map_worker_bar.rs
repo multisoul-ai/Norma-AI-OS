@@ -69,7 +69,16 @@ pub(super) fn map_mode(
 impl MultisoulApp {
     // 仅投影到显示副本，不替 Worker 提交结果，也不污染重试时的业务状态。
     pub(super) fn display_worker_map(&self) -> Option<KnowledgeMap> {
-        let mut map = self.staff.ws.focused_map()?.clone();
+        let ws = &self.staff.ws;
+        let mut map = ws
+            .focused_map()
+            .or_else(|| {
+                if !ws.wishes.is_empty() || ws.focused_wish_id.is_some() {
+                    return None;
+                }
+                ws.maps.get(ws.focused_map_id.as_ref()?)
+            })?
+            .clone();
         if map.host_schedule.is_none() {
             let run = self.staff.ws.map_worker_runs.get(&map.id);
             for n in &mut map.nodes {

@@ -19,6 +19,15 @@ impl MultisoulApp {
             map.id.clone(),
             self.staff.ws.selected_node_id.clone().unwrap_or_default(),
         );
+        let draft = self
+            .staff
+            .ws
+            .drafts
+            .saved
+            .children
+            .get(&key.1)
+            .and_then(|m| m.get(&key.2))
+            .cloned();
         let view = &mut self.staff.matters;
         if view.child.as_ref() == Some(&key) && self.staff.ws.map_worker_input.is_some() {
             return;
@@ -31,10 +40,16 @@ impl MultisoulApp {
                     cx,
                 ))
             });
+            if let Some(draft) = draft {
+                input.update(cx, |s, cx| s.set_value(draft, window, cx));
+            }
             cx.subscribe_in(
                 &input,
                 window,
                 |app, input, event: &InputEvent, window, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        app.persist_inputs(cx);
+                    }
                     if matches!(event, InputEvent::PressEnter { .. }) {
                         app.submit_map_worker_input(input, false, window, cx);
                     }
@@ -59,6 +74,8 @@ impl MultisoulApp {
         let Some(input) = self.staff.ws.map_worker_input.clone() else {
             return div();
         };
+        let edit = input.clone();
+        let goal = n.question_or_goal.clone();
         let ask = input.clone();
         let disabled = input.read(cx).value().trim().is_empty() || self.staff.matters.saving;
         let label = if n.status == NodeStatus::Done {
@@ -82,6 +99,18 @@ impl MultisoulApp {
                     .flex()
                     .flex_wrap()
                     .gap(px(6.))
+                    .when(!map.execution_approved, |row| {
+                        row.child(
+                            Button::new("load-goal")
+                                .custom(self.staff_neutral_style(cx))
+                                .small()
+                                .disabled(!input.read(cx).value().is_empty())
+                                .label(t("staff.matter.load_goal"))
+                                .on_click(cx.listener(move |_, _, window, cx| {
+                                    edit.update(cx, |s, cx| s.set_value(goal.clone(), window, cx));
+                                })),
+                        )
+                    })
                     .child(
                         Button::new("matter-ask")
                             .custom(self.staff_neutral_style(cx))

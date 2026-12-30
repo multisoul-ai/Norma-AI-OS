@@ -86,3 +86,35 @@ fn only_current_receipt_consumes_its_own_requirements() {
         .apply_worker_receipt("ws", &map.id, update(map.revision), "live", || true)
         .is_err());
 }
+
+#[test]
+fn async_saves_do_not_resurrect_cleared_or_superseded_drafts() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let sid = store.load_or_init_session("a").unwrap().session_id;
+    let mut draft = store.load_drafts("a", &sid).unwrap();
+    draft.generation = 1;
+    draft.parents.insert("parent".into(), "draft".into());
+    draft
+        .children
+        .entry("m".into())
+        .or_default()
+        .insert("n".into(), "idea".into());
+    let old = draft.clone();
+    draft.generation += 1;
+    draft.parents.clear();
+    assert!(store.save_drafts("a", &draft).unwrap());
+    assert!(!store.save_drafts("a", &old).unwrap());
+    let reload = store.load_drafts("a", &sid).unwrap();
+    assert!(reload.parents.is_empty());
+    assert_eq!(reload.children["m"]["n"], "idea");
+    assert!(store.load_drafts("b", &sid).unwrap().children.is_empty());
+    let cleared = store.clear_conversation("a").unwrap();
+    draft.generation += 1;
+    assert!(!store.save_drafts("a", &draft).unwrap());
+    assert!(store
+        .load_drafts("a", &cleared.session_id)
+        .unwrap()
+        .children
+        .is_empty());
+}

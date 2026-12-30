@@ -150,7 +150,13 @@ impl MultisoulApp {
                 "staff.matter.working",
             ),
         ];
-        let mut row = div().flex().items_center().gap(px(4.));
+        let mut row = div()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .items_center()
+            .gap(px(2.));
         for (kind, id, key) in items {
             let selected = current == kind;
             row = row.child(
@@ -169,7 +175,8 @@ impl MultisoulApp {
                     }))
                     .xsmall()
                     .h(px(24.))
-                    .px(px(6.))
+                    .flex_none()
+                    .px(px(3.))
                     .rounded_full()
                     .child(
                         div()

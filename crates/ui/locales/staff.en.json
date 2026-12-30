@@ -1,5 +1,8 @@
 {
   "staff.matter.workspace_history": "Workspace history · Unassigned",
+  "staff.matter.resume_queue": "Resume queued message",
+  "staff.matter.edit_hint": "Select a task to edit its acceptance criteria before starting.",
+  "staff.matter.load_goal": "Load criteria",
   "staff.mode": "Staff",
   "staff.connection_unavailable": "Can’t reach Norma’s local service. Another copy of this build may be running; close it, then reload.",
   "staff.enter": "Enter Staff",
@@ -503,7 +506,7 @@
   "staff.matter.ask": "Ask Norma",
   "staff.matter.explain": "Explain only, do not execute",
   "staff.matter.submit": "Send to worker",
-  "staff.matter.edit": "Edit draft",
+  "staff.matter.edit": "Save draft",
   "staff.matter.redo": "Redo only this",
   "staff.matter.restart": "Continue with this context in a new session if needed",
   "staff.matter.no_project": "No project access",

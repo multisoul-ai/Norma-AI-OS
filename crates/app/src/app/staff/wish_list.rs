@@ -110,23 +110,28 @@ impl MultisoulApp {
             .flex_col()
             .gap(px(8.))
             .child(
-                div().flex().items_center().justify_between().child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_semibold()
-                                .text_color(rgba(theme.text_primary))
-                                .child(t("staff.wishes.title")),
-                        )
-                        .child(self.legacy_archive_button(window, cx)),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_semibold()
+                                    .text_color(rgba(theme.text_primary))
+                                    .child(t("staff.wishes.title")),
+                            )
+                            .child(self.legacy_archive_button(window, cx)),
+                    )
+                    .child(self.wish_filter_chips(cx)),
             )
-            .child(self.wish_filter_chips(cx))
             .when(self.staff.ws.has_workspace_history(), |col| {
                 col.child(
                     Button::new("workspace-history")

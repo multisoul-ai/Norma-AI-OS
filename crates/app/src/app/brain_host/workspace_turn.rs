@@ -34,7 +34,7 @@ impl MultisoulApp {
         self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
     }
 
-    pub(super) fn send_workspace_staff_message_with_prefs(
+    pub(crate) fn send_workspace_staff_message_with_prefs(
         &mut self,
         text: String,
         intent: Option<MessageIntent>,
@@ -84,6 +84,7 @@ impl MultisoulApp {
                 .ws
                 .queued_model_snapshots
                 .push_back(prefs_snapshot);
+            self.persist_inputs(cx);
             cx.notify();
             return;
         }
@@ -131,6 +132,7 @@ impl MultisoulApp {
                 }
                 app.staff.ws.active_turn_wish_id = target_wish;
                 app.staff.ws.messages.push(record);
+                app.persist_inputs(cx);
                 app.staff.ws.sync_list_count();
                 app.start_workspace_staff_turn_with_prefs(
                     ReplyTrigger::User,

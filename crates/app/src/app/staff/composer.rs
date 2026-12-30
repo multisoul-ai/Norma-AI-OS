@@ -25,6 +25,7 @@ impl MultisoulApp {
                 window,
                 move |app, input, event: &InputEvent, _, cx| {
                     if matches!(event, InputEvent::Change) {
+                        app.persist_inputs(cx);
                         let slash_changed = app.sync_staff_slash_menu(input, cx);
                         let next = !input.read(cx).value().trim().is_empty();
                         if next == has_text && !slash_changed {

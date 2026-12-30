@@ -1,11 +1,11 @@
 //! 中栏单会话交互式决策卡：建图推进授权卡（含智能体类型选择）与人工决策/验收关卡横幅。
 
+pub(super) use super::matters::actionable_human_checkpoint;
 use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
 use crate::app::brain_host::workspace_user_ops::UserMapNodeAction;
-use brain::knowledge_map::compute_metrics;
 use gpui::{div, prelude::*, px, rgba, AnyElement, Div, Focusable};
-use norma::protocol::{KnowledgeMap, MapNode, MapNodeCategory, NodeActor, NodeStatus};
+use norma::protocol::{MapNodeCategory, NodeActor, NodeStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
     Sizable, StyledExt,
@@ -70,8 +70,8 @@ impl MultisoulApp {
             .iter()
             .filter(|n| {
                 n.status != NodeStatus::Excluded
-                    && (matches!(n.actor, NodeActor::Hitl | NodeActor::Me)
-                        || n.category == MapNodeCategory::Destination)
+                    && matches!(n.actor, NodeActor::Hitl | NodeActor::Me)
+                    && n.category != MapNodeCategory::Destination
             })
             .map(|n| n.title.clone())
             .collect();
@@ -114,6 +114,11 @@ impl MultisoulApp {
             .map(|p| p.display().to_string())
             .collect::<Vec<_>>()
             .join(" · ");
+        let roots_label = if roots_label.is_empty() {
+            t("staff.matter.no_project").to_owned()
+        } else {
+            roots_label
+        };
         let approve_wish = wish_id.to_owned();
         let approve_map = map_id.to_owned();
         let approve_agent = selected_agent.clone();
@@ -161,7 +166,43 @@ impl MultisoulApp {
                 div()
                     .text_size(px(12.))
                     .text_color(rgba(theme.text_primary))
+                    .whitespace_normal()
                     .child(approved_goal.clone()),
+            )
+            .children(
+                map.nodes
+                    .iter()
+                    .filter(|n| {
+                        n.actor == NodeActor::Ai
+                            && n.category != MapNodeCategory::Destination
+                            && n.status != NodeStatus::Excluded
+                    })
+                    .map(|n| {
+                        let id = n.id.clone();
+                        let map_id = map.id.clone();
+                        div()
+                            .id(gpui::SharedString::from(format!("{id_prefix}-edit-{id}")))
+                            .text_size(px(12.))
+                            .whitespace_normal()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgba(theme.panel_high)))
+                            .active(|s| s.bg(rgba(theme.graphite)))
+                            .child(format!("{} · {}", n.title, n.question_or_goal))
+                            .on_click(cx.listener(move |app, _, window, cx| {
+                                app.staff.ws.show_map_node(map_id.clone(), id.clone());
+                                app.staff.matters.graph = false;
+                                app.staff.ws.right_pane_open = true;
+                                app.staff.ws.narrow_drawer_open =
+                                    f32::from(window.viewport_size().width) < 1180.;
+                                cx.notify();
+                            }))
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.matter.edit_hint")),
             )
             .child(
                 div()
@@ -263,7 +304,13 @@ impl MultisoulApp {
                             .label(t("staff.card.goal_approve_cta"))
                             .on_click(cx.listener(move |app, _, _, cx| {
                                 if app.staff.ws.maps.get(&approve_map).is_none_or(|m| {
-                                    !m.same_plan(&plan)
+                                    app.staff.matters.saving
+                                        || app
+                                            .staff
+                                            .ws
+                                            .chat_wish()
+                                            .is_none_or(|w| w.id != approve_wish)
+                                        || !m.same_plan(&plan)
                                         || m.execution_approved
                                         || m.wish_id != approve_wish
                                         || app.desktop_workspace.active_id.as_ref() != Some(&ws)
@@ -436,32 +483,4 @@ impl MultisoulApp {
             ),
         )
     }
-}
-
-pub(super) fn actionable_human_checkpoint(map: &KnowledgeMap) -> Option<(&MapNode, bool)> {
-    if !brain::lane::map_worker_continuation::actionable_ai_node_ids(map).is_empty() {
-        return None;
-    }
-    if let Some(node) = map.nodes.iter().find(|n| {
-        matches!(n.actor, NodeActor::Hitl | NodeActor::Me)
-            && n.category != MapNodeCategory::Destination
-            && matches!(n.status, NodeStatus::Ready | NodeStatus::WaitingHitl)
-            && n.pending_question_id.is_none()
-    }) {
-        return Some((node, false));
-    }
-    let metrics = compute_metrics(map);
-    if metrics.remaining_count == 0
-        && metrics.fog_count == 0
-        && brain::lane::map_worker_continuation::ready_for_review(map)
-    {
-        if let Some(dest) = map.nodes.iter().find(|n| {
-            n.id == map.destination_id
-                && n.status != NodeStatus::Done
-                && n.status != NodeStatus::Excluded
-        }) {
-            return Some((dest, true));
-        }
-    }
-    None
 }

@@ -400,6 +400,7 @@ impl MultisoulApp {
                 false
             }
         };
+        self.persist_inputs(cx);
         if exceeded {
             if same_workspace {
                 self.staff.error = Some(super::error_message("too_many_images".into()));
@@ -414,6 +415,7 @@ impl MultisoulApp {
             return;
         }
         let path = self.staff.images.remove(index);
+        self.persist_inputs(cx);
         self.delete_unreferenced_staff_image(path, cx);
         self.notify_staff(cx);
     }

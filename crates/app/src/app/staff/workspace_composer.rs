@@ -16,7 +16,22 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let theme = self.staff_theme();
-        let queued = self.staff.ws.pending_wake.queued_count();
+        let ws = &self.staff.ws;
+        let parent = ws.chat_wish().map(|w| w.id.as_str());
+        let queued = ws
+            .pending_wake
+            .queued_inputs
+            .iter()
+            .filter(|q| q.intent.as_ref().and_then(|i| i.wish_id()) == parent)
+            .count();
+        let recovered = ws
+            .drafts
+            .saved
+            .pending
+            .iter()
+            .enumerate()
+            .find(|(_, (q, _))| q.intent.as_ref().and_then(|i| i.wish_id()) == parent)
+            .map(|(i, (q, _))| (i, q.text.clone()));
         let attached_wish = self
             .staff
             .ws
@@ -51,6 +66,36 @@ impl MultisoulApp {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
+                    .when_some(recovered, |wrap, (idx, text)| {
+                        wrap.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(div().flex_1().min_w_0().truncate().child(text))
+                                .child(
+                                    Button::new("resume-queued")
+                                        .custom(self.staff_neutral_style(cx))
+                                        .xsmall()
+                                        .label(t("staff.matter.resume_queue"))
+                                        .on_click(cx.listener(move |app, _, _, cx| {
+                                            if idx >= app.staff.ws.drafts.saved.pending.len() {
+                                                return;
+                                            }
+                                            let (q, prefs) =
+                                                app.staff.ws.drafts.saved.pending.remove(idx);
+                                            app.send_workspace_staff_message_with_prefs(
+                                                q.text,
+                                                q.intent,
+                                                q.area_id,
+                                                Some(prefs),
+                                                cx,
+                                            );
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                    })
                     .when(queued > 0, |wrap| {
                         wrap.child(
                             div()

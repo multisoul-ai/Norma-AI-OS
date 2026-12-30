@@ -39,7 +39,13 @@ pub(super) fn open_worker_session(
     cancel: &AtomicBool,
     declined: Arc<AtomicBool>,
 ) -> Result<AcpSession, AcpError> {
-    let options = options(spec, token);
+    let mut options = options(spec, token);
+    if spec.project_roots.is_empty() {
+        options.cwd = spec
+            .store
+            .sandbox_dir(&spec.ws_id)
+            .map_err(AcpError::Spawn)?;
+    }
     let scope = WorkerScope::for_map(&spec.map);
     let policy = WorkerPermissionPolicy {
         scope,

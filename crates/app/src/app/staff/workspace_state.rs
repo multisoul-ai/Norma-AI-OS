@@ -172,6 +172,7 @@ pub(crate) struct WorkspaceStaffState {
     pub wish_error: Option<ui::i18n::LocalizedText>,
     pub node_dispatch_confirm: Option<NodeDispatchConfirm>,
     pub attached_wish_id: Option<String>,
+    pub drafts: super::drafts::DraftState,
     pub pending_wake: PendingWakeQueue,
     pub queued_model_snapshots:
         VecDeque<brain::session_store::preferences::WorkspaceStaffPreferences>,
@@ -274,6 +275,7 @@ impl Default for WorkspaceStaffState {
             wish_error: None,
             node_dispatch_confirm: None,
             attached_wish_id: None,
+            drafts: Default::default(),
             pending_wake: PendingWakeQueue::default(),
             queued_model_snapshots: VecDeque::new(),
             model_preferences:

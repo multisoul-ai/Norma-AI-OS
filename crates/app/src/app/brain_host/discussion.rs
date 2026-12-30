@@ -28,6 +28,19 @@ impl crate::app::staff::workspace_state::WorkspaceStaffState {
 }
 
 impl MultisoulApp {
+    pub(super) fn prepare_wish_draft(&mut self, wish: Wish, cx: &mut Context<Self>) {
+        self.staff.ws.show_wish(wish.id.clone(), None);
+        if wish.owner == norma::protocol::WishOwner::Agent {
+            let prompt = ui::i18n::format("staff.map.chart_prompt", &[("title", wish.title)]);
+            self.send_workspace_staff_message(
+                prompt,
+                Some(MessageIntent::ChartMap { wish_id: wish.id }),
+                wish.area_id,
+                cx,
+            );
+        }
+    }
+
     pub(super) fn discussion_context(
         &self,
         ws_id: &str,

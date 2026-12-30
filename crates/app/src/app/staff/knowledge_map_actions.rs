@@ -103,6 +103,7 @@ impl MultisoulApp {
                     })),
             );
         } else if map.host_schedule.is_none()
+            && !(map.automatic_delivery() && node.category == MapNodeCategory::Destination)
             && matches!(node.actor, NodeActor::Me | NodeActor::Hitl)
             && !matches!(node.status, NodeStatus::Done | NodeStatus::Excluded)
         {

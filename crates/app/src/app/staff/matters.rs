@@ -1,7 +1,8 @@
 use super::*;
 use gpui::{div, prelude::*, px, rgba, Div, ListAlignment, ListState, Stateful, Window};
 use norma::protocol::{
-    KnowledgeMap, MapNodeCategory, MapWorkerStatus, NodeStatus, Wish, WishStatus,
+    KnowledgeMap, MapNode, MapNodeCategory, MapWorkerStatus, NodeActor, NodeStatus, Wish,
+    WishStatus,
 };
 use ui::component::{
     button::{Button, ButtonVariants},
@@ -16,8 +17,8 @@ pub(crate) struct MatterViews {
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
     pub list: Option<ListState>,
-    parent: Option<StaffImageDraftKey>,
-    parents: BTreeMap<StaffImageDraftKey, (String, ListState, Option<String>)>,
+    pub(super) parent: Option<StaffImageDraftKey>,
+    parents: BTreeMap<StaffImageDraftKey, (String, ListState, Option<String>, Vec<usize>)>,
     pub child: Option<(String, String, String)>,
     pub inputs: BTreeMap<(String, String, String), Entity<InputState>>,
     pub expanded: bool,
@@ -27,7 +28,7 @@ pub(crate) struct MatterViews {
 impl WorkspaceStaffState {
     // The default map is a preview. Unassigned workspace turns have no implicit recipient.
     pub fn chat_wish(&self) -> Option<&Wish> {
-        if self.focused_wish_id.is_none() && self.has_workspace_history() {
+        if self.focused_wish_id.is_none() {
             return None;
         }
         self.focused_wish()
@@ -82,6 +83,7 @@ impl MultisoulApp {
         let view = &mut self.staff.matters;
         let ws = &mut self.staff.ws;
         if key != view.parent {
+            let first_workspace = view.parent.is_none() && ws.chat_wish().is_none();
             if let Some(old) = view.parent.take() {
                 let draft = self
                     .staff
@@ -90,24 +92,38 @@ impl MultisoulApp {
                     .map(|i| i.read(cx).value().to_string())
                     .unwrap_or_default();
                 if let Some(list) = view.list.take() {
-                    view.parents
-                        .insert(old, (draft, list, ws.composer_target_area_id.take()));
+                    view.parents.insert(
+                        old,
+                        (
+                            draft,
+                            list,
+                            ws.composer_target_area_id.take(),
+                            std::mem::take(&mut view.visible),
+                        ),
+                    );
                 }
             }
-            let (draft, list, area) = key
+            let (draft, list, area, visible) = key
                 .as_ref()
                 .and_then(|k| view.parents.remove(k))
                 .unwrap_or_else(|| {
                     (
-                        String::new(),
+                        key.as_ref()
+                            .and_then(|k| ws.drafts.saved.parents.get(&k.task))
+                            .cloned()
+                            .unwrap_or_default(),
                         ListState::new(0, ListAlignment::Bottom, px(600.)),
                         None,
+                        Vec::new(),
                     )
                 });
             if let Some(input) = &self.staff.input {
-                input.update(cx, |s, cx| s.set_value(draft, window, cx));
+                if !first_workspace || input.read(cx).value().is_empty() {
+                    input.update(cx, |s, cx| s.set_value(draft, window, cx));
+                }
             }
             ws.composer_target_area_id = area;
+            view.visible = visible;
             view.list = Some(list);
             view.parent = key;
             view.expanded = false;
@@ -283,12 +299,13 @@ impl MultisoulApp {
             list = list.child(self.render_map_node_detail(&map, n, cx));
             for r in map.delivery.changes.iter().filter(|r| r.node == n.id) {
                 list = list.child(div().flex_none().whitespace_normal().child(format!(
-                    "{} · {}",
+                    "{} · {} → {}",
                     t(if r.received.is_some() {
                         "staff.matter.received"
                     } else {
                         "staff.matter.saved"
                     }),
+                    r.before,
                     r.after
                 )));
             }
@@ -383,4 +400,33 @@ impl MultisoulApp {
         }
         body.child(list)
     }
+}
+
+pub(super) fn actionable_human_checkpoint(map: &KnowledgeMap) -> Option<(&MapNode, bool)> {
+    if !brain::lane::map_worker_continuation::actionable_ai_node_ids(map).is_empty() {
+        return None;
+    }
+    if let Some(node) = map.nodes.iter().find(|n| {
+        matches!(n.actor, NodeActor::Hitl | NodeActor::Me)
+            && n.category != MapNodeCategory::Destination
+            && matches!(n.status, NodeStatus::Ready | NodeStatus::WaitingHitl)
+            && n.pending_question_id.is_none()
+    }) {
+        return Some((node, false));
+    }
+    let metrics = brain::knowledge_map::compute_metrics(map);
+    if !map.automatic_delivery()
+        && metrics.remaining_count == 0
+        && metrics.fog_count == 0
+        && brain::lane::map_worker_continuation::ready_for_review(map)
+    {
+        if let Some(dest) = map.nodes.iter().find(|n| {
+            n.id == map.destination_id
+                && n.status != NodeStatus::Done
+                && n.status != NodeStatus::Excluded
+        }) {
+            return Some((dest, true));
+        }
+    }
+    None
 }

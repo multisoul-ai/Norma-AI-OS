@@ -3,6 +3,7 @@
 
 pub mod decisions;
 pub mod delivery;
+pub mod drafts;
 mod hosted;
 pub mod legacy_archive;
 pub mod map_worker_store;

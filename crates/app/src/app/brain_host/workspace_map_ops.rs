@@ -21,6 +21,18 @@ impl MultisoulApp {
         let store = self
             .workspace_session_store()
             .ok_or_else(|| "island.staff_loading".to_owned())?;
+        let parent = self.staff.ws.active_turn_wish_id.clone();
+        if let Some(id) = &parent {
+            match &op {
+                StaffWishOp::List => {}
+                StaffWishOp::Update {
+                    wish_id,
+                    area_id: None,
+                    ..
+                } if wish_id == id => {}
+                _ => return Err("staff.invalid_source".into()),
+            }
+        }
         let catalog = self.workspace_area_catalog_for(&ws_id);
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
@@ -32,7 +44,10 @@ impl MultisoulApp {
                     let active: Vec<_> = snap
                         .wishes
                         .iter()
-                        .filter(|w| w.status != WishStatus::Archived)
+                        .filter(|w| {
+                            w.status != WishStatus::Archived
+                                && parent.as_ref().is_none_or(|id| &w.id == id)
+                        })
                         .cloned()
                         .collect();
                     Ok::<_, String>((
@@ -118,9 +133,16 @@ impl MultisoulApp {
                 let allowed = match &op {
                     StaffMapOp::Get { id } => id == parent || owns(id),
                     StaffMapOp::Create { wish_id, .. } => wish_id == parent,
-                    StaffMapOp::Patch { map_id, .. }
-                    | StaffMapOp::ExpandFog { map_id, .. }
-                    | StaffMapOp::SetNodeStatus { map_id, .. } => owns(map_id),
+                    StaffMapOp::Patch { map_id, .. } | StaffMapOp::ExpandFog { map_id, .. } => {
+                        owns(map_id)
+                            && self
+                                .staff
+                                .ws
+                                .maps
+                                .get(map_id)
+                                .is_some_and(|m| !m.execution_approved)
+                    }
+                    StaffMapOp::SetNodeStatus { .. } => false,
                     StaffMapOp::Worker { action } => owns(action.map_id()),
                 };
                 if !allowed {

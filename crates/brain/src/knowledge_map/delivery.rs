@@ -77,7 +77,11 @@ pub fn request(
     }
     map.revision += 1;
     let before = n.question_or_goal.clone();
-    n.question_or_goal = format!("{before}\n{text}");
+    n.question_or_goal = if map.execution_approved {
+        format!("{before}\n{text}")
+    } else {
+        text.into()
+    };
     map.delivery.changes.push(Requirement {
         id: id.into(),
         node: node.into(),

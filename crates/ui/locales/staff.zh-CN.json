@@ -1,5 +1,8 @@
 {
   "staff.matter.workspace_history": "工作空间历史 · 未归属",
+  "staff.matter.resume_queue": "继续发送排队消息",
+  "staff.matter.edit_hint": "点击子任务可在右侧修改验收条件，确认后才开始执行。",
+  "staff.matter.load_goal": "载入原要求",
   "staff.mode": "幕僚",
   "staff.connection_unavailable": "无法连接 Norma 本地服务，可能有同版本应用已在运行。关闭多余窗口后重新加载。",
   "staff.enter": "进入幕僚",
@@ -503,7 +506,7 @@
   "staff.matter.ask": "问 Norma",
   "staff.matter.explain": "仅解释，不执行",
   "staff.matter.submit": "提交给执行者",
-  "staff.matter.edit": "补充草案",
+  "staff.matter.edit": "保存草案",
   "staff.matter.redo": "仅返工此项",
   "staff.matter.restart": "按以下资料继续，可能开启新会话",
   "staff.matter.no_project": "未授权项目目录",

@@ -11,6 +11,45 @@ fn io(_: std::io::Error) -> MapError {
 }
 
 impl WorkspaceSessionStore {
+    /// The map is written before the wish. Repair only a newer committed version
+    /// or an explicit unfinished rework; never resurrect an archived wish.
+    pub fn recover_delivery_status(&self, ws: &str) -> std::io::Result<()> {
+        let lock = self.lock_workspace(ws);
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut wishes = self.read_wishes_unlocked(ws)?;
+        let mut changed = false;
+        for map in self.list_maps(ws)? {
+            let Some(wish) = wishes.iter_mut().find(|w| {
+                w.id == map.wish_id
+                    && w.map_id.as_ref() == Some(&map.id)
+                    && w.status != WishStatus::Archived
+                    && w.updated_at_ms < map.updated_at_ms
+            }) else {
+                continue;
+            };
+            let Some(version) = map.delivery.versions.last() else {
+                continue;
+            };
+            let status = if version.revision == map.revision {
+                WishStatus::Done
+            } else if map.delivery.target.is_some() {
+                WishStatus::Open
+            } else {
+                continue;
+            };
+            if wish.status != status {
+                wish.status = status;
+                wish.updated_at_ms = map.updated_at_ms;
+                changed = true;
+            }
+        }
+        if changed {
+            self.write_wishes_unlocked(ws, &wishes)?;
+            *guard = guard.saturating_add(1);
+        }
+        Ok(())
+    }
+
     /// Serialize a user change or review with node transitions and reject stale receipts.
     pub fn change_delivery(
         &self,
@@ -35,7 +74,7 @@ impl WorkspaceSessionStore {
             return Err(stale());
         }
         if map != *expected {
-            map.updated_at_ms = now_ms();
+            map.updated_at_ms = now_ms().max(wish.updated_at_ms.saturating_add(1));
             self.write_map_locked(ws, &map).map_err(io)?;
         }
         let status = if map
@@ -144,6 +183,21 @@ pub fn evidence(map: &KnowledgeMap, roots: &[PathBuf]) -> Option<BTreeMap<String
             return None;
         }
         files.insert(item.clone(), std::fs::read_to_string(path).ok()?);
+    }
+    if let Some(target) = &map.delivery.target {
+        let prior = map.delivery.versions.last()?;
+        for sibling in prior.nodes.iter().filter(|n| {
+            &n.id != target && n.id != map.destination_id && n.status == NodeStatus::Done
+        }) {
+            let current = map.nodes.iter().find(|n| n.id == sibling.id)?;
+            if current != sibling
+                || sibling.artifact_refs.iter().any(|path| {
+                    !prior.files.contains_key(path) || files.get(path) != prior.files.get(path)
+                })
+            {
+                return None;
+            }
+        }
     }
     Some(files)
 }

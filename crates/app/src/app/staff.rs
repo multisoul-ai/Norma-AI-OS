@@ -41,6 +41,7 @@ pub(crate) mod model_settings;
 mod open_link;
 mod trace_list;
 pub(crate) use open_link::{handle_link_click, register_link_target};
+mod drafts;
 mod follow_up;
 mod list_type;
 mod matters;
