@@ -314,13 +314,31 @@ impl MultisoulApp {
         } else {
             roots
         };
+        let target = map.delivery.target.as_ref();
+        let heading = if let Some(id) = target {
+            let node = map.nodes.iter().find(|n| &n.id == id)?;
+            format!(
+                "{}{}\n{}\n{}",
+                t("staff.matter.redo_only"),
+                node.title,
+                t("staff.matter.keep_review"),
+                t("staff.matter.restart")
+            )
+        } else {
+            t("staff.matter.restart").to_owned()
+        };
         let data = map
             .nodes
             .iter()
             .filter(|n| n.id != map.destination_id)
             .map(|n| {
+                let label = match target {
+                    Some(id) if id == &n.id => t("staff.matter.redo_only"),
+                    Some(_) => t("staff.matter.retained"),
+                    None => "",
+                };
                 format!(
-                    "{} · {} · {}",
+                    "{label}{} · {} · {}",
                     n.title,
                     n.question_or_goal,
                     n.artifact_refs.join(", ")
@@ -335,7 +353,7 @@ impl MultisoulApp {
                 .flex_col()
                 .gap(px(6.))
                 .text_size(px(12.))
-                .child(t("staff.matter.restart"))
+                .child(div().whitespace_normal().child(heading))
                 .child(
                     div()
                         .id("matter-scope")

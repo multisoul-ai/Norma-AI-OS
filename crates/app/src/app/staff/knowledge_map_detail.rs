@@ -150,7 +150,7 @@ impl MultisoulApp {
                         .child(format!("{label}{reason}")),
                 );
             }
-        } else if map.delivery.blocked.is_none() {
+        } else if map.delivery.blocked.is_none() && map.delivery.target.is_none() {
             let policy_key = if node.category == MapNodeCategory::Destination {
                 "staff.map.policy_destination"
             } else if node.actor == norma::protocol::NodeActor::Ai {
@@ -188,7 +188,7 @@ impl MultisoulApp {
             );
         }
         if !blockers.is_empty() || !unlocks.is_empty() {
-            panel = panel.child(self.render_dependency_chips(&blockers, &unlocks, cx));
+            panel = panel.child(self.render_dependency_chips(map, &blockers, &unlocks, cx));
         }
         if pending_review {
             panel = panel.child(
@@ -289,6 +289,7 @@ impl MultisoulApp {
 
     pub(super) fn render_dependency_chips(
         &self,
+        map: &KnowledgeMap,
         blockers: &[&MapNode],
         unlocks: &[&MapNode],
         cx: &mut Context<Self>,
@@ -304,7 +305,8 @@ impl MultisoulApp {
             );
             for dep in blockers {
                 let nid = dep.id.clone();
-                let done = dep.status == NodeStatus::Done;
+                let failed = map.delivery.defects.contains(&dep.id);
+                let done = dep.status == NodeStatus::Done && !failed;
                 row = row.child(
                     div()
                         .id(gpui::SharedString::from(format!("dep-in-{}", dep.id)))
@@ -325,6 +327,8 @@ impl MultisoulApp {
                         }))
                         .child(if done {
                             format!("✓ {}", dep.title)
+                        } else if failed {
+                            format!("{} · {}", dep.title, t("staff.matter.failed_review"))
                         } else {
                             dep.title.clone()
                         })
