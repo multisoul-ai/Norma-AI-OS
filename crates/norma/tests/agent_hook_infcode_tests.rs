@@ -1,7 +1,9 @@
 //! InfCode hooks：Claude 式 command hooks 写入 `~/.infcode/settings.json`。
 use norma::agent_hook::{
     agent_hooks_installed_for_source, hook_events_for_source, install_hook_config,
-    uninstall_hook_config, HookInstallPaths, HookSource, HookTarget,
+    observe_conversation, parse_hook_event, uninstall_hook_config, AgentHookEvent,
+    CompletionAction, CompletionJudge, HookInstallPaths, HookSource, HookTarget,
+    CONFIRMATION_WINDOW_MS,
 };
 use std::path::Path;
 
@@ -120,4 +122,89 @@ fn infcode_install_and_uninstall_preserve_user_settings_fields() {
         !after_uninstall.contains("forward --source infcode"),
         "卸载后不得残留 Norma InfCode hook"
     );
+}
+
+fn infcode_event(node: u64, name: &str) -> AgentHookEvent {
+    let mut raw = serde_json::json!({
+        "hook_event_name": name,
+        "session_id": format!("session-{node}"),
+    });
+    if name == "Stop" {
+        raw["last_assistant_message"] = format!("reply-{node}").into();
+    }
+    parse_hook_event(HookSource::InfCode, node, raw).expect("InfCode 事件应可解析")
+}
+
+/// 两张卡在 100ms 同时 Stop，TurnEnd 分别早到和晚到 20ms。
+/// 原窗口到期时每张卡只确认自己的 Stop 一次，重复的 TurnEnd 不得再次发布回复。
+#[test]
+fn infcode_turn_end_preserves_each_stop_and_reply_once() {
+    let mut judge = CompletionJudge::new();
+    for node in [1, 2] {
+        judge.observe(&infcode_event(node, "UserPromptSubmit"), 0);
+    }
+    judge.observe(&infcode_event(1, "TurnEnd"), 80);
+    for node in [1, 2] {
+        judge.observe(&infcode_event(node, "Stop"), 100);
+    }
+    judge.observe(&infcode_event(2, "TurnEnd"), 120);
+    let due = 100 + CONFIRMATION_WINDOW_MS;
+    assert!(judge.poll(due - 1).is_empty(), "不得提前发布回复");
+    let mut replies = judge
+        .poll(due)
+        .into_iter()
+        .map(|action| {
+            let CompletionAction::Confirm {
+                event,
+                background_unsettled: false,
+            } = action
+            else {
+                panic!("窗口结束应确认已结清的 Stop");
+            };
+            let reply = observe_conversation(&event).expect("Stop 应保留回复");
+            (event.node_id, reply.text)
+        })
+        .collect::<Vec<_>>();
+    replies.sort();
+    assert_eq!(
+        replies,
+        vec![(1, Some("reply-1".into())), (2, Some("reply-2".into()))],
+        "两种顺序都应各发布一次原始回复"
+    );
+    let late = judge.observe(&infcode_event(2, "TurnEnd"), due + 1);
+    assert!(
+        matches!(late.as_slice(), [CompletionAction::Forward(event)] if event.provider_event == "TurnEnd"),
+        "迟到的 TurnEnd 只能透传，不能再次发布 Stop"
+    );
+    assert!(
+        judge.poll(due * 2).is_empty(),
+        "迟到的 TurnEnd 不得重复确认"
+    );
+}
+
+/// Stop 后 20ms 收到新输入、回合开始或工具活动，随后到达的 TurnEnd
+/// 不得恢复旧窗口或自行触发成功。下一次 Stop 仍应正常确认。
+#[test]
+fn infcode_real_activity_still_cancels_pending_stop() {
+    for activity in ["UserPromptSubmit", "TurnStart", "PreToolUse", "PostToolUse"] {
+        let mut judge = CompletionJudge::new();
+        judge.observe(&infcode_event(1, "UserPromptSubmit"), 0);
+        judge.observe(&infcode_event(1, "Stop"), 100);
+        judge.observe(&infcode_event(1, activity), 120);
+        let end = judge.observe(&infcode_event(1, "TurnEnd"), 140);
+        assert!(
+            matches!(end.as_slice(), [CompletionAction::Forward(_)]),
+            "{activity} 后的 TurnEnd 不能单独确认完成"
+        );
+        let due = 100 + CONFIRMATION_WINDOW_MS;
+        assert!(judge.poll(due).is_empty(), "{activity} 应取消旧确认");
+        judge.observe(&infcode_event(1, "Stop"), due);
+        assert!(
+            matches!(
+                judge.poll(due + CONFIRMATION_WINDOW_MS).as_slice(),
+                [CompletionAction::Confirm { .. }]
+            ),
+            "{activity} 后的新 Stop 应确认一次"
+        );
+    }
 }
