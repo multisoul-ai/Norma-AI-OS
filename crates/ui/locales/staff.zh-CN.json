@@ -306,6 +306,7 @@
   "staff.right.present_toast_title": "收到新预览：%{title}",
   "staff.right.present_toast_view": "查看",
   "staff.right.present_toast_dismiss": "忽略",
+  "staff.map.no_draft": "未收到这件事的推进草案，当前没有可批准的内容。请核对右侧目标；若仍无草案，可点击「一键拆解」重试。",
   "staff.map.chart_button": "一键拆解",
   "staff.map.chart_prompt": "请帮我为愿望「%{title}」拆解推进图，梳理调研、待拍板问题、迷雾区与可并行执行路径。",
   "staff.map.expand_button": "放大全图",

@@ -99,6 +99,11 @@ impl MultisoulApp {
         let (wishes, maps, focused_map_id, project_roots, projects, recent_records, explain) =
             self.discussion_context(&ws_id, &mut meta, cx);
         let scoped = self.staff.ws.active_turn_wish_id.is_some();
+        let charting = matches!(
+            recent_records.last().and_then(|r| r.intent.as_ref()),
+            Some(norma::protocol::MessageIntent::ChartMap { wish_id })
+                if Some(wish_id) == self.staff.ws.active_turn_wish_id.as_ref()
+        );
         let fresh_after_seq = self
             .staff
             .ws
@@ -224,7 +229,11 @@ impl MultisoulApp {
                     &mut |_| {},
                     &mut |item| {
                         if let Some(delta) = trace_to_stream_delta(item, &mut step_starts) {
-                            let _ = stream_tx.try_send(delta);
+                            // A planning reply may claim success before the map tool commits.
+                            // Keep live tool progress, but publish the answer only after validation.
+                            if !charting || matches!(delta, WorkspaceStreamDelta::Step { .. }) {
+                                let _ = stream_tx.try_send(delta);
+                            }
                         }
                     },
                 )
@@ -306,7 +315,25 @@ impl MultisoulApp {
                         if reply.text().trim().is_empty() && !text.trim().is_empty() {
                             reply.push_text(&text);
                         }
-                        if let Some(error) = empty_failed_turn_error(&reply, &text) {
+                        let chart_missing = charting
+                            && !app.staff.ws.wishes.iter().any(|wish| {
+                                Some(&wish.id) == target.as_ref()
+                                    && wish
+                                        .map_id
+                                        .as_ref()
+                                        .and_then(|id| app.staff.ws.maps.get(id))
+                                        .is_some_and(|map| map.wish_id == wish.id)
+                            });
+                        if chart_missing
+                            && !reply
+                                .parts
+                                .iter()
+                                .any(|p| matches!(p, norma::protocol::StaffPart::Question(_)))
+                        {
+                            reply.clear_text();
+                            reply.push_text(ui::i18n::text("staff.map.no_draft"));
+                            reply.finish(ReplyStatus::Failed, elapsed);
+                        } else if let Some(error) = empty_failed_turn_error(&reply, &text) {
                             reply.finish(ReplyStatus::Failed, elapsed);
                             app.staff.ws.turn_errors.insert(target, error);
                         } else {

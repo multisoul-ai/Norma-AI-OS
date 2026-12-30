@@ -306,6 +306,7 @@
   "staff.right.present_toast_title": "New preview ready: %{title}",
   "staff.right.present_toast_view": "View",
   "staff.right.present_toast_dismiss": "Dismiss",
+  "staff.map.no_draft": "No draft was received for this task. There is nothing to approve. Check the task on the right and retry planning if it still has no draft.",
   "staff.map.chart_button": "Chart Map",
   "staff.map.chart_prompt": "Please chart a Progress Map for wish \"%{title}\", laying out research, decisions, fog areas, and parallel execution steps.",
   "staff.map.expand_button": "Expand",

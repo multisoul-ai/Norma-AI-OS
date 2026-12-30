@@ -292,6 +292,7 @@ impl MultisoulApp {
 
     pub(super) fn confirm_session(
         &self,
+        window: &Window,
         map: &KnowledgeMap,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
@@ -357,7 +358,12 @@ impl MultisoulApp {
                 .child(
                     div()
                         .id("matter-scope")
-                        .max_h(px(130.))
+                        .max_h(px(
+                            (f32::from(window.viewport_size().height) * 0.26).max(92.)
+                        ))
+                        .line_height(px(18.))
+                        .pb(px(6.))
+                        .flex_shrink_0()
                         .overflow_y_scroll()
                         .whitespace_normal()
                         .child(

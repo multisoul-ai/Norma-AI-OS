@@ -454,7 +454,7 @@ impl MultisoulApp {
                     .child(t("staff.map_worker.shared_repo_hint")),
             );
         }
-        if let Some(panel) = self.confirm_session(map, cx) {
+        if let Some(panel) = self.confirm_session(window, map, cx) {
             wrap = wrap.child(panel);
         }
         if drawer_open {
