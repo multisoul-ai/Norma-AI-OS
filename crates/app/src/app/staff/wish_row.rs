@@ -181,15 +181,12 @@ impl MultisoulApp {
                 row.child(
                     div()
                         .flex_none()
-                        .w(px(58.))
+                        .min_w(px(58.))
                         .whitespace_nowrap()
                         .text_right()
                         .text_size(px(12.))
                         .text_color(rgba(theme.text_secondary))
-                        .child(
-                            crate::app::brain_host::activity_age(wish.updated_at_ms)
-                                .replace(' ', ""),
-                        ),
+                        .child(crate::app::brain_host::activity_age(wish.updated_at_ms)),
                 )
             })
             .child(self.render_wish_row_menu_trigger(wish, focused, running_protected, cx));

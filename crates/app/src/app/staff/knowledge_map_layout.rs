@@ -5,6 +5,10 @@ use gpui::{Bounds, Pixels, Point};
 use norma::protocol::{KnowledgeMap, MapNode, MapNodeCategory, NodeStatus};
 use std::collections::{HashMap, HashSet};
 
+const SIDE: f32 = 24.;
+const CARD: f32 = 170.;
+const GAP: f32 = 12.;
+pub(super) const VERTICAL_WIDTH: f32 = 2. * (SIDE + CARD) + GAP;
 pub(crate) const FIT_MIN_SCALE: f32 = 0.65;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -155,13 +159,13 @@ pub(crate) fn compute_dag_layout(map: &KnowledgeMap, horizontal: bool, scale: f3
     }
 
     // 纵图左右留出外侧走廊避开跨层与同层换行边穿模；卡片高度支持 2 行中文标题与底部信息行。
-    let pad_x = 24.0 * s;
+    let pad_x = SIDE * s;
     let pad_y = 12.0 * s;
-    let node_w = 170.0 * s;
+    let node_w = CARD * s;
     let single_w = 306.0 * s;
     let node_h = 76.0 * s;
     let dest_h = 66.0 * s;
-    let col_gap = 12.0 * s;
+    let col_gap = GAP * s;
     let row_gap = 24.0 * s;
     let max_cols = active_layers.iter().map(Vec::len).max().unwrap_or(1).min(2);
     let inner_w = if max_cols <= 1 {

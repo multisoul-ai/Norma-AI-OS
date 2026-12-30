@@ -220,7 +220,7 @@ impl MultisoulApp {
                     self.render_matter(false, window, cx)
                 }
                 StaffRightTab::Files => self.render_matter(true, window, cx),
-                StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(window, cx),
+                StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(width, window, cx),
                 StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
                 StaffRightTab::Radar if empty => div()
                     .id("staff-overview-empty")

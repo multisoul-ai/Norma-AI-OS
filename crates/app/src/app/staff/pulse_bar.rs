@@ -36,7 +36,7 @@ impl MultisoulApp {
             .flex()
             .items_center()
             .gap(px(6.))
-            .overflow_x_hidden();
+            .flex_wrap();
 
         if projects.is_empty() {
             pills = pills.child(
@@ -352,7 +352,15 @@ impl MultisoulApp {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(pills)
+            .child(
+                div()
+                    .id("staff-project-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .max_h(px(96.))
+                    .overflow_y_scroll()
+                    .child(pills),
+            )
             .child(controls)
     }
 

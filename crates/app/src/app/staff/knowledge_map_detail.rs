@@ -238,14 +238,13 @@ impl MultisoulApp {
             );
         }
         if let Some(res) = node.resolution_summary.as_deref() {
-            let worker_result = map.host_schedule.is_some()
-                && node.updated_by == norma::protocol::DecisionActor::Runtime
+            let worker_result = node.updated_by == norma::protocol::DecisionActor::Runtime
                 && node.actor == norma::protocol::NodeActor::Ai
                 && node.category != MapNodeCategory::Destination;
-            let (label, tone) = if failed_review || worker_result {
+            let (label, tone) = if worker_result {
                 (t("staff.matter.worker_summary"), theme.text_secondary)
             } else {
-                (t("staff.map.resolution"), theme.success)
+                (t("staff.map.resolution"), theme.text_secondary)
             };
             panel = panel.child(
                 div()
