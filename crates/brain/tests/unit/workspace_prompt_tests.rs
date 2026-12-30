@@ -1,7 +1,7 @@
 use super::*;
 use crate::knowledge_map::{create_map, WorkspaceAreaCatalog};
 use norma::protocol::{
-    ChartMapPayload, MapNodeInput, NodeActor, StaffReply, WishCreator, WishOwner,
+    ChartMapPayload, MapNodeInput, NodeActor, ReplyTrigger, StaffReply, WishCreator, WishOwner,
 };
 
 fn sample_meta() -> StaffSessionMeta {
