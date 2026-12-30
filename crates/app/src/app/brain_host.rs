@@ -40,6 +40,7 @@ mod settings;
 mod staff;
 mod startup;
 mod trace_state;
+mod user_actions;
 mod workspace_clear;
 mod workspace_dispatch;
 mod workspace_map_ops;
@@ -51,8 +52,6 @@ mod workspace_task_ops;
 mod workspace_turn;
 pub(crate) mod workspace_user_ops;
 pub(crate) mod workspace_wish_ops;
-
-mod user_actions;
 #[cfg(test)]
 pub(crate) use config::ModelPair;
 pub(crate) use config::{BrainSettings, SlowReminder, SummaryEvery};
