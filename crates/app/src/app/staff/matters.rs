@@ -17,6 +17,7 @@ pub(super) const DELIVERY_ROW: usize = usize::MAX;
 pub(crate) struct MatterViews {
     pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
     pub graph: bool,
+    pub(super) later: std::collections::BTreeSet<(StaffImageDraftKey, String, u64)>,
     pub(super) questions: super::worker_questions::Questions,
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
@@ -305,17 +306,9 @@ impl MultisoulApp {
             )
             .child(self.render_map_worker_bar(&map, window, cx));
         if let Some(reason) = &map.delivery.blocked {
-            list = list.child(
-                div()
-                    .text_color(rgba(theme.accent_warm))
-                    .child(reason.clone()),
-            );
+            list = list.child(self.review_details(&map, reason));
         }
-        let rounds = map.delivery.rounds.len()
-            + map
-                .host_schedule
-                .as_ref()
-                .map_or(0, brain::knowledge_map::hosted::quality_rounds);
+        let rounds = super::review_help::rounds(&map);
         if rounds > 0 {
             list = list.child(format!("{} {rounds}/2", t("staff.matter.correction")));
         }
@@ -381,7 +374,8 @@ impl MultisoulApp {
                             | MapNodeCategory::Prototype
                             | MapNodeCategory::Research
                     ) && n.status != NodeStatus::Excluded
-                        && (n.status == NodeStatus::Done) == done
+                        && (n.status == NodeStatus::Done && !map.delivery.defects.contains(&n.id))
+                            == done
                 })
                 .collect();
             if items.is_empty() {
@@ -403,8 +397,12 @@ impl MultisoulApp {
             );
             for n in items {
                 let id = n.id.clone();
-                let status =
-                    super::knowledge_map_nodes::node_status_label(n, map.host_schedule.is_some());
+                let status = if map.delivery.defects.contains(&n.id) && n.status == NodeStatus::Done
+                {
+                    t("staff.matter.failed_review")
+                } else {
+                    super::knowledge_map_nodes::node_status_label(n, map.host_schedule.is_some())
+                };
                 list = list.child(
                     div()
                         .id(gpui::SharedString::from(format!("matter-node-{id}")))
@@ -438,6 +436,7 @@ impl MultisoulApp {
                         )
                         .child(
                             div()
+                                .flex_none()
                                 .text_size(px(11.))
                                 .text_color(rgba(theme.text_secondary))
                                 .child(status),

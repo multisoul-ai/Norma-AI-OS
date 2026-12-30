@@ -106,7 +106,7 @@ impl MultisoulApp {
             .flatten()
             .or_else(|| map.worker_config.as_ref().and_then(|c| c.effort.clone()));
         let plan = map.clone();
-        let approved_goal = map.destination_summary.clone();
+        let approved_goal = self.approval_caption(map)?;
         let ws = self.desktop_workspace.active_id.clone()?;
         let approved_roots = self.map_project_roots(&ws, map);
         let roots_label = approved_roots

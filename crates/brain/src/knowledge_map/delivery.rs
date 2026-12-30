@@ -1,4 +1,4 @@
-//! One review transaction per delivery revision. Only explicit user revisions open a new budget.
+//! One review transaction per delivery revision. User rework preserves the shared correction count.
 use super::{hosted, recompute_readiness, MapError};
 use crate::lane::map_worker_continuation::ready_for_review;
 use norma::protocol::{
@@ -46,16 +46,16 @@ pub fn request(
         .ok_or_else(stale)?;
     if rework {
         if n.status != Status::Done
+            || (map.delivery.blocked.is_some() && !map.delivery.defects.iter().any(|id| id == node))
+            || (map.delivery.blocked.is_none() && map.delivery.target.is_some())
             || map
                 .delivery
-                .versions
-                .last()
+                .rework_baseline()
                 .is_none_or(|v| v.revision != map.revision)
         {
             return Err(stale());
         }
         map.delivery.target = Some(node.into());
-        map.delivery.rounds.clear();
         map.delivery.blocked = None;
         n.status = Status::Pending;
         n.resolution_summary = None;
@@ -63,7 +63,6 @@ pub fn request(
         map.decisions_so_far.retain(|d| d.node_id != node);
         if let Some(host) = &mut map.host_schedule {
             host.control = HostControl::Enabled;
-            host.receipts.retain(|k, _| !k.starts_with("correction:"));
             host.pending_notice = None;
         }
     } else if n.status == Status::Done
@@ -150,6 +149,9 @@ pub fn review(
             files: Default::default(),
         });
         map.delivery.target = None;
+        map.delivery.rejected = None;
+        map.delivery.defects.clear();
+        map.delivery.defect_reasons.clear();
     } else if map.delivery.rounds.len()
         + map.host_schedule.as_ref().map_or(0, hosted::quality_rounds)
         >= 2
@@ -161,7 +163,7 @@ pub fn review(
                     .any(|n| n.id == *id && n.actor == NodeActor::Ai && n.status == Status::Done)
         })
     {
-        map.delivery.blocked = Some(report.into());
+        reject(map, defects, report);
     } else {
         map.delivery.rounds.push(Correction {
             revision,
@@ -180,4 +182,28 @@ pub fn review(
     }
     map.revision += 1;
     Ok(())
+}
+
+/// Keep the exact verdict and checked outputs together, including on restart.
+pub fn reject(map: &mut KnowledgeMap, defects: &[String], reason: &str) {
+    map.delivery.blocked = Some(reason.into());
+    map.delivery.defect_reasons.clear();
+    map.delivery.defects = map
+        .nodes
+        .iter()
+        .filter(|n| {
+            n.id != map.destination_id
+                && n.actor == NodeActor::Ai
+                && n.status == Status::Done
+                && defects.contains(&n.id)
+        })
+        .map(|n| n.id.clone())
+        .collect();
+    map.delivery.rejected = Some(Delivered {
+        revision: map.revision + 1,
+        nodes: map.nodes.clone(),
+        files: Default::default(),
+        report: reason.into(),
+        rounds: map.delivery.rounds.clone(),
+    });
 }

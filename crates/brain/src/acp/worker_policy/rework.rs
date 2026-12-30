@@ -19,7 +19,7 @@ impl Rework {
             own: vec![],
             siblings: vec![],
         };
-        if let Some(version) = map.delivery.versions.last() {
+        if let Some(version) = map.delivery.rework_baseline() {
             for n in &version.nodes {
                 let paths = if n.id == result.target {
                     &mut result.own

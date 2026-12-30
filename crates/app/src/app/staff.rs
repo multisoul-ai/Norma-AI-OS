@@ -53,6 +53,7 @@ mod pulse_bar;
 mod questions;
 mod radar_metrics;
 mod radar_panel;
+mod review_help;
 mod right_pane;
 pub(crate) mod slash_menu;
 mod task_list;

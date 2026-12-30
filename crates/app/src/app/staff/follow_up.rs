@@ -129,7 +129,11 @@ impl MultisoulApp {
                         Button::new("matter-submit")
                             .custom(self.staff_primary_style(cx))
                             .small()
-                            .disabled(disabled)
+                            .disabled(
+                                disabled
+                                    || (map.delivery.blocked.is_some()
+                                        && !map.delivery.defects.contains(&n.id)),
+                            )
                             .label(t(label))
                             .on_click(cx.listener(move |app, _, window, cx| {
                                 app.submit_map_worker_input(&input, true, window, cx)
@@ -246,6 +250,7 @@ impl MultisoulApp {
                             app.staff.ws.maps.insert(mid.clone(), m.clone());
                         }
                         if rework {
+                            app.stop_and_release_map_worker(&mid, cx);
                             if app.staff.ws.chat_wish().is_some_and(|w| w.id == m.wish_id)
                                 && app.staff.ws.focused_map().is_some_and(|focused| {
                                     focused.id == m.id && focused.revision == m.revision

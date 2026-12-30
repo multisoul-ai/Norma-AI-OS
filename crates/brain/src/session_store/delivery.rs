@@ -185,7 +185,7 @@ pub fn evidence(map: &KnowledgeMap, roots: &[PathBuf]) -> Option<BTreeMap<String
         files.insert(item.clone(), std::fs::read_to_string(path).ok()?);
     }
     if let Some(target) = &map.delivery.target {
-        let prior = map.delivery.versions.last()?;
+        let prior = map.delivery.rework_baseline()?;
         for sibling in prior.nodes.iter().filter(|n| {
             &n.id != target && n.id != map.destination_id && n.status == NodeStatus::Done
         }) {

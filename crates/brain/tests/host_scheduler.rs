@@ -478,3 +478,6 @@ fn batch_corrections_are_versioned_and_idempotent() {
         "retain failure"
     );
 }
+
+#[path = "host_scheduler/blocked_delivery.rs"]
+mod blocked_delivery;

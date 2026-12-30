@@ -40,6 +40,10 @@ pub struct Delivery {
     pub changes: Vec<Requirement>,
     pub rounds: Vec<Correction>,
     pub blocked: Option<String>,
+    /// A rejected submission is a rework baseline, never an accepted version.
+    pub rejected: Option<Delivered>,
+    pub defects: Vec<String>,
+    pub defect_reasons: std::collections::BTreeMap<String, String>,
     pub versions: Vec<Delivered>,
     pub target: Option<String>,
     pub retired: Vec<String>,
@@ -69,4 +73,10 @@ pub struct Delivered {
     pub report: String,
     pub rounds: Vec<Correction>,
     pub files: std::collections::BTreeMap<String, String>,
+}
+
+impl Delivery {
+    pub fn rework_baseline(&self) -> Option<&Delivered> {
+        self.rejected.as_ref().or_else(|| self.versions.last())
+    }
 }

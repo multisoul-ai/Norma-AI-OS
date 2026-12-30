@@ -94,6 +94,7 @@ impl MultisoulApp {
             .overflow_hidden()
             .child(self.render_staff_pulse_bar(window, cx))
             .children(self.matter_heading(cx))
+            .children(self.review_notice(cx))
             .when(self.staff.ws.chat_wish().is_none(), |el| {
                 el.children(self.render_staff_lens_banner(cx))
             });

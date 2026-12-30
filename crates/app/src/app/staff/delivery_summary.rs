@@ -5,6 +5,7 @@ use ui::component::{
     button::{Button, ButtonVariants},
     Sizable, StyledExt,
 };
+use ui::i18n::text as t;
 impl MultisoulApp {
     pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
         let wish = self.staff.ws.chat_wish()?;
@@ -73,8 +74,7 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let mut summary = div()
             .id("matter-final")
-            .overflow_y_scroll()
-            .max_h(px(if open { 238. } else { 192. }))
+            .when(!open, |el| el.overflow_y_scroll().max_h(px(192.)))
             .text_size(px(15.))
             .line_height(px(25.))
             .whitespace_normal()
@@ -92,7 +92,21 @@ impl MultisoulApp {
                             .rounded_full()
                             .object_fit(gpui::ObjectFit::Cover),
                     )
-                    .child("Norma"),
+                    .child("Norma")
+                    .when(
+                        m.delivery.target.is_some() || m.delivery.versions.len() > 1,
+                        |row| {
+                            row.child(format!(
+                                "{} #{}",
+                                t(if m.delivery.target.is_some() {
+                                    "staff.matter.previous"
+                                } else {
+                                    "staff.matter.current"
+                                }),
+                                last.revision
+                            ))
+                        },
+                    ),
             )
             .child(last.report.clone());
         for version in m.delivery.versions.iter().rev() {
@@ -104,14 +118,19 @@ impl MultisoulApp {
                     div()
                         .pt(px(12.))
                         .text_color(rgba(theme.text_secondary))
-                        .child(format!("#{} · {}", version.revision, version.report)),
+                        .child(format!(
+                            "{} #{} · {}",
+                            t("staff.matter.historical"),
+                            version.revision,
+                            version.report
+                        )),
                 );
             }
             for (idx, path) in version.files.keys().enumerate() {
                 let key = (version.revision, path.clone());
                 let owner = self.current_staff_image_key();
                 summary = summary.child(
-                    div().pt(px(22.)).flex().child(
+                    div().pt(px(if open { 8. } else { 22. })).flex().child(
                         Button::new(gpui::SharedString::from(format!(
                             "delivery-file-{}-{idx}",
                             version.revision
@@ -176,7 +195,10 @@ impl MultisoulApp {
             .find(|v| v.revision == *revision)?
             .files
             .get(path)?;
-        Some(Self::delivery_file_body(path, text))
+        Some(Self::delivery_file_body(
+            &format!("#{revision} · {path}"),
+            text,
+        ))
     }
 
     fn delivery_file_body(path: &str, text: &str) -> gpui::Stateful<Div> {
@@ -219,7 +241,7 @@ impl MultisoulApp {
         if let (Some(v), Some((rev, path))) = (latest, &self.staff.matters.file_preview) {
             if *rev == v.revision && paths.contains(path) {
                 if let Some(contents) = v.files.get(path) {
-                    return Self::delivery_file_body(path, contents);
+                    return Self::delivery_file_body(&format!("#{rev} · {path}"), contents);
                 }
             }
         }
