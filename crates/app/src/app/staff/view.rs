@@ -38,35 +38,19 @@ impl MultisoulApp {
             0.0
         };
         let right_w = if show_wide_right {
-            let reserved = if show_left { 270.0 + 48.0 } else { 36.0 };
-            (viewport_w - reserved - 360.0).clamp(356.0, 436.0)
+            (viewport_w * 0.256).clamp(340., 368.)
         } else {
-            0.0
+            0.
         };
-
-        // 中栏扣除两侧面板、各自的间隙与外层水平内边距。
-        let chat_width = (viewport_w
-            - 24.
-            - content_drawer_space
-            - if show_left { 270. + 12. } else { 0. }
-            - if show_wide_right { right_w + 12. } else { 0. })
-        .max(320.);
-
+        let chat_width =
+            (viewport_w - content_drawer_space - if show_left { 264. } else { 0. } - right_w)
+                .max(320.);
         div()
             .id("staff-workspace")
             .debug_selector(|| "staff-workspace".into())
             .absolute()
-            .top(px(self.staff_panel_top()))
-            .bottom_0()
-            .left_0()
-            .right_0()
-            .border_t_1()
-            .border_color(rgba(self.staff_line()))
-            .bg(rgba(if self.staff.ws.chat_wish().is_some() {
-                ui::icons::with_alpha(theme.graphite, 246)
-            } else {
-                appearance::workspace_scrim(theme)
-            }))
+            .inset_0()
+            .bg(rgba(theme.graphite))
             .text_color(rgba(theme.text_primary))
             .text_size(px(14.))
             .flex()
@@ -78,10 +62,6 @@ impl MultisoulApp {
                     .min_h_0()
                     .flex()
                     .mr(px(content_drawer_space))
-                    .px(px(12.))
-                    .pt(px(8.))
-                    .pb(px(12.))
-                    .gap(px(12.))
                     .when(show_left, |body| {
                         body.child(self.render_staff_wish_list(window, cx))
                     })

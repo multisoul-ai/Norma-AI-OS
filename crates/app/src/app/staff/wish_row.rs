@@ -1,15 +1,10 @@
-//! 左侧愿望清单单行卡片（18px 圆形状态环、项目圆点、剩 N 项胶囊、点击归属标签切换负责人）与分组标题。
-
-use super::appearance::project_dot_color;
-use super::workspace_state::{PendingWishOp, StaffRightPaneMode};
+//! 事项标题独立折行，时间与操作菜单保持固定宽度。
+use super::workspace_state::StaffRightPaneMode;
 use super::*;
-use brain::knowledge_map::{compute_metrics, MapMetrics};
-use gpui::{div, prelude::*, px, rgba, Div, Stateful};
+use brain::knowledge_map::MapMetrics;
+use gpui::{div, prelude::*, px, rgba, Animation, AnimationExt, AnyElement, Div};
 use norma::protocol::{NodeStatus, Wish, WishOwner, WishStatus};
-use ui::component::{
-    button::{Button, ButtonVariants},
-    Sizable, StyledExt,
-};
+use ui::component::StyledExt;
 use ui::i18n::{format as tf, text as t};
 use ui::icons::with_alpha;
 
@@ -19,16 +14,13 @@ impl MultisoulApp {
         wish: &Wish,
         focused: bool,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> AnyElement {
         let theme = self.staff_theme();
         let done = wish.status == WishStatus::Done;
         let map = wish
             .map_id
             .as_deref()
             .and_then(|id| self.staff.ws.maps.get(id));
-        let metrics = map
-            .filter(|m| m.delivery.blocked.is_none())
-            .map(compute_metrics);
         let has_running = map.is_some_and(|m| {
             m.nodes.iter().any(|n| {
                 n.status == NodeStatus::Running
@@ -43,37 +35,17 @@ impl MultisoulApp {
         });
         let has_review = map.is_some_and(super::wish_state::map_awaits_review);
         let running_protected = self.staff.ws.wish_running_protection(&wish.id).is_some();
-        let projects = self.workspace_projects_summary(cx);
-        let dot_col = wish.area_id.as_deref().and_then(|id| {
-            projects
-                .iter()
-                .enumerate()
-                .find(|(_, p)| p.area_id == id)
-                .map(|(i, _)| project_dot_color(theme, i))
-        });
-
         let wish_id = wish.id.clone();
         let wish_id_check = wish.id.clone();
-        let wish_id_owner = wish.id.clone();
+
         let map_id = wish.map_id.clone();
         let row_id = format!("staff-wish-row-{}", wish.id);
         let check_id = format!("staff-wish-check-{}", wish.id);
-        let owner_id = format!("staff-wish-owner-{}", wish.id);
-
-        let (owner_bg, owner_fg) = match wish.owner {
-            WishOwner::Me => (with_alpha(theme.accent_warm, 30), theme.accent_warm),
-            WishOwner::Agent => (with_alpha(theme.accent, 28), theme.accent),
-        };
-        let row_bg = if focused {
-            self.staff_selected_bg()
-        } else {
-            0x00000000
-        };
-        let hover_bg = if focused {
-            with_alpha(theme.accent, 56)
-        } else {
-            with_alpha(theme.text_primary, 16)
-        };
+        let row_bg = if focused { 0x292929ff } else { 0x00000000 };
+        let hover_key = wish.id.clone();
+        let hover = &self.staff.matters.hover;
+        let entered = hover.0.as_ref() == Some(&wish.id);
+        let left = hover.1.as_ref() == Some(&wish.id);
         let active_bg = if focused {
             with_alpha(theme.accent, 74)
         } else {
@@ -153,25 +125,31 @@ impl MultisoulApp {
                 }))
         };
 
-        div()
+        let row = div()
             .id(gpui::SharedString::from(row_id))
             .flex_none()
             .px(px(8.))
-            .py(px(7.))
+            .min_h(px(36.))
+            .py(px(6.))
             .rounded(px(10.))
             .bg(rgba(row_bg))
-            .border_1()
-            .border_color(rgba(if focused {
-                self.staff_selected_line()
-            } else {
-                0x00000000
+            .on_hover(cx.listener(move |app, inside: &bool, _, cx| {
+                let state = &mut app.staff.matters.hover;
+                if *inside {
+                    state.1 = state
+                        .0
+                        .replace(hover_key.clone())
+                        .or_else(|| state.1.take());
+                } else if state.0.as_ref() == Some(&hover_key) {
+                    state.1 = state.0.take();
+                }
+                cx.notify();
             }))
-            .hover(move |s| s.bg(rgba(hover_bg)))
             .active(move |s| s.bg(rgba(active_bg)))
             .cursor_pointer()
             .flex()
-            .items_start()
-            .gap(px(8.))
+            .items_center()
+            .gap(px(6.))
             .on_click(cx.listener(move |app, _, window, cx| {
                 app.staff.ws.attached_wish_id = None;
                 app.staff.matters.graph = false;
@@ -192,114 +170,47 @@ impl MultisoulApp {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .w_full()
-                            .whitespace_normal()
-                            .text_size(px(12.5))
-                            .line_height(gpui::relative(1.35))
-                            .text_color(rgba(if done {
-                                theme.text_tertiary
-                            } else {
-                                theme.text_primary
-                            }))
-                            .child(wish.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_wrap()
-                            .gap(px(5.))
-                            .child(
-                                Button::new(gpui::SharedString::from(owner_id))
-                                    .custom(
-                                        self.staff_button_style(false, cx)
-                                            .color(rgba(owner_bg).into())
-                                            .foreground(rgba(owner_fg).into()),
-                                    )
-                                    .xsmall()
-                                    .h(px(18.))
-                                    .px(px(5.))
-                                    .rounded(px(4.))
-                                    .tooltip(t("staff.wishes.switch_owner"))
-                                    .child(div().text_size(px(10.)).font_semibold().child(t(
-                                        if wish.owner == WishOwner::Me {
-                                            "staff.wishes.owner_me"
-                                        } else {
-                                            "staff.wishes.owner_agent"
-                                        },
-                                    )))
-                                    .on_click(cx.listener(move |app, _, _, cx| {
-                                        cx.stop_propagation();
-                                        if let Some(ws_id) = app.desktop_workspace.active_id.clone()
-                                        {
-                                            app.enqueue_wish_op(
-                                                PendingWishOp::ToggleOwner {
-                                                    ws_id,
-                                                    wish_id: wish_id_owner.clone(),
-                                                },
-                                                cx,
-                                            );
-                                        }
-                                    })),
-                            )
-                            .when_some(metrics, |row, m| {
-                                let color = if m.reached {
-                                    theme.success
-                                } else {
-                                    theme.accent
-                                };
-                                row.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(3.))
-                                        .px(px(5.5))
-                                        .py(px(1.))
-                                        .rounded_full()
-                                        .bg(rgba(with_alpha(color, 30)))
-                                        .text_size(px(10.))
-                                        .font_semibold()
-                                        .text_color(rgba(color))
-                                        .child(branch_icon(color))
-                                        .child(remaining_label(&m)),
-                                )
-                            })
-                            .when(
-                                map.is_none() && !done && wish.owner == WishOwner::Agent,
-                                |row| {
-                                    row.child(
-                                        div()
-                                            .px(px(5.5))
-                                            .py(px(1.))
-                                            .rounded_full()
-                                            .bg(rgba(with_alpha(theme.accent_violet, 28)))
-                                            .text_size(px(10.))
-                                            .text_color(rgba(theme.accent_violet))
-                                            .child(t("staff.wishes.chartable")),
-                                    )
-                                },
-                            )
-                            .when(wish.updated_at_ms > 0, |row| {
-                                row.child(
-                                    div()
-                                        .text_size(px(10.5))
-                                        .text_color(rgba(theme.text_secondary))
-                                        .child(crate::app::brain_host::activity_age(
-                                            wish.updated_at_ms,
-                                        )),
-                                )
-                            })
-                            .when_some(dot_col, |r, dot| {
-                                r.child(div().size(px(6.)).rounded_full().bg(rgba(dot)))
-                            }),
-                    ),
+                    .overflow_hidden()
+                    .whitespace_normal()
+                    .line_clamp(2)
+                    .text_size(px(14.))
+                    .line_height(px(18.))
+                    .child(wish.title.clone()),
             )
-            .child(self.render_wish_row_menu_trigger(wish, focused, running_protected, cx))
+            .when(wish.updated_at_ms > 0, |row| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .w(px(58.))
+                        .whitespace_nowrap()
+                        .text_right()
+                        .text_size(px(12.))
+                        .text_color(rgba(theme.text_secondary))
+                        .child(
+                            crate::app::brain_host::activity_age(wish.updated_at_ms)
+                                .replace(' ', ""),
+                        ),
+                )
+            })
+            .child(self.render_wish_row_menu_trigger(wish, focused, running_protected, cx));
+        if focused || (!entered && !left) {
+            return row.into_any_element();
+        }
+        let color = move |progress: f32| {
+            rgba(with_alpha(
+                theme.text_primary,
+                (16. * if entered { progress } else { 1. - progress }) as u8,
+            ))
+        };
+        if self.motion.reduce_motion {
+            return row.bg(color(1.)).into_any_element();
+        }
+        row.with_animation(
+            gpui::SharedString::from(format!("wish-hover-{}-{entered}", wish.id)),
+            Animation::new(std::time::Duration::from_millis(140)),
+            move |row, p| row.bg(color(p)),
+        )
+        .into_any_element()
     }
 }
 

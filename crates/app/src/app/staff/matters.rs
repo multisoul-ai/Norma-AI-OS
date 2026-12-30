@@ -11,18 +11,24 @@ use ui::component::{
 use ui::i18n::text as t;
 use workspace_state::WorkspaceStaffState;
 
+// Message indices and the streaming tail use 0..=messages.len().
+pub(super) const DELIVERY_ROW: usize = usize::MAX;
 #[derive(Default)]
 pub(crate) struct MatterViews {
     pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
     pub graph: bool,
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
+    expanded_parents: std::collections::BTreeSet<StaffImageDraftKey>,
     pub list: Option<ListState>,
     pub(super) parent: Option<StaffImageDraftKey>,
     parents: BTreeMap<StaffImageDraftKey, (String, ListState, Option<String>, Vec<usize>)>,
     pub child: Option<(String, String, String)>,
     pub inputs: BTreeMap<(String, String, String), Entity<InputState>>,
     pub expanded: bool,
+    pub hover: (Option<String>, Option<String>),
+    pub completed_hint: bool,
+    pub file_preview: Option<(u64, String)>,
     pub preview: Option<(u64, String)>,
     pub saving: bool,
 }
@@ -85,6 +91,11 @@ impl MultisoulApp {
         if key != view.parent {
             let first_workspace = view.parent.is_none() && ws.chat_wish().is_none();
             if let Some(old) = view.parent.take() {
+                if view.expanded {
+                    view.expanded_parents.insert(old.clone());
+                } else {
+                    view.expanded_parents.remove(&old);
+                }
                 let draft = self
                     .staff
                     .input
@@ -112,7 +123,15 @@ impl MultisoulApp {
                             .and_then(|k| ws.drafts.saved.parents.get(&k.task))
                             .cloned()
                             .unwrap_or_default(),
-                        ListState::new(0, ListAlignment::Bottom, px(600.)),
+                        ListState::new(
+                            0,
+                            if ws.chat_wish().is_some() {
+                                ListAlignment::Top
+                            } else {
+                                ListAlignment::Bottom
+                            },
+                            px(600.),
+                        ),
                         None,
                         Vec::new(),
                     )
@@ -153,8 +172,12 @@ impl MultisoulApp {
             }
             view.list = Some(list);
             view.parent = key;
-            view.expanded = false;
+            view.expanded = view
+                .parent
+                .as_ref()
+                .is_some_and(|k| view.expanded_parents.contains(k));
             view.preview = None;
+            view.file_preview = None;
             view.confirm = None;
             view.child = None;
             view.graph = ws.chat_wish().is_none() && ws.focused_map().is_some();
@@ -162,6 +185,23 @@ impl MultisoulApp {
             ws.message_view = None;
         }
         let w = ws.chat_wish();
+        let completed = w.is_some_and(|w| w.status == WishStatus::Done);
+        if view.completed_hint != completed {
+            if let Some(input) = &self.staff.input {
+                input.update(cx, |s, cx| {
+                    s.set_placeholder(
+                        t(if completed {
+                            "staff.matter.follow_delivery"
+                        } else {
+                            "staff.message_placeholder"
+                        }),
+                        window,
+                        cx,
+                    )
+                });
+                view.completed_hint = completed;
+            }
+        }
         let parent = w.map(|w| w.id.as_str());
         let collapsed = !view.expanded
             && (w.is_some_and(|w| w.status == WishStatus::Done)
@@ -181,6 +221,13 @@ impl MultisoulApp {
             })
             .map(|(i, _)| i)
             .collect();
+        if let Some(end) = end.filter(|_| parent.is_some()) {
+            let at = visible
+                .iter()
+                .position(|&i| ws.messages[i].at_ms > end)
+                .unwrap_or(visible.len());
+            visible.insert(at, DELIVERY_ROW);
+        }
         if ws.streaming_reply.is_some() && ws.active_turn_wish_id.as_deref() == parent {
             visible.push(ws.messages.len());
         }
@@ -209,85 +256,6 @@ impl MultisoulApp {
         view.visible = visible;
     }
 
-    pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let wish = self.staff.ws.chat_wish()?;
-        let theme = self.staff_theme();
-        let mut head = div().px(px(22.)).flex().flex_col().gap(px(8.));
-        if let Some(m) = self.staff.ws.focused_map() {
-            if let Some(last) = m.delivery.versions.last() {
-                let open = self.staff.matters.expanded;
-                let mut summary = div()
-                    .id("matter-final")
-                    .overflow_y_scroll()
-                    .max_h(px(if open { 238. } else { 192. }))
-                    .text_size(px(14.))
-                    .whitespace_normal()
-                    .child(div().font_semibold().pb(px(6.)).child("Norma"))
-                    .child(last.report.clone());
-                for version in m.delivery.versions.iter().rev() {
-                    if version.revision != last.revision {
-                        if !open {
-                            break;
-                        }
-                        summary = summary.child(
-                            div()
-                                .pt(px(12.))
-                                .text_color(rgba(theme.text_secondary))
-                                .child(format!("#{} · {}", version.revision, version.report)),
-                        );
-                    }
-                    for (idx, (path, contents)) in version.files.iter().enumerate() {
-                        let key = (version.revision, path.clone());
-                        let show = self.staff.matters.preview.as_ref() == Some(&key);
-                        summary =
-                            summary.child(
-                                div().pt(px(6.)).flex().child(
-                                    Button::new(gpui::SharedString::from(format!(
-                                        "delivery-file-{}-{idx}",
-                                        version.revision
-                                    )))
-                                    .custom(self.staff_neutral_style(cx))
-                                    .small()
-                                    .label(path.clone())
-                                    .on_click(cx.listener(move |app, _, _, cx| {
-                                        app.staff.matters.preview = (!show).then(|| key.clone());
-                                        cx.notify();
-                                    })),
-                                ),
-                            );
-                        if show {
-                            summary = summary
-                                .child(div().p(px(8.)).text_size(px(12.)).child(contents.clone()));
-                        }
-                    }
-                }
-                if wish.status == WishStatus::Done && !open {
-                    summary = summary.pb(px(6.));
-                }
-                head = head
-                    .py(px(12.))
-                    .text_color(rgba(theme.text_primary))
-                    .items_start()
-                    .child(
-                        Button::new("matter-history")
-                            .custom(self.staff_neutral_style(cx))
-                            .xsmall()
-                            .label(t(if open {
-                                "staff.matter.fold"
-                            } else {
-                                "staff.matter.history"
-                            }))
-                            .on_click(cx.listener(|app, _, _, cx| {
-                                app.staff.matters.expanded = !app.staff.matters.expanded;
-                                cx.notify();
-                            })),
-                    )
-                    .child(summary.w_full());
-            }
-        }
-        Some(head)
-    }
-
     pub(super) fn render_matter(
         &mut self,
         files: bool,
@@ -310,34 +278,27 @@ impl MultisoulApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .p(px(14.))
+            .p(px(16.))
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(px(2.))
             .text_size(px(13.))
             .text_color(rgba(theme.text_primary));
         if files {
-            let mut count = 0;
-            for n in &map.nodes {
-                if selected.is_some_and(|s| s.id != n.id) {
-                    continue;
-                }
-                for path in &n.artifact_refs {
-                    count += 1;
-                    list = list.child(
-                        div()
-                            .flex_none()
-                            .whitespace_normal()
-                            .child(format!("{} · {}", n.title, path)),
-                    );
-                }
-            }
-            if count == 0 {
-                list = list.child(t("staff.matter.empty"));
-            }
-            return body.child(list);
+            let files = self.delivery_files(&map, selected, list, cx);
+            return body.child(files);
         }
-        body = body.child(self.render_map_worker_bar(&map, window, cx));
+        body = body
+            .child(
+                div()
+                    .pt(px(16.))
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(14.))
+                    .font_semibold()
+                    .child(t("staff.matter.people")),
+            )
+            .child(self.render_map_worker_bar(&map, window, cx));
         if let Some(reason) = &map.delivery.blocked {
             list = list.child(
                 div()
@@ -353,11 +314,21 @@ impl MultisoulApp {
         if rounds > 0 {
             list = list.child(format!("{} {rounds}/2", t("staff.matter.correction")));
         }
-        if let Some(editor) = self.plan_editor(&map, cx) {
-            return body.child(list.child(editor));
-        }
-        if !map.execution_approved && selected.is_none_or(|n| n.category != MapNodeCategory::Fog) {
-            list = list.child(self.plan_actions(&map, selected.map(|n| n.id.as_str()), cx));
+        if self
+            .staff
+            .ws
+            .chat_wish()
+            .is_some_and(|w| w.status != WishStatus::Done)
+            && map.delivery.versions.is_empty()
+        {
+            if let Some(editor) = self.plan_editor(&map, cx) {
+                return body.child(list.child(editor));
+            }
+            if !map.execution_approved
+                && selected.is_none_or(|n| n.category != MapNodeCategory::Fog)
+            {
+                list = list.child(self.plan_actions(&map, selected.map(|n| n.id.as_str()), cx));
+            }
         }
         if let Some(n) = selected {
             list = list.child(self.render_map_node_detail(&map, n, cx));
@@ -384,16 +355,14 @@ impl MultisoulApp {
             }
             return body;
         }
-        list = list.child(
-            Button::new("matter-map")
-                .custom(self.staff_neutral_style(cx))
-                .small()
-                .label(t("staff.right.tab_map"))
-                .on_click(cx.listener(|app, _, _, cx| {
-                    app.staff.matters.graph = true;
-                    cx.notify();
-                })),
-        );
+        let graph = Button::new("matter-map")
+            .custom(self.staff_link_style(cx))
+            .small()
+            .label(t("staff.right.tab_map"))
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.staff.matters.graph = true;
+                cx.notify();
+            }));
         for done in [false, true] {
             let items: Vec<_> = map
                 .nodes
@@ -435,13 +404,24 @@ impl MultisoulApp {
                         .flex_none()
                         .rounded(px(8.))
                         .px(px(8.))
-                        .py(px(9.))
+                        .min_h(px(34.))
+                        .py(px(7.))
+                        .text_color(rgba(if done {
+                            theme.text_secondary
+                        } else {
+                            theme.text_primary
+                        }))
                         .cursor_pointer()
                         .hover(|s| s.bg(rgba(theme.panel_high)))
                         .active(|s| s.bg(rgba(theme.graphite)))
                         .flex()
-                        .items_start()
+                        .items_center()
                         .gap(px(8.))
+                        .child(div().flex_none().text_size(px(14.)).child(if done {
+                            "✓"
+                        } else {
+                            "○"
+                        }))
                         .child(
                             div()
                                 .flex_1()
@@ -462,7 +442,7 @@ impl MultisoulApp {
                 );
             }
         }
-        body.child(list)
+        body.child(list.child(div().pt(px(12.)).flex().child(graph)))
     }
 }
 

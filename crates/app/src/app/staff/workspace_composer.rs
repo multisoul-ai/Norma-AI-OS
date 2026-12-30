@@ -55,10 +55,14 @@ impl MultisoulApp {
                 panel.child(self.attached_wish_chip(title, cx))
             })
             .when_some(selected_skill_chip, |panel, chip| panel.child(chip))
-            .child(self.staff_editor(false, Self::submit_workspace_composer, cx))
+            .child(div().pl(px(13.)).child(self.staff_editor(
+                false,
+                Self::submit_workspace_composer,
+                cx,
+            )))
             .child(self.workspace_composer_toolbar(chat_width, window, cx));
         div().flex_none().flex().flex_col().pt(px(16.)).child(
-            div().px(px(20.)).pb(px(18.)).child(
+            div().pb(px(25.)).child(
                 div()
                     .relative()
                     .max_w(px(760.))
@@ -195,14 +199,26 @@ impl MultisoulApp {
             .flex_none()
             .gap(px(2.))
             .child(self.staff_attach_button("staff-ws-attach-image", false, cx))
-            .children(self.composer_project_menu(chat_width, window, cx));
+            .child(
+                div()
+                    .rounded(px(7.))
+                    .bg(rgba(0xffffff0e))
+                    .children(self.composer_project_menu(chat_width, window, cx)),
+            );
         let right = div()
             .flex()
             .items_center()
             .flex_none()
             .ml_auto()
             .gap(px(4.))
-            .children(controls)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .rounded(px(7.))
+                    .bg(rgba(0xffffff0e))
+                    .children(controls),
+            )
             .when(
                 self.staff.ws.generating
                     && self.staff.ws.active_turn_wish_id.as_deref()

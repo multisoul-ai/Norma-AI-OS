@@ -214,15 +214,11 @@ impl MultisoulApp {
             .gap(px(5.))
             .child(
                 div()
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded_full()
-                    .bg(rgba(self.staff_field()))
-                    .border_1()
-                    .border_color(rgba(self.staff_line()))
+                    .h(px(24.))
+                    .px(px(4.))
                     .flex()
                     .items_center()
-                    .text_size(px(10.5))
+                    .text_size(px(12.))
                     .text_color(rgba(theme.text_secondary))
                     .child(session_text),
             )
@@ -249,12 +245,25 @@ impl MultisoulApp {
                     }),
             )
             .child(
+                Button::new("staff-fullscreen")
+                    .icon(if self.staff.fullscreen {
+                        IconName::Minimize
+                    } else {
+                        IconName::Maximize
+                    })
+                    .with_size(px(31.))
+                    .custom(self.staff_link_style(cx))
+                    .on_click(
+                        cx.listener(|app, _, window, cx| app.toggle_staff_fullscreen(window, cx)),
+                    ),
+            )
+            .child(
                 Button::new("staff-toggle-right-pane")
                     .debug_selector(|| "staff-toggle-right-pane".into())
                     .custom(self.staff_button_style(right_active, cx))
                     .xsmall()
-                    .w(px(28.))
-                    .h(px(26.))
+                    .w(px(31.))
+                    .h(px(31.))
                     .p(px(0.))
                     .rounded(px(7.))
                     .child(
@@ -311,7 +320,7 @@ impl MultisoulApp {
             }
             pills = title.child(
                 div()
-                    .text_size(px(19.))
+                    .text_size(px(20.))
                     .font_semibold()
                     .whitespace_normal()
                     .child(w.title.clone()),
@@ -321,9 +330,22 @@ impl MultisoulApp {
             .id("staff-pulse-bar")
             .debug_selector(|| "staff-pulse-bar".into())
             .flex_none()
-            .rounded_t(px(19.))
-            .px(px(14.))
-            .py(px(8.))
+            .min_h(px(84.))
+            .py(px(12.))
+            .when(
+                super::sidebar_width(window) == 0. && !self.staff.fullscreen,
+                |bar| {
+                    bar.pl(px(64.)).child(
+                        Button::new("staff-sidebar")
+                            .icon(IconName::Menu)
+                            .custom(self.staff_link_style(cx))
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.staff.sidebar_open = !app.staff.sidebar_open;
+                                cx.notify();
+                            })),
+                    )
+                },
+            )
             .border_b_1()
             .border_color(rgba(self.staff_line()))
             .bg(rgba(theme.panel))

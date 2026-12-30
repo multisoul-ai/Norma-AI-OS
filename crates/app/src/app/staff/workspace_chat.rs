@@ -3,7 +3,7 @@
 use super::messages::staff_avatar_badge;
 use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
-use gpui::{div, list, prelude::*, px, rgba, Div, Stateful, Window};
+use gpui::{div, list, prelude::*, px, rgba, Div, Focusable, Stateful, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
     Disableable, Sizable, StyledExt,
@@ -33,6 +33,9 @@ impl Render for StaffMessages {
                             let Some(&index) = app.staff.matters.visible.get(ix) else {
                                 return div().into_any_element();
                             };
+                            if index == super::matters::DELIVERY_ROW {
+                                return div().children(app.delivery_row(cx)).into_any_element();
+                            }
                             app.render_workspace_message_item(index, window, cx)
                         }),
                     )
@@ -71,16 +74,21 @@ impl MultisoulApp {
             .filter(|s| !s.is_empty() && self.staff.ws.chat_wish().is_none());
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
 
+        let limit =
+            if self.staff.ws.right_pane_open && f32::from(window.viewport_size().width) >= 1180. {
+                692.
+            } else {
+                748.
+            };
+        let inset = ((chat_width - limit) / 2.).max(16.);
         let mut col = div()
             .id("staff-workspace-chat")
             .debug_selector(|| "staff-workspace-chat".into())
             .flex_1()
             .min_w(px(320.))
             .h_full()
-            .rounded(px(20.))
-            .bg(rgba(appearance::workspace_panel(theme.panel)))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
+            .bg(rgba(theme.panel))
+            .px(px(inset))
             .flex()
             .flex_col()
             .overflow_hidden()
@@ -248,7 +256,6 @@ impl MultisoulApp {
                     .debug_selector(|| "staff-ws-messages".into())
                     .flex_1()
                     .min_h_0()
-                    .px(px(20.))
                     .child(messages.cached(gpui::StyleRefinement::default().size_full())),
             );
         } else {
@@ -302,7 +309,7 @@ impl MultisoulApp {
 
         col.children(self.render_map_worker_chat_cards(cx))
             .children(self.render_hitl_checkpoint_banner(cx))
-            .child(self.render_workspace_composer(chat_width, window, cx))
+            .child(self.render_workspace_composer(chat_width - 2. * inset, window, cx))
     }
 
     fn render_workspace_chat_empty(
@@ -322,7 +329,7 @@ impl MultisoulApp {
                 return space;
             }
             return space
-                .px(px(22.))
+                .px(px(0.))
                 .pt(px(22.))
                 .text_size(px(14.))
                 .text_color(rgba(theme.text_secondary))
@@ -376,9 +383,17 @@ impl MultisoulApp {
                     .border_color(rgba(self.staff_line()))
                     .map(self.composer_hint(prompt.clone()))
                     .child(div().min_w_0().truncate().child(prompt.clone()))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        let area = app.staff.ws.project_pulse_filter.clone();
-                        app.send_workspace_staff_message(prompt.clone(), None, area, cx);
+                    .on_click(cx.listener(move |app, _, window, cx| {
+                        if let Some(input) = app.staff.input.clone() {
+                            let draft = input.read(cx).value().to_string();
+                            let value = if draft.is_empty() {
+                                prompt.clone()
+                            } else {
+                                format!("{draft}\n{prompt}")
+                            };
+                            input.update(cx, |state, cx| state.set_value(value, window, cx));
+                            input.focus_handle(cx).focus(window, cx);
+                        }
                     })),
             );
         }

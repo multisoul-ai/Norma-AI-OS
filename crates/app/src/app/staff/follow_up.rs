@@ -242,7 +242,13 @@ impl MultisoulApp {
                             app.staff.ws.maps.insert(mid.clone(), m.clone());
                         }
                         if rework {
-                            app.staff.matters.confirm = Some(m);
+                            if app.staff.ws.chat_wish().is_some_and(|w| w.id == m.wish_id)
+                                && app.staff.ws.focused_map().is_some_and(|focused| {
+                                    focused.id == m.id && focused.revision == m.revision
+                                })
+                            {
+                                app.staff.matters.confirm = Some(m);
+                            }
                         } else if m
                             .nodes
                             .iter()

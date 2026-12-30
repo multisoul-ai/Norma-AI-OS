@@ -196,26 +196,20 @@ impl MultisoulApp {
                 Button::new(id)
                     .debug_selector(move || id.to_owned())
                     .custom(if selected {
-                        self.staff_button_style(true, cx)
-                    } else {
                         self.staff_neutral_style(cx)
-                    })
-                    .border_1()
-                    .border_color(rgba(if selected {
-                        self.staff_selected_line()
                     } else {
-                        0x00000000
-                    }))
+                        self.staff_link_style(cx)
+                    })
                     .xsmall()
-                    .h(px(24.))
+                    .h(px(30.))
                     .when(stretch, |b| b.flex_1())
-                    .px(px(3.))
-                    .rounded_full()
+                    .px(px(4.))
+                    .rounded(px(7.))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(rgba(if selected {
-                                theme.accent
+                                theme.text_primary
                             } else {
                                 theme.text_secondary
                             }))

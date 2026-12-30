@@ -312,7 +312,7 @@ impl MultisoulApp {
                             .items_center()
                             .flex_wrap()
                             .gap(px(6.))
-                            .child(div().size(px(7.)).rounded_full().bg(rgba(status_color)))
+                            .child(div().size(px(24.)).rounded_full().bg(rgba(theme.panel_high)).flex().items_center().justify_center().text_size(px(12.)).child(backend_label.chars().next().unwrap_or('?').to_string()))
                             .child(
                                 div()
                                     .text_size(px(11.5))
@@ -376,6 +376,7 @@ impl MultisoulApp {
                                         cx.notify();
                                     })),
                             )
+                            .children(self.worker_follow_menu(map,cx))
                             .when(!locked,|row|row.child(engine_btn))
                             .when(!locked && status!=MapWorkerStatus::Completed && run.as_ref().and_then(|r|r.pause_reason.as_deref())!=Some(brain::lane::map_worker_continuation::PAUSE_REASON_REVIEW),|row|row.child(run_ctrl_btn)),
                     ),

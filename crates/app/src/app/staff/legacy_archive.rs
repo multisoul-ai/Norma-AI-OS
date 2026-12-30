@@ -37,7 +37,9 @@ impl MultisoulApp {
                     .aria_expanded(open)
                     .custom(self.staff_button_style(open, cx))
                     .small()
-                    .size(px(24.))
+                    .when(super::sidebar_width(window) > 0., |b| {
+                        b.label(t("staff.wishes.legacy_archive"))
+                    })
                     .rounded(px(6.))
                     .icon(Icon::empty().path("icons/archive.svg"))
                     .tooltip(t("staff.wishes.legacy_archive")),

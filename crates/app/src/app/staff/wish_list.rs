@@ -119,6 +119,57 @@ impl MultisoulApp {
 
         let input_for_btn = wish_input.clone();
         let can_add = !wish_input.read(cx).value().trim().is_empty();
+        let brand = div()
+            .id("staff-brand")
+            .pl(px(10.))
+            .h(px(72.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .pt(px(14.))
+            .gap(px(8.))
+            .window_control_area(gpui::WindowControlArea::Drag)
+            .child(
+                Button::new("staff-directory")
+                    .custom(self.staff_link_style(cx))
+                    .p(px(0.))
+                    .child(gpui::img(crate::assets::APP_LOGO_ASSET).size(px(32.)))
+                    .tooltip(t("chrome.all_workspaces"))
+                    .on_click(cx.listener(|app, _, window, cx| {
+                        app.navigate_desktop_shortcut(
+                            crate::shortcuts::ShortcutCommandId::ShowWorkspaceDirectory,
+                            window,
+                            cx,
+                        )
+                    })),
+            )
+            .child(div().text_size(px(18.)).font_semibold().child("Norma OS"))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(13.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.matter.brand")),
+            )
+            .child(
+                Button::new("staff-appearance")
+                    .custom(self.staff_link_style(cx))
+                    .child(
+                        div()
+                            .text_size(px(21.))
+                            .text_color(rgba(theme.text_secondary))
+                            .child("☼"),
+                    )
+                    .on_click(cx.listener(|app, _, window, cx| {
+                        app.toggle_settings_panel(cx);
+                        app.select_settings_section(
+                            crate::settings::panel::SettingsSection::Themes,
+                            window,
+                            cx,
+                        );
+                    })),
+            );
+        let overlay = super::sidebar_width(window) == 0.;
         let header = div()
             .flex_none()
             .px(px(6.))
@@ -126,53 +177,36 @@ impl MultisoulApp {
             .pb(px(8.))
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(14.))
-                                    .font_semibold()
-                                    .text_color(rgba(theme.text_primary))
-                                    .child(t("staff.wishes.title")),
-                            )
-                            .child(self.legacy_archive_button(window, cx)),
-                    )
-                    .child(self.wish_filter_chips(cx)),
-            )
+            .gap(px(4.))
+            .when(overlay, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(self.legacy_archive_button(window, cx))
+                        .child(self.wish_filter_chips(cx)),
+                )
+            })
             .child(
                 div()
                     .id("staff-wish-input")
                     .debug_selector(|| "staff-wish-input".into())
                     .h(px(36.))
-                    .pl(px(5.))
+                    .pl(px(0.))
                     .pr(px(5.))
-                    .rounded(px(10.))
-                    .bg(rgba(theme.panel))
-                    .border_1()
-                    .border_color(rgba(if wish_input.focus_handle(cx).is_focused(window) {
-                        theme.accent
-                    } else {
-                        self.staff_line()
-                    }))
+                    .rounded(px(6.))
+                    .when(wish_input.focus_handle(cx).is_focused(window), |el| {
+                        el.bg(rgba(theme.panel_high))
+                    })
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(px(5.))
                     .child(
                         Button::new("staff-wish-add-btn")
                             .custom(self.staff_button_style(can_add, cx))
                             .xsmall()
-                            .w(px(24.))
+                            .w(px(16.))
                             .h(px(24.))
                             .p(px(0.))
                             .rounded(px(6.))
@@ -189,34 +223,56 @@ impl MultisoulApp {
                         div().flex_1().min_w_0().child(
                             Input::new(&wish_input)
                                 .appearance(false)
-                                .text_size(px(12.5))
+                                .text_size(px(14.))
                                 .cleanable(true),
                         ),
                     ),
             )
             .when_some(self.staff.ws.wish_search.as_ref(), |head, search| {
-                head.child(Input::new(search).small().cleanable(true))
+                head.child(
+                    div()
+                        .h(px(34.))
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(ui::component::Icon::new(IconName::Search).with_size(px(15.)))
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Input::new(search)
+                                    .appearance(false)
+                                    .text_size(px(14.))
+                                    .cleanable(true),
+                            ),
+                        )
+                        .child(
+                            Button::new("staff-owner-filter")
+                                .custom(self.staff_button_style(
+                                    self.staff.ws.filter_open
+                                        || self.staff.ws.wish_filter
+                                            != super::workspace_state::WishFilter::All,
+                                    cx,
+                                ))
+                                .xsmall()
+                                .icon(IconName::Menu)
+                                .tooltip(t("staff.wishes.title"))
+                                .on_click(cx.listener(|app, _, _, cx| {
+                                    app.staff.ws.filter_open = !app.staff.ws.filter_open;
+                                    cx.notify();
+                                })),
+                        ),
+                )
             })
+            .when(
+                !overlay
+                    && (self.staff.ws.filter_open
+                        || self.staff.ws.wish_filter != super::workspace_state::WishFilter::All),
+                |el| el.child(self.wish_filter_chips(cx)),
+            )
+            .child(self.staff_catalog(cx))
             .child(self.status_filter_chips(cx))
             .when(can_add, |head| head.child(self.wish_draft_controls(cx)))
             .when_some(pulse_area.as_deref(), |head, area| {
                 head.child(self.wish_project_filter(area, cx))
-            })
-            .when(self.staff.ws.has_workspace_history(), |col| {
-                col.child(
-                    Button::new("workspace-history")
-                        .custom(self.staff_neutral_style(cx))
-                        .xsmall()
-                        .label(t("staff.matter.workspace_history"))
-                        .on_click(cx.listener(|app, _, window, cx| {
-                            app.staff.ws.attached_wish_id = None;
-                            app.staff.ws.show_radar();
-                            if f32::from(window.viewport_size().width) < 1180. {
-                                app.staff.sidebar_open = false;
-                            }
-                            cx.notify();
-                        })),
-                )
             })
             .children(self.render_wish_error_banner(cx));
 
@@ -335,24 +391,77 @@ impl MultisoulApp {
         div()
             .id("staff-wish-list")
             .debug_selector(|| "staff-wish-list".into())
-            .w(px(270.))
+            .w(px(264.))
+            .px(px(10.))
+            .border_r_1()
+            .border_color(rgba(0xffffff19))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
+            .child(brand)
             .child(header)
             .child(list)
             .child(
                 div()
                     .flex_none()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .px(px(8.))
                     .border_t_1()
                     .border_color(rgba(self.staff_line()))
-                    .px(px(12.))
-                    .pt(px(8.))
-                    .pb(px(4.))
+                    .py(px(8.))
+                    .gap(px(6.))
+                    .when(!overlay, |el| {
+                        el.child(self.legacy_archive_button(window, cx))
+                    })
+                    .when(
+                        !self.staff.ws.wishes.is_empty() || self.staff.ws.has_workspace_history(),
+                        |col| {
+                            col.child(
+                                Button::new("workspace-history")
+                                    .custom(self.staff_button_style(false, cx))
+                                    .small()
+                                    .icon(IconName::Menu)
+                                    .label(t(if self.staff.ws.has_workspace_history() {
+                                        "staff.matter.workspace_history"
+                                    } else {
+                                        "staff.right.tab_radar"
+                                    }))
+                                    .on_click(cx.listener(|app, _, window, cx| {
+                                        app.staff.ws.attached_wish_id = None;
+                                        app.staff.ws.show_radar();
+                                        if f32::from(window.viewport_size().width) < 1180. {
+                                            app.staff.sidebar_open = false;
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .border_t_1()
+                    .border_color(rgba(self.staff_line()))
+                    .px(px(8.))
+                    .pb(px(12.))
+                    .flex()
+                    .items_start()
                     .text_size(px(11.))
                     .text_color(rgba(theme.text_tertiary))
-                    .child(t("staff.wishes.footer")),
+                    .child(
+                        Button::new("staff-footer-canvas")
+                            .small()
+                            .custom(self.staff_button_style(false, cx))
+                            .icon(IconName::ArrowLeft)
+                            .label(t("staff.back_to_canvas"))
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.set_staff_mode(false, window, cx)
+                            })),
+                    ),
             )
     }
 }
