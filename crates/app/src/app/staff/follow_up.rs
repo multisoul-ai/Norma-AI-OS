@@ -290,6 +290,7 @@ impl MultisoulApp {
         let data = map
             .nodes
             .iter()
+            .filter(|n| n.id != map.destination_id)
             .map(|n| {
                 format!(
                     "{} · {} · {}",

@@ -79,6 +79,11 @@ pub(super) enum WorkerCommand {
 }
 
 pub(super) enum MapWorkerUiEvent {
+    Delivered {
+        ws_id: String,
+        map: Box<KnowledgeMap>,
+        wishes: brain::session_store::WishListSnapshot,
+    },
     Snapshot {
         ws_id: String,
         map: Box<KnowledgeMap>,

@@ -163,7 +163,11 @@ impl MultisoulApp {
         }
         let w = ws.chat_wish();
         let parent = w.map(|w| w.id.as_str());
-        let collapsed = w.is_some_and(|w| w.status == WishStatus::Done) && !view.expanded;
+        let collapsed = !view.expanded
+            && (w.is_some_and(|w| w.status == WishStatus::Done)
+                || ws.focused_map().is_some_and(|m| {
+                    Some(m.wish_id.as_str()) == parent && m.delivery.target.is_some()
+                }));
         let end = ws
             .focused_map()
             .and_then(|m| m.delivery.versions.last().map(|_| m.updated_at_ms));
@@ -215,7 +219,7 @@ impl MultisoulApp {
                 let mut summary = div()
                     .id("matter-final")
                     .overflow_y_scroll()
-                    .max_h(px(192.))
+                    .max_h(px(if open { 238. } else { 192. }))
                     .text_size(px(14.))
                     .whitespace_normal()
                     .child(div().font_semibold().pb(px(6.)).child("Norma"))

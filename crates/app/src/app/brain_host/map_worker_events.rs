@@ -82,6 +82,25 @@ impl MultisoulApp {
 
     fn handle_map_worker_ui_event(&mut self, event: MapWorkerUiEvent, cx: &mut Context<Self>) {
         match event {
+            MapWorkerUiEvent::Delivered { ws_id, map, wishes } => {
+                let ws = &mut self.staff.ws;
+                if self.desktop_workspace.active_id.as_ref() == Some(&ws_id)
+                    && ws
+                        .maps
+                        .get(&map.id)
+                        .is_none_or(|m| m.revision <= map.revision)
+                    && ws.apply_wishes_snapshot(wishes.wishes, wishes.version)
+                {
+                    if let Some(run) = ws.map_worker_runs.get_mut(&map.id) {
+                        run.status = MapWorkerStatus::Completed;
+                        run.pause_reason = None;
+                        run.last_summary = map.delivery.versions.last().map(|v| v.report.clone());
+                    }
+                    ws.maps.insert(map.id.clone(), *map);
+                    ws.refresh_worker_waiting_status();
+                    cx.notify();
+                }
+            }
             MapWorkerUiEvent::Snapshot { ws_id, map } => {
                 if self.desktop_workspace.active_id.as_ref() == Some(&ws_id)
                     && self

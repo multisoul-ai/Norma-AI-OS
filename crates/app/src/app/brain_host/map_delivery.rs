@@ -113,7 +113,19 @@ pub(super) fn finish(
         pause(spec, run, hosted::REVIEW);
         return;
     };
-    publish(spec, &updated);
+    // The destination snapshot closes the event gate. Deliver its matching wish
+    // in the same UI update, before any later progress can be discarded.
+    if v.decision == "pass" {
+        if let Ok(wishes) = spec.store.list_wishes_versioned(&spec.ws_id) {
+            let _ = spec.ui_tx.try_send(MapWorkerUiEvent::Delivered {
+                ws_id: spec.ws_id.clone(),
+                map: Box::new(updated.clone()),
+                wishes,
+            });
+        }
+    } else {
+        publish(spec, &updated);
+    }
     if updated.delivery.blocked.is_some() {
         pause(spec, run, hosted::LIMIT);
     } else if v.decision == "pass" {

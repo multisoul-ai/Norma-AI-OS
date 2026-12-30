@@ -133,6 +133,8 @@ impl MultisoulApp {
         let status = run
             .as_ref()
             .map(|r| r.status)
+            // A completed run belongs to the prior version after a targeted reopen.
+            .filter(|s| map.delivery.target.is_none() || *s != MapWorkerStatus::Completed)
             .unwrap_or(MapWorkerStatus::Idle);
         let active = status.is_active();
         let host = map.host_schedule.as_ref();
