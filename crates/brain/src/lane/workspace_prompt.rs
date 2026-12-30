@@ -68,7 +68,19 @@ pub fn build_workspace_prompt(
         return (out, next_cursor);
     }
 
-    let system = super::staff::workspace_system_prompt(input.norma_bin);
+    let system = if input
+        .recent_records
+        .iter()
+        .rev()
+        .find(|r| matches!(r.message, TaskMessage::User { .. }))
+        .and_then(|r| r.intent.as_ref()?.wish_id())
+        .is_some()
+    {
+        let bin = input.norma_bin.display().to_string().replace('\'', "'\\''");
+        format!("你是 Norma，只讨论当前事项。仅允许只读检索明确授权的项目。没有项目时仅凭用户提供的资料规划，省略所有 area_id，不访问项目。解释问题时不调用工具。首次执行必须等用户确认，禁止自行派发。\n{}\n命令速查（都以 '{bin}' brain 开头）：map get <id>、map create --wish <id> --json-file .tmp-plan.json、map patch <id> --rev <revision> --json-file .tmp-patch.json。仅在当前目录写临时 JSON。图包含 destination_summary 和 nodes，节点包含 id、title、question_or_goal、category、actor、blocked_by。category 取 research、grilling、prototype、execution、fog 或 destination，actor 取 ai、hitl 或 me。", super::staff::MAP_GRANULARITY)
+    } else {
+        super::staff::workspace_system_prompt(input.norma_bin)
+    };
     let dialogue: Vec<Value> = input
         .recent_records
         .iter()

@@ -218,6 +218,9 @@ impl MultisoulApp {
         {
             project_roots.retain(|p| grant.project_roots.contains(p));
         }
+        if project_roots.is_empty() {
+            return Err("staff.matter.choose_project".into());
+        }
         projects.retain(|project| {
             project_roots
                 .iter()

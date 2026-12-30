@@ -251,7 +251,14 @@ impl MultisoulApp {
             col = col.child(self.render_workspace_chat_empty(window, cx));
         }
 
-        if let Some(error) = &self.staff.error {
+        let recipient = self.staff.ws.chat_wish().map(|w| w.id.clone());
+        if let Some(error) = self
+            .staff
+            .ws
+            .turn_errors
+            .get(&recipient)
+            .or(self.staff.error.as_ref())
+        {
             let destructive = theme.destructive;
             col = col.child(
                 div().flex_none().px(px(20.)).pb(px(8.)).child(
@@ -278,8 +285,10 @@ impl MultisoulApp {
                                 .custom(self.staff_link_style(cx))
                                 .xsmall()
                                 .label(t("staff.right.present_toast_dismiss"))
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.staff.error = None;
+                                .on_click(cx.listener(move |app, _, _, cx| {
+                                    if app.staff.ws.turn_errors.remove(&recipient).is_none() {
+                                        app.staff.error = None;
+                                    }
                                     cx.notify();
                                 })),
                         ),

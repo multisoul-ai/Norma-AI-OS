@@ -145,3 +145,52 @@ pub(super) fn tool_free(options: &mut brain::acp::client::SessionOptions) -> Opt
     });
     Some(())
 }
+
+/// Only the user can bind a project. A proposed area is never an authority.
+pub(super) fn scope_draft(op: &mut norma::protocol::BrainOp, area: Option<&str>) {
+    use norma::protocol::{BrainOp, MapPatchOp, StaffMapOp};
+    let BrainOp::Map { op } = op else { return };
+    let bind = |node: &mut norma::protocol::MapNodeInput| node.area_id = area.map(str::to_owned);
+    match op {
+        StaffMapOp::Create { payload, .. } => {
+            payload.area_id = area.map(str::to_owned);
+            payload.nodes.iter_mut().for_each(bind);
+        }
+        StaffMapOp::Patch { ops, .. } => {
+            for change in ops {
+                if let MapPatchOp::UpsertNode { node } = change {
+                    bind(node);
+                }
+            }
+        }
+        StaffMapOp::ExpandFog { payload, .. } => payload.nodes.iter_mut().for_each(bind),
+        _ => {}
+    }
+}
+
+pub(super) fn restrict_planning(
+    options: &mut brain::acp::client::SessionOptions,
+    norma_bin: PathBuf,
+    state_dir: PathBuf,
+    roots: Vec<PathBuf>,
+) -> Option<()> {
+    use brain::acp::staff_shell::StaffSandboxPolicy;
+    // Only enable adapters that can request permission for every file and shell operation.
+    options.meta = Some(brain::backend::session_meta_with_roots(
+        options.kind,
+        options.model.as_deref(),
+        true,
+        Some(&roots),
+    )?);
+    options.mode = brain::backend::session_mode(options.kind).map(str::to_owned);
+    options.staff_sandbox = Some(StaffSandboxPolicy {
+        norma_bin,
+        sandbox_dir: options.cwd.clone(),
+        brain_state_root: Some(state_dir),
+        project_roots: Vec::new(),
+        extra_readonly_roots: roots,
+        // No writable project roots. Only transient .tmp-*.json in the sandbox.
+        allow_write: true,
+    });
+    Some(())
+}

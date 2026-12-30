@@ -116,6 +116,7 @@ impl MultisoulApp {
 
         self.staff.ws.generating = false;
         self.staff.ws.summarizing = false;
+        self.staff.ws.turn_errors.clear();
         self.staff.ws.active_turn_wish_id = None;
         self.staff.ws.wish_turn.active.clear();
         self.staff.ws.wish_turn.next.clear();

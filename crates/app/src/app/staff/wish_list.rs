@@ -71,6 +71,7 @@ impl MultisoulApp {
         let owner = self.staff.ws.wish_draft_owner;
         let area_id = self.staff.ws.wish_draft_area_id.clone();
         self.user_create_wish(text, owner, area_id, cx);
+        self.staff.ws.wish_draft_area_id = None;
         input.update(cx, |state, cx| state.set_value("", window, cx));
     }
 

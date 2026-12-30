@@ -513,6 +513,7 @@
   "staff.matter.edit": "Save draft",
   "staff.matter.redo": "Redo only this",
   "staff.matter.restart": "Continue with this context in a new session if needed",
+  "staff.matter.choose_project": "Select a project for read access",
   "staff.matter.no_project": "No project access",
   "staff.matter.cancel": "Cancel",
   "staff.matter.confirm": "Confirm",

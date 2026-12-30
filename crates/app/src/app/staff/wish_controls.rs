@@ -16,12 +16,18 @@ impl MultisoulApp {
         let theme = self.staff_theme();
         let owner = self.staff.ws.wish_draft_owner;
         let current_area = self.staff.ws.wish_draft_area_id.clone();
-        let areas = self.desktop_workspace.areas.clone();
+        let areas: Vec<_> = self
+            .desktop_workspace
+            .areas
+            .iter()
+            .filter(|a| Some(&a.desktop_workspace_id) == self.desktop_workspace.active_id.as_ref())
+            .cloned()
+            .collect();
         let area_label = current_area
             .as_deref()
             .and_then(|id| areas.iter().find(|a| a.id == id))
             .map(|a| a.display_name.clone())
-            .unwrap_or_else(|| t("staff.wishes.multi_project").to_owned());
+            .unwrap_or_else(|| t("staff.matter.no_project").to_owned());
         let entity = cx.weak_entity();
         div()
             .flex()
@@ -69,7 +75,7 @@ impl MultisoulApp {
                     .dropdown_menu(move |mut menu, _, _| {
                         let e_all = entity.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(t("staff.wishes.multi_project"))
+                            PopupMenuItem::new(t("staff.matter.no_project"))
                                 .checked(current_area.is_none())
                                 .on_click(move |_, _, cx| {
                                     let _ = e_all.update(cx, |app, cx| {
@@ -222,5 +228,89 @@ impl MultisoulApp {
             );
         }
         row
+    }
+}
+
+impl MultisoulApp {
+    pub(super) fn draft_project_picker(
+        &self,
+        wish: &str,
+        map: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let ws = self.desktop_workspace.active_id.clone().unwrap_or_default();
+        let (wish, map) = (wish.to_owned(), map.to_owned());
+        let projects = self.workspace_projects_summary(cx);
+        let entity = cx.weak_entity();
+        Button::new(gpui::SharedString::from(format!("draft-project-{map}")))
+            .custom(self.staff_primary_style(cx))
+            .small()
+            .label(t("staff.matter.choose_project"))
+            .dropdown_caret(true)
+            .dropdown_menu(move |mut menu, _, _| {
+                for p in &projects {
+                    let (e, ws, wish, map, p) = (
+                        entity.clone(),
+                        ws.clone(),
+                        wish.clone(),
+                        map.clone(),
+                        p.clone(),
+                    );
+                    menu = menu.item(
+                        PopupMenuItem::new(format!("{} · {}", p.name, p.root)).on_click(
+                            move |_, _, cx| {
+                                let _ = e.update(cx, |app, cx| {
+                                    if app.desktop_workspace.active_id.as_ref() != Some(&ws)
+                                        || app.staff.ws.generating
+                                        || !app.workspace_projects_summary(cx).contains(&p)
+                                        || app.staff.ws.maps.get(&map).is_none_or(|m| {
+                                            m.wish_id != wish || m.execution_approved
+                                        })
+                                    {
+                                        return;
+                                    }
+                                    let Some(store) = app.workspace_session_store() else {
+                                        return;
+                                    };
+                                    let (target, w, m, a) =
+                                        (ws.clone(), wish.clone(), map.clone(), p.clone());
+                                    let work = cx.background_executor().spawn(async move {
+                                        store.bind_draft_project(&target, &w, &m, a.area_id, a.name)
+                                    });
+                                    let expected = ws.clone();
+                                    cx.spawn(async move |app, cx| {
+                                        let saved = work.await;
+                                        let _ = app.update(cx, |app, cx| {
+                                            if app.desktop_workspace.active_id.as_ref()
+                                                != Some(&expected)
+                                            {
+                                                return;
+                                            }
+                                            match saved {
+                                                Ok((_, snap)) => {
+                                                    app.staff.ws.apply_wishes_snapshot(
+                                                        snap.wishes,
+                                                        snap.version,
+                                                    );
+                                                }
+                                                Err(_) => {
+                                                    app.staff.ws.wish_error =
+                                                        Some(ui::i18n::message(
+                                                            "staff.wishes.save_failed",
+                                                            &[],
+                                                        ))
+                                                }
+                                            }
+                                            cx.notify();
+                                        });
+                                    })
+                                    .detach();
+                                });
+                            },
+                        ),
+                    );
+                }
+                menu
+            })
     }
 }

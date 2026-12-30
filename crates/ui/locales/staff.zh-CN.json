@@ -513,6 +513,7 @@
   "staff.matter.edit": "保存草案",
   "staff.matter.redo": "仅返工此项",
   "staff.matter.restart": "按以下资料继续，可能开启新会话",
+  "staff.matter.choose_project": "选择项目并授权只读访问",
   "staff.matter.no_project": "未授权项目目录",
   "staff.matter.cancel": "取消",
   "staff.matter.confirm": "确认继续",

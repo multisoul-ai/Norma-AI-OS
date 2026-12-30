@@ -59,6 +59,18 @@ impl MultisoulApp {
             self.staff.ws.wish_turn.next.clear();
             return;
         }
+        if let Some(MessageIntent::ChartMap { wish_id }) = &intent {
+            if self
+                .staff
+                .ws
+                .wishes
+                .iter()
+                .any(|w| &w.id == wish_id && w.map_id.is_some())
+                || self.staff.ws.wish_running_protection(wish_id).is_some()
+            {
+                return;
+            }
+        }
         let prefs_snapshot =
             prefs_override.unwrap_or_else(|| self.snapshot_workspace_model_preferences());
         if self.staff.ws.slash.clearing_conversation {
@@ -237,6 +249,7 @@ impl MultisoulApp {
         };
         let (wishes, maps, focused_map_id, project_roots, projects, recent_records, explain) =
             self.discussion_context(&ws_id, &mut meta, cx);
+        let scoped = self.staff.ws.active_turn_wish_id.is_some();
         let fresh_after_seq = self
             .staff
             .ws
@@ -252,6 +265,10 @@ impl MultisoulApp {
             .saturating_add(1);
         let epoch = self.staff.ws.slash.conversation_epoch;
         let cancel = Arc::new(AtomicBool::new(false));
+        self.staff
+            .ws
+            .turn_errors
+            .remove(&self.staff.ws.active_turn_wish_id);
         self.staff.ws.generating = true;
         self.staff.ws.active_turn_round = round;
         self.staff.ws.turn_cancel = Some(cancel.clone());
@@ -269,7 +286,11 @@ impl MultisoulApp {
         let drain_rx = stream_rx.clone();
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
-            let invoked_skill = resolve_turn_invoked_skill(&recent_records, &state_dir)?;
+            let invoked_skill = if scoped {
+                None
+            } else {
+                resolve_turn_invoked_skill(&recent_records, &state_dir)?
+            };
             let backend = config::pick_backend(&settings)
                 .ok_or_else(|| (false, ui::i18n::message("staff.model.no_backend", &[])))?;
             let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
@@ -312,6 +333,20 @@ impl MultisoulApp {
                         crate::app::staff::error_message(
                             "staff.map_worker.unsupported_host".into(),
                         ),
+                    )
+                })?;
+            }
+            if scoped && !explain {
+                super::discussion::restrict_planning(
+                    &mut options,
+                    norma_bin,
+                    state_dir,
+                    project_roots,
+                )
+                .ok_or_else(|| {
+                    (
+                        false,
+                        ui::i18n::message("staff.map_worker.unsupported_host", &[]),
                     )
                 })?;
             }
@@ -415,6 +450,7 @@ impl MultisoulApp {
                     apply_stream_delta(&mut reply, delta);
                 }
                 let elapsed = started.elapsed().as_millis() as u64;
+                let target = app.staff.ws.active_turn_wish_id.clone();
                 let mut summarizer_ctx = None;
                 match result {
                     Ok((text, next_cursor, backend, sandbox_dir, base_env)) => {
@@ -423,14 +459,16 @@ impl MultisoulApp {
                         }
                         if let Some(error) = empty_failed_turn_error(&reply, &text) {
                             reply.finish(ReplyStatus::Failed, elapsed);
-                            app.staff.error = Some(error);
+                            app.staff.ws.turn_errors.insert(target, error);
                         } else {
                             reply.finish(ReplyStatus::Done, elapsed);
                             app.staff.ws.prompt_cursor = Some(next_cursor);
                             if let Some(meta) = app.staff.ws.session_meta.as_mut() {
                                 meta.round = round;
                             }
-                            summarizer_ctx = Some((backend, sandbox_dir, base_env));
+                            if !scoped {
+                                summarizer_ctx = Some((backend, sandbox_dir, base_env));
+                            }
                         }
                     }
                     Err((true, _)) => {
@@ -438,7 +476,7 @@ impl MultisoulApp {
                     }
                     Err((false, message)) => {
                         reply.finish(ReplyStatus::Failed, elapsed);
-                        app.staff.error = Some(message);
+                        app.staff.ws.turn_errors.insert(target, message);
                     }
                 }
                 app.commit_workspace_reply(reply, cx);

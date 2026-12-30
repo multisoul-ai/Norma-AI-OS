@@ -58,16 +58,16 @@ impl AcpSession {
         Self::start_with_questions(options, cancel, true)
     }
 
-    /// 启动工作空间常驻幕僚：固定 `WorkspaceStaff` 角色并解除工具沙盒，仅保留 `deny_all_permissions` 兜底。
+    /// 事项回合只使用宿主明确给出的沙盒，不继承工作空间的全权限或技能目录。
     pub fn start_workspace_staff_cancellable(
         options: &SessionOptions,
         cancel: &AtomicBool,
     ) -> Result<Self, AcpError> {
         Self::start_owned(
             options,
-            AcpSessionRole::WorkspaceStaff,
+            AcpSessionRole::for_workspace_turn(options),
             cancel,
-            None,
+            options.staff_sandbox.clone(),
             None,
             None,
             false,

@@ -21,6 +21,14 @@ pub(crate) enum AcpSessionRole {
 }
 
 impl AcpSessionRole {
+    pub(super) fn for_workspace_turn(options: &super::client_types::SessionOptions) -> Self {
+        if options.staff_sandbox.is_some() {
+            Self::Staff
+        } else {
+            Self::WorkspaceStaff
+        }
+    }
+
     pub(crate) fn for_session(staff: bool, options: &super::client_types::SessionOptions) -> Self {
         if !staff {
             Self::Main

@@ -221,6 +221,11 @@ impl MultisoulApp {
         let Some(snapshot) = self.staff.ws.maps.get(&map_id) else {
             return;
         };
+        if self.map_project_roots(&ws_id, snapshot).is_empty() {
+            self.staff.error = Some(ui::i18n::message("staff.matter.choose_project", &[]));
+            cx.notify();
+            return;
+        }
         if snapshot.execution_approved || snapshot.wish_id != wish_id {
             return;
         }

@@ -158,6 +158,31 @@ impl WorkspaceSessionStore {
         })
     }
 
+    pub fn bind_draft_project(
+        &self,
+        workspace: &str,
+        wish_id: &str,
+        map_id: &str,
+        area_id: String,
+        name: String,
+    ) -> Result<(Wish, WishListSnapshot), WishStoreError> {
+        self.edit_user_wish(workspace, wish_id, |wish| {
+            if wish.status != WishStatus::Open
+                || wish.area_id.is_some()
+                || wish.map_id.as_deref() != Some(map_id)
+                || self
+                    .read_map_direct_unlocked(workspace, map_id)
+                    .map_err(|e| WishStoreError::Io(e.to_string()))?
+                    .is_none_or(|map| map.execution_approved || map.wish_id != wish_id)
+            {
+                return Err(WishStoreError::Changed);
+            }
+            wish.area_id = Some(area_id);
+            wish.project_name_snapshot = Some(name);
+            Ok(())
+        })
+    }
+
     fn edit_user_wish(
         &self,
         desktop_workspace_id: &str,

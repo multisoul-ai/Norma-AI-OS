@@ -280,6 +280,12 @@ impl MultisoulApp {
             );
         }
 
+        if approved_roots.is_empty() {
+            return Some(
+                card.child(self.draft_project_picker(wish_id, map_id, cx))
+                    .into_any_element(),
+            );
+        }
         card = card
             .child(self.render_agent_choice_pills(
                 map_id.to_owned(),

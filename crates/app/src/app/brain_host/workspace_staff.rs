@@ -298,7 +298,7 @@ impl MultisoulApp {
     pub(crate) fn authorize_workspace_brain_op(
         &mut self,
         token: &str,
-        op: &BrainOp,
+        op: &mut BrainOp,
         cx: &mut gpui::App,
     ) -> Result<WorkspaceBrainCaller, String> {
         let Some(tokens) = owner::shared(cx).tokens() else {
@@ -349,6 +349,14 @@ impl MultisoulApp {
             .iter()
             .find(|w| Some(w.id.as_str()) == parent)
             .and_then(|w| w.area_id.as_deref());
+        if parent.is_some() {
+            super::discussion::scope_draft(op, area);
+            if self.staff.ws.slash.active_staff_token.as_deref() != Some(token)
+                || matches!(op, BrainOp::Task { .. })
+            {
+                return Err("staff.invalid_source".into());
+            }
+        }
         if parent.is_some()
             && matches!(
                 op,

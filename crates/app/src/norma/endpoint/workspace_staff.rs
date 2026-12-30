@@ -83,10 +83,10 @@ pub(super) fn dispatch(
         ));
         return;
     };
-    let op = *op;
+    let mut op = *op;
     let caller = match target
         .update(cx, |app, cx| {
-            app.authorize_workspace_brain_op(&token, &op, cx)
+            app.authorize_workspace_brain_op(&token, &mut op, cx)
         })
         .unwrap_or_else(|_| Err("staff.invalid_source".to_owned()))
     {

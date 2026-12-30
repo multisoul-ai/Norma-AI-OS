@@ -118,3 +118,48 @@ fn async_saves_do_not_resurrect_cleared_or_superseded_drafts() {
         .children
         .is_empty());
 }
+
+#[test]
+fn draft_binding_survives_restart_and_rejects_stale_or_duplicate_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let (wish, _) = store
+        .staff_create_wish_versioned("ws", WishOwner::Agent, "Plan".into(), None, None, None)
+        .unwrap();
+    let draft: ChartMapPayload=serde_json::from_value(serde_json::json!({
+        "destination_summary":"Plan","notes":"","nodes":[
+            {"id":"work","title":"Build","category":"execution","actor":"ai","question_or_goal":"Test"},
+            {"id":"end","title":"Review","category":"destination","actor":"hitl","blocked_by":["work"]}
+        ]
+    })).unwrap();
+    let create = || {
+        store.create_knowledge_map(
+            "ws",
+            &wish.id,
+            draft.clone(),
+            &WorkspaceAreaCatalog::default(),
+            None,
+        )
+    };
+    let (map, _) = create().unwrap();
+    assert!(create().is_err());
+    assert!(!map.execution_approved && map.area_id.is_none());
+    let bind = |id: &str, project: &str| {
+        store.bind_draft_project("ws", &wish.id, id, project.into(), project.into())
+    };
+    assert!(bind("stale", "a").is_err());
+    bind(&map.id, "a").unwrap();
+    assert!(bind(&map.id, "b").is_err());
+    let restored = WorkspaceSessionStore::new(dir.path().into());
+    assert_eq!(
+        restored.list_wishes("ws").unwrap()[0].area_id.as_deref(),
+        Some("a")
+    );
+    assert!(
+        !restored
+            .load_active_map("ws", &map.id)
+            .unwrap()
+            .execution_approved
+    );
+    assert_eq!(restored.list_maps("ws").unwrap().len(), 1);
+}
