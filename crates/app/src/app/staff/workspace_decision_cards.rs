@@ -280,6 +280,9 @@ impl MultisoulApp {
             );
         }
 
+        if self.editing_plan(map) {
+            return Some(card.child(t("staff.matter.finish_edit")).into_any_element());
+        }
         if approved_roots.is_empty() {
             return Some(
                 card.child(self.draft_project_picker(wish_id, map_id, cx))
@@ -311,6 +314,7 @@ impl MultisoulApp {
                             .on_click(cx.listener(move |app, _, _, cx| {
                                 if app.staff.ws.maps.get(&approve_map).is_none_or(|m| {
                                     app.staff.matters.saving
+                                        || app.editing_plan(m)
                                         || app
                                             .staff
                                             .ws

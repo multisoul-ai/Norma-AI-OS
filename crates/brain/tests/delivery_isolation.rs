@@ -208,3 +208,64 @@ fn interrupted_queue_recovery_only_removes_the_durable_receipt() {
         draft.pending[1..]
     );
 }
+
+#[test]
+fn draft_edits_persist_without_grant_and_reject_cycles_or_stale_saves() {
+    use brain::knowledge_map::draft::{apply, Edit};
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let (wish, _) = store
+        .staff_create_wish_versioned("ws", WishOwner::Agent, "Plan".into(), None, None, None)
+        .unwrap();
+    let (initial, _) = store
+        .create_knowledge_map(
+            "ws",
+            &wish.id,
+            ChartMapPayload {
+                destination_summary: "target".into(),
+                notes: String::new(),
+                area_id: None,
+                nodes: vec![MapNodeInput {
+                    id: "end".into(),
+                    title: "target".into(),
+                    question_or_goal: "deliver".into(),
+                    actor: NodeActor::Hitl,
+                    category: MapNodeCategory::Destination,
+                    area_id: None,
+                    blocked_by: vec![],
+                }],
+            },
+            &WorkspaceAreaCatalog::default(),
+            None,
+        )
+        .unwrap();
+    let save = |id: Option<String>, gate, dependencies| Edit::Save {
+        id,
+        gate,
+        dependencies,
+        title: "Evidence".into(),
+        goal: "Attach report".into(),
+    };
+    let update = |map: &norma::protocol::KnowledgeMap, edit| {
+        store.change_delivery("ws", map, || true, |m| apply(m, edit))
+    };
+    let one = update(&initial, save(None, false, vec![])).unwrap();
+    let step = one.nodes[1].id.clone();
+    assert!(update(&initial, save(None, false, vec![])).is_err());
+    let two = update(&one, save(None, true, vec![step.clone()])).unwrap();
+    let gate = two.nodes[2].id.clone();
+    assert!(update(&two, save(Some(step.clone()), false, vec![gate.clone()])).is_err());
+    assert!(update(&two, Edit::Remove(gate.clone())).is_err());
+    let reload = WorkspaceSessionStore::new(dir.path().into())
+        .load_active_map("ws", &initial.id)
+        .unwrap();
+    assert_eq!(reload, two);
+    assert!(!reload.execution_approved);
+    assert!(reload.area_id.is_none() && reload.nodes.iter().all(|n| n.area_id.is_none()));
+    assert_eq!(reload.nodes[2].status, NodeStatus::Pending);
+    let mut last = update(&reload, Edit::Remove(step)).unwrap();
+    assert_eq!(last.nodes[1].id, gate);
+    assert_eq!(last.nodes[1].status, NodeStatus::Ready);
+    last.execution_approved = true;
+    assert!(apply(&mut last, save(None, false, vec![])).is_err());
+}

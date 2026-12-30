@@ -13,6 +13,7 @@ use workspace_state::WorkspaceStaffState;
 
 #[derive(Default)]
 pub(crate) struct MatterViews {
+    pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
     pub graph: bool,
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
@@ -311,6 +312,12 @@ impl MultisoulApp {
                 .map_or(0, brain::knowledge_map::hosted::quality_rounds);
         if rounds > 0 {
             list = list.child(format!("{} {rounds}/2", t("staff.matter.correction")));
+        }
+        if let Some(editor) = self.plan_editor(&map, cx) {
+            return body.child(list.child(editor));
+        }
+        if !map.execution_approved && selected.is_none_or(|n| n.category != MapNodeCategory::Fog) {
+            list = list.child(self.plan_actions(&map, selected.map(|n| n.id.as_str()), cx));
         }
         if let Some(n) = selected {
             list = list.child(self.render_map_node_detail(&map, n, cx));

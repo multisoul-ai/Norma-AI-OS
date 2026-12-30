@@ -226,7 +226,8 @@ impl MultisoulApp {
             cx.notify();
             return;
         }
-        if snapshot.execution_approved || snapshot.wish_id != wish_id {
+        if self.editing_plan(snapshot) || snapshot.execution_approved || snapshot.wish_id != wish_id
+        {
             return;
         }
         if snapshot.host_schedule.is_some() && agent != "claude" {

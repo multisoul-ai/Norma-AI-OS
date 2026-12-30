@@ -3,6 +3,7 @@
 
 mod dag;
 pub mod delivery;
+pub mod draft;
 pub mod hosted;
 mod ops;
 mod quality;
