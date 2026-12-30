@@ -94,6 +94,9 @@ impl MultisoulApp {
             .flex()
             .flex_col()
             .bg(rgba(self.staff_field()))
+            .when(f32::from(window.viewport_size().width) < 1180., |field| {
+                field.rounded_b(px(19.))
+            })
             .child(div().truncate().text_size(px(12.)).child(n.title.clone()))
             .children(confirm)
             .child(Input::new(&input).small())
