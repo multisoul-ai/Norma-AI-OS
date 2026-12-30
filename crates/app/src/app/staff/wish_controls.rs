@@ -207,7 +207,7 @@ impl MultisoulApp {
                     .rounded(px(7.))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(px(13.))
                             .text_color(rgba(if selected {
                                 theme.text_primary
                             } else {

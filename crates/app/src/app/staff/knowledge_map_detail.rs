@@ -150,7 +150,10 @@ impl MultisoulApp {
                         .child(format!("{label}{reason}")),
                 );
             }
-        } else if map.delivery.blocked.is_none() && map.delivery.target.is_none() {
+        } else if node.status != NodeStatus::Done
+            && map.delivery.blocked.is_none()
+            && map.delivery.target.is_none()
+        {
             let policy_key = if node.category == MapNodeCategory::Destination {
                 "staff.map.policy_destination"
             } else if node.actor == norma::protocol::NodeActor::Ai {
@@ -235,7 +238,11 @@ impl MultisoulApp {
             );
         }
         if let Some(res) = node.resolution_summary.as_deref() {
-            let (label, tone) = if failed_review {
+            let worker_result = map.host_schedule.is_some()
+                && node.updated_by == norma::protocol::DecisionActor::Runtime
+                && node.actor == norma::protocol::NodeActor::Ai
+                && node.category != MapNodeCategory::Destination;
+            let (label, tone) = if failed_review || worker_result {
                 (t("staff.matter.worker_summary"), theme.text_secondary)
             } else {
                 (t("staff.map.resolution"), theme.success)

@@ -320,7 +320,7 @@ impl MultisoulApp {
             .flex()
             .items_center()
             .gap(px(5.))
-            .text_size(px(12.))
+            .text_size(px(13.))
             .when(selected, |d| d.font_medium())
             .text_color(rgba(if selected {
                 theme.text_primary
