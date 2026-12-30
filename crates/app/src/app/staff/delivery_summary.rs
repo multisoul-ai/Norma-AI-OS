@@ -176,17 +176,19 @@ impl MultisoulApp {
             .find(|v| v.revision == *revision)?
             .files
             .get(path)?;
-        Some(
-            div()
-                .id("delivery-preview")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .p(px(16.))
-                .whitespace_normal()
-                .child(div().font_semibold().py(px(12.)).child(path.clone()))
-                .child(text.clone()),
-        )
+        Some(Self::delivery_file_body(path, text))
+    }
+
+    fn delivery_file_body(path: &str, text: &str) -> gpui::Stateful<Div> {
+        div()
+            .id("delivery-preview")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(16.))
+            .whitespace_normal()
+            .child(div().font_semibold().pb(px(12.)).child(path.to_owned()))
+            .child(text.to_owned())
     }
 
     pub(super) fn delivery_files(
@@ -217,19 +219,7 @@ impl MultisoulApp {
         if let (Some(v), Some((rev, path))) = (latest, &self.staff.matters.file_preview) {
             if *rev == v.revision && paths.contains(path) {
                 if let Some(contents) = v.files.get(path) {
-                    return list
-                        .child(
-                            div()
-                                .font_semibold()
-                                .whitespace_normal()
-                                .child(path.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .whitespace_normal()
-                                .child(contents.clone()),
-                        );
+                    return Self::delivery_file_body(path, contents);
                 }
             }
         }

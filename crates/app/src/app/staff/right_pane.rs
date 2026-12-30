@@ -242,8 +242,10 @@ impl MultisoulApp {
             } else {
                 theme.graphite
             }))
-            .border_l_1()
-            .border_color(rgba(0xffffff1c))
+            .when(!narrow, |pane| {
+                pane.border_l_1().border_color(rgba(0xffffff1c))
+            })
+            .when(narrow, |pane| pane.rounded(px(19.)))
             .overflow_hidden()
             .flex()
             .flex_col()
@@ -280,6 +282,7 @@ impl MultisoulApp {
                     .bottom(px(12.))
                     .right(px(12.))
                     .rounded(px(20.))
+                    .overflow_hidden()
                     .border_1()
                     .border_color(rgba(self.staff_line_strong()))
                     .occlude()

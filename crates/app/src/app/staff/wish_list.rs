@@ -156,7 +156,7 @@ impl MultisoulApp {
                     .custom(self.staff_link_style(cx))
                     .child(
                         div()
-                            .text_size(px(21.))
+                            .text_size(px(27.))
                             .text_color(rgba(theme.text_secondary))
                             .child("☼"),
                     )
