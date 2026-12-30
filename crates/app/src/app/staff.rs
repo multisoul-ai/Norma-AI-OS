@@ -41,7 +41,9 @@ pub(crate) mod model_settings;
 mod open_link;
 mod trace_list;
 pub(crate) use open_link::{handle_link_click, register_link_target};
+mod follow_up;
 mod list_type;
+mod matters;
 mod proposal_choice;
 mod pulse_bar;
 mod questions;
@@ -87,6 +89,7 @@ pub(crate) struct StaffImageDraftKey {
 
 #[derive(Default)]
 pub(crate) struct StaffState {
+    matters: matters::MatterViews,
     pub enabled: bool,
     pub fullscreen: bool,
     pub sidebar_open: bool,
@@ -348,6 +351,8 @@ pub(super) fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedTex
         "staff.map_worker.request_timeout" => "staff.map_worker.request_timeout",
         "staff.map_worker.request_disconnected" => "staff.map_worker.request_disconnected",
         "staff.map_worker.pending_check" => "staff.map_worker.pending_check",
+        "staff.map_worker.restart_required" => "staff.map_worker.restart_required",
+        "staff.map_worker.quality_limit" => "staff.map_worker.quality_limit",
         "staff.map_worker.schedule_stalled" => "staff.map_worker.schedule_stalled",
         "staff.map_worker.unsupported_host" => "staff.map_worker.unsupported_host",
         "staff.map_worker.host_blocked" => "staff.map_worker.host_blocked",

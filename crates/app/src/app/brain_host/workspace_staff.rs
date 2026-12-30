@@ -219,7 +219,6 @@ impl MultisoulApp {
                                 app.staff.ws.focused_map().map(|m| m.id.clone());
                         }
                         app.staff.ws.sync_list_count();
-                        app.resume_interrupted_reviews(&ws_id, cx);
                     }
                     Err(error) => tracing::warn!(%error, "加载工作空间常驻幕僚单会话失败"),
                 }

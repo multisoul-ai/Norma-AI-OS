@@ -64,6 +64,9 @@ pub(crate) struct WishTurn {
 }
 
 impl WishTurn {
+    pub fn is_writing(&self) -> bool {
+        !self.writing.is_empty()
+    }
     pub fn begin(&mut self, target: Option<&str>) -> std::sync::Arc<Vec<String>> {
         let mut ids = std::mem::take(&mut self.next);
         if ids.is_empty() {
@@ -308,8 +311,10 @@ impl WorkspaceStaffState {
                     && pulse_area.is_none_or(|area| w.area_id.as_deref() == Some(area))
                     && match filter {
                         WishFilter::All => true,
-                        WishFilter::Me => w.owner == WishOwner::Me,
-                        WishFilter::Agent => w.owner == WishOwner::Agent,
+                        WishFilter::Me => w.status == WishStatus::Open && self.matter_group(w) == 0,
+                        WishFilter::Agent => {
+                            w.status == WishStatus::Open && self.matter_group(w) == 1
+                        }
                     }
             })
             .collect()

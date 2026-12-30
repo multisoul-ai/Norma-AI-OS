@@ -105,6 +105,28 @@ impl MultisoulApp {
         is_map_worker: bool,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        if !is_map_worker {
+            if let Some(parent) = &self.staff.ws.active_turn_wish_id {
+                let owns = |id: &str| {
+                    self.staff
+                        .ws
+                        .maps
+                        .get(id)
+                        .is_some_and(|m| &m.wish_id == parent)
+                };
+                let allowed = match &op {
+                    StaffMapOp::Get { id } => id == parent || owns(id),
+                    StaffMapOp::Create { wish_id, .. } => wish_id == parent,
+                    StaffMapOp::Patch { map_id, .. }
+                    | StaffMapOp::ExpandFog { map_id, .. }
+                    | StaffMapOp::SetNodeStatus { map_id, .. } => owns(map_id),
+                    StaffMapOp::Worker { action } => owns(action.map_id()),
+                };
+                if !allowed {
+                    return Err("map.not_found".into());
+                }
+            }
+        }
         if let StaffMapOp::Worker { action } = op {
             return self.execute_workspace_map_worker_action(action, cx);
         }
@@ -306,9 +328,6 @@ impl MultisoulApp {
                     .detach();
                     let map_wish = map.wish_id.clone();
                     let map_id = map.id.clone();
-                    let auto_start_simple = api_cmd == "create"
-                        && app.brain_autonomy().staff_auto_dispatch
-                        && brain::lane::map_worker_prompt::is_auto_start_eligible_simple_map(&map);
                     app.staff.ws.maps.insert(map_id.clone(), map);
                     // 地图写入后再重测末条高度，确保紧随建图出现的推进决策卡完整滚入可视区域不被底部裁切。
                     app.staff.ws.remeasure_last_item();
@@ -317,14 +336,6 @@ impl MultisoulApp {
                         app.staff.ws.focused_map_id = Some(map_id.clone());
                         app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                         app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
-                    }
-                    // D6：自主开关开启且有已安装 ACP 引擎时，1 步极简图建完自动直接拉起唯一 ACP Worker。
-                    if auto_start_simple {
-                        let _ = app.start_or_resume_map_worker(
-                            map_id,
-                            super::map_worker_host::MapWorkerStartArgs::default(),
-                            cx,
-                        );
                     }
                     cx.notify();
                 });

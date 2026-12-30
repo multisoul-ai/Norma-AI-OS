@@ -30,6 +30,7 @@ pub fn create_map(
     validate_dag(&nodes, &destination_id)?;
     let changed: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
     let mut map = KnowledgeMap {
+        delivery: Default::default(),
         host_schedule: None,
         id: map_id.into(),
         wish_id: wish_id.into(),

@@ -118,8 +118,6 @@ pub struct QueuedUserInput {
     pub area_id: Option<String>,
 }
 
-/// 合并唤醒队列：回合运行中保留单个 `pending_wake` 与带意图的用户排队输入；
-/// 退回排队用户输入时绝不丢弃后台 `Event` 唤醒（H10）。
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PendingWakeQueue {
     pending_event: bool,
@@ -165,6 +163,10 @@ impl PendingWakeQueue {
             .into_iter()
             .map(|item| item.text)
             .collect()
+    }
+
+    pub fn pop_request(&mut self) -> Option<QueuedUserInput> {
+        (!self.queued_inputs.is_empty()).then(|| self.queued_inputs.remove(0))
     }
 
     pub fn drain_queued_requests(&mut self) -> Vec<QueuedUserInput> {

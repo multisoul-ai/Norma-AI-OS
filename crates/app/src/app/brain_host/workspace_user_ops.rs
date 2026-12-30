@@ -138,54 +138,24 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         use brain::acp::worker_scope::WorkerScope;
-        let ws_id = self
-            .desktop_workspace
-            .active_id
-            .as_deref()
-            .ok_or("island.staff_no_workspace")?;
         let map = self.staff.ws.maps.get(&map_id).ok_or("map.not_found")?;
-        let prior = map.worker_config.as_ref().and_then(|c| c.grant.as_ref());
-        let mut old = WorkerScope::for_map(map);
-        let goal = if old.read_only && WorkerScope::revokes(&text) {
-            format!("只读。{text}")
-        } else {
-            text.clone()
-        };
-        let next = WorkerScope::confirmed(&map_id, &goal);
-        old.repository = None;
-        if next != old
-            && (next.has_explicit_action()
-                || next.read_only
-                || WorkerScope::revokes(&text)
-                || (old.read_only
-                    && ["修复", "修改", "实现", "implement", "fix "]
-                        .iter()
-                        .any(|k| text.contains(k))))
+        if !map.execution_approved
+            || map
+                .worker_config
+                .as_ref()
+                .and_then(|c| c.grant.as_ref())
+                .is_none()
         {
-            let project_roots = prior
-                .map(|g| g.project_roots.clone())
-                .unwrap_or_else(|| self.map_project_roots(ws_id, map));
-            self.stop_and_release_map_worker(&map_id, cx);
-            let map = self.staff.ws.maps.get_mut(&map_id).ok_or("map.not_found")?;
-            map.worker_config.get_or_insert_with(Default::default).grant =
-                Some(norma::protocol::MapWorkerGrant {
-                    repository: None,
-                    confirmed_goal: goal,
-                    restricted: Some(next.read_only || WorkerScope::revokes(&text)),
-                    project_roots,
-                    confirmed_at_ms: now_ms(),
-                });
-            self.start_or_resume_map_worker(
-                map_id,
-                super::map_worker_host::MapWorkerStartArgs {
-                    prompt: Some(text),
-                    ..Default::default()
-                },
-                cx,
-            )?;
-        } else {
-            self.send_map_worker_instruction(map_id, text, interrupt, None, cx)?;
+            return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
         }
+        if WorkerScope::revokes(&text) {
+            let intent = norma::protocol::MessageIntent::AttachWish {
+                wish_id: map.wish_id.clone(),
+            };
+            self.apply_worker_restriction(&text, Some(&intent), None, cx);
+            return Ok(());
+        }
+        self.send_map_worker_instruction(map_id, text, interrupt, None, cx)?;
         Ok(())
     }
 
@@ -244,7 +214,7 @@ impl MultisoulApp {
         let Some(snapshot) = self.staff.ws.maps.get(&map_id) else {
             return;
         };
-        if snapshot.wish_id != wish_id {
+        if snapshot.execution_approved || snapshot.wish_id != wish_id {
             return;
         }
         if snapshot.host_schedule.is_some() && agent != "claude" {
@@ -257,7 +227,7 @@ impl MultisoulApp {
         let grant = norma::protocol::MapWorkerGrant {
             repository: None,
             confirmed_goal: snapshot.destination_summary.clone(),
-            restricted: Some(false),
+            restricted: Some(true),
             project_roots: self.map_project_roots(&ws_id, snapshot),
             confirmed_at_ms: now_ms(),
         };
@@ -313,6 +283,7 @@ impl MultisoulApp {
         let launched = self.start_or_resume_map_worker(
             map_id.clone(),
             super::map_worker_host::MapWorkerStartArgs {
+                confirmed: true,
                 backend: Some(agent.clone()),
                 model: model.clone(),
                 effort: effort.clone(),

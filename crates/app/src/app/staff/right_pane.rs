@@ -61,16 +61,10 @@ impl MultisoulApp {
                 .child(
                     Button::new("staff-tab-radar")
                         .debug_selector(|| "staff-tab-radar".into())
-                        .custom(self.staff_button_style(false, cx))
+                        .custom(self.staff_neutral_style(cx))
                         .xsmall()
-                        .h(px(26.))
-                        .px(px(5.))
                         .icon(ui::component::Icon::empty().path("icons/arrow-left.svg"))
-                        .label(t(if has_map {
-                            "staff.right.overview"
-                        } else {
-                            "staff.right.tab_radar"
-                        }))
+                        .tooltip(t("staff.right.tab_radar"))
                         .on_click(cx.listener(|app, _, _, cx| {
                             app.staff.ws.show_radar();
                             cx.notify();
@@ -91,7 +85,7 @@ impl MultisoulApp {
                                 seg.child(self.right_tab_btn(
                                     StaffRightTab::KnowledgeMap,
                                     "staff-tab-map",
-                                    t("staff.right.tab_map"),
+                                    t("staff.right.overview"),
                                     0,
                                     cx,
                                 ))
@@ -100,7 +94,14 @@ impl MultisoulApp {
                                 StaffRightTab::Decisions,
                                 "staff-tab-decisions",
                                 t("staff.right.tab_decisions"),
-                                self.staff.ws.decisions.len(),
+                                0,
+                                cx,
+                            ))
+                            .child(self.right_tab_btn(
+                                StaffRightTab::Files,
+                                "staff-tab-files",
+                                t("staff.matter.files"),
+                                0,
                                 cx,
                             )),
                     )
@@ -175,6 +176,10 @@ impl MultisoulApp {
             );
 
         let body: Stateful<Div> = match tab {
+            StaffRightTab::KnowledgeMap if has_map && !self.staff.matters.graph => {
+                self.render_matter(false, window, cx)
+            }
+            StaffRightTab::Files => self.render_matter(true, window, cx),
             StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(window, cx),
             StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
             StaffRightTab::Radar => self.render_radar_tab(window, cx),
@@ -291,6 +296,7 @@ impl MultisoulApp {
                 )
             })
             .on_click(cx.listener(move |app, _, _, cx| {
+                app.staff.matters.graph = false;
                 app.staff.ws.right_tab = kind;
                 cx.notify();
             }))

@@ -30,6 +30,7 @@ fn sample_map() -> KnowledgeMap {
         updated_by: DecisionActor::Staff,
     };
     KnowledgeMap {
+        delivery: Default::default(),
         host_schedule: None,
         id: "m-1".into(),
         wish_id: "w-1".into(),

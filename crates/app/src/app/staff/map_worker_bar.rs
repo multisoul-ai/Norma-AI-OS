@@ -4,11 +4,10 @@ use super::*;
 use crate::app::brain_host::{map_worker_runtime, BackendCatalog};
 use brain::backend::BackendKind;
 use brain::model_config::claude_fallback_catalog;
-use gpui::{div, prelude::*, px, rgba, Div, Entity, Stateful, Window};
+use gpui::{div, prelude::*, px, rgba, Div, Stateful, Window};
 use norma::protocol::{KnowledgeMap, MapWorkerStatus};
 use ui::component::{
     button::{Button, ButtonVariants},
-    input::{InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
     Sizable, StyledExt,
 };
@@ -84,53 +83,6 @@ impl MultisoulApp {
         Some(map)
     }
 
-    pub(super) fn ensure_map_worker_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.staff.ws.map_worker_input.is_some() {
-            return;
-        }
-        let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(ui::i18n::input_placeholder(
-                    "staff.map_worker.input_placeholder",
-                    window,
-                    cx,
-                ))
-                .validate(|value, _| !value.contains(['\n', '\r']))
-        });
-        cx.subscribe_in(
-            &input,
-            window,
-            |app, input, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    app.submit_map_worker_input(input, false, window, cx);
-                }
-            },
-        )
-        .detach();
-        self.staff.ws.map_worker_input = Some(input);
-    }
-
-    pub(super) fn submit_map_worker_input(
-        &mut self,
-        input: &Entity<InputState>,
-        interrupt: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let text = input.read(cx).value().trim().to_owned();
-        if text.is_empty() {
-            return;
-        }
-        let Some(map_id) = self.staff.ws.focused_map().map(|m| m.id.clone()) else {
-            return;
-        };
-        if let Err(err) = self.user_send_worker_instruction(map_id, text, interrupt, cx) {
-            self.staff.error = Some(error_message(err));
-        }
-        input.update(cx, |state, cx| state.set_value("", window, cx));
-        cx.notify();
-    }
-
     /// 供推进决策卡与顶部 Worker 状态条查询指定 ACP 后端的模型与思考强度选项。
     pub(super) fn map_worker_model_options_for(
         &self,
@@ -178,15 +130,16 @@ impl MultisoulApp {
         let reviewing = host.and_then(|s| s.attempt.as_ref()).is_some_and(|a| {
             a.stage == norma::protocol::HostStage::Review && a.review_id.is_some()
         });
-        let locked = host.is_some_and(|s| {
-            matches!(
-                s.control,
-                norma::protocol::HostControl::Cancelled
-                    | norma::protocol::HostControl::Accepted
-                    | norma::protocol::HostControl::AwaitingAcceptance
-                    | norma::protocol::HostControl::Unapproved
-            )
-        });
+        let locked = !map.execution_approved
+            || host.is_some_and(|s| {
+                matches!(
+                    s.control,
+                    norma::protocol::HostControl::Cancelled
+                        | norma::protocol::HostControl::Accepted
+                        | norma::protocol::HostControl::AwaitingAcceptance
+                        | norma::protocol::HostControl::Unapproved
+                )
+            });
         let (status_key, status_color) = if reviewing || locked {
             map_mode(map, run.as_ref(), &theme)
         } else {
@@ -310,16 +263,8 @@ impl MultisoulApp {
                 .rounded(px(6.))
                 .label(label)
                 .on_click(cx.listener(move |app, _, _, cx| {
-                    if let Err(err) = app.start_or_resume_map_worker(
-                        run_map.clone(),
-                        crate::app::brain_host::map_worker_host::MapWorkerStartArgs::default(),
-                        cx,
-                    ) {
-                        app.staff.error = Some(error_message(err));
-                        cx.notify();
-                    } else {
-                        app.staff.ws.map_worker_drawer_open = true;
-                    }
+                    app.staff.matters.confirm = app.staff.ws.maps.get(&run_map).cloned();
+                    cx.notify();
                 }))
         };
 
@@ -488,6 +433,9 @@ impl MultisoulApp {
                     .text_color(rgba(theme.accent_warm))
                     .child(t("staff.map_worker.shared_repo_hint")),
             );
+        }
+        if let Some(panel) = self.confirm_session(map, cx) {
+            wrap = wrap.child(panel);
         }
         if drawer_open {
             wrap = wrap.child(self.render_map_worker_trace_drawer(&map.id, window, cx));

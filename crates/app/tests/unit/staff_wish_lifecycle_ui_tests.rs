@@ -1,5 +1,4 @@
 //! 愿望行删除/恢复 UI 状态协调、并发版本号防回退、运行中保护与跨浅深色交互状态反馈单元测试。
-
 use super::appearance::derive_staff_theme;
 use super::wish_menu::wish_menu_trigger_tokens;
 use super::wish_state::WishRunningReason;
@@ -32,6 +31,7 @@ fn mk_wish(id: &str, owner: WishOwner, status: WishStatus, map_id: Option<&str>)
 
 fn mk_map(map_id: &str, wish_id: &str, node_status: NodeStatus) -> KnowledgeMap {
     KnowledgeMap {
+        delivery: Default::default(),
         host_schedule: None,
         id: map_id.into(),
         wish_id: wish_id.into(),

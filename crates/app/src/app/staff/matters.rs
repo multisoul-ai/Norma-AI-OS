@@ -1,0 +1,362 @@
+use super::*;
+use gpui::{div, prelude::*, px, rgba, Div, ListAlignment, ListState, Stateful, Window};
+use norma::protocol::{
+    KnowledgeMap, MapNodeCategory, MapWorkerStatus, NodeStatus, Wish, WishStatus,
+};
+use ui::component::{
+    button::{Button, ButtonVariants},
+    Sizable, StyledExt,
+};
+use ui::i18n::text as t;
+use workspace_state::WorkspaceStaffState;
+
+#[derive(Default)]
+pub(super) struct MatterViews {
+    pub graph: bool,
+    pub confirm: Option<KnowledgeMap>,
+    pub visible: Vec<usize>,
+    pub list: Option<ListState>,
+    parent: Option<StaffImageDraftKey>,
+    parents: BTreeMap<StaffImageDraftKey, (String, ListState, Option<String>)>,
+    pub child: Option<(String, String, String)>,
+    pub inputs: BTreeMap<(String, String, String), Entity<InputState>>,
+    pub expanded: bool,
+    pub saving: bool,
+}
+
+impl WorkspaceStaffState {
+    pub(super) fn matter_group(&self, w: &Wish) -> usize {
+        let Some(m) = w
+            .map_id
+            .as_ref()
+            .and_then(|id| self.maps.get(id))
+            .filter(|m| m.wish_id == w.id)
+        else {
+            return 2;
+        };
+        let run = self.map_worker_runs.get(&m.id);
+        if !m.execution_approved
+            || m.delivery.blocked.is_some()
+            || m.nodes.iter().any(|n| {
+                matches!(n.status, NodeStatus::Failed | NodeStatus::WaitingHitl)
+                    || n.pending_question_id.is_some()
+                    || n.pending_proposal_id.is_some()
+            })
+            || run.is_some_and(|r| {
+                matches!(
+                    r.status,
+                    MapWorkerStatus::WaitingQuestion
+                        | MapWorkerStatus::WaitingPermission
+                        | MapWorkerStatus::Failed
+                        | MapWorkerStatus::PausedHitl
+                )
+            })
+        {
+            return 0;
+        }
+        if self.wish_has_map_work(w) {
+            1
+        } else {
+            2
+        }
+    }
+}
+
+impl MultisoulApp {
+    pub(super) fn sync_matter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let key = self.current_staff_image_key();
+        let view = &mut self.staff.matters;
+        let ws = &mut self.staff.ws;
+        if key != view.parent {
+            if let Some(old) = view.parent.take() {
+                let draft = self
+                    .staff
+                    .input
+                    .as_ref()
+                    .map(|i| i.read(cx).value().to_string())
+                    .unwrap_or_default();
+                if let Some(list) = view.list.take() {
+                    view.parents
+                        .insert(old, (draft, list, ws.composer_target_area_id.take()));
+                }
+            }
+            let (draft, list, area) = key
+                .as_ref()
+                .and_then(|k| view.parents.remove(k))
+                .unwrap_or_else(|| {
+                    (
+                        String::new(),
+                        ListState::new(0, ListAlignment::Bottom, px(600.)),
+                        None,
+                    )
+                });
+            if let Some(input) = &self.staff.input {
+                input.update(cx, |s, cx| s.set_value(draft, window, cx));
+            }
+            ws.composer_target_area_id = area;
+            view.list = Some(list);
+            view.parent = key;
+            view.expanded = false;
+            view.confirm = None;
+            view.child = None;
+            view.graph = false;
+            ws.map_worker_input = None;
+            ws.message_view = None;
+        }
+        let w = ws.focused_wish();
+        let parent = w.map(|w| w.id.as_str());
+        let collapsed = w.is_some_and(|w| w.status == WishStatus::Done) && !view.expanded;
+        let end = ws
+            .focused_map()
+            .and_then(|m| m.delivery.versions.last().map(|_| m.updated_at_ms));
+        let mut visible: Vec<_> = ws
+            .messages
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                r.intent.as_ref().and_then(|i| i.wish_id()) == parent
+                    && (!collapsed || end.is_none_or(|ms| r.at_ms > ms))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if ws.streaming_reply.is_some() && ws.active_turn_wish_id.as_deref() == parent {
+            visible.push(ws.messages.len());
+        }
+        let list = view
+            .list
+            .get_or_insert_with(|| ListState::new(0, ListAlignment::Bottom, px(600.)));
+        let count = list.item_count();
+        if view.visible != visible || count != visible.len() {
+            list.splice(0..count, visible.len());
+            list.scroll_to(gpui::ListOffset {
+                item_ix: visible.len(),
+                offset_in_item: px(0.),
+            });
+        } else if count > 0 && visible.last() == Some(&ws.messages.len()) {
+            list.splice(count - 1..count, 1);
+        }
+        view.visible = visible;
+    }
+
+    pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let w = self.staff.ws.focused_wish()?;
+        let theme = self.staff_theme();
+        let mut head = div()
+            .px(px(22.))
+            .py(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .border_b_1()
+            .border_color(rgba(self.staff_line()))
+            .child(
+                div()
+                    .text_size(px(19.))
+                    .font_semibold()
+                    .text_color(rgba(theme.text_primary))
+                    .truncate()
+                    .child(w.title.clone()),
+            );
+        if let Some(m) = self.staff.ws.focused_map() {
+            if let Some(last) = m.delivery.versions.last() {
+                let open = self.staff.matters.expanded;
+                head = head
+                    .child(
+                        Button::new("matter-history")
+                            .custom(self.staff_neutral_style(cx))
+                            .xsmall()
+                            .label(t(if open {
+                                "staff.matter.fold"
+                            } else {
+                                "staff.matter.history"
+                            }))
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.staff.matters.expanded = !app.staff.matters.expanded;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("matter-final")
+                            .overflow_y_scroll()
+                            .max_h(px(130.))
+                            .text_size(px(14.))
+                            .whitespace_normal()
+                            .child(last.report.clone())
+                            .children(last.files.keys().cloned().map(|path| div().child(path))),
+                    );
+            }
+        }
+        Some(head)
+    }
+
+    pub(super) fn render_matter(
+        &mut self,
+        files: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = self.staff_theme();
+        let mut body = div()
+            .id("matter-overview")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col();
+        let Some(map) = self.display_worker_map() else {
+            return body.child(div().p(px(16.)).child(t("staff.matter.empty")));
+        };
+        let selected = self.staff.ws.selected_node(&map);
+        let mut list = div()
+            .id("matter-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(14.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .text_size(px(13.))
+            .text_color(rgba(theme.text_primary));
+        if files {
+            let mut count = 0;
+            for n in &map.nodes {
+                if selected.is_some_and(|s| s.id != n.id) {
+                    continue;
+                }
+                for path in &n.artifact_refs {
+                    count += 1;
+                    list = list.child(
+                        div()
+                            .flex_none()
+                            .whitespace_normal()
+                            .child(format!("{} · {}", n.title, path)),
+                    );
+                }
+            }
+            if count == 0 {
+                list = list.child(t("staff.matter.empty"));
+            }
+            return body.child(list);
+        }
+        body = body.child(self.render_map_worker_bar(&map, window, cx));
+        if let Some(reason) = &map.delivery.blocked {
+            list = list.child(
+                div()
+                    .text_color(rgba(theme.accent_warm))
+                    .child(reason.clone()),
+            );
+        }
+        let rounds = map.delivery.rounds.len()
+            + map
+                .host_schedule
+                .as_ref()
+                .map_or(0, brain::knowledge_map::hosted::quality_rounds);
+        if rounds > 0 {
+            list = list.child(format!("{} {rounds}/2", t("staff.matter.correction")));
+        }
+        if let Some(n) = selected {
+            list = list.child(self.render_map_node_detail(&map, n, cx));
+            for r in map.delivery.changes.iter().filter(|r| r.node == n.id) {
+                list = list.child(div().flex_none().whitespace_normal().child(format!(
+                    "{} · {}",
+                    t(if r.received.is_some() {
+                        "staff.matter.received"
+                    } else {
+                        "staff.matter.saved"
+                    }),
+                    r.after
+                )));
+            }
+            body = body.child(list);
+            if n.actor == norma::protocol::NodeActor::Ai
+                && !matches!(
+                    n.category,
+                    MapNodeCategory::Destination | MapNodeCategory::Fog
+                )
+            {
+                body = body.child(self.follow_up(&map, n, window, cx));
+            }
+            return body;
+        }
+        list = list.child(
+            Button::new("matter-map")
+                .custom(self.staff_neutral_style(cx))
+                .small()
+                .label(t("staff.right.tab_map"))
+                .on_click(cx.listener(|app, _, _, cx| {
+                    app.staff.matters.graph = true;
+                    cx.notify();
+                })),
+        );
+        for done in [false, true] {
+            let items: Vec<_> = map
+                .nodes
+                .iter()
+                .filter(|n| {
+                    matches!(
+                        n.category,
+                        MapNodeCategory::Execution
+                            | MapNodeCategory::Prototype
+                            | MapNodeCategory::Research
+                    ) && n.status != NodeStatus::Excluded
+                        && (n.status == NodeStatus::Done) == done
+                })
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
+            list = list.child(
+                div()
+                    .flex_none()
+                    .text_color(rgba(theme.text_secondary))
+                    .child(format!(
+                        "{}  {}",
+                        t(if done {
+                            "staff.wishes.section_done"
+                        } else {
+                            "staff.matter.tasks"
+                        }),
+                        items.len()
+                    )),
+            );
+            for n in items {
+                let id = n.id.clone();
+                let status =
+                    super::knowledge_map_nodes::node_status_label(n, map.host_schedule.is_some());
+                list = list.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("matter-node-{id}")))
+                        .flex_none()
+                        .rounded(px(8.))
+                        .px(px(8.))
+                        .py(px(9.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgba(theme.panel_high)))
+                        .active(|s| s.bg(rgba(theme.graphite)))
+                        .flex()
+                        .items_start()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .child(n.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgba(theme.text_secondary))
+                                .child(status),
+                        )
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            app.staff.ws.selected_node_id = Some(id.clone());
+                            cx.notify();
+                        })),
+                );
+            }
+        }
+        body.child(list)
+    }
+}

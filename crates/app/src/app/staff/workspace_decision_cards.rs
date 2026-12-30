@@ -105,6 +105,7 @@ impl MultisoulApp {
             .cloned()
             .flatten()
             .or_else(|| map.worker_config.as_ref().and_then(|c| c.effort.clone()));
+        let plan = map.clone();
         let approved_goal = map.destination_summary.clone();
         let ws = self.desktop_workspace.active_id.clone()?;
         let approved_roots = self.map_project_roots(&ws, map);
@@ -217,7 +218,7 @@ impl MultisoulApp {
                     .text_size(px(11.5))
                     .whitespace_normal()
                     .text_color(rgba(theme.text_secondary))
-                    .child(t("staff.map_worker.full_notice")),
+                    .child(t("staff.map_worker.scoped_notice")),
             );
         }
         if !human_titles.is_empty() {
@@ -262,7 +263,8 @@ impl MultisoulApp {
                             .label(t("staff.card.goal_approve_cta"))
                             .on_click(cx.listener(move |app, _, _, cx| {
                                 if app.staff.ws.maps.get(&approve_map).is_none_or(|m| {
-                                    m.destination_summary != approved_goal
+                                    !m.same_plan(&plan)
+                                        || m.execution_approved
                                         || m.wish_id != approve_wish
                                         || app.desktop_workspace.active_id.as_ref() != Some(&ws)
                                         || app.map_project_roots(&ws, m) != approved_roots

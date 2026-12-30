@@ -142,12 +142,12 @@ impl MultisoulApp {
             (
                 WishFilter::Me,
                 "staff-wish-filter-me",
-                "staff.wishes.filter_me",
+                "staff.matter.attention",
             ),
             (
                 WishFilter::Agent,
                 "staff-wish-filter-agent",
-                "staff.wishes.filter_agent",
+                "staff.matter.working",
             ),
         ];
         let mut row = div().flex().items_center().gap(px(4.));

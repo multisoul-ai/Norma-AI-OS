@@ -73,7 +73,7 @@ impl MultisoulApp {
             cx.notify();
             return;
         }
-        if self.staff.ws.generating {
+        if self.staff.ws.generating || self.staff.ws.wish_turn.is_writing() {
             self.staff
                 .ws
                 .pending_wake
@@ -120,6 +120,7 @@ impl MultisoulApp {
                 }
                 let Ok(Some(record)) = result else {
                     app.staff.ws.wish_turn.finish(&batch, false);
+                    app.send_next_request(cx);
                     cx.notify();
                     return;
                 };
@@ -144,25 +145,30 @@ impl MultisoulApp {
         .detach();
     }
 
-    /// 停止生成并把思考期间排队的用户输入退回输入框草稿继续编辑（保留后台 Event 唤醒）。
+    fn send_next_request(&mut self, cx: &mut Context<Self>) {
+        if let Some(q) = self.staff.ws.pending_wake.pop_request() {
+            let prefs = self.staff.ws.queued_model_snapshots.pop_front();
+            self.send_workspace_staff_message_with_prefs(q.text, q.intent, q.area_id, prefs, cx);
+        } else if let Some(trigger) = self.staff.ws.pending_wake.take_next(false) {
+            self.start_workspace_staff_turn(trigger, cx);
+        }
+    }
+
     pub(crate) fn stop_workspace_staff_turn(&mut self, cx: &mut Context<Self>) {
         if let Some(cancel) = self.staff.ws.turn_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         self.staff.ws.generating = false;
-        self.staff.ws.active_turn_wish_id = None;
+
         self.staff.ws.wish_turn.active.clear();
         self.staff.ws.active_turn_round = self.staff.ws.active_turn_round.saturating_add(1);
-        let queued = self.staff.ws.pending_wake.drain_queued_inputs();
-        self.staff.ws.queued_model_snapshots.clear();
-        if !queued.is_empty() {
-            self.staff.drafts.insert(String::new(), queued.join("\n"));
-        }
         if let Some(mut reply) = self.staff.ws.streaming_reply.take() {
             reply.finish(ReplyStatus::Stopped, 0);
             self.commit_workspace_reply(reply, cx);
         }
+        self.staff.ws.active_turn_wish_id = None;
         self.staff.ws.sync_list_count();
+        self.send_next_request(cx);
         cx.notify();
     }
 
@@ -191,7 +197,7 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
-        let Some(meta) = self.staff.ws.session_meta.clone() else {
+        let Some(mut meta) = self.staff.ws.session_meta.clone() else {
             self.ensure_workspace_staff_loaded(cx);
             return;
         };
@@ -225,18 +231,61 @@ impl MultisoulApp {
             shared.revoke_staff_token(&staff_token);
             return;
         };
-        let project_roots: Vec<std::path::PathBuf> = self
+        let target = self.staff.ws.active_turn_wish_id.as_deref();
+        let wishes: Vec<_> = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .filter(|w| target.is_none_or(|id| w.id == id))
+            .cloned()
+            .collect();
+        let maps: Vec<_> = self
+            .staff
+            .ws
+            .maps
+            .values()
+            .filter(|m| {
+                target.is_none_or(|id| {
+                    m.wish_id == id && wishes.iter().any(|w| w.map_id.as_ref() == Some(&m.id))
+                })
+            })
+            .cloned()
+            .collect();
+        let focused_map_id = maps
+            .first()
+            .filter(|_| target.is_some())
+            .map(|m| m.id.clone());
+        let area = wishes.first().and_then(|w| w.area_id.as_deref());
+        let project_roots: Vec<_> = self
             .desktop_workspace
             .areas
             .iter()
-            .filter(|a| a.desktop_workspace_id == ws_id)
+            .filter(|a| {
+                a.desktop_workspace_id == ws_id && (target.is_none() || area == Some(a.id.as_str()))
+            })
             .map(|a| a.root.clone())
             .collect();
-        let projects = self.workspace_projects_summary(cx);
-        let wishes = self.staff.ws.wishes.clone();
-        let maps: Vec<_> = self.staff.ws.maps.values().cloned().collect();
-        let focused_map_id = self.staff.ws.focused_map_id.clone();
-        let recent_records = self.staff.ws.messages.clone();
+        let mut projects = self.workspace_projects_summary(cx);
+        if target.is_some() {
+            projects.retain(|p| {
+                project_roots
+                    .iter()
+                    .any(|r| r == std::path::Path::new(&p.root))
+            });
+            meta.memory_summary.clear();
+            meta.active_workers.clear();
+            meta.active_proposals.clear();
+            meta.active_questions.clear();
+        }
+        let recent_records: Vec<_> = self
+            .staff
+            .ws
+            .messages
+            .iter()
+            .filter(|r| r.intent.as_ref().and_then(MessageIntent::wish_id) == target)
+            .cloned()
+            .collect();
         let fresh_after_seq = self
             .staff
             .ws
@@ -389,7 +438,7 @@ impl MultisoulApp {
                 }
                 app.staff.ws.generating = false;
                 app.staff.ws.turn_cancel = None;
-                app.staff.ws.active_turn_wish_id = None;
+
                 app.staff.ws.wish_turn.active.clear();
                 let mut reply = app
                     .staff
@@ -428,6 +477,7 @@ impl MultisoulApp {
                     }
                 }
                 app.commit_workspace_reply(reply, cx);
+                app.staff.ws.active_turn_wish_id = None;
                 if let Some((backend, sandbox_dir, base_env)) = summarizer_ctx {
                     app.maybe_spawn_workspace_summarizer(
                         ws_id.clone(),
@@ -437,34 +487,7 @@ impl MultisoulApp {
                         cx,
                     );
                 }
-                let queued = app.staff.ws.pending_wake.drain_queued_requests();
-                let queued_prefs = app.staff.ws.queued_model_snapshots.drain(..).next_back();
-                if let Some(first) = queued.first() {
-                    let combined = queued
-                        .iter()
-                        .map(|q| q.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    let intent = queued.iter().find_map(|q| q.intent.clone());
-                    let area = first.area_id.clone();
-                    app.staff.ws.wish_turn.next = queued
-                        .iter()
-                        .filter_map(|q| {
-                            q.intent
-                                .as_ref()
-                                .and_then(|i| i.wish_id().map(str::to_owned))
-                        })
-                        .collect();
-                    app.send_workspace_staff_message_with_prefs(
-                        combined,
-                        intent,
-                        area,
-                        queued_prefs,
-                        cx,
-                    );
-                } else if let Some(next_trigger) = app.staff.ws.pending_wake.take_next(false) {
-                    app.start_workspace_staff_turn(next_trigger, cx);
-                }
+                app.send_next_request(cx);
                 cx.notify();
             });
         })

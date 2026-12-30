@@ -88,16 +88,11 @@ impl MultisoulApp {
             .cloned()
             .collect();
 
-        let mapped_open: Vec<_> = visible
-            .iter()
-            .filter(|w| w.status != WishStatus::Done && w.map_id.is_some())
-            .cloned()
-            .collect();
-        let unmapped_open: Vec<_> = visible
-            .iter()
-            .filter(|w| w.status != WishStatus::Done && w.map_id.is_none())
-            .cloned()
-            .collect();
+        let groups = [
+            "staff.matter.attention",
+            "staff.matter.working",
+            "staff.matter.waiting",
+        ];
         let completed: Vec<_> = visible
             .iter()
             .filter(|w| w.status == WishStatus::Done)
@@ -115,27 +110,23 @@ impl MultisoulApp {
             .flex_col()
             .gap(px(8.))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(14.))
-                                    .font_semibold()
-                                    .text_color(rgba(theme.text_primary))
-                                    .child(t("staff.wishes.title")),
-                            )
-                            .child(self.legacy_archive_button(window, cx)),
-                    )
-                    .child(self.wish_filter_chips(cx)),
+                div().flex().items_center().justify_between().child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_semibold()
+                                .text_color(rgba(theme.text_primary))
+                                .child(t("staff.wishes.title")),
+                        )
+                        .child(self.legacy_archive_button(window, cx)),
+                ),
             )
+            .child(self.wish_filter_chips(cx))
             .child(
                 div()
                     .id("staff-wish-input")
@@ -197,7 +188,7 @@ impl MultisoulApp {
             .flex_col()
             .gap(px(2.));
 
-        if mapped_open.is_empty() && unmapped_open.is_empty() && completed.is_empty() {
+        if visible.is_empty() {
             list = list.child(
                 div()
                     .px(px(10.))
@@ -207,28 +198,26 @@ impl MultisoulApp {
                     .child(t("staff.wishes.empty")),
             );
         } else {
-            if !mapped_open.is_empty() {
-                list = list.child(section_header(
-                    t("staff.wishes.section_mapped"),
-                    mapped_open.len(),
-                    true,
-                    theme.text_tertiary,
-                ));
-                for wish in &mapped_open {
-                    let focused = focused_wish_id == Some(wish.id.as_str());
-                    list = list.child(self.render_wish_row(wish, focused, cx));
+            for (i, key) in groups.into_iter().enumerate() {
+                let rows: Vec<_> = visible
+                    .iter()
+                    .filter(|w| w.status != WishStatus::Done && self.staff.ws.matter_group(w) == i)
+                    .collect();
+                if rows.is_empty() {
+                    continue;
                 }
-            }
-            if !unmapped_open.is_empty() {
                 list = list.child(section_header(
-                    t("staff.wishes.section_open"),
-                    unmapped_open.len(),
-                    false,
+                    t(key),
+                    rows.len(),
+                    i == 0,
                     theme.text_tertiary,
                 ));
-                for wish in &unmapped_open {
-                    let focused = focused_wish_id == Some(wish.id.as_str());
-                    list = list.child(self.render_wish_row(wish, focused, cx));
+                for wish in rows {
+                    list = list.child(self.render_wish_row(
+                        wish,
+                        focused_wish_id == Some(wish.id.as_str()),
+                        cx,
+                    ));
                 }
             }
             if !completed.is_empty() {

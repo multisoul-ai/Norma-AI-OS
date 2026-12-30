@@ -24,9 +24,16 @@ impl Render for StaffMessages {
                         app.staff.ws.message_render_count += 1;
                     }
                     list(
-                        app.staff.ws.list_state.clone(),
+                        app.staff
+                            .matters
+                            .list
+                            .clone()
+                            .unwrap_or_else(|| app.staff.ws.list_state.clone()),
                         cx.processor(|app, ix, window, cx| {
-                            app.render_workspace_message_item(ix, window, cx)
+                            let Some(&index) = app.staff.matters.visible.get(ix) else {
+                                return div().into_any_element();
+                            };
+                            app.render_workspace_message_item(index, window, cx)
                         }),
                     )
                     .size_full()
@@ -43,20 +50,20 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        self.sync_matter(window, cx);
         self.sync_staff_images_slot();
         self.ensure_staff_inputs(window, cx);
         self.staff.ws.sync_list_count();
         let theme = self.staff_theme();
         let pending_decisions = self.staff.ws.pending_decision_count();
-        let has_messages =
-            !self.staff.ws.messages.is_empty() || self.staff.ws.streaming_reply.is_some();
+        let has_messages = !self.staff.matters.visible.is_empty();
         let summary_text = self
             .staff
             .ws
             .session_meta
             .as_ref()
             .map(|m| m.memory_summary.trim().to_owned())
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty() && self.staff.ws.focused_wish().is_none());
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
 
         let mut col = div()
@@ -73,6 +80,7 @@ impl MultisoulApp {
             .flex_col()
             .overflow_hidden()
             .child(self.render_staff_pulse_bar(window, cx))
+            .children(self.matter_heading(cx))
             .children(self.render_staff_lens_banner(cx));
 
         if pending_decisions > 0 {

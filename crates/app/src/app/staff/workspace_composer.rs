@@ -141,32 +141,34 @@ impl MultisoulApp {
             .ml_auto()
             .gap(px(4.))
             .children(controls)
-            .when(self.staff.ws.generating, |row| {
-                row.child(
-                    Button::new("staff-ws-stop")
-                        .debug_selector(|| "staff-ws-stop".into())
-                        .custom(self.staff_neutral_style(cx))
-                        .size(px(30.))
-                        .p_0()
-                        .rounded_full()
-                        .child(
-                            div()
-                                .size(px(10.))
-                                .rounded(px(2.))
-                                .bg(rgba(self.staff_theme().text_primary)),
-                        )
-                        .map(self.composer_hint(t("staff.stop_generation")))
-                        .on_click(cx.listener(|app, _, window, cx| {
-                            app.stop_workspace_staff_turn(cx);
-                            if let Some(input) = app.staff.input.clone() {
-                                if let Some(draft) = app.staff.drafts.remove("") {
-                                    input.update(cx, |s, cx| s.set_value(draft, window, cx));
+            .when(
+                self.staff.ws.generating
+                    && self.staff.ws.active_turn_wish_id.as_deref()
+                        == self.staff.ws.focused_wish().map(|w| w.id.as_str()),
+                |row| {
+                    row.child(
+                        Button::new("staff-ws-stop")
+                            .debug_selector(|| "staff-ws-stop".into())
+                            .custom(self.staff_neutral_style(cx))
+                            .size(px(30.))
+                            .p_0()
+                            .rounded_full()
+                            .child(
+                                div()
+                                    .size(px(10.))
+                                    .rounded(px(2.))
+                                    .bg(rgba(self.staff_theme().text_primary)),
+                            )
+                            .map(self.composer_hint(t("staff.stop_generation")))
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.stop_workspace_staff_turn(cx);
+                                if let Some(input) = app.staff.input.clone() {
+                                    input.focus_handle(cx).focus(window, cx);
                                 }
-                                input.focus_handle(cx).focus(window, cx);
-                            }
-                        })),
-                )
-            })
+                            })),
+                    )
+                },
+            )
             .child(send);
         div()
             .w_full()
@@ -228,19 +230,27 @@ impl MultisoulApp {
             return;
         }
         self.staff.images.clear();
-        let attached_wish = self.staff.ws.attached_wish_id.take();
-        let area_id = self
+        let attached_wish = self
             .staff
             .ws
-            .composer_target_area_id
-            .clone()
-            .or_else(|| {
-                attached_wish
-                    .as_deref()
-                    .and_then(|id| self.staff.ws.wishes.iter().find(|w| w.id == id))
-                    .and_then(|w| w.area_id.clone())
-            })
-            .or_else(|| self.staff.ws.project_pulse_filter.clone());
+            .attached_wish_id
+            .take()
+            .or_else(|| self.staff.ws.focused_wish().map(|w| w.id.clone()));
+        let area_id = match &attached_wish {
+            Some(id) => self
+                .staff
+                .ws
+                .wishes
+                .iter()
+                .find(|w| &w.id == id)
+                .and_then(|w| w.area_id.clone()),
+            None => self
+                .staff
+                .ws
+                .composer_target_area_id
+                .clone()
+                .or_else(|| self.staff.ws.project_pulse_filter.clone()),
+        };
         let intent =
             attached_wish.map(|wish_id| norma::protocol::MessageIntent::AttachWish { wish_id });
         input.update(cx, |s, cx| s.set_value("", window, cx));

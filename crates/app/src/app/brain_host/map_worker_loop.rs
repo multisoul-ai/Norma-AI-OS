@@ -206,14 +206,12 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             break;
         };
         if first {
-            if map.host_schedule.is_some() {
-                let _ = spec.ui_tx.try_send(MapWorkerUiEvent::Snapshot {
-                    ws_id: ws_id.clone(),
-                    map: Box::new(map.clone()),
-                });
-            }
             spec.map = map.clone();
         }
+        let Some(map) = delivery::prepare(&spec, &mut run, map, &turn_cancel, &queued, &mut next)
+        else {
+            continue;
+        };
         first = false;
         if !map.execution_approved || map.worker_config != spec.map.worker_config {
             spec.autonomy.revoke();
@@ -344,6 +342,12 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
         } else {
             kind
         };
+        if kind == TurnOutcomeKind::Completed
+            && brain::lane::map_worker_continuation::ready_for_review(&latest)
+        {
+            delivery::finish(&spec, &mut run, &latest, &turn_cancel, &queued, &mut next);
+            continue;
+        }
         let outcome = continuation.decide_after_turn(&before, &latest, kind, &reply);
         run.no_progress_continues = continuation.no_progress_continues;
         if shutdown.load(Ordering::Acquire) || turn_cancel.load(Ordering::Acquire) {
@@ -364,6 +368,8 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
     });
 }
 
+#[path = "map_delivery.rs"]
+mod delivery;
 #[path = "map_worker_session.rs"]
 mod session_api;
 use session_api::open_worker_session;

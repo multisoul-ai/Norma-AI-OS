@@ -3,7 +3,7 @@
 use super::map_worker_runtime::MapWorkerUiEvent;
 use super::*;
 use crate::app::staff::workspace_state::{PendingMapWorkerPermission, PendingMapWorkerQuestion};
-use norma::protocol::{MapWorkerRun, MapWorkerStatus, ReplyTrigger, TaskMessage, WorkerOutcome};
+use norma::protocol::{MapWorkerRun, MapWorkerStatus, TaskMessage, WorkerOutcome};
 use ui::i18n::format as tf;
 
 struct WorkerTurnReport {
@@ -293,15 +293,22 @@ impl MultisoulApp {
                 Some(sid) => sid,
                 None => store.load_or_init_session(&bg_ws).ok()?.session_id,
             };
+            let refreshed_map = store.load_map(&bg_ws, &bg_map).ok().flatten();
+            let intent =
+                refreshed_map
+                    .as_ref()
+                    .map(|m| norma::protocol::MessageIntent::AttachWish {
+                        wish_id: m.wish_id.clone(),
+                    });
             let record = store
-                .append_message_if_session(&bg_ws, &sid, msg, None, None)
+                .append_message_if_session(&bg_ws, &sid, msg, intent, None)
                 .ok()
                 .flatten();
-            let refreshed_map = store.load_map(&bg_ws, &bg_map).ok().flatten();
-            Some((record, refreshed_map))
+            let wishes = store.list_wishes_versioned(&bg_ws).ok();
+            Some((record, refreshed_map, wishes))
         });
         cx.spawn(async move |app, cx| {
-            let Some((record, refreshed_map)) = work.await else {
+            let Some((record, refreshed_map, wishes)) = work.await else {
                 return;
             };
             let _ = app.update(cx, |app, cx| {
@@ -310,6 +317,9 @@ impl MultisoulApp {
                 }
                 if !app.worker_event_current(&ws_id, &map_id, &run_id) {
                     return;
+                }
+                if let Some(w) = wishes {
+                    app.staff.ws.apply_wishes_snapshot(w.wishes, w.version);
                 }
                 if let Some(map) = refreshed_map.filter(|map| {
                     app.staff
@@ -328,7 +338,6 @@ impl MultisoulApp {
                         app.staff.ws.messages.push(rec);
                         app.staff.ws.sync_list_count();
                     }
-                    app.start_workspace_staff_turn(ReplyTrigger::Event, cx);
                 }
                 cx.notify();
             });

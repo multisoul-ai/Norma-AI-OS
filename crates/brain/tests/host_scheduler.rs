@@ -397,3 +397,84 @@ fn worker_effect_claim_survives_restart_and_is_scoped() {
     assert!(!claim("map-a"), "恢复时必须先核实结果，不能重复创建");
     assert!(claim("map-b"), "其他图独立");
 }
+
+/// 两个节点各退回一次，中途落盘并通过首项。第三次质量退回须保留证据并中止。
+#[test]
+fn shared_quality_limit_survives_pass_and_restart() {
+    let mut m = ready(2);
+    for round in 1..=3 {
+        start(&mut m);
+        h::submit(
+            &mut m,
+            "submitted",
+            "result",
+            "report",
+            vec!["tool".into()],
+            "verified".into(),
+        )
+        .unwrap();
+        h::begin_review(&mut m).unwrap();
+        h::decide(&mut m, "rework", r#"{"reason":"missing"}"#, 10).unwrap();
+        m = serde_json::from_value(json!(m)).unwrap();
+        if round == 1 {
+            start(&mut m);
+            pass(&mut m);
+        }
+    }
+    assert_eq!(
+        m.nodes[1].status,
+        Status::Failed,
+        "no third automatic correction"
+    );
+    let attempt = h::validate(&m).unwrap().attempt.as_ref().unwrap();
+    assert_eq!(
+        attempt.stage,
+        Stage::Interrupted,
+        "wait for a user decision"
+    );
+    assert_eq!(attempt.evidence, ["tool"], "retain evidence");
+}
+
+/// 同一复核同时退回两项，重复回执不能二次计费。第二轮后停止，旧版不可覆盖。
+#[test]
+fn batch_corrections_are_versioned_and_idempotent() {
+    use brain::knowledge_map::delivery::review;
+    let mut m = ready(2);
+    m.host_schedule = None;
+    for n in &mut m.nodes[..2] {
+        n.status = Status::Done;
+        n.resolution_summary = Some("proof".into());
+    }
+    m.nodes[2].status = Status::Ready;
+    let issues = vec!["n0".to_owned(), "n1".to_owned()];
+    let rev = m.revision;
+    review(&mut m, rev, &issues, "missing").unwrap();
+    assert!(
+        review(&mut m, rev, &issues, "late").is_err(),
+        "old receipt rejected"
+    );
+    assert_eq!(m.delivery.rounds.len(), 1, "one batch");
+    assert_eq!(m.nodes[1].status, Status::Pending, "respect dependency");
+    for round in 2..=3 {
+        for n in &mut m.nodes[..2] {
+            n.status = Status::Done;
+        }
+        m.nodes[2].status = Status::Ready;
+        let rev = m.revision;
+        assert!(
+            review(&mut m, rev, &issues, "no proof").is_err(),
+            "must supply fresh evidence"
+        );
+        for n in &mut m.nodes[..2] {
+            n.resolution_summary = Some(format!("new proof {round}"));
+        }
+        review(&mut m, rev, &issues, "missing").unwrap();
+        m = serde_json::from_value(json!(m)).unwrap();
+        assert_eq!(m.delivery.rounds.len(), 2, "cap persisted at {round}");
+    }
+    assert_eq!(
+        m.delivery.blocked.as_deref(),
+        Some("missing"),
+        "retain failure"
+    );
+}

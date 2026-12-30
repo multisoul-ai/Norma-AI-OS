@@ -20,6 +20,7 @@ pub(crate) const MSG_HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 pub(crate) enum StaffRightTab {
     #[default]
     KnowledgeMap,
+    Files,
     Decisions,
     Radar,
 }
@@ -326,7 +327,7 @@ impl WorkspaceStaffState {
             loaded_workspace_id: workspace_id,
             worker_requests: std::mem::take(&mut self.worker_requests),
             wish_input: self.wish_input.take(),
-            map_worker_input: self.map_worker_input.take(),
+
             wish_op_running: self.wish_op_running.take(),
             pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
             model_preferences_saving: self.model_preferences_saving.take(),
@@ -396,22 +397,13 @@ impl WorkspaceStaffState {
     }
 
     pub fn focused_map(&self) -> Option<&KnowledgeMap> {
-        if let Some(id) = self
-            .focused_map_id
-            .as_deref()
-            .filter(|id| !self.is_map_wish_archived(id))
-        {
-            if let Some(map) = self.maps.get(id) {
-                return Some(map);
-            }
-        }
-        self.focused_wish()?
-            .map_id
-            .as_deref()
-            .and_then(|id| self.maps.get(id))
+        let w = self.focused_wish()?;
+        self.maps
+            .get(w.map_id.as_ref()?)
+            .filter(|m| m.wish_id == w.id)
     }
 
-    pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
+    pub fn selected_node<'a>(&self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
         let id = self.selected_node_id.as_deref()?;
         map.nodes.iter().find(|n| n.id == id)
     }
@@ -456,7 +448,14 @@ impl WorkspaceStaffState {
     pub fn pending_decision_count(&self) -> usize {
         self.decisions
             .iter()
-            .filter(|d| d.state == norma::protocol::DecisionState::Pending)
+            .filter(|d| {
+                d.state == norma::protocol::DecisionState::Pending
+                    && self.focused_wish().is_none_or(|w| {
+                        d.map_ref
+                            .as_ref()
+                            .is_some_and(|r| w.map_id.as_ref() == Some(&r.map_id))
+                    })
+            })
             .count()
     }
 

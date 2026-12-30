@@ -226,12 +226,18 @@ impl MultisoulApp {
                     .map_or(0, |m| m.last_message_seq),
             )
             .saturating_add(1);
+        let intent = self
+            .staff
+            .ws
+            .active_turn_wish_id
+            .clone()
+            .map(|wish_id| MessageIntent::AttachWish { wish_id });
         let idx = self.staff.ws.messages.len();
         self.staff.ws.messages.push(SessionMessageRecord {
             seq: optimistic_seq,
             at_ms: now_ms(),
             message: TaskMessage::Staff(reply.clone()),
-            intent: None,
+            intent: intent.clone(),
             area_id: None,
         });
         if let Some(meta) = self.staff.ws.session_meta.as_mut() {
@@ -248,7 +254,7 @@ impl MultisoulApp {
                 &bg_ws,
                 &expected_session_id,
                 TaskMessage::Staff(reply),
-                None,
+                intent,
                 None,
             )
         });

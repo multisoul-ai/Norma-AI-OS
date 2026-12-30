@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 #[derive(Default)]
 pub(crate) struct MapWorkerStartArgs {
+    pub confirmed: bool,
     pub backend: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -121,8 +122,7 @@ impl MultisoulApp {
             .wishes
             .iter()
             .find(|w| w.id == map.wish_id)
-            .and_then(|w| w.area_id.as_deref())
-            .or(map.area_id.as_deref());
+            .and_then(|w| w.area_id.as_deref());
         let mut roots = Vec::new();
         for area in self
             .desktop_workspace
@@ -130,7 +130,7 @@ impl MultisoulApp {
             .iter()
             .filter(|a| a.desktop_workspace_id == ws_id)
         {
-            if area_id.is_none_or(|id| id == area.id) && !roots.contains(&area.root) {
+            if area_id.is_some_and(|id| id == area.id) && !roots.contains(&area.root) {
                 roots.push(area.root.clone());
             }
         }
@@ -145,6 +145,7 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Result<(&'static str, String), String> {
         let MapWorkerStartArgs {
+            confirmed,
             backend: backend_override,
             model: model_override,
             effort: effort_override,
@@ -172,31 +173,26 @@ impl MultisoulApp {
             effort_override,
             cx,
         )?;
-        let Some(map) = self.staff.ws.maps.get_mut(&map_id) else {
+        let Some(mut map) = self.staff.ws.maps.get(&map_id).cloned() else {
             return Err("map.not_found".to_owned());
         };
         if map.host_schedule.is_some() && backend.kind != BackendKind::ClaudeCode {
             return Err("staff.map_worker.unsupported_host".into());
         }
-        if map.host_schedule.is_some()
-            && (!map.execution_approved
-                || map
-                    .worker_config
-                    .as_ref()
-                    .and_then(|c| c.grant.as_ref())
-                    .is_none())
-        {
-            return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
-        }
         if !map.execution_approved
-            && map
+            || map
                 .worker_config
                 .as_ref()
-                .is_some_and(|c| c.grant.is_some())
+                .and_then(|c| c.grant.as_ref())
+                .is_none()
+            || !self.staff.ws.wishes.iter().any(|w| {
+                w.id == map.wish_id
+                    && w.map_id.as_ref() == Some(&map_id)
+                    && w.status == norma::protocol::WishStatus::Open
+            })
         {
             return Err(brain::lane::map_worker_continuation::PAUSE_REASON_UNAPPROVED.into());
         }
-        map.execution_approved = true;
         map.default_agent = Some(backend.kind.slug().to_owned());
         map.worker_config = Some(MapWorkerConfig {
             grant: map.worker_config.as_ref().and_then(|c| c.grant.clone()),
@@ -205,7 +201,7 @@ impl MultisoulApp {
             effort: effort.clone(),
         });
         map.updated_at_ms = now_ms();
-        let saved_map = map.clone();
+        let saved_map = map;
         let wish = self
             .staff
             .ws
@@ -229,24 +225,27 @@ impl MultisoulApp {
         });
         let (ui_tx, ui_rx) = async_channel::unbounded::<MapWorkerUiEvent>();
 
-        let (status, run_id) = map_worker_runtime::start_or_resume(MapWorkerLaunchSpec {
-            ws_id: ws_id.clone(),
-            map: saved_map,
-            wish,
-            projects,
-            project_roots,
-            backend,
-            model,
-            effort,
-            focus_node_id,
-            prompt_override,
-            norma_bin: paths.bundled_cli,
-            state_dir,
-            store,
-            tokens,
-            ui_tx,
-            autonomy: Default::default(),
-        });
+        let (status, run_id) = map_worker_runtime::launch(
+            MapWorkerLaunchSpec {
+                ws_id: ws_id.clone(),
+                map: saved_map,
+                wish,
+                projects,
+                project_roots,
+                backend,
+                model,
+                effort,
+                focus_node_id,
+                prompt_override,
+                norma_bin: paths.bundled_cli,
+                state_dir,
+                store,
+                tokens,
+                ui_tx,
+                autonomy: Default::default(),
+            },
+            confirmed,
+        )?;
         self.staff.ws.user_paused_workers.remove(&map_id);
         self.staff
             .ws
@@ -260,7 +259,7 @@ impl MultisoulApp {
         Ok((status, run_id))
     }
 
-    /// 向本推进图唯一 ACP Worker 发补充指令（默认排队，`interrupt=true` 显式打断保活续跑）；已停则自动冷启续跑。
+    /// 向本推进图唯一 ACP Worker 发补充指令（默认排队，`interrupt=true` 显式打断保活续跑）；已停须重新确认。
     pub(crate) fn send_map_worker_instruction(
         &mut self,
         map_id: String,
@@ -422,6 +421,7 @@ impl MultisoulApp {
                 let (status, run_id) = self.start_or_resume_map_worker(
                     map_id.clone(),
                     MapWorkerStartArgs {
+                        confirmed: false,
                         backend,
                         model,
                         effort,

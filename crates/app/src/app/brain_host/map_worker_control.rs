@@ -7,37 +7,6 @@ use norma::protocol::{MapWorkerStatus, MessageIntent};
 use crate::app::staff::workspace_state::WishCompleteConfirm;
 use norma::protocol::WishStatus;
 impl MultisoulApp {
-    pub(super) fn resume_interrupted_reviews(&mut self, ws: &str, cx: &mut Context<Self>) {
-        if self.brain.installed.is_none() {
-            return;
-        }
-        let ids: Vec<_> = self
-            .staff
-            .ws
-            .maps
-            .values()
-            .filter(|m| {
-                m.host_schedule.as_ref().is_some_and(|s| {
-                    s.version == 1
-                        && s.control == norma::protocol::HostControl::Enabled
-                        && s.attempt.as_ref().is_some_and(|a| {
-                            a.stage == norma::protocol::HostStage::Review
-                                && a.reviews < 2
-                                && !a.evidence.is_empty()
-                                && a.snapshot != a.baseline
-                                && a.review_id.is_none()
-                        })
-                }) && super::map_worker_runtime::active_run_id(ws, &m.id).is_none()
-            })
-            .map(|m| m.id.clone())
-            .collect();
-        for id in ids {
-            if let Err(err) = self.start_or_resume_map_worker(id, Default::default(), cx) {
-                self.staff.error = Some(crate::app::staff::error_message(err));
-            }
-        }
-    }
-
     pub(crate) fn user_request_toggle_wish(&mut self, wish_id: String, cx: &mut Context<Self>) {
         let Some(wish) = self
             .staff
@@ -96,14 +65,6 @@ impl MultisoulApp {
         let id = map.id.clone();
         // 撤回授权即使在排队模式下也要终止旧的 ACP 会话。失败时不能让旧策略继续生效。
         let managed = map.host_schedule.is_some();
-        let resume = !managed
-            && !self.worker_paused_by_user(&id)
-            && self
-                .staff
-                .ws
-                .map_worker_runs
-                .get(&id)
-                .is_some_and(|r| r.status.is_active());
         let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
             return;
         };
@@ -161,18 +122,6 @@ impl MultisoulApp {
                 });
             })
             .detach();
-        }
-        if resume {
-            if let Err(e) = self.start_or_resume_map_worker(
-                id,
-                super::map_worker_host::MapWorkerStartArgs {
-                    prompt: Some(text.to_owned()),
-                    ..Default::default()
-                },
-                cx,
-            ) {
-                self.staff.error = Some(crate::app::staff::error_message(e));
-            }
         }
     }
 
