@@ -104,13 +104,7 @@ impl MultisoulApp {
             if owner != &ws {
                 continue;
             }
-            let values = book.children.entry(map.clone()).or_default();
-            let value = input.read(cx).value().to_string();
-            if value.is_empty() {
-                values.remove(node);
-            } else {
-                values.insert(node.clone(), value);
-            }
+            book.edit_child(map, node, input.read(cx).value().to_string());
         }
         book.images = self
             .staff

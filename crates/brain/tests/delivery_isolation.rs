@@ -322,3 +322,66 @@ fn worker_questions_survive_restart_without_entering_the_delivery_queue() {
         .worker_replies
         .is_empty());
 }
+
+#[test]
+fn accepted_child_edit_never_restores_or_consumes_a_later_identical_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let sid = store.load_or_init_session("ws").unwrap().session_id;
+    let (wish, _) = store
+        .staff_create_wish_versioned("ws", WishOwner::Agent, "Plan".into(), None, None, None)
+        .unwrap();
+    let draft: ChartMapPayload=serde_json::from_value(serde_json::json!({
+        "destination_summary":"Plan","notes":"","nodes":[
+            {"id":"work","title":"Build","category":"execution","actor":"ai","question_or_goal":"Test"},
+            {"id":"end","title":"Review","category":"destination","actor":"hitl","blocked_by":["work"]}
+        ]
+    })).unwrap();
+    let (map, _) = store
+        .create_knowledge_map(
+            "ws",
+            &wish.id,
+            draft,
+            &WorkspaceAreaCatalog::default(),
+            None,
+        )
+        .unwrap();
+    let mut book = store.load_drafts("ws", &sid).unwrap();
+    book.parents.insert("parent".into(), "keep".into());
+    book.edit_child(&map.id, "work", "same".into());
+    book.edit_child(&map.id, "other", "keep".into());
+    let edit = book.child_id(&map.id, "work").unwrap().to_owned();
+    book.generation = 1;
+    assert!(store.save_drafts("ws", &book).unwrap());
+    let restart = || {
+        WorkspaceSessionStore::new(dir.path().into())
+            .load_drafts("ws", &sid)
+            .unwrap()
+    };
+    assert!(store
+        .submit_requirement("ws", &map, "work", &edit, "same", true)
+        .is_err());
+    assert_eq!(restart().children[&map.id]["work"], "same");
+    let accepted = store
+        .submit_requirement("ws", &map, "work", &edit, "same", false)
+        .unwrap();
+    let recovered = restart();
+    assert!(!recovered.children[&map.id].contains_key("work"));
+    assert_eq!(recovered.children[&map.id]["other"], "keep");
+    assert_eq!(recovered.parents["parent"], "keep");
+    let old = book.clone();
+    book.edit_child(&map.id, "work", "new".into());
+    book.generation += 1;
+    assert!(store.save_drafts("ws", &book).unwrap());
+    assert_eq!(restart().children[&map.id]["work"], "new");
+    book.edit_child(&map.id, "work", "same".into());
+    assert_ne!(book.child_id(&map.id, "work"), Some(edit.as_str()));
+    book.generation += 1;
+    assert!(store.save_drafts("ws", &book).unwrap());
+    assert!(!store.save_drafts("ws", &old).unwrap());
+    let replay = store
+        .submit_requirement("ws", &accepted, "work", &edit, "same", false)
+        .unwrap();
+    assert_eq!(replay.delivery.changes.len(), 1);
+    assert_eq!(restart().children[&map.id]["work"], "same");
+}

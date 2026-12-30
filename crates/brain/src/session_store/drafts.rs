@@ -18,13 +18,51 @@ pub struct Drafts {
     pub worker_replies: BTreeMap<String, Vec<(String, String)>>,
     pub parents: BTreeMap<String, String>,
     pub children: BTreeMap<String, BTreeMap<String, String>>,
+    /// IDs travel with the submitted requirements, including across a crash before UI acknowledgement.
+    #[serde(default)]
+    pub child_edits: BTreeMap<String, BTreeMap<String, String>>,
     pub images: BTreeMap<String, Vec<String>>,
     pub pending: Vec<(QueuedUserInput, WorkspaceStaffPreferences)>,
+}
+
+impl Drafts {
+    pub fn child_id(&self, map: &str, node: &str) -> Option<&str> {
+        self.child_edits.get(map)?.get(node).map(String::as_str)
+    }
+    pub fn edit_child(&mut self, map: &str, node: &str, value: String) {
+        let values = self.children.entry(map.into()).or_default();
+        let ids = self.child_edits.entry(map.into()).or_default();
+        if value.is_empty() {
+            values.remove(node);
+            ids.remove(node);
+        } else if values.get(node) != Some(&value) || !ids.contains_key(node) {
+            values.insert(node.into(), value);
+            ids.insert(node.into(), uuid::Uuid::new_v4().to_string());
+        }
+    }
 }
 
 impl WorkspaceSessionStore {
     pub fn load_drafts(&self, ws: &str, session: &str) -> io::Result<Drafts> {
         let mut saved = self.read_drafts(ws, session)?;
+        // The map commit is authoritative even if the last draft snapshot predates the UI callback.
+        for (id, edits) in &mut saved.child_edits {
+            if edits.is_empty() {
+                continue;
+            }
+            let Some(map) = self.read_map_direct_unlocked(ws, id)? else {
+                continue;
+            };
+            let Some(values) = saved.children.get_mut(id) else {
+                continue;
+            };
+            for receipt in &map.delivery.changes {
+                if edits.get(&receipt.node) == Some(&receipt.id) {
+                    values.remove(&receipt.node);
+                    edits.remove(&receipt.node);
+                }
+            }
+        }
         // A crash after fsync of a message may leave an older queue snapshot.
         // Match only exact receipt IDs, never the text of identical requests.
         if !saved.pending.is_empty() {

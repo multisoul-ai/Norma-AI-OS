@@ -206,19 +206,26 @@ impl MultisoulApp {
             return;
         };
         let target = n.id.clone();
+        self.persist_inputs(cx);
+        let Some(edit) = self
+            .staff
+            .ws
+            .drafts
+            .saved
+            .child_id(&mid, &node)
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let request = edit.clone();
+        let session = self.staff.ws.drafts.saved.session.clone();
+        let original = input.read(cx).value().to_string();
         let bg = ws.clone();
         let value = text.clone();
         let input = input.clone();
         self.staff.matters.saving = true;
         let job = cx.background_executor().spawn(async move {
-            let updated = store.submit_requirement(
-                &bg,
-                &map,
-                &target,
-                &uuid::Uuid::new_v4().to_string(),
-                &value,
-                rework,
-            )?;
+            let updated = store.submit_requirement(&bg, &map, &target, &request, &value, rework)?;
             Ok::<_, brain::knowledge_map::MapError>((
                 updated,
                 store.list_wishes_versioned(&bg).ok(),
@@ -228,7 +235,9 @@ impl MultisoulApp {
             let result = job.await;
             let _ = app.update_in(cx, |app, window, cx| {
                 app.staff.matters.saving = false;
-                if app.desktop_workspace.active_id.as_ref() != Some(&ws) {
+                if app.desktop_workspace.active_id.as_ref() != Some(&ws)
+                    || app.staff.ws.drafts.saved.session != session
+                {
                     return;
                 }
                 match result {
@@ -237,8 +246,11 @@ impl MultisoulApp {
                         if let Some(w) = wishes {
                             app.staff.ws.apply_wishes_snapshot(w.wishes, w.version);
                         }
-                        if input.read(cx).value().trim() == text {
+                        if app.staff.ws.drafts.saved.child_id(&mid, &node) == Some(&edit)
+                            && input.read(cx).value().as_ref() == original.as_str()
+                        {
                             input.update(cx, |s, cx| s.set_value("", window, cx));
+                            app.persist_inputs(cx);
                         }
                         if app
                             .staff
