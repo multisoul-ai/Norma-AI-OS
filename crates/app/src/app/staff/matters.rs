@@ -124,6 +124,33 @@ impl MultisoulApp {
             }
             ws.composer_target_area_id = area;
             view.visible = visible;
+            if let Some(owner) = key.clone() {
+                let app = cx.weak_entity();
+                list.set_scroll_handler(move |event, _, cx| {
+                    let first = event.visible_range.start;
+                    let tail = event.is_following_tail || event.visible_range.end >= event.count;
+                    let _ = app.update(cx, |app, cx| {
+                        let view = &app.staff.matters;
+                        if view.parent.as_ref() != Some(&owner) {
+                            return;
+                        }
+                        let ws = &mut app.staff.ws;
+                        let reading = &mut ws.drafts.saved.reading;
+                        let changed = if tail {
+                            reading.remove(&owner.task).is_some()
+                        } else if let Some(row) =
+                            view.visible.get(first).and_then(|ix| ws.messages.get(*ix))
+                        {
+                            reading.insert(owner.task.clone(), row.seq) != Some(row.seq)
+                        } else {
+                            false
+                        };
+                        if changed {
+                            app.persist_inputs(cx);
+                        }
+                    });
+                });
+            }
             view.list = Some(list);
             view.parent = key;
             view.expanded = false;
@@ -160,7 +187,16 @@ impl MultisoulApp {
         if view.visible != visible || count != visible.len() {
             list.splice(0..count, visible.len());
             list.scroll_to(gpui::ListOffset {
-                item_ix: visible.len(),
+                item_ix: view
+                    .parent
+                    .as_ref()
+                    .and_then(|k| ws.drafts.saved.reading.get(&k.task))
+                    .and_then(|seq| {
+                        visible
+                            .iter()
+                            .position(|i| ws.messages.get(*i).is_some_and(|r| r.seq == *seq))
+                    })
+                    .unwrap_or(visible.len()),
                 offset_in_item: px(0.),
             });
         } else if count > 0 && visible.last() == Some(&ws.messages.len()) {

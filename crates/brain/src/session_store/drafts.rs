@@ -11,6 +11,9 @@ pub struct Drafts {
     /// Missing on older installations. An empty ID is an explicit workspace selection.
     #[serde(default)]
     pub focus: Option<String>,
+    /// First visible message per recipient. Missing means follow new messages.
+    #[serde(default)]
+    pub reading: BTreeMap<String, u64>,
     pub parents: BTreeMap<String, String>,
     pub children: BTreeMap<String, BTreeMap<String, String>>,
     pub images: BTreeMap<String, Vec<String>>,

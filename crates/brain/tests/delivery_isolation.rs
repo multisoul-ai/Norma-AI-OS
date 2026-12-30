@@ -269,3 +269,27 @@ fn draft_edits_persist_without_grant_and_reject_cycles_or_stale_saves() {
     last.execution_approved = true;
     assert!(apply(&mut last, save(None, false, vec![])).is_err());
 }
+
+#[test]
+fn reading_positions_follow_each_recipient_and_expire_with_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let sid = store.load_or_init_session("a").unwrap().session_id;
+    let mut draft = store.load_drafts("a", &sid).unwrap();
+    draft.generation = 1;
+    draft.reading.insert("first".into(), 14);
+    draft.reading.insert("second".into(), 29);
+    assert!(store.save_drafts("a", &draft).unwrap());
+    let reopened = WorkspaceSessionStore::new(dir.path().into());
+    assert_eq!(
+        reopened.load_drafts("a", &sid).unwrap().reading,
+        draft.reading
+    );
+    assert!(reopened.load_drafts("b", &sid).unwrap().reading.is_empty());
+    let new = reopened.clear_conversation("a").unwrap();
+    assert!(reopened
+        .load_drafts("a", &new.session_id)
+        .unwrap()
+        .reading
+        .is_empty());
+}
