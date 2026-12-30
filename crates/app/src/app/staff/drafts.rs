@@ -80,11 +80,18 @@ impl MultisoulApp {
         if key.workspace != format!("desktop-ws:{ws}") {
             return;
         }
+        let focus = self
+            .staff
+            .ws
+            .chat_wish()
+            .map(|w| w.id.clone())
+            .unwrap_or_default();
         let state = &mut self.staff.ws.drafts;
         if !state.restored {
             return;
         }
         let book = &mut state.saved;
+        book.focus = Some(focus);
         if let Some(input) = &self.staff.input {
             let value = input.read(cx).value().to_string();
             if value.is_empty() {

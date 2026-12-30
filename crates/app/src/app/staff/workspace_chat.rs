@@ -51,9 +51,13 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         self.ensure_staff_inputs(window, cx);
+        let switched = self.staff.matters.parent != self.current_staff_image_key();
         self.sync_matter(window, cx);
         self.sync_staff_images_slot();
         self.restore_inputs(window, cx);
+        if switched && self.staff.ws.drafts.restored {
+            self.persist_inputs(cx);
+        }
         self.staff.ws.sync_list_count();
         let theme = self.staff_theme();
         let pending_decisions = self.staff.ws.pending_decision_count();

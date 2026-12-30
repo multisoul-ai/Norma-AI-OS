@@ -231,7 +231,16 @@ impl MultisoulApp {
                         app.apply_loaded_workspace_model_preferences(prefs);
                         if app.staff.ws.focused_wish_id.is_none() {
                             let ws = &mut app.staff.ws;
-                            if let Some(last) = ws.messages.last() {
+                            if let Some(id) = &ws.drafts.saved.focus {
+                                ws.focused_wish_id = ws
+                                    .wishes
+                                    .iter()
+                                    .find(|w| {
+                                        w.id == *id
+                                            && w.status != norma::protocol::WishStatus::Archived
+                                    })
+                                    .map(|w| w.id.clone());
+                            } else if let Some(last) = ws.messages.last() {
                                 ws.focused_wish_id = last
                                     .intent
                                     .as_ref()

@@ -153,9 +153,23 @@ impl MultisoulApp {
         cx.notify();
 
         let bg_ws = ws_id.clone();
-        let work = cx
-            .background_executor()
-            .spawn(async move { store.clear_conversation_with_session_id(&bg_ws, new_session_id) });
+        let mut drafts = self.staff.ws.drafts.saved.clone();
+        drafts.session = new_session_id.clone();
+        drafts.focus = Some(
+            self.staff
+                .ws
+                .chat_wish()
+                .map(|w| w.id.clone())
+                .unwrap_or_default(),
+        );
+        drafts.generation = 1;
+        drafts.pending.clear();
+        drafts.parents.retain(|_, v| v.trim() != "/clear");
+        let work = cx.background_executor().spawn(async move {
+            let meta = store.clear_conversation_with_session_id(&bg_ws, new_session_id)?;
+            store.save_drafts(&bg_ws, &drafts)?;
+            Ok::<_, std::io::Error>((meta, drafts))
+        });
         cx.spawn(async move |app, cx| {
             let result = work.await;
             let _ = app.update(cx, |app, cx| {
@@ -166,11 +180,7 @@ impl MultisoulApp {
                 }
                 app.staff.ws.slash.clearing_conversation = false;
                 match result {
-                    Ok(meta) => {
-                        let drafts = brain::session_store::drafts::Drafts {
-                            session: meta.session_id.clone(),
-                            ..Default::default()
-                        };
+                    Ok((meta, drafts)) => {
                         app.staff.ws.session_meta = Some(meta);
                         app.restore_staff_drafts(drafts);
                         app.flush_pending_after_clear(cx);

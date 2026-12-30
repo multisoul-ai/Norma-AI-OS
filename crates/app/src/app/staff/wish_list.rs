@@ -150,22 +150,6 @@ impl MultisoulApp {
                     )
                     .child(self.wish_filter_chips(cx)),
             )
-            .when(self.staff.ws.has_workspace_history(), |col| {
-                col.child(
-                    Button::new("workspace-history")
-                        .custom(self.staff_neutral_style(cx))
-                        .xsmall()
-                        .label(t("staff.matter.workspace_history"))
-                        .on_click(cx.listener(|app, _, window, cx| {
-                            app.staff.ws.attached_wish_id = None;
-                            app.staff.ws.show_radar();
-                            if f32::from(window.viewport_size().width) < 1180. {
-                                app.staff.sidebar_open = false;
-                            }
-                            cx.notify();
-                        })),
-                )
-            })
             .child(
                 div()
                     .id("staff-wish-input")
@@ -217,6 +201,22 @@ impl MultisoulApp {
             .when(can_add, |head| head.child(self.wish_draft_controls(cx)))
             .when_some(pulse_area.as_deref(), |head, area| {
                 head.child(self.wish_project_filter(area, cx))
+            })
+            .when(self.staff.ws.has_workspace_history(), |col| {
+                col.child(
+                    Button::new("workspace-history")
+                        .custom(self.staff_neutral_style(cx))
+                        .xsmall()
+                        .label(t("staff.matter.workspace_history"))
+                        .on_click(cx.listener(|app, _, window, cx| {
+                            app.staff.ws.attached_wish_id = None;
+                            app.staff.ws.show_radar();
+                            if f32::from(window.viewport_size().width) < 1180. {
+                                app.staff.sidebar_open = false;
+                            }
+                            cx.notify();
+                        })),
+                )
             })
             .children(self.render_wish_error_banner(cx));
 

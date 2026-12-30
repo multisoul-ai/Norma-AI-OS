@@ -8,6 +8,9 @@ use std::{collections::BTreeMap, fs, io};
 pub struct Drafts {
     pub session: String,
     pub generation: u64,
+    /// Missing on older installations. An empty ID is an explicit workspace selection.
+    #[serde(default)]
+    pub focus: Option<String>,
     pub parents: BTreeMap<String, String>,
     pub children: BTreeMap<String, BTreeMap<String, String>>,
     pub images: BTreeMap<String, Vec<String>>,
