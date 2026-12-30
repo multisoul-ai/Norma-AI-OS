@@ -194,3 +194,35 @@ pub(super) fn restrict_planning(
     });
     Some(())
 }
+
+pub(crate) fn readonly_turn(
+    mut options: brain::acp::client::SessionOptions,
+    cancel: &std::sync::atomic::AtomicBool,
+    prompt: &str,
+) -> Option<String> {
+    use brain::acp::{client::AcpSession, trace::TraceKind};
+    use std::time::{Duration, Instant};
+    let timer = Instant::now();
+    let timeout = Duration::from_secs(120);
+    let empty = tempfile::tempdir().ok()?;
+    options.cwd = empty.path().into();
+    tool_free(&mut options)?;
+    let mut session = AcpSession::start_cancellable(&options, cancel).ok()?;
+    let mut ok = false;
+    let mut tool = false;
+    let result = session.prompt(
+        prompt,
+        cancel,
+        timeout.checked_sub(timer.elapsed())?,
+        &mut |item| {
+            tool |= matches!(item.kind, TraceKind::ToolCall | TraceKind::Permission);
+            if let Some(end) = item.end {
+                ok = end.stop_reason == "end_turn";
+            }
+        },
+    );
+    session.terminate();
+    result
+        .ok()
+        .filter(|_| ok && !tool && timer.elapsed() < timeout)
+}

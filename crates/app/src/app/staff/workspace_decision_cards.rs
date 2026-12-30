@@ -315,11 +315,11 @@ impl MultisoulApp {
                                 if app.staff.ws.maps.get(&approve_map).is_none_or(|m| {
                                     app.staff.matters.saving
                                         || app.editing_plan(m)
-                                        || app
-                                            .staff
-                                            .ws
-                                            .chat_wish()
-                                            .is_none_or(|w| w.id != approve_wish)
+                                        || app.staff.ws.chat_wish().is_none_or(|w| {
+                                            w.id != approve_wish
+                                                || w.map_id.as_ref() != Some(&approve_map)
+                                        })
+                                        || m.revision != plan.revision
                                         || !m.same_plan(&plan)
                                         || m.execution_approved
                                         || m.wish_id != approve_wish

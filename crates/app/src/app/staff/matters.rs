@@ -17,6 +17,7 @@ pub(super) const DELIVERY_ROW: usize = usize::MAX;
 pub(crate) struct MatterViews {
     pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
     pub graph: bool,
+    pub(super) questions: super::worker_questions::Questions,
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
     expanded_parents: std::collections::BTreeSet<StaffImageDraftKey>,
@@ -147,7 +148,7 @@ impl MultisoulApp {
                 let app = cx.weak_entity();
                 list.set_scroll_handler(move |event, _, cx| {
                     let first = event.visible_range.start;
-                    let tail = event.is_following_tail || event.visible_range.end >= event.count;
+                    let tail = event.is_following_tail || event.count == 0;
                     let _ = app.update(cx, |app, cx| {
                         let view = &app.staff.matters;
                         if view.parent.as_ref() != Some(&owner) {
@@ -237,21 +238,25 @@ impl MultisoulApp {
         let count = list.item_count();
         if view.visible != visible || count != visible.len() {
             list.splice(0..count, visible.len());
-            list.scroll_to(gpui::ListOffset {
-                item_ix: view
-                    .parent
-                    .as_ref()
-                    .and_then(|k| ws.drafts.saved.reading.get(&k.task))
-                    .and_then(|seq| {
-                        visible
-                            .iter()
-                            .position(|i| ws.messages.get(*i).is_some_and(|r| r.seq == *seq))
-                    })
-                    .unwrap_or(visible.len()),
-                offset_in_item: px(0.),
-            });
+            let saved = view
+                .parent
+                .as_ref()
+                .and_then(|k| ws.drafts.saved.reading.get(&k.task))
+                .and_then(|seq| {
+                    visible
+                        .iter()
+                        .position(|i| ws.messages.get(*i).is_some_and(|r| r.seq == *seq))
+                });
+            list.set_follow_mode(gpui::FollowMode::Tail);
+            if let Some(item_ix) = saved {
+                list.pause_following_tail();
+                list.scroll_to(gpui::ListOffset {
+                    item_ix,
+                    offset_in_item: px(0.),
+                });
+            }
         } else if count > 0 && visible.last() == Some(&ws.messages.len()) {
-            list.splice(count - 1..count, 1);
+            list.remeasure_items(count - 1..count);
         }
         view.visible = visible;
     }
@@ -351,7 +356,9 @@ impl MultisoulApp {
                     MapNodeCategory::Destination | MapNodeCategory::Fog
                 )
             {
-                body = body.child(self.follow_up(&map, n, window, cx));
+                body = body
+                    .children(self.worker_answer(&map, n))
+                    .child(self.follow_up(&map, n, window, cx));
             }
             return body;
         }

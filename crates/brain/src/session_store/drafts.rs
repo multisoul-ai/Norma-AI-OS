@@ -14,6 +14,8 @@ pub struct Drafts {
     /// First visible message per recipient. Missing means follow new messages.
     #[serde(default)]
     pub reading: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub worker_replies: BTreeMap<String, Vec<(String, String)>>,
     pub parents: BTreeMap<String, String>,
     pub children: BTreeMap<String, BTreeMap<String, String>>,
     pub images: BTreeMap<String, Vec<String>>,

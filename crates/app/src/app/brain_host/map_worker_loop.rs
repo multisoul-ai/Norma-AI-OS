@@ -99,7 +99,9 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
     let mut first = true;
     let mut pending = std::collections::VecDeque::new();
     loop {
-        if shutdown.load(Ordering::Acquire) {
+        // A sealed delivery has no more execution turns. Drop its ACP session
+        // and token before a user can start a read-only delivery conversation.
+        if run.status == MapWorkerStatus::Completed || shutdown.load(Ordering::Acquire) {
             break;
         }
         let incoming = if next.is_some() || !pending.is_empty() {

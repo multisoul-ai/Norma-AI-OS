@@ -85,6 +85,8 @@ impl MultisoulApp {
         } else {
             "staff.matter.edit"
         };
+        let worker = self.worker_question_button(map, n, &input, disabled, cx);
+        let confirm = self.worker_question_confirm(map, n, &input, cx);
         div()
             .flex_none()
             .p(px(12.))
@@ -93,6 +95,7 @@ impl MultisoulApp {
             .flex_col()
             .bg(rgba(self.staff_field()))
             .child(div().truncate().text_size(px(12.)).child(n.title.clone()))
+            .children(confirm)
             .child(Input::new(&input).small())
             .child(
                 div()
@@ -121,6 +124,7 @@ impl MultisoulApp {
                                 app.submit_map_worker_input(&ask, false, window, cx)
                             })),
                     )
+                    .children(worker)
                     .child(
                         Button::new("matter-submit")
                             .custom(self.staff_primary_style(cx))

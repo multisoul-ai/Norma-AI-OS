@@ -66,6 +66,7 @@ mod wish_list;
 mod wish_menu;
 mod wish_row;
 mod wish_state;
+mod worker_questions;
 mod worker_remove;
 mod workspace;
 mod workspace_chat;

@@ -28,7 +28,7 @@ mod overview;
 mod own_prompts;
 mod owner;
 pub(crate) use overview::{OverviewProposal, OverviewQuestion, OverviewSnapshot};
-mod discussion;
+pub(crate) mod discussion;
 mod panel;
 mod panel_parts;
 pub(crate) use panel_parts::activity_age;

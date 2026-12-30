@@ -293,3 +293,32 @@ fn reading_positions_follow_each_recipient_and_expire_with_the_session() {
         .reading
         .is_empty());
 }
+
+#[test]
+fn worker_questions_survive_restart_without_entering_the_delivery_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let sid = store.load_or_init_session("a").unwrap().session_id;
+    let mut draft = store.load_drafts("a", &sid).unwrap();
+    let key = serde_json::json!(["a", "wish", "map", 7, "audit"]).to_string();
+    draft
+        .worker_replies
+        .insert(key.clone(), vec![("What proof?".into(), "Receipt".into())]);
+    draft.generation += 1;
+    assert!(store.save_drafts("a", &draft).unwrap());
+    let restarted = WorkspaceSessionStore::new(dir.path().into());
+    let loaded = restarted.load_drafts("a", &sid).unwrap();
+    assert_eq!(loaded.worker_replies[&key][0].1, "Receipt");
+    assert!(loaded.pending.is_empty());
+    assert!(restarted
+        .load_drafts("b", &sid)
+        .unwrap()
+        .worker_replies
+        .is_empty());
+    let cleared = restarted.clear_conversation("a").unwrap();
+    assert!(restarted
+        .load_drafts("a", &cleared.session_id)
+        .unwrap()
+        .worker_replies
+        .is_empty());
+}

@@ -5,7 +5,6 @@ use brain::lane::{host_delivery as delivery, map_worker_continuation::PAUSE_REAS
 use norma::protocol::{HostControl, HostStage, KnowledgeMap};
 use serde_json::json;
 use std::sync::Mutex;
-use std::time::Instant;
 
 #[derive(Default)]
 pub(super) struct Activity {
@@ -424,30 +423,7 @@ pub(super) fn readonly(
     cancel: &AtomicBool,
     prompt: &str,
 ) -> Option<String> {
-    let timer = Instant::now();
-    let timeout = Duration::from_secs(120);
-    let mut options = session_api::options(spec, "");
-    let empty = tempfile::tempdir().ok()?;
-    options.cwd = empty.path().into();
-    super::super::discussion::tool_free(&mut options)?;
-    let mut session = AcpSession::start_cancellable(&options, cancel).ok()?;
-    let mut ok = false;
-    let mut tool = false;
-    let result = session.prompt(
-        prompt,
-        cancel,
-        timeout.checked_sub(timer.elapsed())?,
-        &mut |item| {
-            tool |= matches!(item.kind, TraceKind::ToolCall | TraceKind::Permission);
-            if let Some(end) = item.end {
-                ok = end.stop_reason == "end_turn";
-            }
-        },
-    );
-    session.terminate();
-    result
-        .ok()
-        .filter(|_| ok && !tool && timer.elapsed() < timeout)
+    super::super::discussion::readonly_turn(session_api::options(spec, ""), cancel, prompt)
 }
 
 /// 一条计划后 50ms 收到工具事件，随后工具保持静默。即使再无事件，也要补发末条并仅提醒一次空闲。
