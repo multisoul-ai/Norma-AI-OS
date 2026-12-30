@@ -215,7 +215,7 @@
   "staff.wishes.remaining": "%{count} left",
   "staff.wishes.mapped": "Mapped",
   "staff.wishes.hand_to_norma": "Send to Norma",
-  "staff.wishes.empty": "No wishes yet. Type one above to get started.",
+  "staff.wishes.empty": "No tasks yet. Select New task to get started.",
   "staff.wishes.section_mapped": "Active Goals",
   "staff.wishes.section_open": "Wishes & Todos",
   "staff.wishes.section_done": "Completed",

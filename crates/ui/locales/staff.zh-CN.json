@@ -215,7 +215,7 @@
   "staff.wishes.remaining": "剩 %{count} 项",
   "staff.wishes.mapped": "已建图",
   "staff.wishes.hand_to_norma": "交给 Norma",
-  "staff.wishes.empty": "还没有愿望，在上方输入一条开始规划。",
+  "staff.wishes.empty": "暂无任务。点击「新建任务」开始规划。",
   "staff.wishes.section_mapped": "推进中的目标",
   "staff.wishes.section_open": "愿望与待办",
   "staff.wishes.section_done": "已完成",

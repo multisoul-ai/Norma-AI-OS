@@ -87,7 +87,7 @@ impl MultisoulApp {
                     from: from_rect,
                     to: to_rect,
                     layer_span: to_row.saturating_sub(from_row),
-                    canvas_w: layout.width,
+                    lane_x: 0.,
                     canvas_h: layout.height,
                     scale,
                     color,
@@ -104,6 +104,9 @@ impl MultisoulApp {
             }
         }
 
+        if !horizontal {
+            super::knowledge_map_paint::route_vertical_edges(&mut edges, layout.width, scale);
+        }
         let painted: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::new(RefCell::new(Vec::new()));
         let painted_read = painted.clone();
         let dot_color = with_alpha(theme.text_primary, 20);

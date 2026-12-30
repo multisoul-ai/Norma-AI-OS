@@ -8,13 +8,53 @@ pub(super) struct EdgePaint {
     pub from: LocalRect,
     pub to: LocalRect,
     pub layer_span: usize,
-    pub canvas_w: f32,
+    pub lane_x: f32,
     pub canvas_h: f32,
     pub scale: f32,
     pub color: u32,
     pub width: f32,
     pub dashed: bool,
     pub target_slot_offset: f32,
+}
+
+/// Route longer dependencies outside shorter ones. Disjoint spans can reuse a lane.
+pub(super) fn route_vertical_edges(edges: &mut [EdgePaint], width: f32, scale: f32) {
+    let mid = width * 0.5;
+    for left in [true, false] {
+        let mut side: Vec<_> = edges
+            .iter_mut()
+            .filter(|edge| {
+                if edge.layer_span < 2 {
+                    return false;
+                }
+                let on_left = [edge.from.center_x(), edge.to.center_x()]
+                    .into_iter()
+                    .find(|x| (x - mid).abs() > 8.0 * scale)
+                    .map_or(!edge.dashed, |x| x < mid);
+                on_left == left
+            })
+            .collect();
+        side.sort_by_key(|edge| std::cmp::Reverse(edge.layer_span));
+        let mut lanes: Vec<Vec<(f32, f32)>> = Vec::new();
+        for edge in &mut side {
+            let start = edge.from.bottom();
+            let end = edge.to.y;
+            let slot = lanes
+                .iter()
+                .position(|lane| lane.iter().all(|&(a, b)| end <= a || start >= b))
+                .unwrap_or(lanes.len());
+            if slot == lanes.len() {
+                lanes.push(Vec::new());
+            }
+            lanes[slot].push((start, end));
+            edge.lane_x = slot as f32;
+        }
+        let gap = (16. / (lanes.len().saturating_sub(1).max(1) as f32)).min(9.);
+        for edge in side {
+            let inset = (5. + edge.lane_x * gap) * scale;
+            edge.lane_x = if left { inset } else { width - inset };
+        }
+    }
 }
 
 pub(super) fn paint_dot_grid(
@@ -88,25 +128,8 @@ pub(super) fn paint_bezier_edge(
         );
         (p(ex, ey), (1.0_f32, 0.0_f32))
     } else if edge.layer_span >= 2 {
-        let mid = edge.canvas_w * 0.5;
-        let left_lane = if (edge.from.center_x() - mid).abs() > 8.0 * s {
-            edge.from.center_x() < mid
-        } else if (edge.to.center_x() - mid).abs() > 8.0 * s {
-            edge.to.center_x() < mid
-        } else {
-            !edge.dashed
-        };
-        let lane_x = if left_lane {
-            if edge.dashed {
-                15.0 * s
-            } else {
-                9.0 * s
-            }
-        } else if edge.dashed {
-            edge.canvas_w - 15.0 * s
-        } else {
-            edge.canvas_w - 9.0 * s
-        };
+        let lane_x = edge.lane_x;
+        let left_lane = lane_x < edge.from.center_x();
         let sx = if left_lane {
             edge.from.x + 28.0 * s
         } else {

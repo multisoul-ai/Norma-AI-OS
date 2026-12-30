@@ -322,6 +322,17 @@ impl MultisoulApp {
                     .child(self.render_knowledge_map_graph(&map, true, scale, selected_id, cx)),
             );
 
+        let stage = stage.when(f32::from(vp.width) < 1180., |stage| {
+            stage.child(
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .left(px(16.))
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.map.drag_hint")),
+            )
+        });
         let bottom = if let Some(node) = selected_node {
             div()
                 .flex_none()
