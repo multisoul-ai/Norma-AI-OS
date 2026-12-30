@@ -11,7 +11,7 @@ use norma::protocol::{
     WishCreator, WishOwner, WishStatus, Worker, WorkerFailure, WorkerOutcome, WorkerPhase,
 };
 use ui::ThemeId;
-
+include!("staff_history_tests.rs");
 fn mk_wish(id: &str, owner: WishOwner, status: WishStatus, map_id: Option<&str>) -> Wish {
     Wish {
         id: id.into(),

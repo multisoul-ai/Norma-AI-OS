@@ -72,7 +72,7 @@ impl MultisoulApp {
             .expect("wish input initialized")
             .clone();
         let pulse_area = self.staff.ws.project_pulse_filter.clone();
-        let focused_wish_id = self.staff.ws.focused_wish().map(|w| w.id.as_str());
+        let focused_wish_id = self.staff.ws.chat_wish().map(|w| w.id.as_str());
         let visible = self.staff.ws.filtered_wishes();
         let deleted: Vec<Wish> = self
             .staff
@@ -127,6 +127,22 @@ impl MultisoulApp {
                 ),
             )
             .child(self.wish_filter_chips(cx))
+            .when(self.staff.ws.has_workspace_history(), |col| {
+                col.child(
+                    Button::new("workspace-history")
+                        .custom(self.staff_neutral_style(cx))
+                        .xsmall()
+                        .label(t("staff.matter.workspace_history"))
+                        .on_click(cx.listener(|app, _, window, cx| {
+                            app.staff.ws.attached_wish_id = None;
+                            app.staff.ws.show_radar();
+                            if f32::from(window.viewport_size().width) < 1180. {
+                                app.staff.sidebar_open = false;
+                            }
+                            cx.notify();
+                        })),
+                )
+            })
             .child(
                 div()
                     .id("staff-wish-input")

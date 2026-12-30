@@ -1,4 +1,5 @@
 {
+  "staff.matter.workspace_history": "Workspace history · Unassigned",
   "staff.mode": "Staff",
   "staff.connection_unavailable": "Can’t reach Norma’s local service. Another copy of this build may be running; close it, then reload.",
   "staff.enter": "Enter Staff",

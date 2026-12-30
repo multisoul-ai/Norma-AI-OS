@@ -30,7 +30,7 @@ impl MultisoulApp {
             task: self
                 .staff
                 .ws
-                .focused_wish()
+                .chat_wish()
                 .map(|w| format!("wish:{}", w.id))
                 .or_else(|| self.staff.selected.clone())
                 .unwrap_or_default(),
@@ -252,7 +252,7 @@ impl MultisoulApp {
             task: self
                 .staff
                 .ws
-                .focused_wish()
+                .chat_wish()
                 .map(|w| format!("wish:{}", w.id))
                 .or_else(|| self.staff.selected.clone())
                 .unwrap_or_default(),

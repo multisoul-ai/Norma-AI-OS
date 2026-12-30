@@ -211,9 +211,20 @@ impl MultisoulApp {
                         app.staff.ws.decisions = decisions;
                         app.apply_loaded_workspace_model_preferences(prefs);
                         if app.staff.ws.focused_wish_id.is_none() {
-                            app.staff.ws.focused_wish_id =
-                                app.staff.ws.focused_wish().map(|w| w.id.clone());
+                            let ws = &mut app.staff.ws;
+                            if let Some(last) = ws.messages.last() {
+                                ws.focused_wish_id = last
+                                    .intent
+                                    .as_ref()
+                                    .and_then(|i| i.wish_id())
+                                    .filter(|id| ws.wishes.iter().any(|w| w.id == *id))
+                                    .map(str::to_owned);
+                            } else {
+                                ws.focused_wish_id = ws.focused_wish().map(|w| w.id.clone());
+                            }
                         }
+                        app.staff.matters.graph = app.staff.ws.chat_wish().is_none()
+                            && app.staff.ws.focused_map().is_some();
                         if app.staff.ws.focused_map_id.is_none() {
                             app.staff.ws.focused_map_id =
                                 app.staff.ws.focused_map().map(|m| m.id.clone());

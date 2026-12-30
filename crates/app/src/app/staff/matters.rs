@@ -11,7 +11,7 @@ use ui::i18n::text as t;
 use workspace_state::WorkspaceStaffState;
 
 #[derive(Default)]
-pub(super) struct MatterViews {
+pub(crate) struct MatterViews {
     pub graph: bool,
     pub confirm: Option<KnowledgeMap>,
     pub visible: Vec<usize>,
@@ -25,6 +25,20 @@ pub(super) struct MatterViews {
 }
 
 impl WorkspaceStaffState {
+    // The default map is a preview. Unassigned workspace turns have no implicit recipient.
+    pub fn chat_wish(&self) -> Option<&Wish> {
+        if self.focused_wish_id.is_none() && self.has_workspace_history() {
+            return None;
+        }
+        self.focused_wish()
+    }
+
+    pub fn has_workspace_history(&self) -> bool {
+        self.messages
+            .iter()
+            .any(|m| m.intent.as_ref().and_then(|i| i.wish_id()).is_none())
+    }
+
     pub(super) fn matter_group(&self, w: &Wish) -> usize {
         let Some(m) = w
             .map_id
@@ -99,11 +113,11 @@ impl MultisoulApp {
             view.expanded = false;
             view.confirm = None;
             view.child = None;
-            view.graph = false;
+            view.graph = ws.chat_wish().is_none() && ws.focused_map().is_some();
             ws.map_worker_input = None;
             ws.message_view = None;
         }
-        let w = ws.focused_wish();
+        let w = ws.chat_wish();
         let parent = w.map(|w| w.id.as_str());
         let collapsed = w.is_some_and(|w| w.status == WishStatus::Done) && !view.expanded;
         let end = ws
@@ -139,7 +153,17 @@ impl MultisoulApp {
     }
 
     pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let w = self.staff.ws.focused_wish()?;
+        let Some(w) = self.staff.ws.chat_wish() else {
+            return self.staff.ws.has_workspace_history().then(|| {
+                div()
+                    .flex_none()
+                    .px(px(16.))
+                    .py(px(6.))
+                    .text_size(px(12.))
+                    .text_color(rgba(self.staff_theme().text_secondary))
+                    .child(t("staff.matter.workspace_history"))
+            });
+        };
         let theme = self.staff_theme();
         let mut head = div()
             .px(px(22.))

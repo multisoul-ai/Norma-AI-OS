@@ -89,7 +89,7 @@ pub(crate) struct StaffImageDraftKey {
 
 #[derive(Default)]
 pub(crate) struct StaffState {
-    matters: matters::MatterViews,
+    pub(super) matters: matters::MatterViews,
     pub enabled: bool,
     pub fullscreen: bool,
     pub sidebar_open: bool,

@@ -63,7 +63,7 @@ impl MultisoulApp {
             .session_meta
             .as_ref()
             .map(|m| m.memory_summary.trim().to_owned())
-            .filter(|s| !s.is_empty() && self.staff.ws.focused_wish().is_none());
+            .filter(|s| !s.is_empty() && self.staff.ws.chat_wish().is_none());
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
 
         let mut col = div()

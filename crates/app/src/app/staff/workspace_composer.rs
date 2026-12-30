@@ -144,7 +144,7 @@ impl MultisoulApp {
             .when(
                 self.staff.ws.generating
                     && self.staff.ws.active_turn_wish_id.as_deref()
-                        == self.staff.ws.focused_wish().map(|w| w.id.as_str()),
+                        == self.staff.ws.chat_wish().map(|w| w.id.as_str()),
                 |row| {
                     row.child(
                         Button::new("staff-ws-stop")
@@ -235,7 +235,7 @@ impl MultisoulApp {
             .ws
             .attached_wish_id
             .take()
-            .or_else(|| self.staff.ws.focused_wish().map(|w| w.id.clone()));
+            .or_else(|| self.staff.ws.chat_wish().map(|w| w.id.clone()));
         let area_id = match &attached_wish {
             Some(id) => self
                 .staff
