@@ -62,7 +62,11 @@ impl MultisoulApp {
             .right_0()
             .border_t_1()
             .border_color(rgba(self.staff_line()))
-            .bg(rgba(appearance::workspace_scrim(theme)))
+            .bg(rgba(if self.staff.ws.chat_wish().is_some() {
+                ui::icons::with_alpha(theme.graphite, 246)
+            } else {
+                appearance::workspace_scrim(theme)
+            }))
             .text_color(rgba(theme.text_primary))
             .text_size(px(14.))
             .flex()

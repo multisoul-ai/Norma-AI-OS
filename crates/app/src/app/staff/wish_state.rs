@@ -301,14 +301,42 @@ impl WorkspaceStaffState {
             .is_some_and(|map| self.wish_unavailable(&map.wish_id))
     }
 
+    pub fn pending_decision_count(&self) -> usize {
+        self.decisions
+            .iter()
+            .filter(|d| {
+                d.state == norma::protocol::DecisionState::Pending
+                    && self.focused_wish().is_none_or(|w| {
+                        d.map_ref
+                            .as_ref()
+                            .is_some_and(|r| w.map_id.as_ref() == Some(&r.map_id))
+                    })
+            })
+            .count()
+    }
+
     pub(super) fn filtered_wishes(&self) -> Vec<&Wish> {
         let pulse_area = self.project_pulse_filter.as_deref();
         let filter = self.wish_filter;
+        let query = self.wish_query.as_str();
         self.wishes
             .iter()
             .filter(|w| {
                 w.status != WishStatus::Archived
                     && pulse_area.is_none_or(|area| w.area_id.as_deref() == Some(area))
+                    && (query.is_empty()
+                        || w.title.to_lowercase().contains(query)
+                        || w.project_name_snapshot
+                            .as_ref()
+                            .is_some_and(|p| p.to_lowercase().contains(query))
+                        || w.map_id
+                            .as_ref()
+                            .and_then(|id| self.maps.get(id))
+                            .is_some_and(|m| {
+                                m.nodes
+                                    .iter()
+                                    .any(|n| n.title.to_lowercase().contains(query))
+                            }))
                     && match filter {
                         WishFilter::All => true,
                         WishFilter::Me => w.status == WishStatus::Open && self.matter_group(w) == 0,

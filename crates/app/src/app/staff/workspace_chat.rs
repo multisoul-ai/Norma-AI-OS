@@ -82,7 +82,9 @@ impl MultisoulApp {
             .overflow_hidden()
             .child(self.render_staff_pulse_bar(window, cx))
             .children(self.matter_heading(cx))
-            .children(self.render_staff_lens_banner(cx));
+            .when(self.staff.ws.chat_wish().is_none(), |el| {
+                el.children(self.render_staff_lens_banner(cx))
+            });
 
         if pending_decisions > 0 {
             col = col.child(
@@ -296,6 +298,36 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let space = div().id("staff-welcome-scroll").flex_1().min_h_0();
+        if let Some(w) = self.staff.ws.chat_wish() {
+            let theme = self.staff_theme();
+            if self
+                .staff
+                .ws
+                .focused_map()
+                .is_some_and(|m| !m.delivery.versions.is_empty())
+            {
+                return space;
+            }
+            return space
+                .px(px(22.))
+                .pt(px(22.))
+                .text_size(px(14.))
+                .text_color(rgba(theme.text_secondary))
+                .whitespace_normal()
+                .child(
+                    w.note
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| {
+                            t(if w.status == norma::protocol::WishStatus::Done {
+                                "staff.matter.done_hint"
+                            } else {
+                                "staff.matter.discuss"
+                            })
+                            .to_owned()
+                        }),
+                );
+        }
         let compact = !self.staff.images.is_empty();
         // 矮窗带图长稿与筛选条之间可能放不下一行标题，留白给草稿。
         if compact && window.viewport_size().height < px(660.) {

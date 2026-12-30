@@ -31,6 +31,7 @@ pub(crate) use overview::{OverviewProposal, OverviewQuestion, OverviewSnapshot};
 mod discussion;
 mod panel;
 mod panel_parts;
+pub(crate) use panel_parts::activity_age;
 mod panel_rows;
 mod proposal_actions;
 pub(crate) mod proposals;

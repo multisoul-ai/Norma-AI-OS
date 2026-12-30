@@ -166,6 +166,8 @@ pub(crate) struct WorkspaceStaffState {
     pub project_pulse_filter: Option<String>,
     pub wish_draft_owner: WishOwner,
     pub wish_draft_area_id: Option<String>,
+    pub wish_search: Option<Entity<InputState>>,
+    pub wish_query: String,
     pub wish_input: Option<Entity<InputState>>,
     pub wish_complete_confirm: Option<WishCompleteConfirm>,
     pub wish_delete_confirm: Option<Wish>,
@@ -269,6 +271,8 @@ impl Default for WorkspaceStaffState {
             project_pulse_filter: None,
             wish_draft_owner: WishOwner::Agent,
             wish_draft_area_id: None,
+            wish_search: None,
+            wish_query: String::new(),
             wish_input: None,
             wish_complete_confirm: None,
             wish_delete_confirm: None,
@@ -445,20 +449,6 @@ impl WorkspaceStaffState {
     pub fn is_message_highlighted(&self, seq: u64) -> bool {
         self.highlighted_message
             .is_some_and(|(target, at)| target == seq && at.elapsed() < MSG_HIGHLIGHT_DURATION)
-    }
-
-    pub fn pending_decision_count(&self) -> usize {
-        self.decisions
-            .iter()
-            .filter(|d| {
-                d.state == norma::protocol::DecisionState::Pending
-                    && self.focused_wish().is_none_or(|w| {
-                        d.map_ref
-                            .as_ref()
-                            .is_some_and(|r| w.map_id.as_ref() == Some(&r.map_id))
-                    })
-            })
-            .count()
     }
 
     pub fn sync_list_count(&mut self) {

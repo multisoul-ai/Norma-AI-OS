@@ -1,4 +1,8 @@
 {
+  "staff.matter.search": "Search tasks, projects or subtasks",
+  "staff.matter.no_match": "No matching tasks",
+  "staff.matter.discuss": "Tell Norma about this task’s goals, requirements or materials.",
+  "staff.matter.done_hint": "Ask about the delivery without reopening this task.",
   "staff.matter.workspace_history": "Workspace history · Unassigned",
   "staff.matter.resume_queue": "Resume queued message",
   "staff.matter.edit_hint": "Select a task to edit its acceptance criteria before starting.",

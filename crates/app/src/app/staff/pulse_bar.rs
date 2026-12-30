@@ -186,16 +186,26 @@ impl MultisoulApp {
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
         // Unassigned history is a session scope. Keep it in the existing badge
         // so a separate heading cannot displace the top of the transcript.
-        let session_text =
-            if self.staff.ws.chat_wish().is_none() && self.staff.ws.has_workspace_history() {
-                t("staff.matter.workspace_history").to_owned()
-            } else if turns == 0 {
-                t("staff.pulse.single_session").to_owned()
-            } else if turns == 1 {
-                t("staff.chat.session_turns_one").to_owned()
+        let session_text = if let Some(w) = self.staff.ws.chat_wish() {
+            t(if w.status == norma::protocol::WishStatus::Done {
+                "staff.wishes.section_done"
             } else {
-                tf("staff.chat.session_turns", &[("count", turns.to_string())])
-            };
+                [
+                    "staff.matter.attention",
+                    "staff.matter.working",
+                    "staff.matter.waiting",
+                ][self.staff.ws.matter_group(w)]
+            })
+            .to_owned()
+        } else if self.staff.ws.has_workspace_history() {
+            t("staff.matter.workspace_history").to_owned()
+        } else if turns == 0 {
+            t("staff.pulse.single_session").to_owned()
+        } else if turns == 1 {
+            t("staff.chat.session_turns_one").to_owned()
+        } else {
+            tf("staff.chat.session_turns", &[("count", turns.to_string())])
+        };
         let entity = cx.weak_entity();
         let controls = div()
             .flex_none()
@@ -288,6 +298,25 @@ impl MultisoulApp {
                     })),
             );
 
+        if let Some(w) = self.staff.ws.chat_wish() {
+            let mut title = div().flex_1().min_w_0().flex().flex_col().gap(px(4.));
+            if let Some(project) = &w.project_name_snapshot {
+                title = title.child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgba(theme.text_secondary))
+                        .child(project.clone()),
+                );
+            }
+            pills = title.child(
+                div()
+                    .text_size(px(19.))
+                    .font_semibold()
+                    .whitespace_normal()
+                    .child(w.title.clone()),
+            );
+        }
         div()
             .id("staff-pulse-bar")
             .debug_selector(|| "staff-pulse-bar".into())

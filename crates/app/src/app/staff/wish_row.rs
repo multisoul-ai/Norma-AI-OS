@@ -204,7 +204,6 @@ impl MultisoulApp {
                             } else {
                                 theme.text_primary
                             }))
-                            .when(done, |d| d.line_through())
                             .child(wish.title.clone()),
                     )
                     .child(
@@ -283,6 +282,16 @@ impl MultisoulApp {
                                     )
                                 },
                             )
+                            .when(wish.updated_at_ms > 0, |row| {
+                                row.child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(rgba(theme.text_secondary))
+                                        .child(crate::app::brain_host::activity_age(
+                                            wish.updated_at_ms,
+                                        )),
+                                )
+                            })
                             .when_some(dot_col, |r, dot| {
                                 r.child(div().size(px(6.)).rounded_full().bg(rgba(dot)))
                             }),

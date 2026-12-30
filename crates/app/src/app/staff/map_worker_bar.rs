@@ -139,7 +139,12 @@ impl MultisoulApp {
         let reviewing = host.and_then(|s| s.attempt.as_ref()).is_some_and(|a| {
             a.stage == norma::protocol::HostStage::Review && a.review_id.is_some()
         });
-        let locked = !map.execution_approved
+        let delivered =
+            self.staff.ws.focused_wish().is_some_and(|w| {
+                w.id == map.wish_id && w.status == norma::protocol::WishStatus::Done
+            });
+        let locked = delivered
+            || !map.execution_approved
             || host.is_some_and(|s| {
                 matches!(
                     s.control,
@@ -149,7 +154,9 @@ impl MultisoulApp {
                         | norma::protocol::HostControl::Unapproved
                 )
             });
-        let (status_key, status_color) = if reviewing || locked {
+        let (status_key, status_color) = if delivered {
+            map_worker_badge(MapWorkerStatus::Completed, &theme)
+        } else if reviewing || locked {
             map_mode(map, run.as_ref(), &theme)
         } else {
             map_worker_badge(status, &theme)

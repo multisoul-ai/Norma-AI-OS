@@ -1,4 +1,8 @@
 {
+  "staff.matter.search": "搜索事项、项目或子任务",
+  "staff.matter.no_match": "没有匹配的事项",
+  "staff.matter.discuss": "向 Norma 补充这件事的目标、要求或材料。",
+  "staff.matter.done_hint": "可以继续询问交付细节。提问不会重开这件事。",
   "staff.matter.workspace_history": "工作空间历史 · 未归属",
   "staff.matter.resume_queue": "继续发送排队消息",
   "staff.matter.edit_hint": "点击子任务可在右侧修改验收条件，确认后才开始执行。",

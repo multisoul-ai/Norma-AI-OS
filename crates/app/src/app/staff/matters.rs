@@ -22,15 +22,14 @@ pub(crate) struct MatterViews {
     pub child: Option<(String, String, String)>,
     pub inputs: BTreeMap<(String, String, String), Entity<InputState>>,
     pub expanded: bool,
+    pub preview: Option<(u64, String)>,
     pub saving: bool,
 }
 
 impl WorkspaceStaffState {
     // The default map is a preview. Unassigned workspace turns have no implicit recipient.
     pub fn chat_wish(&self) -> Option<&Wish> {
-        if self.focused_wish_id.is_none() {
-            return None;
-        }
+        self.focused_wish_id.as_ref()?;
         self.focused_wish()
     }
 
@@ -127,6 +126,7 @@ impl MultisoulApp {
             view.list = Some(list);
             view.parent = key;
             view.expanded = false;
+            view.preview = None;
             view.confirm = None;
             view.child = None;
             view.graph = ws.chat_wish().is_none() && ws.focused_map().is_some();
@@ -169,28 +169,64 @@ impl MultisoulApp {
     }
 
     pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let w = self.staff.ws.chat_wish()?;
+        let wish = self.staff.ws.chat_wish()?;
         let theme = self.staff_theme();
-        let mut head = div()
-            .px(px(22.))
-            .py(px(12.))
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .border_b_1()
-            .border_color(rgba(self.staff_line()))
-            .child(
-                div()
-                    .text_size(px(19.))
-                    .font_semibold()
-                    .text_color(rgba(theme.text_primary))
-                    .truncate()
-                    .child(w.title.clone()),
-            );
+        let mut head = div().px(px(22.)).flex().flex_col().gap(px(8.));
         if let Some(m) = self.staff.ws.focused_map() {
             if let Some(last) = m.delivery.versions.last() {
                 let open = self.staff.matters.expanded;
+                let mut summary = div()
+                    .id("matter-final")
+                    .overflow_y_scroll()
+                    .max_h(px(192.))
+                    .text_size(px(14.))
+                    .whitespace_normal()
+                    .child(div().font_semibold().pb(px(6.)).child("Norma"))
+                    .child(last.report.clone());
+                for version in m.delivery.versions.iter().rev() {
+                    if version.revision != last.revision {
+                        if !open {
+                            break;
+                        }
+                        summary = summary.child(
+                            div()
+                                .pt(px(12.))
+                                .text_color(rgba(theme.text_secondary))
+                                .child(format!("#{} · {}", version.revision, version.report)),
+                        );
+                    }
+                    for (idx, (path, contents)) in version.files.iter().enumerate() {
+                        let key = (version.revision, path.clone());
+                        let show = self.staff.matters.preview.as_ref() == Some(&key);
+                        summary =
+                            summary.child(
+                                div().pt(px(6.)).flex().child(
+                                    Button::new(gpui::SharedString::from(format!(
+                                        "delivery-file-{}-{idx}",
+                                        version.revision
+                                    )))
+                                    .custom(self.staff_neutral_style(cx))
+                                    .small()
+                                    .label(path.clone())
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        app.staff.matters.preview = (!show).then(|| key.clone());
+                                        cx.notify();
+                                    })),
+                                ),
+                            );
+                        if show {
+                            summary = summary
+                                .child(div().p(px(8.)).text_size(px(12.)).child(contents.clone()));
+                        }
+                    }
+                }
+                if wish.status == WishStatus::Done && !open {
+                    summary = summary.pb(px(6.));
+                }
                 head = head
+                    .py(px(12.))
+                    .text_color(rgba(theme.text_primary))
+                    .items_start()
                     .child(
                         Button::new("matter-history")
                             .custom(self.staff_neutral_style(cx))
@@ -205,16 +241,7 @@ impl MultisoulApp {
                                 cx.notify();
                             })),
                     )
-                    .child(
-                        div()
-                            .id("matter-final")
-                            .overflow_y_scroll()
-                            .max_h(px(130.))
-                            .text_size(px(14.))
-                            .whitespace_normal()
-                            .child(last.report.clone())
-                            .children(last.files.keys().cloned().map(|path| div().child(path))),
-                    );
+                    .child(summary.w_full());
             }
         }
         Some(head)

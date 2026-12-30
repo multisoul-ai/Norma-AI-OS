@@ -13,6 +13,23 @@ use ui::i18n::text as t;
 
 impl MultisoulApp {
     pub(super) fn ensure_staff_wish_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.staff.ws.wish_search.is_none() {
+            let search = cx.new(|cx| {
+                InputState::new(window, cx).placeholder(ui::i18n::input_placeholder(
+                    "staff.matter.search",
+                    window,
+                    cx,
+                ))
+            });
+            cx.subscribe_in(&search, window, |app, input, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    app.staff.ws.wish_query = input.read(cx).value().trim().to_lowercase();
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.staff.ws.wish_search = Some(search);
+        }
         if self.staff.ws.wish_input.is_some() {
             return;
         }
@@ -192,6 +209,9 @@ impl MultisoulApp {
                         ),
                     ),
             )
+            .when_some(self.staff.ws.wish_search.as_ref(), |head, search| {
+                head.child(Input::new(search).small().cleanable(true))
+            })
             .when(can_add, |head| head.child(self.wish_draft_controls(cx)))
             .when_some(pulse_area.as_deref(), |head, area| {
                 head.child(self.wish_project_filter(area, cx))
@@ -216,7 +236,11 @@ impl MultisoulApp {
                     .py(px(18.))
                     .text_size(px(12.))
                     .text_color(rgba(theme.text_tertiary))
-                    .child(t("staff.wishes.empty")),
+                    .child(t(if self.staff.ws.wish_query.is_empty() {
+                        "staff.wishes.empty"
+                    } else {
+                        "staff.matter.no_match"
+                    })),
             );
         } else {
             for (i, key) in groups.into_iter().enumerate() {
