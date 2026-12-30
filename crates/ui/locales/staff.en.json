@@ -532,6 +532,7 @@
   "staff.matter.reason": "Review feedback: ",
   "staff.matter.unknown_issue": "No item was identified. Ask Norma which evidence is missing.",
   "staff.matter.next_action": "Select a failed task, add instructions and request rework for that task only. Questions do not start rework.",
+  "staff.matter.worker_summary": "Worker summary",
   "staff.matter.failed_review": "Executed · Review failed",
   "staff.matter.previous": "Previous delivery",
   "staff.matter.historical": "Earlier version",

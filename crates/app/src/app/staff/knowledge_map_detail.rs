@@ -21,6 +21,13 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let (cat_bg, cat_fg) = category_badge_colors(theme, node.category);
+        let failed_review =
+            node.status == NodeStatus::Done && map.delivery.defects.contains(&node.id);
+        let status = if failed_review {
+            t("staff.matter.failed_review")
+        } else {
+            node_status_label(node, map.host_schedule.is_some())
+        };
         let pending_review = node.status == NodeStatus::Running
             && node.worker_state == Some(NodeWorkerState::FinishedPendingReview);
 
@@ -88,10 +95,7 @@ impl MultisoulApp {
                                             .child(format!(
                                                 "{} · {}",
                                                 actor_label(node.actor),
-                                                node_status_label(
-                                                    node,
-                                                    map.host_schedule.is_some()
-                                                )
+                                                status
                                             )),
                                     ),
                             )
@@ -119,27 +123,56 @@ impl MultisoulApp {
                     ),
             );
 
-        let policy_key = if node.category == MapNodeCategory::Destination {
-            "staff.map.policy_destination"
-        } else if node.actor == norma::protocol::NodeActor::Ai {
-            "staff.map.policy_ai_auto"
-        } else {
-            "staff.map.policy_human_gate"
-        };
-        panel = panel.child(
-            div()
-                .text_size(px(11.))
-                .text_color(rgba(
-                    if node.actor == norma::protocol::NodeActor::Ai
-                        && node.category != MapNodeCategory::Destination
-                    {
-                        theme.accent
+        if failed_review {
+            let reason = map
+                .delivery
+                .defect_reasons
+                .get(&node.id)
+                .or(map.delivery.blocked.as_ref())
+                .or_else(|| {
+                    map.delivery
+                        .rejected
+                        .as_ref()
+                        .map(|snapshot| &snapshot.report)
+                });
+            if let Some(reason) = reason {
+                let label =
+                    if map.delivery.defects.len() > 1 && map.delivery.defect_reasons.is_empty() {
+                        t("staff.matter.shared")
                     } else {
-                        theme.accent_warm
-                    },
-                ))
-                .child(t(policy_key)),
-        );
+                        t("staff.matter.reason")
+                    };
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .whitespace_normal()
+                        .text_color(rgba(theme.accent_warm))
+                        .child(format!("{label}{reason}")),
+                );
+            }
+        } else if map.delivery.blocked.is_none() {
+            let policy_key = if node.category == MapNodeCategory::Destination {
+                "staff.map.policy_destination"
+            } else if node.actor == norma::protocol::NodeActor::Ai {
+                "staff.map.policy_ai_auto"
+            } else {
+                "staff.map.policy_human_gate"
+            };
+            panel = panel.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgba(
+                        if node.actor == norma::protocol::NodeActor::Ai
+                            && node.category != MapNodeCategory::Destination
+                        {
+                            theme.accent
+                        } else {
+                            theme.accent_warm
+                        },
+                    ))
+                    .child(t(policy_key)),
+            );
+        }
         if !node.question_or_goal.trim().is_empty() {
             panel = panel.child(
                 div()
@@ -189,7 +222,7 @@ impl MultisoulApp {
                     .child(t("staff.map.waiting_hitl_hint")),
             );
         }
-        if let Some(reason) = node.failure_reason.as_deref() {
+        if let Some(reason) = node.failure_reason.as_deref().filter(|_| !failed_review) {
             panel = panel.child(
                 div()
                     .text_size(px(11.))
@@ -202,17 +235,22 @@ impl MultisoulApp {
             );
         }
         if let Some(res) = node.resolution_summary.as_deref() {
+            let (label, tone) = if failed_review {
+                (t("staff.matter.worker_summary"), theme.text_secondary)
+            } else {
+                (t("staff.map.resolution"), theme.success)
+            };
             panel = panel.child(
                 div()
                     .px(px(10.))
                     .py(px(7.))
                     .rounded(px(8.))
-                    .bg(rgba(blend_rgb(theme.panel, theme.success, 0.12)))
+                    .bg(rgba(blend_rgb(theme.panel, tone, 0.12)))
                     .border_1()
-                    .border_color(rgba(with_alpha(theme.success, 96)))
+                    .border_color(rgba(with_alpha(tone, 96)))
                     .text_size(px(11.5))
-                    .text_color(rgba(theme.success))
-                    .child(format!("{}: {res}", t("staff.map.resolution"))),
+                    .text_color(rgba(tone))
+                    .child(format!("{label} · {res}")),
             );
         }
         if !node.artifact_refs.is_empty() {
