@@ -169,17 +169,7 @@ impl MultisoulApp {
     }
 
     pub(super) fn matter_heading(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let Some(w) = self.staff.ws.chat_wish() else {
-            return self.staff.ws.has_workspace_history().then(|| {
-                div()
-                    .flex_none()
-                    .px(px(16.))
-                    .py(px(6.))
-                    .text_size(px(12.))
-                    .text_color(rgba(self.staff_theme().text_secondary))
-                    .child(t("staff.matter.workspace_history"))
-            });
-        };
+        let w = self.staff.ws.chat_wish()?;
         let theme = self.staff_theme();
         let mut head = div()
             .px(px(22.))

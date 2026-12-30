@@ -184,13 +184,18 @@ impl MultisoulApp {
         }
 
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
-        let session_text = if turns == 0 {
-            t("staff.pulse.single_session").to_owned()
-        } else if turns == 1 {
-            t("staff.chat.session_turns_one").to_owned()
-        } else {
-            tf("staff.chat.session_turns", &[("count", turns.to_string())])
-        };
+        // Unassigned history is a session scope. Keep it in the existing badge
+        // so a separate heading cannot displace the top of the transcript.
+        let session_text =
+            if self.staff.ws.chat_wish().is_none() && self.staff.ws.has_workspace_history() {
+                t("staff.matter.workspace_history").to_owned()
+            } else if turns == 0 {
+                t("staff.pulse.single_session").to_owned()
+            } else if turns == 1 {
+                t("staff.chat.session_turns_one").to_owned()
+            } else {
+                tf("staff.chat.session_turns", &[("count", turns.to_string())])
+            };
         let entity = cx.weak_entity();
         let controls = div()
             .flex_none()
