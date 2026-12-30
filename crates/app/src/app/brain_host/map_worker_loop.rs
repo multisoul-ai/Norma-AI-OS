@@ -204,7 +204,10 @@ pub(super) fn run_worker_thread(ctx: WorkerThreadCtx) {
             continue;
         };
         first = false;
-        if !map.execution_approved || map.worker_config != spec.map.worker_config {
+        if !map.execution_approved
+            || map.worker_config != spec.map.worker_config
+            || map.delivery.target != spec.map.delivery.target
+        {
             spec.autonomy.revoke();
             flush_autonomy_traces(&spec, &trace_seq);
             run.status = MapWorkerStatus::PausedHitl;

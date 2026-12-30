@@ -90,6 +90,9 @@ pub(super) fn answer(
         let extra: Vec<std::path::PathBuf> = brain_skill_dir
             .map(|p| vec![p.to_path_buf()])
             .unwrap_or_default();
+        if !worker_policy.permits_rework_request(tool, tool_kind, raw, &call["locations"], cwd) {
+            return decline_worker(conn, id, params, tool, sink);
+        }
         let decision = worker_policy.evaluate_with_readonly(
             tool,
             tool_kind,

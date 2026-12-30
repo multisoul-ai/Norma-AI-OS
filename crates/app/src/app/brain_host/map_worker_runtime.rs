@@ -148,6 +148,7 @@ struct LiveHandle {
     effort: Option<String>,
     project_roots: Vec<PathBuf>,
     grant: Option<norma::protocol::MapWorkerGrant>,
+    target: Option<String>,
     inbox_tx: Sender<WorkerCommand>,
     turn_cancel: Arc<AtomicBool>,
     shutdown: Arc<AtomicBool>,
@@ -323,7 +324,8 @@ pub(super) fn launch(
     let same_config = {
         let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
         guard.get(&key).map(|h| {
-            let matches = h.backend == spec.backend.kind
+            let matches = h.target == spec.map.delivery.target
+                && h.backend == spec.backend.kind
                 && h.model == spec.model
                 && h.effort == spec.effort
                 && h.grant
@@ -385,6 +387,7 @@ pub(super) fn launch(
         effort: spec.effort.clone(),
         project_roots: spec.project_roots.clone(),
         grant,
+        target: spec.map.delivery.target.clone(),
         inbox_tx,
         turn_cancel: turn_cancel.clone(),
         shutdown: shutdown.clone(),

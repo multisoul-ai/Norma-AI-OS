@@ -5,6 +5,7 @@ use std::path::Path;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WorkerScope {
     pub read_only: bool,
+    pub(crate) rework: Option<super::worker_policy::rework::Rework>,
     branch: String,
     pub repository: Option<String>,
     base: Option<String>,
@@ -37,6 +38,7 @@ impl WorkerScope {
                 ..Self::default()
             },
         };
+        scope.rework = super::worker_policy::rework::Rework::for_map(map);
         if Self::allows_full_autonomy(map) {
             scope.read_only = false;
         }
@@ -44,7 +46,7 @@ impl WorkerScope {
     }
     /// 新派发只认宿主冻结的授权。旧记录缺少标记时，保留原有只读与撤权约束。
     pub fn allows_full_autonomy(map: &norma::protocol::KnowledgeMap) -> bool {
-        if !map.execution_approved || map.host_schedule.is_some() {
+        if !map.execution_approved || map.host_schedule.is_some() || map.delivery.target.is_some() {
             return false;
         }
         let grant = map
