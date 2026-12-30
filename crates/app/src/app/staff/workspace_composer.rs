@@ -31,7 +31,7 @@ impl MultisoulApp {
             .iter()
             .enumerate()
             .find(|(_, (q, _))| q.intent.as_ref().and_then(|i| i.wish_id()) == parent)
-            .map(|(i, (q, _))| (i, q.text.clone()));
+            .map(|(i, (q, _))| (i, q.clone(), ws.drafts.saved.session.clone()));
         let attached_wish = self
             .staff
             .ws
@@ -66,20 +66,36 @@ impl MultisoulApp {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .when_some(recovered, |wrap, (idx, text)| {
+                    .when_some(recovered, |wrap, (idx, original, session)| {
                         wrap.child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(div().flex_1().min_w_0().truncate().child(text))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(original.text.clone()),
+                                )
                                 .child(
                                     Button::new("resume-queued")
                                         .custom(self.staff_neutral_style(cx))
                                         .xsmall()
                                         .label(t("staff.matter.resume_queue"))
                                         .on_click(cx.listener(move |app, _, _, cx| {
-                                            if idx >= app.staff.ws.drafts.saved.pending.len() {
+                                            let ws = &app.staff.ws;
+                                            if ws.slash.clearing_conversation
+                                                || ws.drafts.saved.session != session
+                                                || ws.drafts.saved.pending.get(idx).map(|p| &p.0)
+                                                    != Some(&original)
+                                                || ws.chat_wish().map(|w| w.id.as_str())
+                                                    != original
+                                                        .intent
+                                                        .as_ref()
+                                                        .and_then(|i| i.wish_id())
+                                            {
                                                 return;
                                             }
                                             let (q, prefs) =
@@ -89,6 +105,7 @@ impl MultisoulApp {
                                                 q.intent,
                                                 q.area_id,
                                                 Some(prefs),
+                                                Some(q.request_id),
                                                 cx,
                                             );
                                             cx.notify();

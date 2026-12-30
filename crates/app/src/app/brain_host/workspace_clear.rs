@@ -198,6 +198,7 @@ impl MultisoulApp {
                 item.intent,
                 item.area_id,
                 item.prefs_override,
+                None,
                 cx,
             );
         }

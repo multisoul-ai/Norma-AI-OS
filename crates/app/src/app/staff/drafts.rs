@@ -10,6 +10,10 @@ pub(crate) struct DraftState {
     pub saved: Drafts,
     pub restored: bool,
     pub pending_restore: bool,
+    pub writing: Option<(
+        brain::lane::workspace_prompt::QueuedUserInput,
+        brain::session_store::preferences::WorkspaceStaffPreferences,
+    )>,
     ticket: Arc<AtomicU64>,
 }
 
@@ -118,6 +122,7 @@ impl MultisoulApp {
                 .insert(slot.task.clone(), self.staff.images.clone());
         }
         let mut snapshot = book.clone();
+        snapshot.pending.extend(state.writing.clone());
         snapshot.pending.extend(
             self.staff
                 .ws

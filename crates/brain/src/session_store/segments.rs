@@ -32,6 +32,15 @@ pub fn append_message(
     segment_index: &mut u32,
     record: &SessionMessageRecord,
 ) -> io::Result<()> {
+    append_request(dir, segment_index, record, None)
+}
+
+pub(super) fn append_request(
+    dir: &Path,
+    segment_index: &mut u32,
+    record: &SessionMessageRecord,
+    request_id: Option<&str>,
+) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let mut path = segment_path(dir, *segment_index);
     if should_rotate(&path)? {
@@ -40,7 +49,14 @@ pub fn append_message(
             .ok_or_else(|| io::Error::other("message segment index overflow"))?;
         path = segment_path(dir, *segment_index);
     }
-    let mut line = serde_json::to_vec(record)
+    #[derive(Serialize)]
+    struct Entry<'a> {
+        #[serde(flatten)]
+        record: &'a SessionMessageRecord,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        request_id: Option<&'a str>,
+    }
+    let mut line = serde_json::to_vec(&Entry { record, request_id })
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     line.push(b'\n');
     let mut file = OpenOptions::new().create(true).append(true).open(&path)?;

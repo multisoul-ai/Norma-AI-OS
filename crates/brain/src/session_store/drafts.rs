@@ -16,6 +16,36 @@ pub struct Drafts {
 
 impl WorkspaceSessionStore {
     pub fn load_drafts(&self, ws: &str, session: &str) -> io::Result<Drafts> {
+        let mut saved = self.read_drafts(ws, session)?;
+        // A crash after fsync of a message may leave an older queue snapshot.
+        // Match only exact receipt IDs, never the text of identical requests.
+        if !saved.pending.is_empty() {
+            #[derive(Deserialize)]
+            struct Receipt {
+                request_id: String,
+            }
+            let dir = self.workspace_dir(ws);
+            for index in super::segments::list_segment_indices(&dir)?
+                .into_iter()
+                .rev()
+            {
+                let bytes = fs::read(super::segments::segment_path(&dir, index))?;
+                for line in bytes.split(|b| *b == b'\n') {
+                    if let Ok(receipt) = serde_json::from_slice::<Receipt>(line) {
+                        saved
+                            .pending
+                            .retain(|(q, _)| q.request_id != receipt.request_id);
+                    }
+                }
+                if saved.pending.is_empty() {
+                    break;
+                }
+            }
+        }
+        Ok(saved)
+    }
+
+    fn read_drafts(&self, ws: &str, session: &str) -> io::Result<Drafts> {
         let path = self.workspace_dir(ws).join("drafts.json");
         match fs::read(path) {
             Ok(bytes) => {
@@ -42,7 +72,7 @@ impl WorkspaceSessionStore {
         let lock = self.lock_workspace(ws);
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         if self.load_or_init_session(ws)?.session_id != drafts.session
-            || self.load_drafts(ws, &drafts.session)?.generation >= drafts.generation
+            || self.read_drafts(ws, &drafts.session)?.generation >= drafts.generation
         {
             return Ok(false);
         }

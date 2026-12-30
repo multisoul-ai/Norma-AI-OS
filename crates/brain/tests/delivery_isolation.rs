@@ -163,3 +163,48 @@ fn draft_binding_survives_restart_and_rejects_stale_or_duplicate_choices() {
     );
     assert_eq!(restored.list_maps("ws").unwrap().len(), 1);
 }
+
+#[test]
+fn interrupted_queue_recovery_only_removes_the_durable_receipt() {
+    use brain::lane::workspace_prompt::QueuedUserInput;
+    use norma::protocol::{MessageIntent, TaskMessage};
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkspaceSessionStore::new(dir.path().into());
+    let sid = store.load_or_init_session("ws").unwrap().session_id;
+    let mut draft = store.load_drafts("ws", &sid).unwrap();
+    draft.generation = 1;
+    for (request_id, wish_id) in [("a", "first"), ("b", "first"), ("c", "other")] {
+        draft.pending.push((
+            QueuedUserInput {
+                request_id: request_id.into(),
+                text: "same".into(),
+                intent: Some(MessageIntent::AttachWish {
+                    wish_id: wish_id.into(),
+                }),
+                area_id: Some(wish_id.into()),
+            },
+            Default::default(),
+        ));
+    }
+    assert!(store.save_drafts("ws", &draft).unwrap());
+    let q = &draft.pending[0].0;
+    store
+        .append_request_if_session(
+            "ws",
+            &sid,
+            TaskMessage::User {
+                text: q.text.clone(),
+            },
+            q.intent.clone(),
+            q.area_id.clone(),
+            Some(&q.request_id),
+        )
+        .unwrap()
+        .unwrap();
+    // Process exits without saving a new queue generation.
+    let restarted = WorkspaceSessionStore::new(dir.path().into());
+    assert_eq!(
+        restarted.load_drafts("ws", &sid).unwrap().pending,
+        draft.pending[1..]
+    );
+}

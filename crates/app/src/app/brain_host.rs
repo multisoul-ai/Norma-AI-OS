@@ -43,6 +43,7 @@ mod trace_state;
 mod workspace_clear;
 mod workspace_dispatch;
 mod workspace_map_ops;
+mod workspace_queue;
 pub(crate) mod workspace_staff;
 pub(crate) mod workspace_stream;
 mod workspace_sync;
