@@ -13,6 +13,7 @@ use ui::i18n::text as t;
 pub(super) struct ThreadView {
     scroll: ScrollHandle,
     last: Option<(String, u64, usize)>,
+    viewport: Option<gpui::Size<gpui::Pixels>>,
     pub(super) controls: bool,
     pub(super) review: bool,
 }
@@ -282,12 +283,15 @@ impl MultisoulApp {
         list = list.children(self.worker_answer(map, n));
         let view = &mut self.staff.matters.thread;
         let last = (n.id.clone(), seq, length);
-        if view.last.as_ref() != Some(&last)
-            && !controls
-            && !review
-            && self.staff.matters.confirm.is_none()
-        {
-            if view.last.is_some() || seq != 0 {
+        // The handle still describes the previous layout. Follow its end across
+        // reflow, but leave a reader who scrolled up at their chosen offset.
+        let viewport = window.viewport_size();
+        let resized = view.viewport.replace(viewport) != Some(viewport);
+        let at_end = view.scroll.max_offset().y + view.scroll.offset().y <= px(1.);
+        if !controls && !review && self.staff.matters.confirm.is_none() {
+            let changed = view.last.as_ref() != Some(&last);
+            let first_reply = view.last.is_none() && (seq != 0 || length != 0);
+            if first_reply || (view.last.is_some() && at_end && (changed || resized)) {
                 view.scroll.scroll_to_bottom();
             }
             view.last = Some(last);
