@@ -287,7 +287,9 @@ impl MultisoulApp {
                 .child(message(q.text.clone(), true, theme.panel_high))
                 .child(t("staff.response_queued"));
         }
-        if seq == 0 && length == 0 && n.resolution_summary.is_none() {
+        if let Some(answers) = self.worker_answer(map, n) {
+            list = list.child(answers);
+        } else if seq == 0 && length == 0 && n.resolution_summary.is_none() {
             list = list.child(
                 div()
                     .flex_none()
@@ -295,7 +297,6 @@ impl MultisoulApp {
                     .child(t("staff.matter.no_turns")),
             );
         }
-        list = list.children(self.worker_answer(map, n));
         let view = &mut self.staff.matters.thread;
         let last = (n.id.clone(), seq, length);
         // The handle still describes the previous layout. Follow its end across

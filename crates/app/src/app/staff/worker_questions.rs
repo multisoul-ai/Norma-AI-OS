@@ -68,32 +68,69 @@ impl MultisoulApp {
         map: &KnowledgeMap,
         n: &MapNode,
     ) -> Option<gpui::Stateful<Div>> {
-        let key = self.question_target(map, n)?;
-        let q = &self.staff.matters.questions;
-        let pending = q.pending.contains(&key);
-        let replies = self
-            .staff
-            .ws
-            .drafts
-            .saved
-            .worker_replies
-            .get(&key.history_key());
-        if !pending && replies.is_none() {
+        let wish = self.staff.ws.chat_wish()?;
+        if wish.id != map.wish_id
+            || wish.map_id.as_ref() != Some(&map.id)
+            || self.staff.ws.selected_node_id.as_ref() != Some(&n.id)
+        {
             return None;
         }
+        // Display saved deliveries independently of permission to ask again.
+        // Sending and prompt history still require the exact current target.
+        let mut key = Target {
+            workspace: self.desktop_workspace.active_id.clone()?,
+            wish: wish.id.clone(),
+            map: map.id.clone(),
+            revision: map.revision,
+            node: n.id.clone(),
+        };
+        let current = self.question_target(map, n);
         let mut body = div()
             .id("worker-answers")
             .flex_none()
             .text_size(px(13.))
             .whitespace_normal();
-        for (question, answer) in replies.into_iter().flatten() {
-            body = body.child(div().child(question.clone())).child(
-                div()
-                    .pb(px(8.))
-                    .child(format!("{} · {answer}", t("staff.matter.worker_reply"))),
-            );
+        let mut visible = false;
+        for revision in map
+            .delivery
+            .versions
+            .iter()
+            .map(|v| v.revision)
+            .filter(|rev| *rev != map.revision)
+            .chain(std::iter::once(map.revision))
+        {
+            key.revision = revision;
+            let replies = self
+                .staff
+                .ws
+                .drafts
+                .saved
+                .worker_replies
+                .get(&key.history_key());
+            let pending = self.staff.matters.questions.pending.contains(&key);
+            if !pending && replies.is_none_or(|r| r.is_empty()) {
+                continue;
+            }
+            let historical = current.as_ref() != Some(&key);
+            if visible || historical {
+                let label = t(if historical {
+                    "staff.matter.historical"
+                } else {
+                    "staff.matter.current"
+                });
+                body = body.child(div().pb(px(4.)).child(format!("{label} #{revision}")));
+            }
+            visible = true;
+            for (question, answer) in replies.into_iter().flatten() {
+                body = body.child(div().child(question.clone())).child(
+                    div()
+                        .pb(px(8.))
+                        .child(format!("{} · {answer}", t("staff.matter.worker_reply"))),
+                );
+            }
+            body = body.when(pending, |b| b.child(t("staff.matter.wait_reply")));
         }
-        Some(body.when(pending, |b| b.child(t("staff.matter.wait_reply"))))
+        visible.then_some(body)
     }
 
     pub(super) fn worker_question_button(
