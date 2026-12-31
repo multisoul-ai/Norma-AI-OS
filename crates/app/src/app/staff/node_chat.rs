@@ -62,6 +62,19 @@ impl MultisoulApp {
             map_id: map.id.clone(),
             node_id: n.id.clone(),
         };
+        // Match the unstarted draft accepted by knowledge_map::draft::apply.
+        // plan_actions also checks approval, scheduling and the focused snapshot.
+        let editable = map.delivery.versions.is_empty()
+            && self.staff.ws.chat_wish().is_some_and(|w| {
+                w.id == map.wish_id && w.status == norma::protocol::WishStatus::Open
+            })
+            && map.nodes.iter().all(|node| {
+                matches!(node.status, NodeStatus::Ready | NodeStatus::Pending)
+                    && node.dispatch_id.is_none()
+                    && node.pending_question_id.is_none()
+                    && node.pending_proposal_id.is_none()
+                    && node.worker_state.is_none()
+            });
         let controls = self.staff.matters.thread.controls;
         let review = self.staff.matters.thread.review && map.delivery.blocked.is_some();
         let body = div()
@@ -92,7 +105,12 @@ impl MultisoulApp {
                             .justify_between()
                             .text_size(px(12.))
                             .text_color(rgba(theme.text_secondary))
-                            .child(status)
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .child(div().flex_1().min_w_0().whitespace_normal().child(status))
+                            .when(editable, |row| {
+                                row.child(self.plan_actions(map, Some(&n.id), cx))
+                            })
                             .child(
                                 Button::new("thread-actions")
                                     .custom(self.staff_button_style(controls, cx))
@@ -143,9 +161,6 @@ impl MultisoulApp {
         }
         if controls {
             list = list.child(self.render_map_worker_bar(map, window, cx));
-            if !map.execution_approved && map.delivery.versions.is_empty() {
-                list = list.child(self.plan_actions(map, Some(&n.id), cx));
-            }
         } else if map.delivery.target.as_ref().is_none_or(|id| id == &n.id) {
             list = list.children(self.confirm_session(window, map, cx));
         }
