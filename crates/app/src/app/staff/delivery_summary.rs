@@ -21,6 +21,10 @@ impl MultisoulApp {
                     .iter()
                     .filter(|r| {
                         r.intent.as_ref().and_then(|i| i.wish_id()) == Some(wish.id.as_str())
+                            && !matches!(
+                                r.intent,
+                                Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                            )
                             && r.at_ms <= m.updated_at_ms
                     })
                     .count();

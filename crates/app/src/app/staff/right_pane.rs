@@ -33,13 +33,23 @@ impl MultisoulApp {
         let direct = delivery_preview.is_some();
         let preview =
             direct || (tab == StaffRightTab::Files && self.staff.matters.file_preview.is_some());
+        let chat = tab == StaffRightTab::KnowledgeMap
+            && !self.staff.matters.graph
+            && self
+                .staff
+                .ws
+                .focused_map()
+                .and_then(|m| self.staff.ws.selected_node(m))
+                .is_some();
         let nav = if preview {
             div().flex_1().flex().child(
                 Button::new("file-return")
                     .icon(IconName::ArrowLeft)
                     .small()
                     .custom(self.staff_button_style(false, cx))
-                    .label(t(if direct {
+                    .label(t(if chat {
+                        "staff.matter.back_thread"
+                    } else if direct {
                         "staff.matter.back_delivery"
                     } else {
                         "staff.matter.back_files"
@@ -47,12 +57,28 @@ impl MultisoulApp {
                     .on_click(cx.listener(move |app, _, _, cx| {
                         if direct {
                             app.staff.matters.preview = None;
-                            if narrow {
+                            if narrow && !chat {
                                 app.staff.ws.narrow_drawer_open = false;
                             }
                         } else {
                             app.staff.matters.file_preview = None;
                         }
+                        cx.notify();
+                    })),
+            )
+        } else if chat {
+            div().flex_1().flex().child(
+                Button::new("node-overview")
+                    .icon(IconName::ArrowLeft)
+                    .small()
+                    .custom(self.staff_button_style(false, cx))
+                    .label(t("staff.right.overview"))
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.staff.ws.selected_node_id = None;
+                        app.staff.matters.confirm = None;
+                        app.staff.matters.thread = Default::default();
+                        app.staff.ws.map_worker_input = None;
+                        app.staff.matters.child = None;
                         cx.notify();
                     })),
             )
@@ -170,7 +196,7 @@ impl MultisoulApp {
                             .items_center()
                             .gap(px(4.))
                             .when(
-                                !preview && tab == StaffRightTab::KnowledgeMap && has_map,
+                                !chat && !preview && tab == StaffRightTab::KnowledgeMap && has_map,
                                 |row| {
                                     row.child(
                                         Button::new("staff-map-expand-btn")

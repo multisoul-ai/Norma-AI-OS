@@ -22,7 +22,12 @@ impl MultisoulApp {
             .pending_wake
             .queued_inputs
             .iter()
-            .filter(|q| q.intent.as_ref().and_then(|i| i.wish_id()) == parent)
+            .filter(|q| {
+                !matches!(
+                    q.intent,
+                    Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                ) && q.intent.as_ref().and_then(|i| i.wish_id()) == parent
+            })
             .count();
         let recovered = ws
             .drafts
@@ -30,7 +35,12 @@ impl MultisoulApp {
             .pending
             .iter()
             .enumerate()
-            .find(|(_, (q, _))| q.intent.as_ref().and_then(|i| i.wish_id()) == parent)
+            .find(|(_, (q, _))| {
+                !matches!(
+                    q.intent,
+                    Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                ) && q.intent.as_ref().and_then(|i| i.wish_id()) == parent
+            })
             .map(|(i, (q, _))| (i, q.clone(), ws.drafts.saved.session.clone()));
         let attached_wish = self
             .staff
@@ -221,6 +231,7 @@ impl MultisoulApp {
             )
             .when(
                 self.staff.ws.generating
+                    && self.staff.ws.explanation().is_none()
                     && self.staff.ws.active_turn_wish_id.as_deref()
                         == self.staff.ws.chat_wish().map(|w| w.id.as_str()),
                 |row| {

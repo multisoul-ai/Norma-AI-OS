@@ -69,7 +69,24 @@ impl MultisoulApp {
                             app.staff.matters.graph = false;
                             app.staff.matters.preview = None;
                             app.staff.matters.file_preview = None;
-                            app.staff.ws.selected_node_id = None;
+                            app.staff.matters.thread = Default::default();
+                            app.staff.ws.selected_node_id = app
+                                .staff
+                                .ws
+                                .focused_map()
+                                .and_then(|m| {
+                                    m.delivery
+                                        .defects
+                                        .first()
+                                        .or(m.delivery.target.as_ref())
+                                        .or_else(|| {
+                                            m.nodes
+                                                .iter()
+                                                .find(|n| n.actor == norma::protocol::NodeActor::Ai)
+                                                .map(|n| &n.id)
+                                        })
+                                })
+                                .cloned();
                             if f32::from(window.viewport_size().width) < 1180. {
                                 app.staff.ws.narrow_drawer_open = true;
                             } else {

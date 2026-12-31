@@ -47,6 +47,7 @@ mod drafts;
 mod follow_up;
 mod list_type;
 mod matters;
+mod node_chat;
 mod plan_editor;
 mod proposal_choice;
 mod pulse_bar;

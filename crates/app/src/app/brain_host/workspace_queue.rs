@@ -150,6 +150,10 @@ impl MultisoulApp {
                     meta.last_message_seq = record.seq;
                 }
                 app.staff.ws.active_turn_wish_id = target_wish;
+                app.staff.ws.active_explanation = record
+                    .intent
+                    .clone()
+                    .filter(|i| matches!(i, MessageIntent::ExplainNode { .. }));
                 app.staff.ws.messages.push(record);
                 app.persist_inputs(cx);
                 app.staff.ws.sync_list_count();

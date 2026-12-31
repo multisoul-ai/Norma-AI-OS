@@ -14,16 +14,10 @@ type ContextData = (
 );
 
 impl crate::app::staff::workspace_state::WorkspaceStaffState {
-    pub(super) fn explanation(&self) -> Option<&MessageIntent> {
-        self.messages
-            .iter()
-            .rev()
-            .find(|m| matches!(m.message, norma::protocol::TaskMessage::User { .. }))
-            .and_then(|m| m.intent.as_ref())
-            .filter(|i| {
-                matches!(i, MessageIntent::ExplainNode { .. })
-                    && i.wish_id() == self.active_turn_wish_id.as_deref()
-            })
+    pub(crate) fn explanation(&self) -> Option<&MessageIntent> {
+        self.active_explanation
+            .as_ref()
+            .filter(|i| i.wish_id() == self.active_turn_wish_id.as_deref())
     }
 }
 

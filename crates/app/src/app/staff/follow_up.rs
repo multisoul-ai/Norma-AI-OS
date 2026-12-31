@@ -74,6 +74,7 @@ impl MultisoulApp {
         let Some(input) = self.staff.ws.map_worker_input.clone() else {
             return div();
         };
+        let actionable = n.actor == norma::protocol::NodeActor::Ai;
         let edit = input.clone();
         let goal = n.question_or_goal.clone();
         let ask = input.clone();
@@ -94,10 +95,8 @@ impl MultisoulApp {
             .flex()
             .flex_col()
             .bg(rgba(self.staff_field()))
-            .when(f32::from(window.viewport_size().width) < 1180., |field| {
-                field.rounded_b(px(19.))
-            })
-            .child(div().truncate().text_size(px(12.)).child(n.title.clone()))
+            .m(px(12.))
+            .rounded(px(14.))
             .children(confirm)
             .child(Input::new(&input).small())
             .child(
@@ -105,7 +104,7 @@ impl MultisoulApp {
                     .flex()
                     .flex_wrap()
                     .gap(px(6.))
-                    .when(!map.execution_approved, |row| {
+                    .when(actionable && !map.execution_approved, |row| {
                         row.child(
                             Button::new("load-goal")
                                 .custom(self.staff_neutral_style(cx))
@@ -127,21 +126,22 @@ impl MultisoulApp {
                                 app.submit_map_worker_input(&ask, false, window, cx)
                             })),
                     )
-                    .children(worker)
-                    .child(
-                        Button::new("matter-submit")
-                            .custom(self.staff_primary_style(cx))
-                            .small()
-                            .disabled(
-                                disabled
-                                    || (map.delivery.blocked.is_some()
-                                        && !map.delivery.defects.contains(&n.id)),
-                            )
-                            .label(t(label))
-                            .on_click(cx.listener(move |app, _, window, cx| {
-                                app.submit_map_worker_input(&input, true, window, cx)
-                            })),
-                    ),
+                    .when(actionable, |row| {
+                        row.children(worker).child(
+                            Button::new("matter-submit")
+                                .custom(self.staff_primary_style(cx))
+                                .small()
+                                .disabled(
+                                    disabled
+                                        || (map.delivery.blocked.is_some()
+                                            && !map.delivery.defects.contains(&n.id)),
+                                )
+                                .label(t(label))
+                                .on_click(cx.listener(move |app, _, window, cx| {
+                                    app.submit_map_worker_input(&input, true, window, cx)
+                                })),
+                        )
+                    }),
             )
     }
 
@@ -193,7 +193,7 @@ impl MultisoulApp {
             input.update(cx, |s, cx| s.set_value("", window, cx));
             return;
         }
-        let Some(n) = n else {
+        let Some(n) = n.filter(|n| n.actor == norma::protocol::NodeActor::Ai) else {
             return;
         };
         if map.execution_approved && brain::acp::worker_scope::WorkerScope::revokes(&text) {

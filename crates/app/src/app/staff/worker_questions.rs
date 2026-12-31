@@ -83,12 +83,10 @@ impl MultisoulApp {
         }
         let mut body = div()
             .id("worker-answers")
-            .max_h(px(140.))
-            .overflow_y_scroll()
-            .px(px(16.))
+            .flex_none()
             .text_size(px(13.))
             .whitespace_normal();
-        for (question, answer) in replies.into_iter().flatten().rev() {
+        for (question, answer) in replies.into_iter().flatten() {
             body = body.child(div().child(question.clone())).child(
                 div()
                     .pb(px(8.))

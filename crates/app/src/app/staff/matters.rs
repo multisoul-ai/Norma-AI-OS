@@ -6,7 +6,7 @@ use norma::protocol::{
 };
 use ui::component::{
     button::{Button, ButtonVariants},
-    Sizable, StyledExt,
+    Sizable,
 };
 use ui::i18n::text as t;
 use workspace_state::WorkspaceStaffState;
@@ -17,6 +17,8 @@ pub(super) const DELIVERY_ROW: usize = usize::MAX;
 pub(crate) struct MatterViews {
     pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
     pub graph: bool,
+    pub(super) overview_scroll: gpui::ScrollHandle,
+    pub(super) thread: super::node_chat::ThreadView,
     pub(super) later: std::collections::BTreeSet<(StaffImageDraftKey, String, u64)>,
     pub(super) questions: super::worker_questions::Questions,
     pub confirm: Option<KnowledgeMap>,
@@ -182,6 +184,8 @@ impl MultisoulApp {
             view.file_preview = None;
             view.confirm = None;
             view.child = None;
+            view.overview_scroll = Default::default();
+            view.thread = Default::default();
             view.graph = ws.chat_wish().is_none() && ws.focused_map().is_some();
             ws.map_worker_input = None;
             ws.message_view = None;
@@ -218,7 +222,10 @@ impl MultisoulApp {
             .iter()
             .enumerate()
             .filter(|(_, r)| {
-                r.intent.as_ref().and_then(|i| i.wish_id()) == parent
+                !matches!(
+                    r.intent,
+                    Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                ) && r.intent.as_ref().and_then(|i| i.wish_id()) == parent
                     && (!collapsed || end.is_none_or(|ms| r.at_ms > ms))
             })
             .map(|(i, _)| i)
@@ -230,7 +237,10 @@ impl MultisoulApp {
                 .unwrap_or(visible.len());
             visible.insert(at, DELIVERY_ROW);
         }
-        if ws.streaming_reply.is_some() && ws.active_turn_wish_id.as_deref() == parent {
+        if ws.streaming_reply.is_some()
+            && ws.explanation().is_none()
+            && ws.active_turn_wish_id.as_deref() == parent
+        {
             visible.push(ws.messages.len());
         }
         let list = view
@@ -269,7 +279,7 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
-        let mut body = div()
+        let body = div()
             .id("matter-overview")
             .flex_1()
             .min_h_0()
@@ -294,23 +304,8 @@ impl MultisoulApp {
             let files = self.delivery_files(&map, selected, list, cx);
             return body.child(files);
         }
-        body = body
-            .child(
-                div()
-                    .pt(px(16.))
-                    .px(px(16.))
-                    .pb(px(8.))
-                    .text_size(px(14.))
-                    .font_semibold()
-                    .child(t("staff.matter.people")),
-            )
-            .child(self.render_map_worker_bar(&map, window, cx));
-        if let Some(reason) = &map.delivery.blocked {
-            list = list.child(self.review_details(&map, reason));
-        }
-        let rounds = super::review_help::rounds(&map);
-        if rounds > 0 {
-            list = list.child(format!("{} {rounds}/2", t("staff.matter.correction")));
+        if selected.is_none() {
+            list = list.track_scroll(&self.staff.matters.overview_scroll);
         }
         if self
             .staff
@@ -322,38 +317,9 @@ impl MultisoulApp {
             if let Some(editor) = self.plan_editor(&map, cx) {
                 return body.child(list.child(editor));
             }
-            if !map.execution_approved
-                && selected.is_none_or(|n| n.category != MapNodeCategory::Fog)
-            {
-                list = list.child(self.plan_actions(&map, selected.map(|n| n.id.as_str()), cx));
-            }
         }
         if let Some(n) = selected {
-            list = list.child(self.render_map_node_detail(&map, n, cx));
-            for r in map.delivery.changes.iter().filter(|r| r.node == n.id) {
-                list = list.child(div().flex_none().whitespace_normal().child(format!(
-                    "{} · {} → {}",
-                    t(if r.received.is_some() {
-                        "staff.matter.received"
-                    } else {
-                        "staff.matter.saved"
-                    }),
-                    r.before,
-                    r.after
-                )));
-            }
-            body = body.child(list);
-            if n.actor == norma::protocol::NodeActor::Ai
-                && !matches!(
-                    n.category,
-                    MapNodeCategory::Destination | MapNodeCategory::Fog
-                )
-            {
-                body = body
-                    .children(self.worker_answer(&map, n))
-                    .child(self.follow_up(&map, n, window, cx));
-            }
-            return body;
+            return self.node_chat(&map, n, window, cx);
         }
         let graph = Button::new("matter-map")
             .custom(self.staff_link_style(cx))
@@ -442,11 +408,22 @@ impl MultisoulApp {
                                 .child(status),
                         )
                         .on_click(cx.listener(move |app, _, _, cx| {
+                            app.staff.matters.thread = Default::default();
                             app.staff.ws.selected_node_id = Some(id.clone());
                             cx.notify();
                         })),
                 );
             }
+        }
+        if !map.execution_approved
+            && map.delivery.versions.is_empty()
+            && self
+                .staff
+                .ws
+                .chat_wish()
+                .is_some_and(|w| w.status != WishStatus::Done)
+        {
+            list = list.child(self.plan_actions(&map, None, cx));
         }
         body.child(list.child(div().pt(px(12.)).flex().child(graph)))
     }

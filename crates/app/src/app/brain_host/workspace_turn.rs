@@ -32,6 +32,7 @@ impl MultisoulApp {
             self.commit_workspace_reply(reply, cx);
         }
         self.staff.ws.active_turn_wish_id = None;
+        self.staff.ws.active_explanation = None;
         self.staff.ws.sync_list_count();
         self.send_next_request(cx);
         cx.notify();
@@ -119,10 +120,12 @@ impl MultisoulApp {
             .saturating_add(1);
         let epoch = self.staff.ws.slash.conversation_epoch;
         let cancel = Arc::new(AtomicBool::new(false));
-        self.staff
-            .ws
-            .turn_errors
-            .remove(&self.staff.ws.active_turn_wish_id);
+        if !explain {
+            self.staff
+                .ws
+                .turn_errors
+                .remove(&self.staff.ws.active_turn_wish_id);
+        }
         self.staff.ws.generating = true;
         self.staff.ws.active_turn_round = round;
         self.staff.ws.turn_cancel = Some(cancel.clone());
@@ -335,7 +338,9 @@ impl MultisoulApp {
                             reply.finish(ReplyStatus::Failed, elapsed);
                         } else if let Some(error) = empty_failed_turn_error(&reply, &text) {
                             reply.finish(ReplyStatus::Failed, elapsed);
-                            app.staff.ws.turn_errors.insert(target, error);
+                            if !explain {
+                                app.staff.ws.turn_errors.insert(target, error);
+                            }
                         } else {
                             reply.finish(ReplyStatus::Done, elapsed);
                             app.staff.ws.prompt_cursor = Some(next_cursor);
@@ -352,11 +357,14 @@ impl MultisoulApp {
                     }
                     Err((false, message)) => {
                         reply.finish(ReplyStatus::Failed, elapsed);
-                        app.staff.ws.turn_errors.insert(target, message);
+                        if !explain {
+                            app.staff.ws.turn_errors.insert(target, message);
+                        }
                     }
                 }
                 app.commit_workspace_reply(reply, cx);
                 app.staff.ws.active_turn_wish_id = None;
+                app.staff.ws.active_explanation = None;
                 if let Some((backend, sandbox_dir, base_env)) = summarizer_ctx {
                     app.maybe_spawn_workspace_summarizer(
                         ws_id.clone(),
