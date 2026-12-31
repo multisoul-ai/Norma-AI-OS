@@ -182,17 +182,16 @@ impl MultisoulApp {
         let cfg = map.worker_config.as_ref()?;
         let input = input.clone();
         let summary = format!(
-            "{} · {} · #{}\n{}\n{}\n{}",
-            cfg.backend,
+            "{}\n{}\n{}",
             n.title,
-            map.revision,
             n.question_or_goal,
             n.resolution_summary.as_deref().unwrap_or_default(),
-            t("staff.matter.worker_scope")
         );
         Some(
             div()
+                .flex_none()
                 .text_size(px(12.))
+                .child(div().child(format!("{} · #{}", cfg.backend, map.revision)))
                 .child(
                     div()
                         .id("worker-chat-scope")
@@ -200,6 +199,12 @@ impl MultisoulApp {
                         .overflow_y_scroll()
                         .whitespace_normal()
                         .child(summary),
+                )
+                .child(
+                    div()
+                        .py(px(4.))
+                        .whitespace_normal()
+                        .child(t("staff.matter.worker_scope")),
                 )
                 .child(
                     div()
