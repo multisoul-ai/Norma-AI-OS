@@ -16,7 +16,7 @@
 (() => {
 const {initialState,act,inboxItems,channelById}=window.NormaModel;
 const model=initialState();
-const portrait='../design-docs/assets/norma-realtime/cua-companion-larger-v54.png';
+const portrait='../../../design-docs/assets/norma-realtime/cua-companion-larger-v54.png';
 const variants={A:'频道优先',B:'Norma 优先',C:'待办优先'};
 const requested=new URLSearchParams(location.search).get('variant');
 const ui={variant:variants[requested]?requested:'A',view:'home',channelId:'ios-handoff',taskId:null,sheet:null,filter:'all',notice:'',voiceLine:'你可以直接说话，我记得这个频道的上下文。',lastView:'channel'};
