@@ -107,7 +107,16 @@ impl MultisoulApp {
                             .text_color(rgba(theme.text_secondary))
                             .flex_wrap()
                             .gap(px(6.))
-                            .child(div().flex_1().min_w_0().whitespace_normal().child(status))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .whitespace_normal()
+                                    .when(n.status == NodeStatus::Done && !failed, |label| {
+                                        label.text_color(rgba(theme.success))
+                                    })
+                                    .child(status),
+                            )
                             .when(editable, |row| {
                                 row.child(self.plan_actions(map, Some(&n.id), cx))
                             })

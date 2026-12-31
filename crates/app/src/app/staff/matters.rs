@@ -388,11 +388,13 @@ impl MultisoulApp {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .child(div().flex_none().text_size(px(14.)).child(if done {
-                            "✓"
-                        } else {
-                            "○"
-                        }))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(14.))
+                                .when(done, |icon| icon.text_color(rgba(theme.success)))
+                                .child(if done { "✓" } else { "○" }),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -404,7 +406,11 @@ impl MultisoulApp {
                             div()
                                 .flex_none()
                                 .text_size(px(11.))
-                                .text_color(rgba(theme.text_secondary))
+                                .text_color(rgba(if done {
+                                    theme.success
+                                } else {
+                                    theme.text_secondary
+                                }))
                                 .child(status),
                         )
                         .on_click(cx.listener(move |app, _, _, cx| {
