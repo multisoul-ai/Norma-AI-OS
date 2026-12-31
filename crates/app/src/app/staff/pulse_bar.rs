@@ -186,8 +186,10 @@ impl MultisoulApp {
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
         // Unassigned history is a session scope. Keep it in the existing badge
         // so a separate heading cannot displace the top of the transcript.
-        let session_text = if let Some(w) = self.staff.ws.chat_wish() {
-            t(if w.status == norma::protocol::WishStatus::Done {
+        let wish = self.staff.ws.chat_wish();
+        let done = wish.is_some_and(|w| w.status == norma::protocol::WishStatus::Done);
+        let session_text = if let Some(w) = wish {
+            t(if done {
                 "staff.wishes.section_done"
             } else {
                 [
@@ -219,7 +221,11 @@ impl MultisoulApp {
                     .flex()
                     .items_center()
                     .text_size(px(12.))
-                    .text_color(rgba(theme.text_secondary))
+                    .text_color(rgba(if done {
+                        theme.success
+                    } else {
+                        theme.text_secondary
+                    }))
                     .child(session_text),
             )
             .child(
@@ -231,7 +237,7 @@ impl MultisoulApp {
                     .h(px(26.))
                     .p(px(0.))
                     .rounded(px(7.))
-                    .icon(IconName::Ellipsis)
+                    .label("⋯")
                     .tooltip(t("staff.chat.soft_reset_tip"))
                     .dropdown_menu(move |menu, _, _| {
                         let e = entity.clone();
