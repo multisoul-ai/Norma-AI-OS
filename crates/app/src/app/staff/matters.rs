@@ -408,9 +408,7 @@ impl MultisoulApp {
                                 .child(status),
                         )
                         .on_click(cx.listener(move |app, _, _, cx| {
-                            app.staff.matters.thread = Default::default();
-                            app.staff.ws.selected_node_id = Some(id.clone());
-                            cx.notify();
+                            app.open_matter_thread(id.clone(), cx);
                         })),
                 );
             }

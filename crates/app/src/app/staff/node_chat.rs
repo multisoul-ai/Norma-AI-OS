@@ -35,6 +35,13 @@ fn message(text: String, mine: bool, bubble: u32) -> Div {
 }
 
 impl MultisoulApp {
+    pub(super) fn open_matter_thread(&mut self, id: String, cx: &mut Context<Self>) {
+        self.staff.matters.thread = Default::default();
+        self.staff.matters.confirm = None;
+        self.staff.ws.selected_node_id = Some(id);
+        cx.notify();
+    }
+
     pub(super) fn node_chat(
         &mut self,
         map: &KnowledgeMap,
@@ -114,7 +121,7 @@ impl MultisoulApp {
             .whitespace_normal();
         if review || controls {
             if let Some(reason) = &map.delivery.blocked {
-                list = list.child(self.review_details(map, reason));
+                list = list.child(self.review_details(map, reason, cx));
             }
             let rounds = super::review_help::rounds(map);
             if rounds > 0 {

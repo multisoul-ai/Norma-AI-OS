@@ -110,7 +110,12 @@ impl MultisoulApp {
                 }),
         )
     }
-    pub(super) fn review_details(&self, map: &KnowledgeMap, reason: &str) -> Div {
+    pub(super) fn review_details(
+        &self,
+        map: &KnowledgeMap,
+        reason: &str,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let ids = &map.delivery.defects;
         let cause = if ids.len() > 1 && map.delivery.defect_reasons.is_empty() {
             "staff.matter.shared"
@@ -128,10 +133,57 @@ impl MultisoulApp {
                 t(cause),
                 reason
             ))
-            .children(map.nodes.iter().filter_map(|n| {
-                let reason = map.delivery.defect_reasons.get(&n.id)?;
-                Some(div().pt(px(4.)).child(format!("{} · {}", n.title, reason)))
-            }))
+            .children(
+                map.nodes
+                    .iter()
+                    .filter(|n| ids.contains(&n.id))
+                    .enumerate()
+                    .map(|(index, n)| {
+                        let id = n.id.clone();
+                        let key = (map.id.clone(), map.revision);
+                        let status = if n.status == norma::protocol::NodeStatus::Done {
+                            t("staff.matter.failed_review")
+                        } else {
+                            super::knowledge_map_nodes::node_status_label(
+                                n,
+                                map.host_schedule.is_some(),
+                            )
+                        };
+                        div()
+                            .id(("review-node", index))
+                            .mt(px(6.))
+                            .p(px(8.))
+                            .rounded(px(8.))
+                            .bg(rgba(self.staff_field()))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgba(self.staff_theme().panel_high)))
+                            .text_color(rgba(self.staff_theme().text_primary))
+                            .child(div().underline().child(n.title.clone()))
+                            .child(
+                                div()
+                                    .pt(px(4.))
+                                    .text_size(px(12.))
+                                    .text_color(rgba(self.staff_theme().accent_warm))
+                                    .child(status),
+                            )
+                            .children(
+                                map.delivery
+                                    .defect_reasons
+                                    .get(&id)
+                                    .filter(|r| r.trim() != reason.trim())
+                                    .map(|r| div().pt(px(4.)).child(r.clone())),
+                            )
+                            .on_click(cx.listener(move |app, _, _, cx| {
+                                if app.staff.ws.focused_map().is_some_and(|m| {
+                                    m.id == key.0
+                                        && m.revision == key.1
+                                        && m.delivery.defects.contains(&id)
+                                }) {
+                                    app.open_matter_thread(id.clone(), cx);
+                                }
+                            }))
+                    }),
+            )
             .child(
                 div()
                     .pt(px(6.))
