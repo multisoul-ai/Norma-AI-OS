@@ -66,7 +66,6 @@ impl MultisoulApp {
                             app.staff.matters.later.remove(&owner);
                             app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                             app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
-                            app.staff.matters.graph = false;
                             app.staff.matters.preview = None;
                             app.staff.matters.file_preview = None;
                             app.staff.matters.thread = Default::default();
@@ -144,10 +143,7 @@ impl MultisoulApp {
                         let status = if n.status == norma::protocol::NodeStatus::Done {
                             t("staff.matter.failed_review")
                         } else {
-                            super::knowledge_map_nodes::node_status_label(
-                                n,
-                                map.host_schedule.is_some(),
-                            )
+                            super::wish_detail::node_status_label(n, map.host_schedule.is_some())
                         };
                         div()
                             .id(("review-node", index))

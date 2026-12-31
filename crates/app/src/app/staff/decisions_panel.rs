@@ -1,6 +1,5 @@
 //! 右栏「决策记录」标签页：本目标已定夺结论卡、带计数筛选胶囊、3px 语义边条、HH:MM 时间戳与可逆策略开关。
 
-pub(super) use super::decision_card::localized_decision_title;
 use super::workspace_state::DecisionFilter;
 use super::*;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful};

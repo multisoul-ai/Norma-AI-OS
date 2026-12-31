@@ -1,7 +1,3 @@
-use super::knowledge_map_layout::{
-    clamped_fit_scale, compute_dag_layout, relative_rect, FIT_MIN_SCALE,
-};
-use gpui::{point, px, size, Bounds};
 use norma::protocol::{
     DecisionActor, KnowledgeMap, MapDecisionGist, MapNode, MapNodeCategory, NodeActor, NodeStatus,
 };
@@ -65,66 +61,50 @@ fn sample_map() -> KnowledgeMap {
     }
 }
 
-/// 场景：知识地图竖图自上而下收敛、横图自左向右收敛，且并排节点不重叠。
-/// 数据构造：4 节点菱形 DAG（n1 -> n2/n3 -> dest）。
-/// 执行过程：分别调用 `compute_dag_layout(false)` 与 `compute_dag_layout(true)` 核验坐标顺序。
-/// 预期结果：竖图 `y(n1) < y(n2) == y(n3) < y(dest)` 且 `n2`、`n3` 横向不交叠；横图 `x(n1) < x(n2) == x(n3) < x(dest)`。
+/// 场景：验证移除图视图状态后，在目标详情、节点对话与全局雷达之间切换仍正确收口选中状态。
+/// 数据构造：包含 1 个愿望 `w-1` 和对应计划 `m-1` 的 `WorkspaceStaffState`。
+/// 执行过程：依次调用 `show_map_node`、`show_wish`、`show_radar` 并检查聚焦与选中节点。
+/// 预期结果：`show_map_node` 同时聚焦计划与节点；`show_wish` 清空旧节点；`show_radar` 清空全部选中并切至 `Radar`。
 #[test]
-fn knowledge_map_layout_converges_without_overlap() {
-    let map = sample_map();
-    let v = compute_dag_layout(&map, false, 1.0);
-    let (v1, v2, v3, vd) = (
-        v.positions["n1"],
-        v.positions["n2"],
-        v.positions["n3"],
-        v.positions["dest"],
-    );
-    assert!(
-        v1.bottom() < v2.y && v2.bottom() < vd.y,
-        "竖图必须自上而下收敛指向终点：{v1:?} / {v2:?} / {vd:?}"
-    );
-    assert!(
-        v2.right() < v3.x || v3.right() < v2.x,
-        "同层并行节点横向必须无重叠：{v2:?} / {v3:?}"
-    );
+fn workspace_staff_navigation_resets_selection_without_graph_overlay() {
+    use super::workspace_state::{StaffRightTab, WorkspaceStaffState};
 
-    let h = compute_dag_layout(&map, true, 1.0);
-    let (h1, h2, h3, hd) = (
-        h.positions["n1"],
-        h.positions["n2"],
-        h.positions["n3"],
-        h.positions["dest"],
-    );
-    assert!(
-        h1.right() < h2.x && h2.right() < hd.x,
-        "横图必须自左向右收敛指向终点：{h1:?} / {h2:?} / {hd:?}"
-    );
-    assert!(
-        h2.bottom() < h3.y || h3.bottom() < h2.y,
-        "横图同层并行节点纵向必须无重叠：{h2:?} / {h3:?}"
-    );
-}
+    let mut ws = WorkspaceStaffState {
+        wishes: serde_json::from_value(serde_json::json!([{
+            "id":"w-1","title":"目标","owner":"agent","status":"open","map_id":"m-1",
+            "created_at_ms":1,"updated_at_ms":1
+        }]))
+        .expect("构造单个开放愿望"),
+        maps: [("m-1".into(), sample_map())].into(),
+        ..Default::default()
+    };
 
-/// 场景：验证 `on_children_prepainted` 原点换算与 Fit-to-View `0.65` 缩放下限（D26）。
-/// 数据构造：非零画布原点 `(120, 84)`、子节点绝对边界 `(180, 144, 160x74)`；超大内容 `2400x1200` 匹配 `900x500` 视口。
-/// 执行过程：计算相对矩形与 Fit-to-View 缩放因子。
-/// 预期结果：局部坐标精准减去画布原点得 `(60, 60)`；超大画布缩放不低于 `0.65`，小画布不放大超过 `1.0`。
-#[test]
-fn prepainted_origin_subtraction_and_fit_scale_floor() {
-    let child = Bounds::new(point(px(180.0), px(144.0)), size(px(160.0), px(74.0)));
-    let local = relative_rect(child, point(px(120.0), px(84.0)));
-    assert_eq!(local.x, 60.0, "必须精确减去 canvas 原点 x");
-    assert_eq!(local.y, 60.0, "必须精确减去 canvas 原点 y");
-    assert_eq!(local.w, 160.0, "子节点宽度保持不变");
-    assert_eq!(local.h, 74.0, "子节点高度保持不变");
-
-    let huge = clamped_fit_scale(2400.0, 1200.0, 900.0, 500.0);
+    ws.show_map_node("m-1".into(), "n2".into());
     assert_eq!(
-        huge, FIT_MIN_SCALE,
-        "超大知识地图 Fit-to-View 必须钳位在 0.65 下限避免字体发虚"
+        ws.right_tab,
+        StaffRightTab::KnowledgeMap,
+        "打开节点应切到事项总览标签"
     );
-    let tiny = clamped_fit_scale(300.0, 180.0, 1200.0, 700.0);
-    assert_eq!(tiny, 1.0, "小图 Fit-to-View 不得放大超过 1.0");
+    assert_eq!(
+        ws.selected_node_id.as_deref(),
+        Some("n2"),
+        "应选中目标节点 n2"
+    );
+
+    ws.show_wish("w-1".into(), Some("m-1".into()));
+    assert!(ws.selected_node_id.is_none(), "切换愿望应清空旧节点选中态");
+    assert_eq!(
+        ws.right_tab,
+        StaffRightTab::KnowledgeMap,
+        "切换愿望应停留在事项总览"
+    );
+
+    ws.show_radar();
+    assert_eq!(ws.right_tab, StaffRightTab::Radar, "打开雷达应切到 Radar");
+    assert!(
+        ws.focused_wish_id.is_none() && ws.focused_map_id.is_none(),
+        "雷达态不得残留旧聚焦目标或计划"
+    );
 }
 
 /// 场景：已同意持续推进的地图只在到达人工决策节点或终点验收时推送聊天决策卡，AI 节点就绪时不打扰用户。

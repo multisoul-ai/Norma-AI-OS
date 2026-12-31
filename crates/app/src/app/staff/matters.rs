@@ -4,10 +4,6 @@ use norma::protocol::{
     KnowledgeMap, MapNode, MapNodeCategory, MapWorkerStatus, NodeActor, NodeStatus, Wish,
     WishStatus,
 };
-use ui::component::{
-    button::{Button, ButtonVariants},
-    Sizable,
-};
 use ui::i18n::text as t;
 use workspace_state::WorkspaceStaffState;
 
@@ -16,7 +12,6 @@ pub(super) const DELIVERY_ROW: usize = usize::MAX;
 #[derive(Default)]
 pub(crate) struct MatterViews {
     pub(super) editors: BTreeMap<(String, String), super::plan_editor::Editor>,
-    pub graph: bool,
     pub(super) overview_scroll: gpui::ScrollHandle,
     pub(super) thread: super::node_chat::ThreadView,
     pub(super) later: std::collections::BTreeSet<(StaffImageDraftKey, String, u64)>,
@@ -186,7 +181,6 @@ impl MultisoulApp {
             view.child = None;
             view.overview_scroll = Default::default();
             view.thread = Default::default();
-            view.graph = ws.chat_wish().is_none() && ws.focused_map().is_some();
             ws.map_worker_input = None;
             ws.message_view = None;
         }
@@ -321,25 +315,12 @@ impl MultisoulApp {
         if let Some(n) = selected {
             return self.node_chat(&map, n, window, cx);
         }
-        let graph = Button::new("matter-map")
-            .custom(self.staff_link_style(cx))
-            .small()
-            .label(t("staff.right.tab_map"))
-            .on_click(cx.listener(|app, _, _, cx| {
-                app.staff.matters.graph = true;
-                cx.notify();
-            }));
         for done in [false, true] {
             let items: Vec<_> = map
                 .nodes
                 .iter()
                 .filter(|n| {
-                    matches!(
-                        n.category,
-                        MapNodeCategory::Execution
-                            | MapNodeCategory::Prototype
-                            | MapNodeCategory::Research
-                    ) && n.status != NodeStatus::Excluded
+                    visible_matter_node(n)
                         && (n.status == NodeStatus::Done && !map.delivery.defects.contains(&n.id))
                             == done
                 })
@@ -367,7 +348,7 @@ impl MultisoulApp {
                 {
                     t("staff.matter.failed_review")
                 } else {
-                    super::knowledge_map_nodes::node_status_label(n, map.host_schedule.is_some())
+                    super::wish_detail::node_status_label(n, map.host_schedule.is_some())
                 };
                 list = list.child(
                     div()
@@ -429,8 +410,15 @@ impl MultisoulApp {
         {
             list = list.child(self.plan_actions(&map, None, cx));
         }
-        body.child(list.child(div().pt(px(12.)).flex().child(graph)))
+        body.child(list)
     }
+}
+
+pub(super) fn visible_matter_node(node: &MapNode) -> bool {
+    !matches!(
+        node.category,
+        MapNodeCategory::Destination | MapNodeCategory::Fog
+    ) && node.status != NodeStatus::Excluded
 }
 
 pub(super) fn actionable_human_checkpoint(map: &KnowledgeMap) -> Option<(&MapNode, bool)> {

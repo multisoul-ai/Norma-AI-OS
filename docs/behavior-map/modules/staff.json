@@ -27,7 +27,7 @@
               "status": "current"
             }
           ],
-          "scenarios": ["staff-wish-history", "staff-knowledge-map-showcase"]
+          "scenarios": ["staff-wish-history"]
         },
         {
           "id": "B-STAFF-WISH-LAYOUT-01",

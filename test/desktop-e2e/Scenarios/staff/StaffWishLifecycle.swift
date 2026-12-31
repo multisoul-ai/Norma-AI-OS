@@ -68,26 +68,26 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "default-layout-and-wrap",
-                    text: "左侧愿望清单中同时存在「推进中的目标」「愿望与待办」和折叠的「▸ 已完成 (1)」，此时还没有「已删除」分组；每条愿望右侧均有清晰可辨的「⋯」菜单按钮；带推进图的长标题 Agent 愿望和长标题个人「我」愿望均自然多行折行，无文字裁切、重叠或被「⋯」按钮遮挡；右侧显示对应推进图。"
+                    text: "左侧愿望清单中同时存在分组目标和折叠的「▸ 已完成 (1)」，此时还没有「已删除」分组；每条愿望右侧均有清晰可辨的「⋯」菜单按钮；长标题 Agent 愿望和长标题个人「我」愿望均自然多行折行，无文字裁切、重叠或被「⋯」按钮遮挡；右侧显示对应事项总览与子任务列表（无推进图 DAG 画布或放大全图按钮）。"
                 )
             ]), "01-default-dark-wrapping.png")
             return "默认布局、静态菜单入口与长标题折行正常"
         }
 
         if radar {
-            try await session.step("从目标返回总览，展开决策并定位推进图") {
-                try await session.visualClick("点击右栏左上角的总览按钮")
+            try await session.step("从目标返回全局雷达，展开决策并查看节点") {
+                try await session.visualClick("点击左侧功能卡片菜单中的「全局雷达」")
                 try await check("02-radar", "全局执行雷达中已推进 1 / 4 项，需你 1、运行中 0、待验收 1。首个目标显示紫色待验收圆点。两个目标的进度条、等待确认的 Daisy Worker 卡、决策与自主处理记录在同一滚动栏内。左侧没有选中底色。")
                 try await session.visualClick("点击活跃 Workers 区的 Daisy")
                 try await check("02b-worker", "左侧核心同步压测目标高亮，右侧定位到运行并发压测节点，并出现待你拍板提示。")
-                try await session.visualClick("点击右栏左上角的总览按钮")
+                try await session.visualClick("点击左侧功能卡片菜单中的「全局雷达」")
                 try await session.visualClick("点击右栏决策筛选中的待处理")
                 try await check("03-filter", "待处理为零，决策列表显示空态；进度与目标仍然可见。")
                 try await session.visualClick("点击右栏决策筛选中的自主")
                 try await session.visualClick("点击记录中的为什么展开详情")
                 try await check("04-why", "记录已展开，呈现详细信息，定位入口可点击。")
-                try await session.visualClick("点击该决策的推进图定位入口")
-                try await check("05-map", "右侧返回推进图，左侧同步选中对应的第一个目标。")
+                try await session.visualClick("点击该决策的查看节点入口")
+                try await check("05-map", "右侧返回事项总览并选中对应节点，左侧同步选中对应的第一个目标。")
                 try checkRecords()
                 return "全局筛选与决策定位不改写图或账本"
             }
@@ -165,7 +165,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "delete-confirm-modal",
-                    text: "屏幕居中弹出删除确认弹窗，标题为「删除这条愿望？」，预览卡片内带「Agent」「已建图」徽章并完整多行折行展示超长愿望标题（无省略号截断），下方明确说明会移入「已删除」分组可随时恢复且保留关联推进图、对话和决策记录，右下角有「取消」和红色「确认删除」按钮。"
+                    text: "屏幕居中弹出删除确认弹窗，标题为「删除这条愿望？」，预览卡片内带「Agent」「已建图」徽章并完整多行折行展示超长愿望标题（无省略号截断），下方明确说明会移入「已删除」分组可随时恢复且保留关联计划、对话和决策记录，右下角有「取消」和红色「确认删除」按钮。"
                 )
             ]), "04-delete-confirm-modal-long.png")
 
@@ -175,7 +175,7 @@ public enum StaffWishLifecycle {
             guard wishStatus(wishes, id: "wish-agent-long") == "open" else {
                 throw E2EError.product("点击取消后愿望被错误删除")
             }
-            try await check("04b-cancelled", "取消后弹窗消失，原选中项、完整清单和推进图保持。")
+            try await check("04b-cancelled", "取消后弹窗消失，原选中项、完整清单和事项总览保持。")
             return "确认弹窗完整展示标题与影响，取消后状态保持不变"
         }
 
@@ -196,7 +196,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualSnapshotCheck(toastFrame, [
                 VisualCriterion(
                     id: "delete-toast-and-selection",
-                    text: "长标题 Agent 愿望已从活跃清单移出，底部出现高对比度提示条（含「已删除」与右侧「恢复」按钮），左侧清单下方出现折叠的「▸ 已删除 (1)」，且选中态与右侧推进图已切换到剩余活跃愿望（不再高亮已删项）。"
+                    text: "长标题 Agent 愿望已从活跃清单移出，底部出现高对比度提示条（含「已删除」与右侧「恢复」按钮），左侧清单下方出现折叠的「▸ 已删除 (1)」，且选中态与右侧事项总览已切换到剩余活跃愿望（不再高亮已删项）。"
                 )
             ]), "05-deleted-toast-and-selection.png")
 
@@ -221,7 +221,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "deleted-section-expanded",
-                    text: "「▾ 已删除 (2)」已展开，展示两条带删除线样式的已删除愿望（分别带「Agent」「保留推进图」与「我」标签），长标题完整多行折行无重叠，每条均有「恢复」按钮与右侧「⋯」菜单按钮。"
+                    text: "「▾ 已删除 (2)」已展开，展示两条带删除线样式的已删除愿望（分别带「Agent」「保留计划」与「我」标签），长标题完整多行折行无重叠，每条均有「恢复」按钮与右侧「⋯」菜单按钮。"
                 )
             ]), "06-deleted-section-expanded.png")
 
@@ -252,7 +252,7 @@ public enum StaffWishLifecycle {
 
             try await session.visualClick("点击左侧愿望清单底部的「▸ 已删除 (2)」展开已删除分组")
             try await Task.sleep(nanoseconds: 350_000_000)
-            try await session.visualClick("点击已删除分组中带「Agent」和「保留推进图」标签那条愿望底部的蓝色「恢复」文字按钮")
+            try await session.visualClick("点击已删除分组中带「Agent」和「保留计划」标签那条愿望底部的蓝色「恢复」文字按钮")
             try await waitUntil("重启后恢复愿望落盘") {
                 let wishes = try readWishes(wishesURL)
                 return wishStatus(wishes, id: "wish-agent-long") == "open"
@@ -262,7 +262,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "restored-after-restart",
-                    text: "长标题 Agent 愿望已恢复并重新选中在「推进中的目标」中，右侧面板立即恢复展示其完整的原推进图，底部「已删除」计数降为 (1)。"
+                    text: "长标题 Agent 愿望已恢复并重新选中在活跃列表中，右侧面板立即恢复展示其完整的任务列表，底部「已删除」计数降为 (1)。"
                 )
             ]), "08-restored-after-restart.png")
             try await session.visualClick("点击已删除分组中个人愿望的恢复按钮")
@@ -305,7 +305,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "empty-after-last-delete-wide",
-                    text: "在 1360px 宽窗石墨灰主题下，删除最后一项愿望后，左侧活跃清单清晰展示空态提示「还没有愿望，在上方输入一条开始规划。」，下方仍保留折叠的「▸ 已删除 (1)」，且右侧推进图区域显示空态（未错误展示已删除愿望的推进图节点）。"
+                    text: "在 1360px 宽窗石墨灰主题下，删除最后一项愿望后，左侧活跃清单进入空态，下方仍保留折叠的「▸ 已删除 (1)」，且右侧显示干净空态（未错误展示已删除愿望的任务节点）。"
                 )
             ]), "10-empty-after-last-delete-wide.png")
 
@@ -324,7 +324,7 @@ public enum StaffWishLifecycle {
             try session.save(try await session.visualCheck([
                 VisualCriterion(
                     id: "narrow-overlay-drawer",
-                    text: "720px 窄窗下浮层愿望清单完整展示空态文案以及展开的「▾ 已删除 (1)」，长标题折行清晰，保留推进图标签、「恢复」按钮与右侧「⋯」按钮均未裁切重叠。"
+                    text: "720px 窄窗下浮层愿望清单完整展示空态文案以及展开的「▾ 已删除 (1)」，长标题折行清晰，保留计划标签、「恢复」按钮与右侧「⋯」按钮均未裁切重叠。"
                 )
             ]), "11-narrow-overlay-drawer-deleted.png")
 

@@ -1,7 +1,4 @@
-use super::appearance::{
-    composite_opaque, derive_staff_theme, map_node_palette, workspace_panel, workspace_scrim,
-};
-use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
+use super::appearance::{composite_opaque, derive_staff_theme, workspace_panel, workspace_scrim};
 use std::collections::HashSet;
 use ui::ThemeId;
 
@@ -57,8 +54,8 @@ fn staff_panels_show_wallpaper_but_cards_stay_opaque() {
 
 /// 场景：验证幕僚表面色动态映射 `ThemeId::ALL` 全部 6 套深色主题，不再回退硬编码单色板。
 /// 数据构造：遍历 `ThemeId::ALL`（InkBlack/Graphite/WarmObsidian/SapphireNight/Moonstone/DeepPetrol）。
-/// 执行过程：逐一调用 `derive_staff_theme` 与 `map_node_palette` 检查不透明表面阶梯与语义色区分度。
-/// 预期结果：6 套深色主题底色互不相同、全不透明（alpha=0xff），各节点状态色组互相区分。
+/// 执行过程：逐一调用 `derive_staff_theme` 检查不透明表面阶梯。
+/// 预期结果：6 套深色主题底色互不相同、全不透明（alpha=0xff），且底色/面板/抬升面存在层次区分。
 #[test]
 fn staff_theme_adapts_to_all_six_dark_themes_with_distinct_surfaces() {
     let mut graphites = HashSet::new();
@@ -91,62 +88,6 @@ fn staff_theme_adapts_to_all_six_dark_themes_with_distinct_surfaces() {
         );
         graphites.insert(derived.graphite);
         panels.insert(derived.panel);
-
-        let done = map_node_palette(derived, MapNodeCategory::Execution, NodeStatus::Done, None);
-        let running = map_node_palette(
-            derived,
-            MapNodeCategory::Execution,
-            NodeStatus::Running,
-            None,
-        );
-        let review = map_node_palette(
-            derived,
-            MapNodeCategory::Execution,
-            NodeStatus::Running,
-            Some(NodeWorkerState::FinishedPendingReview),
-        );
-        let hitl = map_node_palette(
-            derived,
-            MapNodeCategory::Grilling,
-            NodeStatus::WaitingHitl,
-            None,
-        );
-        let failed = map_node_palette(
-            derived,
-            MapNodeCategory::Execution,
-            NodeStatus::Failed,
-            None,
-        );
-        let fog = map_node_palette(derived, MapNodeCategory::Fog, NodeStatus::Ready, None);
-        let dest = map_node_palette(
-            derived,
-            MapNodeCategory::Destination,
-            NodeStatus::Pending,
-            None,
-        );
-        assert_ne!(
-            done.bar, running.bar,
-            "{id:?}: Done 与 Running 色条必须区分"
-        );
-        assert_ne!(
-            running.bar, review.bar,
-            "{id:?}: Running 与待验收色条必须区分"
-        );
-        assert_ne!(
-            hitl.bar, failed.bar,
-            "{id:?}: WaitingHitl 与 Failed 色条必须区分"
-        );
-        assert_ne!(fog.bar, dest.bar, "{id:?}: Fog 与 Destination 色条必须区分");
-        assert_eq!(
-            done.fill & 0xff,
-            0xff,
-            "{id:?}: 实体节点填充必须不透明不透线"
-        );
-        assert_eq!(
-            fog.fill & 0xff,
-            0xff,
-            "{id:?}: 迷雾节点填充必须不透明不透线"
-        );
     }
     assert_eq!(
         graphites.len(),

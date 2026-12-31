@@ -106,13 +106,6 @@ impl MultisoulApp {
             cx.stop_propagation();
             return;
         }
-        if self.staff.ws.map_expanded {
-            self.staff.ws.map_expanded = false;
-            self.staff.ws.map_drag_anchor = None;
-            cx.notify();
-            cx.stop_propagation();
-            return;
-        }
         if self.staff.ws.right_mode == workspace_state::StaffRightPaneMode::ContentDrawer {
             self.switch_staff_right_mode(workspace_state::StaffRightPaneMode::Staff, cx);
             cx.stop_propagation();

@@ -251,8 +251,6 @@ impl MultisoulApp {
                                 ws.focused_wish_id = ws.focused_wish().map(|w| w.id.clone());
                             }
                         }
-                        app.staff.matters.graph = app.staff.ws.chat_wish().is_none()
-                            && app.staff.ws.focused_map().is_some();
                         if app.staff.ws.focused_map_id.is_none() {
                             app.staff.ws.focused_map_id =
                                 app.staff.ws.focused_map().map(|m| m.id.clone());

@@ -1,6 +1,5 @@
 use super::MultisoulApp;
 use gpui::{rgba, StyleRefinement, Styled};
-use norma::protocol::{MapNodeCategory, NodeStatus, NodeWorkerState};
 use ui::component::button::ButtonCustomVariant;
 use ui::icons::with_alpha;
 
@@ -26,17 +25,6 @@ pub(super) fn reply_style(theme: ui::Theme) -> ui::component::text::TextViewStyl
     )
 }
 
-/// 知识地图节点的完整语义色组（全部由当前 6 套深色主题推导，无单色板硬编码）。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct MapNodePalette {
-    pub fill: u32,
-    pub border: u32,
-    pub bar: u32,
-    pub badge_bg: u32,
-    pub badge_fg: u32,
-    pub dashed: bool,
-}
-
 /// 工作空间项目脉冲圆点调色板（跨 6 套深色主题保持高辨识度）。
 pub(crate) fn project_dot_color(theme: ui::Theme, index: usize) -> u32 {
     let palette = [
@@ -47,25 +35,6 @@ pub(crate) fn project_dot_color(theme: ui::Theme, index: usize) -> u32 {
         theme.accent,
     ];
     palette[index % palette.len()]
-}
-
-/// 知识地图节点类别独立色（与状态色解耦：调研青、拍板琥珀、原型紫、执行绿、迷雾紫、终点蓝）。
-pub(crate) fn category_badge_colors(theme: ui::Theme, category: MapNodeCategory) -> (u32, u32) {
-    let accent = match category {
-        MapNodeCategory::Research => theme.accent_cyan,
-        MapNodeCategory::Grilling => theme.accent_warm,
-        MapNodeCategory::Prototype => theme.accent_violet,
-        MapNodeCategory::Execution => theme.success,
-        MapNodeCategory::Fog => theme.accent_violet,
-        MapNodeCategory::Destination => theme.accent,
-    };
-    let bg = blend_rgb(theme.panel_high, accent, 0.18);
-    let fg = if theme.is_light() {
-        accent
-    } else {
-        blend_rgb(accent, theme.text_primary, 0.36)
-    };
-    (bg, fg)
 }
 
 /// 将半透明前景表面合成到不透明底色上，确保幕僚不透明容器完整保留各套深色主题色相。
@@ -141,132 +110,6 @@ pub(crate) fn derive_staff_theme(base: ui::Theme) -> ui::Theme {
         success: base.success,
         destructive: base.destructive,
         ..base
-    }
-}
-
-/// 为知识地图节点计算与当前深色主题协调的整卡表面色、语义边框、虚线标记与状态色。
-pub(crate) fn map_node_palette(
-    theme: ui::Theme,
-    category: MapNodeCategory,
-    status: NodeStatus,
-    worker_state: Option<NodeWorkerState>,
-) -> MapNodePalette {
-    let base = theme.panel;
-    let tint_badge = |accent: u32| -> (u32, u32) {
-        (
-            blend_rgb(base, accent, 0.18),
-            if theme.is_light() {
-                accent
-            } else {
-                blend_rgb(accent, theme.text_primary, 0.42)
-            },
-        )
-    };
-    if category == MapNodeCategory::Destination {
-        let accent = if status == NodeStatus::Done {
-            theme.success
-        } else {
-            theme.accent
-        };
-        let (badge_bg, badge_fg) = tint_badge(accent);
-        return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.16),
-            border: with_alpha(accent, 155),
-            bar: accent,
-            badge_bg,
-            badge_fg,
-            dashed: false,
-        };
-    }
-    if category == MapNodeCategory::Fog && status != NodeStatus::Done {
-        let accent = theme.accent_violet;
-        let (badge_bg, badge_fg) = tint_badge(accent);
-        return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.10),
-            border: with_alpha(accent, 145),
-            bar: accent,
-            badge_bg,
-            badge_fg,
-            dashed: true,
-        };
-    }
-    if status == NodeStatus::Running && worker_state == Some(NodeWorkerState::FinishedPendingReview)
-    {
-        let accent = theme.accent_violet;
-        let (badge_bg, badge_fg) = tint_badge(accent);
-        return MapNodePalette {
-            fill: blend_rgb(base, accent, 0.12),
-            border: with_alpha(accent, 165),
-            bar: accent,
-            badge_bg,
-            badge_fg,
-            dashed: false,
-        };
-    }
-    match status {
-        NodeStatus::Done => {
-            let (badge_bg, badge_fg) = tint_badge(theme.success);
-            MapNodePalette {
-                fill: blend_rgb(base, theme.success, 0.10),
-                border: with_alpha(theme.success, 105),
-                bar: theme.success,
-                badge_bg,
-                badge_fg,
-                dashed: false,
-            }
-        }
-        NodeStatus::Running => {
-            let (badge_bg, badge_fg) = tint_badge(theme.accent_cyan);
-            MapNodePalette {
-                fill: blend_rgb(base, theme.accent_cyan, 0.11),
-                border: with_alpha(theme.accent_cyan, 150),
-                bar: theme.accent_cyan,
-                badge_bg,
-                badge_fg,
-                dashed: false,
-            }
-        }
-        NodeStatus::Ready => {
-            let (badge_bg, badge_fg) = tint_badge(theme.accent);
-            MapNodePalette {
-                fill: blend_rgb(base, theme.accent, 0.13),
-                border: with_alpha(theme.accent, 200),
-                bar: theme.accent,
-                badge_bg,
-                badge_fg,
-                dashed: false,
-            }
-        }
-        NodeStatus::WaitingHitl => {
-            let (badge_bg, badge_fg) = tint_badge(theme.accent_warm);
-            MapNodePalette {
-                fill: blend_rgb(base, theme.accent_warm, 0.13),
-                border: with_alpha(theme.accent_warm, 190),
-                bar: theme.accent_warm,
-                badge_bg,
-                badge_fg,
-                dashed: false,
-            }
-        }
-        NodeStatus::Failed => {
-            let (badge_bg, badge_fg) = tint_badge(theme.destructive);
-            MapNodePalette {
-                fill: blend_rgb(base, theme.destructive, 0.13),
-                border: with_alpha(theme.destructive, 180),
-                bar: theme.destructive,
-                badge_bg,
-                badge_fg,
-                dashed: false,
-            }
-        }
-        NodeStatus::Pending | NodeStatus::Excluded => MapNodePalette {
-            fill: blend_rgb(theme.graphite, base, 0.72),
-            border: with_alpha(theme.text_primary, 46),
-            bar: with_alpha(theme.text_tertiary, 165),
-            badge_bg: with_alpha(theme.text_primary, 22),
-            badge_fg: theme.text_secondary,
-            dashed: true,
-        },
     }
 }
 

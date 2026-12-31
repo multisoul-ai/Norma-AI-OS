@@ -13,7 +13,6 @@ use std::sync::{atomic::AtomicBool, Arc};
 use std::time::{Duration, Instant};
 use ui::component::input::InputState;
 
-pub(crate) const MAP_HIGHLIGHT_DURATION: Duration = Duration::from_millis(2500);
 pub(crate) const MSG_HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -146,14 +145,6 @@ pub(crate) struct WorkspaceStaffState {
     pub right_mode: StaffRightPaneMode,
     pub right_pane_open: bool,
     pub narrow_drawer_open: bool,
-    pub map_expanded: bool,
-    pub map_fit_to_view: bool,
-    pub map_pan: (f32, f32),
-    pub map_drag_anchor: Option<(f32, f32)>,
-    pub expanded_decisions_open: bool,
-    pub decisions_gist_open: bool,
-    pub critical_path_only: bool,
-    pub excluded_nodes_open: bool,
     pub wish_completed_open: bool,
     pub wish_deleted_open: bool,
     pub memory_card_open: bool,
@@ -198,7 +189,6 @@ pub(crate) struct WorkspaceStaffState {
     pub streaming_reply: Option<StaffReply>,
     pub present_toast: Option<PresentToast>,
     pub highlighted_message: Option<(u64, Instant)>,
-    pub highlighted_nodes: HashMap<(String, String), Instant>,
     pub pending_dispatch_after_load: Vec<NodeDispatchConfirm>,
     /// 建图推进决策卡或提案卡上用户暂选的智能体类型（key 为 `map_id` 或 `proposal:<id>`）。
     pub approval_agent_draft: HashMap<String, String>,
@@ -255,14 +245,6 @@ impl Default for WorkspaceStaffState {
             right_mode: StaffRightPaneMode::Staff,
             right_pane_open: true,
             narrow_drawer_open: false,
-            map_expanded: false,
-            map_fit_to_view: true,
-            map_pan: (0.0, 0.0),
-            map_drag_anchor: None,
-            expanded_decisions_open: false,
-            decisions_gist_open: false,
-            critical_path_only: false,
-            excluded_nodes_open: false,
             wish_completed_open: false,
             wish_deleted_open: false,
             memory_card_open: false,
@@ -308,7 +290,6 @@ impl Default for WorkspaceStaffState {
             streaming_reply: None,
             present_toast: None,
             highlighted_message: None,
-            highlighted_nodes: HashMap::new(),
             pending_dispatch_after_load: Vec::new(),
             approval_agent_draft: HashMap::new(),
             approval_model_draft: HashMap::new(),
@@ -438,20 +419,6 @@ impl WorkspaceStaffState {
                 Some((area_id.clone(), dispatch.to_owned(), *card_id))
             })
             .collect()
-    }
-
-    pub fn mark_nodes_highlighted(&mut self, map_id: &str, node_ids: &[String]) {
-        let now = Instant::now();
-        for id in node_ids {
-            self.highlighted_nodes
-                .insert((map_id.to_owned(), id.clone()), now);
-        }
-    }
-
-    pub fn is_node_highlighted(&self, map_id: &str, node_id: &str) -> bool {
-        self.highlighted_nodes
-            .get(&(map_id.to_owned(), node_id.to_owned()))
-            .is_some_and(|at| at.elapsed() < MAP_HIGHLIGHT_DURATION)
     }
 
     pub fn is_message_highlighted(&self, seq: u64) -> bool {

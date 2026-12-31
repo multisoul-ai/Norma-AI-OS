@@ -376,10 +376,7 @@ impl MultisoulApp {
         }
 
         let mut drawer = div().flex().flex_col().gap(px(5.)).child(list);
-        if self.staff.ws.selected_node_id.is_some()
-            && self.staff.ws.chat_wish().is_some()
-            && !self.staff.matters.graph
-        {
+        if self.staff.ws.selected_node_id.is_some() && self.staff.ws.chat_wish().is_some() {
             return drawer;
         }
         if let Some(input) = self.staff.ws.map_worker_input.clone() {

@@ -55,7 +55,7 @@ impl MultisoulApp {
         let status = if failed {
             t("staff.matter.failed_review")
         } else {
-            super::knowledge_map_nodes::node_status_label(n, map.host_schedule.is_some())
+            super::wish_detail::node_status_label(n, map.host_schedule.is_some())
         };
         let target = MessageIntent::ExplainNode {
             wish_id: map.wish_id.clone(),
@@ -65,6 +65,7 @@ impl MultisoulApp {
         // Match the unstarted draft accepted by knowledge_map::draft::apply.
         // plan_actions also checks approval, scheduling and the focused snapshot.
         let editable = map.delivery.versions.is_empty()
+            && n.category != norma::protocol::MapNodeCategory::Fog
             && self.staff.ws.chat_wish().is_some_and(|w| {
                 w.id == map.wish_id && w.status == norma::protocol::WishStatus::Open
             })

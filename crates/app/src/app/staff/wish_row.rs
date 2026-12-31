@@ -152,7 +152,6 @@ impl MultisoulApp {
             .gap(px(6.))
             .on_click(cx.listener(move |app, _, window, cx| {
                 app.staff.ws.attached_wish_id = None;
-                app.staff.matters.graph = false;
                 app.staff.ws.show_wish(wish_id.clone(), map_id.clone());
                 app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                 if f32::from(window.viewport_size().width) < 1180. {

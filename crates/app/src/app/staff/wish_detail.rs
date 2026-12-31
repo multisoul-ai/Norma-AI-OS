@@ -1,11 +1,8 @@
-//! 知识地图辅助区块：6 段堆叠进度条、空态拆解卡片、最近决策预览盒与图例。
+//! 愿望详情空态卡与节点状态文案映射（不渲染 DAG 图表）。
 
-use super::decisions_panel::localized_decision_title;
-use super::workspace_state::StaffRightTab;
 use super::*;
-use crate::app::brain_host::workspace_stream::format_hhmm;
 use gpui::{div, prelude::*, px, rgba, Div, Stateful};
-use norma::protocol::MessageIntent;
+use norma::protocol::{MapNode, MapNodeCategory, MessageIntent, NodeStatus, NodeWorkerState};
 use ui::component::{
     button::{Button, ButtonVariants},
     Sizable, StyledExt,
@@ -13,39 +10,15 @@ use ui::component::{
 use ui::i18n::{format as tf, text as t};
 
 impl MultisoulApp {
-    pub(super) fn render_stacked_progress_bar(&self, segments: &[(usize, u32)]) -> Div {
-        let total: usize = segments.iter().map(|(c, _)| *c).sum();
-        let mut bar = div()
-            .w_full()
-            .h(px(6.))
-            .rounded_full()
-            .bg(rgba(self.staff_field()))
-            .overflow_hidden()
-            .flex()
-            .gap(px(2.));
-        if total == 0 {
-            return bar;
-        }
-        for &(count, color) in segments {
-            if count > 0 {
-                let mut seg = div().h_full().rounded_full().bg(rgba(color));
-                seg.style().flex_grow = Some(count as f32);
-                seg.style().flex_basis = Some(px(0.).into());
-                bar = bar.child(seg);
-            }
-        }
-        bar
-    }
-
-    pub(super) fn render_knowledge_map_empty(
+    pub(super) fn render_wish_detail_empty(
         &self,
         wish: Option<norma::protocol::Wish>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let mut panel = div()
-            .id("staff-map-tab")
-            .debug_selector(|| "staff-map-tab".into())
+            .id("staff-wish-detail")
+            .debug_selector(|| "staff-wish-detail".into())
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -184,91 +157,33 @@ impl MultisoulApp {
         }
         panel
     }
-
-    pub(super) fn render_recent_decisions_box(&self, cx: &mut Context<Self>) -> Div {
-        let theme = self.staff_theme();
-        let recent: Vec<_> = self.staff.ws.decisions.iter().take(2).cloned().collect();
-        let mut box_div = div()
-            .w_full()
-            .flex_none()
-            .rounded(px(12.))
-            .bg(rgba(theme.panel))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
-            .px(px(12.))
-            .py(px(9.))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_semibold()
-                            .text_color(rgba(theme.text_secondary))
-                            .child(t("staff.map.recent_decisions")),
-                    )
-                    .child(
-                        Button::new("staff-map-all-decisions")
-                            .custom(self.staff_link_style(cx))
-                            .xsmall()
-                            .h(px(22.))
-                            .px(px(6.))
-                            .label(t("staff.map.view_all_decisions"))
-                            .on_click(cx.listener(|app, _, _, cx| {
-                                app.staff.ws.right_tab = StaffRightTab::Decisions;
-                                cx.notify();
-                            })),
-                    ),
-            );
-        for rec in recent {
-            box_div = box_div.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.))
-                    .text_size(px(11.5))
-                    .text_color(rgba(theme.text_secondary))
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgba(theme.text_tertiary))
-                            .child(format_hhmm(rec.at_ms)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .text_color(rgba(theme.text_primary))
-                            .child(localized_decision_title(&rec.title)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgba(theme.text_tertiary))
-                            .child(rec.project_name),
-                    ),
-            );
-        }
-        box_div
-    }
 }
 
-pub(super) fn legend_item(dot: u32, label: &'static str, text_color: u32) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .child(div().size(px(6.)).rounded_full().bg(rgba(dot)))
-        .child(
-            div()
-                .text_size(px(10.))
-                .text_color(rgba(text_color))
-                .child(label),
-        )
+pub(super) fn node_status_label(node: &MapNode, hosted: bool) -> &'static str {
+    if node.status == NodeStatus::Failed
+        && node.failure_reason.as_deref() == Some("staff.map_worker.needs_check")
+    {
+        return t("staff.map_worker.needs_check");
+    }
+    if node.category == MapNodeCategory::Fog && node.status != NodeStatus::Done {
+        return t("staff.map.status_fog");
+    }
+    if node.status == NodeStatus::Running
+        && node.worker_state == Some(NodeWorkerState::FinishedPendingReview)
+    {
+        return if hosted {
+            t("staff.map_worker.checking")
+        } else {
+            t("staff.map.status_pending_review")
+        };
+    }
+    t(match node.status {
+        NodeStatus::Pending => "staff.map.status_pending",
+        NodeStatus::Ready => "staff.map.status_ready",
+        NodeStatus::Running => "staff.map.status_running",
+        NodeStatus::WaitingHitl => "staff.map.status_waiting_hitl",
+        NodeStatus::Done => "staff.map.status_done",
+        NodeStatus::Failed => "staff.map.status_failed",
+        NodeStatus::Excluded => "staff.map.status_excluded",
+    })
 }

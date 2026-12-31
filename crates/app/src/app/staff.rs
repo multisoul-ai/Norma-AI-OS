@@ -21,15 +21,6 @@ mod decision_card;
 mod decisions_panel;
 mod detail;
 mod images;
-mod knowledge_map_actions;
-mod knowledge_map_canvas;
-mod knowledge_map_detail;
-mod knowledge_map_expanded;
-mod knowledge_map_layout;
-mod knowledge_map_nodes;
-mod knowledge_map_paint;
-mod knowledge_map_sections;
-mod knowledge_map_view;
 mod legacy_archive;
 mod map_worker_autonomy;
 mod map_worker_bar;
@@ -41,6 +32,7 @@ mod modals;
 pub(crate) mod model_settings;
 mod open_link;
 mod trace_list;
+mod wish_detail;
 pub(crate) use open_link::{handle_link_click, register_link_target};
 mod delivery_summary;
 mod drafts;
@@ -456,6 +448,10 @@ mod theme_adaptation_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/staff_knowledge_map_ui_tests.rs"]
 mod knowledge_map_ui_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/staff_wish_detail_tests.rs"]
+mod wish_detail_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/staff_wish_lifecycle_ui_tests.rs"]

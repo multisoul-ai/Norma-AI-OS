@@ -24,12 +24,11 @@ impl MultisoulApp {
             .icon(Icon::empty().path("icons/grid.svg"))
             .label(t("staff.matter.catalog"))
             .dropdown_menu(move |mut menu, _, _| {
-                for (label, tab, graph) in [
-                    ("staff.right.overview", StaffRightTab::KnowledgeMap, false),
-                    ("staff.right.tab_decisions", StaffRightTab::Decisions, false),
-                    ("staff.matter.files", StaffRightTab::Files, false),
-                    ("staff.right.tab_map", StaffRightTab::KnowledgeMap, true),
-                    ("staff.right.tab_radar", StaffRightTab::Radar, false),
+                for (label, tab) in [
+                    ("staff.right.overview", StaffRightTab::KnowledgeMap),
+                    ("staff.right.tab_decisions", StaffRightTab::Decisions),
+                    ("staff.matter.files", StaffRightTab::Files),
+                    ("staff.right.tab_radar", StaffRightTab::Radar),
                 ] {
                     if !has_map && tab != StaffRightTab::Radar {
                         continue;
@@ -45,7 +44,6 @@ impl MultisoulApp {
                                 app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                                 app.staff.matters.preview = None;
                                 app.staff.matters.file_preview = None;
-                                app.staff.matters.graph = graph;
                                 if tab == StaffRightTab::Radar {
                                     app.staff.ws.attached_wish_id = None;
                                     app.staff.ws.show_radar();
@@ -120,7 +118,6 @@ impl MultisoulApp {
                                     return;
                                 }
                                 app.staff.ws.selected_node_id = Some(id.clone());
-                                app.staff.matters.graph = false;
                                 app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                                 cx.notify();
                             });

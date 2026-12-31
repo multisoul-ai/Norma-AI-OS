@@ -54,11 +54,11 @@ public enum StaffTraceInput {
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "folded", text: "左右栏已收起，聊天区透出月景，输入框完整。")
             ]), "wallpaper-folded.png")
-            try await session.visualClick("点击聊天区项目栏最右端的面板切换图标打开推进图")
+            try await session.visualClick("点击聊天区项目栏最右端的面板切换图标打开右栏")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "drawer", text: "右侧推进图抽屉完整显示，背景文字未穿透。")
+                VisualCriterion(id: "drawer", text: "右侧抽屉完整显示，背景文字未穿透。")
             ]), "wallpaper-drawer.png")
-            try await session.visualClick("点击推进图抽屉右上角关闭按钮")
+            try await session.visualClick("点击右栏抽屉右上角关闭按钮")
             try await session.visualClick("点击窗口顶部栏右侧的侧栏切换按钮展开愿望清单")
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "overlay", text: "愿望清单以不透明浮层打开，底下的聊天文字不会穿透。")
@@ -81,9 +81,9 @@ public enum StaffTraceInput {
         try await session.step("进入带长表格的幕僚会话，展开右侧执行流") {
             try await enterStaff(session)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "wallpaper", text: "三栏透出同一张紫色星云壁纸，表头「事件」「说明」与正文一样清晰，推进图节点和连线清晰。")
+                VisualCriterion(id: "wallpaper", text: "三栏透出同一张紫色星云壁纸，表头「事件」「说明」与正文一样清晰，右侧事项总览列表清晰。")
             ]), "wallpaper-dark.png")
-            try await session.visualClick("点击推进图中的执行流按钮")
+            try await session.visualClick("点击右侧某个子任务进入详情，展开任务操作中的执行流按钮")
             try await session.visualClick("点击中栏底部消息输入框")
             let draft = "abcdefghijklmnopqrstuvwx"
             let start = Date()

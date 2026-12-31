@@ -34,7 +34,6 @@ impl MultisoulApp {
         let preview =
             direct || (tab == StaffRightTab::Files && self.staff.matters.file_preview.is_some());
         let chat = tab == StaffRightTab::KnowledgeMap
-            && !self.staff.matters.graph
             && self
                 .staff
                 .ws
@@ -187,66 +186,33 @@ impl MultisoulApp {
             .justify_between()
             .gap(px(8.))
             .child(nav)
-            .when(
-                narrow || (tab == StaffRightTab::KnowledgeMap && has_map),
-                |h| {
-                    h.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .when(
-                                !chat && !preview && tab == StaffRightTab::KnowledgeMap && has_map,
-                                |row| {
-                                    row.child(
-                                        Button::new("staff-map-expand-btn")
-                                            .debug_selector(|| "staff-map-expand-btn".into())
-                                            .custom(self.staff_neutral_style(cx))
-                                            .xsmall()
-                                            .h(px(30.))
-                                            .w(px(26.))
-                                            .p(px(0.))
-                                            .rounded(px(7.))
-                                            .icon(IconName::Maximize)
-                                            .tooltip(t("staff.map.expand_button"))
-                                            .on_click(cx.listener(|app, _, _, cx| {
-                                                app.staff.ws.map_expanded = true;
-                                                app.staff.ws.map_pan = (0.0, 0.0);
-                                                cx.notify();
-                                            })),
-                                    )
-                                },
-                            )
-                            .when(narrow, |row| {
-                                row.child(
-                                    Button::new("staff-narrow-drawer-close")
-                                        .custom(self.staff_button_style(false, cx))
-                                        .xsmall()
-                                        .w(px(26.))
-                                        .h(px(26.))
-                                        .p(px(0.))
-                                        .rounded(px(7.))
-                                        .icon(IconName::Close)
-                                        .on_click(cx.listener(|app, _, _, cx| {
-                                            app.staff.matters.preview = None;
-                                            app.staff.ws.narrow_drawer_open = false;
-                                            cx.notify();
-                                        })),
-                                )
-                            }),
-                    )
-                },
-            );
+            .when(narrow, |h| {
+                h.child(
+                    Button::new("staff-narrow-drawer-close")
+                        .custom(self.staff_button_style(false, cx))
+                        .xsmall()
+                        .w(px(26.))
+                        .h(px(26.))
+                        .p(px(0.))
+                        .rounded(px(7.))
+                        .icon(IconName::Close)
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            app.staff.matters.preview = None;
+                            app.staff.ws.narrow_drawer_open = false;
+                            cx.notify();
+                        })),
+                )
+            });
 
         let body: Stateful<Div> = if let Some(preview) = delivery_preview {
             preview
         } else {
             match tab {
-                StaffRightTab::KnowledgeMap if has_map && !self.staff.matters.graph => {
-                    self.render_matter(false, window, cx)
-                }
+                StaffRightTab::KnowledgeMap if has_map => self.render_matter(false, window, cx),
                 StaffRightTab::Files => self.render_matter(true, window, cx),
-                StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(width, window, cx),
+                StaffRightTab::KnowledgeMap => {
+                    self.render_wish_detail_empty(self.staff.ws.focused_wish().cloned(), cx)
+                }
                 StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
                 StaffRightTab::Radar if empty => div()
                     .id("staff-overview-empty")
@@ -378,7 +344,6 @@ impl MultisoulApp {
                 )
             })
             .on_click(cx.listener(move |app, _, _, cx| {
-                app.staff.matters.graph = false;
                 app.staff.matters.preview = None;
                 app.staff.matters.file_preview = None;
                 app.staff.ws.right_tab = kind;
