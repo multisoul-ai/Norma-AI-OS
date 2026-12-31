@@ -3,7 +3,7 @@
 use super::messages::staff_avatar_badge;
 use super::workspace_state::{StaffRightPaneMode, StaffRightTab};
 use super::*;
-use gpui::{div, list, prelude::*, px, rgba, Div, Stateful, Window};
+use gpui::{div, list, prelude::*, px, rgba, Div, Focusable, Stateful, Window};
 use ui::component::{
     button::{Button, ButtonVariants},
     Disableable, Sizable, StyledExt,
@@ -24,9 +24,19 @@ impl Render for StaffMessages {
                         app.staff.ws.message_render_count += 1;
                     }
                     list(
-                        app.staff.ws.list_state.clone(),
+                        app.staff
+                            .matters
+                            .list
+                            .clone()
+                            .unwrap_or_else(|| app.staff.ws.list_state.clone()),
                         cx.processor(|app, ix, window, cx| {
-                            app.render_workspace_message_item(ix, window, cx)
+                            let Some(&index) = app.staff.matters.visible.get(ix) else {
+                                return div().into_any_element();
+                            };
+                            if index == super::matters::DELIVERY_ROW {
+                                return div().children(app.delivery_row(cx)).into_any_element();
+                            }
+                            app.render_workspace_message_item(index, window, cx)
                         }),
                     )
                     .size_full()
@@ -43,37 +53,51 @@ impl MultisoulApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        self.sync_staff_images_slot();
         self.ensure_staff_inputs(window, cx);
+        let switched = self.staff.matters.parent != self.current_staff_image_key();
+        self.sync_matter(window, cx);
+        self.sync_staff_images_slot();
+        self.restore_inputs(window, cx);
+        if switched && self.staff.ws.drafts.restored {
+            self.persist_inputs(cx);
+        }
         self.staff.ws.sync_list_count();
         let theme = self.staff_theme();
         let pending_decisions = self.staff.ws.pending_decision_count();
-        let has_messages =
-            !self.staff.ws.messages.is_empty() || self.staff.ws.streaming_reply.is_some();
+        let has_messages = !self.staff.matters.visible.is_empty();
         let summary_text = self
             .staff
             .ws
             .session_meta
             .as_ref()
             .map(|m| m.memory_summary.trim().to_owned())
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty() && self.staff.ws.chat_wish().is_none());
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
 
+        let limit =
+            if self.staff.ws.right_pane_open && f32::from(window.viewport_size().width) >= 1180. {
+                692.
+            } else {
+                748.
+            };
+        let inset = ((chat_width - limit) / 2.).max(16.);
         let mut col = div()
             .id("staff-workspace-chat")
             .debug_selector(|| "staff-workspace-chat".into())
             .flex_1()
             .min_w(px(320.))
             .h_full()
-            .rounded(px(20.))
-            .bg(rgba(appearance::workspace_panel(theme.panel)))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
+            .bg(rgba(theme.panel))
+            .px(px(inset))
             .flex()
             .flex_col()
             .overflow_hidden()
             .child(self.render_staff_pulse_bar(window, cx))
-            .children(self.render_staff_lens_banner(cx));
+            .children(self.matter_heading(cx))
+            .children(self.review_notice(cx))
+            .when(self.staff.ws.chat_wish().is_none(), |el| {
+                el.children(self.render_staff_lens_banner(cx))
+            });
 
         if pending_decisions > 0 {
             col = col.child(
@@ -233,14 +257,20 @@ impl MultisoulApp {
                     .debug_selector(|| "staff-ws-messages".into())
                     .flex_1()
                     .min_h_0()
-                    .px(px(20.))
                     .child(messages.cached(gpui::StyleRefinement::default().size_full())),
             );
         } else {
             col = col.child(self.render_workspace_chat_empty(window, cx));
         }
 
-        if let Some(error) = &self.staff.error {
+        let recipient = self.staff.ws.chat_wish().map(|w| w.id.clone());
+        if let Some(error) = self
+            .staff
+            .ws
+            .turn_errors
+            .get(&recipient)
+            .or(self.staff.error.as_ref())
+        {
             let destructive = theme.destructive;
             col = col.child(
                 div().flex_none().px(px(20.)).pb(px(8.)).child(
@@ -267,8 +297,10 @@ impl MultisoulApp {
                                 .custom(self.staff_link_style(cx))
                                 .xsmall()
                                 .label(t("staff.right.present_toast_dismiss"))
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.staff.error = None;
+                                .on_click(cx.listener(move |app, _, _, cx| {
+                                    if app.staff.ws.turn_errors.remove(&recipient).is_none() {
+                                        app.staff.error = None;
+                                    }
                                     cx.notify();
                                 })),
                         ),
@@ -278,7 +310,7 @@ impl MultisoulApp {
 
         col.children(self.render_map_worker_chat_cards(cx))
             .children(self.render_hitl_checkpoint_banner(cx))
-            .child(self.render_workspace_composer(chat_width, window, cx))
+            .child(self.render_workspace_composer(chat_width - 2. * inset, window, cx))
     }
 
     fn render_workspace_chat_empty(
@@ -287,6 +319,36 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let space = div().id("staff-welcome-scroll").flex_1().min_h_0();
+        if let Some(w) = self.staff.ws.chat_wish() {
+            let theme = self.staff_theme();
+            if self
+                .staff
+                .ws
+                .focused_map()
+                .is_some_and(|m| !m.delivery.versions.is_empty())
+            {
+                return space;
+            }
+            return space
+                .px(px(0.))
+                .pt(px(22.))
+                .text_size(px(14.))
+                .text_color(rgba(theme.text_secondary))
+                .whitespace_normal()
+                .child(
+                    w.note
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| {
+                            t(if w.status == norma::protocol::WishStatus::Done {
+                                "staff.matter.done_hint"
+                            } else {
+                                "staff.matter.discuss"
+                            })
+                            .to_owned()
+                        }),
+                );
+        }
         let compact = !self.staff.images.is_empty();
         // 矮窗带图长稿与筛选条之间可能放不下一行标题，留白给草稿。
         if compact && window.viewport_size().height < px(660.) {
@@ -322,9 +384,17 @@ impl MultisoulApp {
                     .border_color(rgba(self.staff_line()))
                     .map(self.composer_hint(prompt.clone()))
                     .child(div().min_w_0().truncate().child(prompt.clone()))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        let area = app.staff.ws.project_pulse_filter.clone();
-                        app.send_workspace_staff_message(prompt.clone(), None, area, cx);
+                    .on_click(cx.listener(move |app, _, window, cx| {
+                        if let Some(input) = app.staff.input.clone() {
+                            let draft = input.read(cx).value().to_string();
+                            let value = if draft.is_empty() {
+                                prompt.clone()
+                            } else {
+                                format!("{draft}\n{prompt}")
+                            };
+                            input.update(cx, |state, cx| state.set_value(value, window, cx));
+                            input.focus_handle(cx).focus(window, cx);
+                        }
                     })),
             );
         }

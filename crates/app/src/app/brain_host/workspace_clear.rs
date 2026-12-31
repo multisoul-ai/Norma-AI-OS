@@ -116,7 +116,9 @@ impl MultisoulApp {
 
         self.staff.ws.generating = false;
         self.staff.ws.summarizing = false;
+        self.staff.ws.turn_errors.clear();
         self.staff.ws.active_turn_wish_id = None;
+        self.staff.ws.active_explanation = None;
         self.staff.ws.wish_turn.active.clear();
         self.staff.ws.wish_turn.next.clear();
         self.staff.ws.streaming_reply = None;
@@ -152,9 +154,23 @@ impl MultisoulApp {
         cx.notify();
 
         let bg_ws = ws_id.clone();
-        let work = cx
-            .background_executor()
-            .spawn(async move { store.clear_conversation_with_session_id(&bg_ws, new_session_id) });
+        let mut drafts = self.staff.ws.drafts.saved.clone();
+        drafts.session = new_session_id.clone();
+        drafts.focus = Some(
+            self.staff
+                .ws
+                .chat_wish()
+                .map(|w| w.id.clone())
+                .unwrap_or_default(),
+        );
+        drafts.generation = 1;
+        drafts.pending.clear();
+        drafts.parents.retain(|_, v| v.trim() != "/clear");
+        let work = cx.background_executor().spawn(async move {
+            let meta = store.clear_conversation_with_session_id(&bg_ws, new_session_id)?;
+            store.save_drafts(&bg_ws, &drafts)?;
+            Ok::<_, std::io::Error>((meta, drafts))
+        });
         cx.spawn(async move |app, cx| {
             let result = work.await;
             let _ = app.update(cx, |app, cx| {
@@ -165,8 +181,9 @@ impl MultisoulApp {
                 }
                 app.staff.ws.slash.clearing_conversation = false;
                 match result {
-                    Ok(meta) => {
+                    Ok((meta, drafts)) => {
                         app.staff.ws.session_meta = Some(meta);
+                        app.restore_staff_drafts(drafts);
                         app.flush_pending_after_clear(cx);
                     }
                     Err(err) => {
@@ -192,6 +209,7 @@ impl MultisoulApp {
                 item.intent,
                 item.area_id,
                 item.prefs_override,
+                None,
                 cx,
             );
         }
@@ -226,12 +244,19 @@ impl MultisoulApp {
                     .map_or(0, |m| m.last_message_seq),
             )
             .saturating_add(1);
+        let intent = self.staff.ws.explanation().cloned().or_else(|| {
+            self.staff
+                .ws
+                .active_turn_wish_id
+                .clone()
+                .map(|wish_id| MessageIntent::AttachWish { wish_id })
+        });
         let idx = self.staff.ws.messages.len();
         self.staff.ws.messages.push(SessionMessageRecord {
             seq: optimistic_seq,
             at_ms: now_ms(),
             message: TaskMessage::Staff(reply.clone()),
-            intent: None,
+            intent: intent.clone(),
             area_id: None,
         });
         if let Some(meta) = self.staff.ws.session_meta.as_mut() {
@@ -248,7 +273,7 @@ impl MultisoulApp {
                 &bg_ws,
                 &expected_session_id,
                 TaskMessage::Staff(reply),
-                None,
+                intent,
                 None,
             )
         });

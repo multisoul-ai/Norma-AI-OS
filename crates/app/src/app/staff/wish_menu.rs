@@ -324,6 +324,23 @@ fn build_wish_row_menu(
     } else {
         t("staff.wishes.menu_mark_done")
     };
+    let e_owner = app.clone();
+    let id_owner = target.wish_id.clone();
+    let menu = menu.item(PopupMenuItem::new(t("staff.wishes.switch_owner")).on_click(
+        move |_, _, cx| {
+            let _ = e_owner.update(cx, |app, cx| {
+                if let Some(ws_id) = app.desktop_workspace.active_id.clone() {
+                    app.enqueue_wish_op(
+                        super::workspace_state::PendingWishOp::ToggleOwner {
+                            ws_id,
+                            wish_id: id_owner.clone(),
+                        },
+                        cx,
+                    );
+                }
+            });
+        },
+    ));
     let e_toggle = app.clone();
     let id_toggle = target.wish_id.clone();
     let mut menu = menu

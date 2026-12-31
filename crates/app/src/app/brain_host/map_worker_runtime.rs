@@ -79,6 +79,11 @@ pub(super) enum WorkerCommand {
 }
 
 pub(super) enum MapWorkerUiEvent {
+    Delivered {
+        ws_id: String,
+        map: Box<KnowledgeMap>,
+        wishes: brain::session_store::WishListSnapshot,
+    },
     Snapshot {
         ws_id: String,
         map: Box<KnowledgeMap>,
@@ -148,6 +153,7 @@ struct LiveHandle {
     effort: Option<String>,
     project_roots: Vec<PathBuf>,
     grant: Option<norma::protocol::MapWorkerGrant>,
+    target: Option<String>,
     inbox_tx: Sender<WorkerCommand>,
     turn_cancel: Arc<AtomicBool>,
     shutdown: Arc<AtomicBool>,
@@ -302,7 +308,15 @@ pub(crate) fn shutdown_all_map_workers() {
 }
 
 /// 启动或复用本推进图唯一 ACP Worker；引擎/模型/强度变更时自动优雅替换旧进程。
+#[cfg(test)]
 pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, String) {
+    launch(spec, true).expect("explicit test launch")
+}
+
+pub(super) fn launch(
+    spec: MapWorkerLaunchSpec,
+    confirmed: bool,
+) -> Result<(&'static str, String), String> {
     let key = MapWorkerKey {
         ws_id: spec.ws_id.clone(),
         map_id: spec.map.id.clone(),
@@ -315,7 +329,8 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
     let same_config = {
         let guard = registry().lock().unwrap_or_else(|e| e.into_inner());
         guard.get(&key).map(|h| {
-            let matches = h.backend == spec.backend.kind
+            let matches = h.target == spec.map.delivery.target
+                && h.backend == spec.backend.kind
                 && h.model == spec.model
                 && h.effort == spec.effort
                 && h.grant
@@ -338,7 +353,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
             }
         });
         let interrupt = spec.focus_node_id.is_some();
-        let _ = send_to_live(
+        let sent = send_to_live(
             &spec.ws_id,
             &spec.map.id,
             text,
@@ -346,7 +361,13 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
             true,
             spec.focus_node_id,
         );
-        return ("resumed", run_id);
+        return sent
+            .filter(|(id, _)| id == &run_id)
+            .map(|_| ("resumed", run_id))
+            .ok_or_else(|| "staff.map_worker.restart_required".to_owned());
+    }
+    if !confirmed {
+        return Err("staff.map_worker.restart_required".into());
     }
     if same_config.is_some() {
         terminate_map_worker(&spec.ws_id, &spec.map.id);
@@ -371,6 +392,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
         effort: spec.effort.clone(),
         project_roots: spec.project_roots.clone(),
         grant,
+        target: spec.map.delivery.target.clone(),
         inbox_tx,
         turn_cancel: turn_cancel.clone(),
         shutdown: shutdown.clone(),
@@ -396,7 +418,7 @@ pub(super) fn start_or_resume(spec: MapWorkerLaunchSpec) -> (&'static str, Strin
             shared_repo,
         });
     });
-    ("started", run_id)
+    Ok(("started", run_id))
 }
 
 pub(super) fn remove_if_matching(ws_id: &str, map_id: &str, run_id: &str) {

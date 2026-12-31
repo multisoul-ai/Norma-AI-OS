@@ -132,12 +132,18 @@ impl MultisoulApp {
         let load_epoch = self.staff.ws.slash.conversation_epoch;
         self.staff.ws.loading = true;
         let load_ws = ws_id.clone();
+        let image_dir = self
+            .database_paths
+            .app_db_path()
+            .with_extension("mobile-images")
+            .join(format!("desktop-ws_{}", ws_id.replace(':', "_")));
         let active_maps = super::map_worker_runtime::active_map_ids(&load_ws);
         let work = cx.background_executor().spawn(async move {
             let meta = store.load_or_init_session(&load_ws)?;
             let dir = store.workspace_dir(&load_ws);
             let messages = segments::read_page(&dir, None, INITIAL_MESSAGE_PAGE)?;
             let has_more = messages.first().is_some_and(|first| first.seq > 1);
+            store.recover_delivery_status(&load_ws)?;
             let wishes_snap = store.list_wishes_versioned(&load_ws)?;
             let (raw_maps, raw_runs) =
                 store.reconcile_orphaned_running_maps(&load_ws, &active_maps)?;
@@ -155,6 +161,14 @@ impl MultisoulApp {
                 .map(|r| (r.map_id.clone(), r))
                 .collect();
             let decisions = store.read_decisions(&load_ws)?;
+            let mut drafts = store.load_drafts(&load_ws, &meta.session_id).ok();
+            if let Some(book) = &mut drafts {
+                for paths in book.images.values_mut() {
+                    paths.retain(|path| {
+                        std::path::Path::new(path).parent() == Some(image_dir.as_path())
+                    });
+                }
+            }
             let prefs = store.load_preferences(&load_ws);
             Ok::<_, std::io::Error>((
                 meta,
@@ -166,6 +180,7 @@ impl MultisoulApp {
                 traces,
                 decisions,
                 prefs,
+                drafts,
             ))
         });
         cx.spawn(async move |app, cx| {
@@ -186,9 +201,13 @@ impl MultisoulApp {
                         traces,
                         decisions,
                         prefs,
+                        drafts,
                     )) => {
                         if app.staff.ws.slash.conversation_epoch == load_epoch {
                             app.staff.ws.session_meta = Some(meta);
+                            if let Some(drafts) = drafts {
+                                app.restore_staff_drafts(drafts);
+                            }
                             app.staff.ws.messages = messages;
                             app.staff.ws.has_more_messages = has_more;
                         }
@@ -211,15 +230,34 @@ impl MultisoulApp {
                         app.staff.ws.decisions = decisions;
                         app.apply_loaded_workspace_model_preferences(prefs);
                         if app.staff.ws.focused_wish_id.is_none() {
-                            app.staff.ws.focused_wish_id =
-                                app.staff.ws.focused_wish().map(|w| w.id.clone());
+                            let ws = &mut app.staff.ws;
+                            if let Some(id) = &ws.drafts.saved.focus {
+                                ws.focused_wish_id = ws
+                                    .wishes
+                                    .iter()
+                                    .find(|w| {
+                                        w.id == *id
+                                            && w.status != norma::protocol::WishStatus::Archived
+                                    })
+                                    .map(|w| w.id.clone());
+                            } else if let Some(last) = ws.messages.last() {
+                                ws.focused_wish_id = last
+                                    .intent
+                                    .as_ref()
+                                    .and_then(|i| i.wish_id())
+                                    .filter(|id| ws.wishes.iter().any(|w| w.id == *id))
+                                    .map(str::to_owned);
+                            } else {
+                                ws.focused_wish_id = ws.focused_wish().map(|w| w.id.clone());
+                            }
                         }
+                        app.staff.matters.graph = app.staff.ws.chat_wish().is_none()
+                            && app.staff.ws.focused_map().is_some();
                         if app.staff.ws.focused_map_id.is_none() {
                             app.staff.ws.focused_map_id =
                                 app.staff.ws.focused_map().map(|m| m.id.clone());
                         }
                         app.staff.ws.sync_list_count();
-                        app.resume_interrupted_reviews(&ws_id, cx);
                     }
                     Err(error) => tracing::warn!(%error, "加载工作空间常驻幕僚单会话失败"),
                 }
@@ -269,7 +307,7 @@ impl MultisoulApp {
     pub(crate) fn authorize_workspace_brain_op(
         &mut self,
         token: &str,
-        op: &BrainOp,
+        op: &mut BrainOp,
         cx: &mut gpui::App,
     ) -> Result<WorkspaceBrainCaller, String> {
         let Some(tokens) = owner::shared(cx).tokens() else {
@@ -312,11 +350,42 @@ impl MultisoulApp {
                     .map(|m| m.session_id.as_str())
             })
             .flatten();
+        let parent = self.staff.ws.active_turn_wish_id.as_deref();
+        let area = self
+            .staff
+            .ws
+            .wishes
+            .iter()
+            .find(|w| Some(w.id.as_str()) == parent)
+            .and_then(|w| w.area_id.as_deref());
+        if parent.is_some() {
+            super::discussion::scope_draft(op, area);
+            if self.staff.ws.slash.active_staff_token.as_deref() != Some(token)
+                || matches!(op, BrainOp::Task { .. })
+            {
+                return Err("staff.invalid_source".into());
+            }
+        }
+        if parent.is_some()
+            && matches!(
+                op,
+                BrainOp::History { .. }
+                    | BrainOp::Agents
+                    | BrainOp::Questions
+                    | BrainOp::Approvals
+                    | BrainOp::Propose { .. }
+            )
+        {
+            return Err("staff.invalid_source".into());
+        }
         let area_ids: Vec<String> = self
             .desktop_workspace
             .areas
             .iter()
-            .filter(|a| a.desktop_workspace_id == binding.desktop_workspace_id)
+            .filter(|a| {
+                a.desktop_workspace_id == binding.desktop_workspace_id
+                    && (parent.is_none() || area == Some(a.id.as_str()))
+            })
             .flat_map(|a| [a.id.clone(), a.display_name.clone()])
             .collect();
         let verdict = authorize_workspace_staff(
@@ -343,19 +412,33 @@ impl MultisoulApp {
         window: Option<&mut gpui::Window>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
-        let (ws_id, is_map_worker) = match caller {
-            WorkspaceBrainCaller::MapWorker(binding) => (binding.desktop_workspace_id, true),
+        let scoped = matches!(caller, WorkspaceBrainCaller::Staff)
+            && self.staff.ws.active_turn_wish_id.is_some();
+        let (ws_id, worker_run) = match caller {
+            WorkspaceBrainCaller::MapWorker(binding) => {
+                (binding.desktop_workspace_id, Some(binding.run_id))
+            }
             WorkspaceBrainCaller::Main | WorkspaceBrainCaller::Staff => (
                 self.desktop_workspace
                     .active_id
                     .clone()
                     .ok_or_else(|| "island.staff_no_workspace".to_owned())?,
-                false,
+                None,
             ),
         };
         match op {
             BrainOp::Projects => {
-                let projects = self.workspace_projects_for(&ws_id, cx);
+                let mut projects = self.workspace_projects_for(&ws_id, cx);
+                if scoped {
+                    let area = self
+                        .staff
+                        .ws
+                        .wishes
+                        .iter()
+                        .find(|w| Some(&w.id) == self.staff.ws.active_turn_wish_id.as_ref())
+                        .and_then(|w| w.area_id.as_ref());
+                    projects.retain(|p| Some(&p.area_id) == area);
+                }
                 let out =
                     json!({ "desktop_workspace_id": ws_id, "projects": projects }).to_string();
                 Ok(gpui::Task::ready(Ok(out)))
@@ -382,7 +465,7 @@ impl MultisoulApp {
                 Ok(gpui::Task::ready(Ok(out.to_string())))
             }
             BrainOp::Wish { op } => self.execute_workspace_wish_op(ws_id, op, cx),
-            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, is_map_worker, cx),
+            BrainOp::Map { op } => self.execute_workspace_map_op(ws_id, op, worker_run, cx),
             BrainOp::Task { op } => self.execute_workspace_task_op(ws_id, op, window, cx),
             BrainOp::Propose {
                 agent,

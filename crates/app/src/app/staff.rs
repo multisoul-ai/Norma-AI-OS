@@ -7,6 +7,7 @@ use std::time::Instant;
 use ui::component::input::{InputState, TextareaState};
 mod actions;
 mod archive;
+mod catalog;
 mod delivery;
 #[cfg(test)]
 pub(crate) use delivery::{emits_ready_signal, AGENT_OUTPUT_QUIET, AGENT_STARTUP_GRACE};
@@ -41,12 +42,19 @@ pub(crate) mod model_settings;
 mod open_link;
 mod trace_list;
 pub(crate) use open_link::{handle_link_click, register_link_target};
+mod delivery_summary;
+mod drafts;
+mod follow_up;
 mod list_type;
+mod matters;
+mod node_chat;
+mod plan_editor;
 mod proposal_choice;
 mod pulse_bar;
 mod questions;
 mod radar_metrics;
 mod radar_panel;
+mod review_help;
 mod right_pane;
 pub(crate) mod slash_menu;
 mod task_list;
@@ -60,6 +68,7 @@ mod wish_list;
 mod wish_menu;
 mod wish_row;
 mod wish_state;
+mod worker_questions;
 mod worker_remove;
 mod workspace;
 mod workspace_chat;
@@ -87,6 +96,7 @@ pub(crate) struct StaffImageDraftKey {
 
 #[derive(Default)]
 pub(crate) struct StaffState {
+    pub(super) matters: matters::MatterViews,
     pub enabled: bool,
     pub fullscreen: bool,
     pub sidebar_open: bool,
@@ -348,6 +358,8 @@ pub(super) fn known_error_message(reason: &str) -> Option<ui::i18n::LocalizedTex
         "staff.map_worker.request_timeout" => "staff.map_worker.request_timeout",
         "staff.map_worker.request_disconnected" => "staff.map_worker.request_disconnected",
         "staff.map_worker.pending_check" => "staff.map_worker.pending_check",
+        "staff.map_worker.restart_required" => "staff.map_worker.restart_required",
+        "staff.map_worker.quality_limit" => "staff.map_worker.quality_limit",
         "staff.map_worker.schedule_stalled" => "staff.map_worker.schedule_stalled",
         "staff.map_worker.unsupported_host" => "staff.map_worker.unsupported_host",
         "staff.map_worker.host_blocked" => "staff.map_worker.host_blocked",

@@ -108,9 +108,7 @@ impl WorkspaceSessionStore {
         if current.host_schedule.is_some() {
             return self.install_host_config(ws, current, requested);
         }
-        if current.destination_summary != requested.destination_summary
-            || current.wish_id != requested.wish_id
-        {
+        if !current.same_plan(requested) {
             return Err(MapError::new(
                 "map.conflict_revision",
                 "Goal changed",

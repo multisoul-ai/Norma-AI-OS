@@ -235,10 +235,21 @@ fn client_worker_loop(
 }
 
 fn handle_stream(mut stream: UnixStream, sender: Sender<NormaServerRequest>) {
-    let _ = stream.set_read_timeout(Some(STREAM_TIMEOUT));
+    // macOS inherits O_NONBLOCK from the listener. The CLI may still be encoding
+    // the request when this worker starts reading its first byte.
+    if let Err(error) = stream
+        .set_nonblocking(false)
+        .and_then(|_| stream.set_read_timeout(Some(STREAM_TIMEOUT)))
+    {
+        tracing::warn!(%error, "Norma client socket setup failed");
+        return;
+    }
     let _ = stream.set_write_timeout(Some(STREAM_TIMEOUT));
     let mut line = String::new();
     let read_result = BufReader::new(&stream).read_line(&mut line);
+    if let Err(error) = &read_result {
+        tracing::warn!(%error, received_bytes = line.len(), "Norma request read failed");
+    }
     let response = match read_result {
         Ok(0) => response_for_error(0, "empty Norma request"),
         Ok(_) => match decode_request_line(&line) {
@@ -333,6 +344,39 @@ fn response_for_transport_failure(request_id: u64, failure: TransportFailure) ->
 mod tests {
     use super::*;
     use norma::protocol::AgentErrorCode;
+
+    #[test]
+    fn staff_delayed_first_write_preserves_wire_id_and_dispatches_once() {
+        let (server, mut client) = UnixStream::pair().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let (tx, rx) = bounded(1);
+        let worker = thread::spawn(move || handle_stream(server, tx));
+        let req = norma::client::build_wire_request(
+            123,
+            norma::protocol::CardCommand::Doctor,
+            Default::default(),
+        );
+        thread::sleep(Duration::from_millis(50));
+        client
+            .write_all(norma::client::encode_request_line(&req).unwrap().as_bytes())
+            .unwrap();
+        let dispatched = rx.recv_timeout(STREAM_TIMEOUT).unwrap();
+        assert_eq!(dispatched.request, req);
+        dispatched
+            .response
+            .send(response_for_error(123, "test"))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(client).read_line(&mut line).unwrap();
+        assert_eq!(
+            norma::client::decode_response_line(&line)
+                .unwrap()
+                .request_id,
+            123
+        );
+        worker.join().unwrap();
+        assert!(rx.is_empty());
+    }
 
     /// 多开单例：同一 socket 路径的第二个监听者必须以 AddrInUse 失败，App 据此跳过灵动岛。
     ///

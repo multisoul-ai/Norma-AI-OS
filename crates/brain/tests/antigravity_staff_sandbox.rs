@@ -273,7 +273,7 @@ for line in sys.stdin:
         );
         let status = ws_traces.iter().find_map(|item| {
             let t = item.tool.as_deref()?;
-            (item.kind == TraceKind::Permission && t.id == cid).then(|| t.status.as_deref())?
+            (item.kind == TraceKind::Permission && t.id == cid).then_some(t.status.as_deref())?
         });
         assert_eq!(
             status,
@@ -300,7 +300,7 @@ for line in sys.stdin:
         );
         let status = sum_traces.iter().find_map(|item| {
             let t = item.tool.as_deref()?;
-            (item.kind == TraceKind::Permission && t.id == cid).then(|| t.status.as_deref())?
+            (item.kind == TraceKind::Permission && t.id == cid).then_some(t.status.as_deref())?
         });
         assert_eq!(status, Some("denied"), "摘要器拒绝轨迹 {cid} 应标为 denied");
     }

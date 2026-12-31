@@ -27,7 +27,85 @@ impl MultisoulApp {
             selected => selected,
         };
         let in_radar = tab == StaffRightTab::Radar;
-        let nav = if in_radar {
+        let empty =
+            in_radar && self.staff.ws.wishes.is_empty() && !self.staff.ws.has_workspace_history();
+        let delivery_preview = self.preview_delivery();
+        let direct = delivery_preview.is_some();
+        let preview =
+            direct || (tab == StaffRightTab::Files && self.staff.matters.file_preview.is_some());
+        let chat = tab == StaffRightTab::KnowledgeMap
+            && !self.staff.matters.graph
+            && self
+                .staff
+                .ws
+                .focused_map()
+                .and_then(|m| self.staff.ws.selected_node(m))
+                .is_some();
+        let nav = if preview {
+            div().flex_1().flex().child(
+                Button::new("file-return")
+                    .icon(IconName::ArrowLeft)
+                    .small()
+                    .custom(self.staff_button_style(false, cx))
+                    .label(t(if chat {
+                        "staff.matter.back_thread"
+                    } else if direct {
+                        "staff.matter.back_delivery"
+                    } else {
+                        "staff.matter.back_files"
+                    }))
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        if direct {
+                            app.staff.matters.preview = None;
+                            if narrow && !chat {
+                                app.staff.ws.narrow_drawer_open = false;
+                            }
+                        } else {
+                            app.staff.matters.file_preview = None;
+                        }
+                        cx.notify();
+                    })),
+            )
+        } else if chat {
+            div().flex_1().flex().child(
+                Button::new("node-overview")
+                    .icon(IconName::ArrowLeft)
+                    .small()
+                    .custom(self.staff_button_style(false, cx))
+                    .label(t("staff.right.overview"))
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.staff.ws.selected_node_id = None;
+                        app.staff.matters.confirm = None;
+                        app.staff.matters.thread = Default::default();
+                        app.staff.ws.map_worker_input = None;
+                        app.staff.matters.child = None;
+                        cx.notify();
+                    })),
+            )
+        } else if empty {
+            div()
+                .flex_1()
+                .flex()
+                .justify_between()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_semibold()
+                        .child(t("staff.right.overview")),
+                )
+                .child(
+                    Button::new("staff-back-to-canvas")
+                        .debug_selector(|| "staff-back-to-canvas".into())
+                        .small()
+                        .custom(self.staff_button_style(false, cx))
+                        .icon(IconName::ArrowLeft)
+                        .label(t("staff.back_to_canvas"))
+                        .on_click(
+                            cx.listener(|app, _, window, cx| app.set_staff_mode(false, window, cx)),
+                        ),
+                )
+        } else if in_radar {
             div()
                 .flex_1()
                 .min_w_0()
@@ -56,34 +134,11 @@ impl MultisoulApp {
                 .min_w_0()
                 .flex()
                 .items_center()
-                .justify_between()
                 .gap(px(4.))
-                .child(
-                    Button::new("staff-tab-radar")
-                        .debug_selector(|| "staff-tab-radar".into())
-                        .custom(self.staff_button_style(false, cx))
-                        .xsmall()
-                        .h(px(26.))
-                        .px(px(5.))
-                        .icon(ui::component::Icon::empty().path("icons/arrow-left.svg"))
-                        .label(t(if has_map {
-                            "staff.right.overview"
-                        } else {
-                            "staff.right.tab_radar"
-                        }))
-                        .on_click(cx.listener(|app, _, _, cx| {
-                            app.staff.ws.show_radar();
-                            cx.notify();
-                        })),
-                )
                 .when(has_map || tab == StaffRightTab::Decisions, |row| {
                     row.child(
                         div()
                             .p(px(2.))
-                            .rounded(px(9.))
-                            .bg(rgba(self.staff_field()))
-                            .border_1()
-                            .border_color(rgba(self.staff_line()))
                             .flex()
                             .items_center()
                             .gap(px(2.))
@@ -91,7 +146,7 @@ impl MultisoulApp {
                                 seg.child(self.right_tab_btn(
                                     StaffRightTab::KnowledgeMap,
                                     "staff-tab-map",
-                                    t("staff.right.tab_map"),
+                                    t("staff.right.overview"),
                                     0,
                                     cx,
                                 ))
@@ -100,7 +155,14 @@ impl MultisoulApp {
                                 StaffRightTab::Decisions,
                                 "staff-tab-decisions",
                                 t("staff.right.tab_decisions"),
-                                self.staff.ws.decisions.len(),
+                                0,
+                                cx,
+                            ))
+                            .child(self.right_tab_btn(
+                                StaffRightTab::Files,
+                                "staff-tab-files",
+                                t("staff.matter.files"),
+                                0,
                                 cx,
                             )),
                     )
@@ -116,10 +178,8 @@ impl MultisoulApp {
         };
         let header = div()
             .flex_none()
-            .h(px(44.))
+            .h(px(56.))
             .px(px(12.))
-            .rounded_t(px(19.))
-            .bg(rgba(theme.panel))
             .border_b_1()
             .border_color(rgba(self.staff_line()))
             .flex()
@@ -135,25 +195,28 @@ impl MultisoulApp {
                             .flex()
                             .items_center()
                             .gap(px(4.))
-                            .when(tab == StaffRightTab::KnowledgeMap && has_map, |row| {
-                                row.child(
-                                    Button::new("staff-map-expand-btn")
-                                        .debug_selector(|| "staff-map-expand-btn".into())
-                                        .custom(self.staff_neutral_style(cx))
-                                        .xsmall()
-                                        .h(px(26.))
-                                        .w(px(26.))
-                                        .p(px(0.))
-                                        .rounded(px(7.))
-                                        .icon(IconName::Maximize)
-                                        .tooltip(t("staff.map.expand_button"))
-                                        .on_click(cx.listener(|app, _, _, cx| {
-                                            app.staff.ws.map_expanded = true;
-                                            app.staff.ws.map_pan = (0.0, 0.0);
-                                            cx.notify();
-                                        })),
-                                )
-                            })
+                            .when(
+                                !chat && !preview && tab == StaffRightTab::KnowledgeMap && has_map,
+                                |row| {
+                                    row.child(
+                                        Button::new("staff-map-expand-btn")
+                                            .debug_selector(|| "staff-map-expand-btn".into())
+                                            .custom(self.staff_neutral_style(cx))
+                                            .xsmall()
+                                            .h(px(30.))
+                                            .w(px(26.))
+                                            .p(px(0.))
+                                            .rounded(px(7.))
+                                            .icon(IconName::Maximize)
+                                            .tooltip(t("staff.map.expand_button"))
+                                            .on_click(cx.listener(|app, _, _, cx| {
+                                                app.staff.ws.map_expanded = true;
+                                                app.staff.ws.map_pan = (0.0, 0.0);
+                                                cx.notify();
+                                            })),
+                                    )
+                                },
+                            )
                             .when(narrow, |row| {
                                 row.child(
                                     Button::new("staff-narrow-drawer-close")
@@ -165,6 +228,7 @@ impl MultisoulApp {
                                         .rounded(px(7.))
                                         .icon(IconName::Close)
                                         .on_click(cx.listener(|app, _, _, cx| {
+                                            app.staff.matters.preview = None;
                                             app.staff.ws.narrow_drawer_open = false;
                                             cx.notify();
                                         })),
@@ -174,10 +238,23 @@ impl MultisoulApp {
                 },
             );
 
-        let body: Stateful<Div> = match tab {
-            StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(window, cx),
-            StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
-            StaffRightTab::Radar => self.render_radar_tab(window, cx),
+        let body: Stateful<Div> = if let Some(preview) = delivery_preview {
+            preview
+        } else {
+            match tab {
+                StaffRightTab::KnowledgeMap if has_map && !self.staff.matters.graph => {
+                    self.render_matter(false, window, cx)
+                }
+                StaffRightTab::Files => self.render_matter(true, window, cx),
+                StaffRightTab::KnowledgeMap => self.render_knowledge_map_tab(width, window, cx),
+                StaffRightTab::Decisions => self.render_decisions_tab(false, cx),
+                StaffRightTab::Radar if empty => div()
+                    .id("staff-overview-empty")
+                    .p(px(16.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.matter.none")),
+                StaffRightTab::Radar => self.render_radar_tab(window, cx),
+            }
         };
 
         div()
@@ -186,14 +263,15 @@ impl MultisoulApp {
             .w(px(width))
             .flex_none()
             .h_full()
-            .rounded(px(20.))
-            .bg(rgba(if narrow {
-                self.staff_panel_subtle()
+            .bg(rgba(if self.theme_id == ui::ThemeId::InkBlack {
+                0x101010ff
             } else {
-                appearance::workspace_panel(self.staff_panel_subtle())
+                theme.graphite
             }))
-            .border_1()
-            .border_color(rgba(self.staff_line()))
+            .when(!narrow, |pane| {
+                pane.border_l_1().border_color(rgba(0xffffff1c))
+            })
+            .when(narrow, |pane| pane.rounded(px(19.)))
             .overflow_hidden()
             .flex()
             .flex_col()
@@ -217,6 +295,8 @@ impl MultisoulApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|app, _, _, cx| {
+                    app.staff.matters.preview = None;
+                    app.staff.matters.file_preview = None;
                     app.staff.ws.narrow_drawer_open = false;
                     cx.notify();
                 }),
@@ -228,6 +308,7 @@ impl MultisoulApp {
                     .bottom(px(12.))
                     .right(px(12.))
                     .rounded(px(20.))
+                    .overflow_hidden()
                     .border_1()
                     .border_color(rgba(self.staff_line_strong()))
                     .occlude()
@@ -246,11 +327,7 @@ impl MultisoulApp {
     ) -> Stateful<Div> {
         let theme = self.staff_theme();
         let selected = self.staff.ws.right_tab == kind;
-        let bg = if selected {
-            self.staff_raised()
-        } else {
-            0x00000000
-        };
+        let bg = if selected { 0x1c1c1cff } else { 0x00000000 };
         let hover_bg = if selected {
             self.staff_raised()
         } else {
@@ -269,13 +346,23 @@ impl MultisoulApp {
             .flex()
             .items_center()
             .gap(px(5.))
-            .text_size(px(12.))
+            .text_size(px(13.))
             .when(selected, |d| d.font_medium())
             .text_color(rgba(if selected {
                 theme.text_primary
             } else {
                 theme.text_secondary
             }))
+            .child(
+                gpui::svg()
+                    .size(px(14.))
+                    .path(match kind {
+                        StaffRightTab::Files => "icons/folder.svg",
+                        StaffRightTab::Decisions => "icons/refresh.svg",
+                        _ => "icons/grid.svg",
+                    })
+                    .text_color(rgba(theme.text_secondary)),
+            )
             .child(label)
             .when(badge > 0, |row| {
                 row.child(
@@ -291,6 +378,9 @@ impl MultisoulApp {
                 )
             })
             .on_click(cx.listener(move |app, _, _, cx| {
+                app.staff.matters.graph = false;
+                app.staff.matters.preview = None;
+                app.staff.matters.file_preview = None;
                 app.staff.ws.right_tab = kind;
                 cx.notify();
             }))

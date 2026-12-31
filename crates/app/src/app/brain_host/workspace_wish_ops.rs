@@ -373,7 +373,7 @@ impl MultisoulApp {
                 self.staff
                     .ws
                     .apply_wishes_snapshot(snap.wishes, snap.version);
-                self.staff.ws.show_wish(wish.id, None);
+                self.prepare_wish_draft(wish, cx);
             }
             WishOpOutcome::Created(Err(err)) => {
                 tracing::warn!(?err, "创建愿望落盘失败");

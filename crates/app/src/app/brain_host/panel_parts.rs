@@ -185,3 +185,10 @@ pub(super) fn plain_text(items: &[TraceItem]) -> String {
         .collect::<Vec<_>>()
         .join("\n\n")
 }
+
+pub(crate) fn activity_age(at_ms: i64) -> String {
+    relative_label(super::activity_feed::relative(
+        brain::session_store::now_ms(),
+        at_ms,
+    ))
+}

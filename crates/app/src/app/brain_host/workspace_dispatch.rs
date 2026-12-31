@@ -49,10 +49,12 @@ impl MultisoulApp {
         if self.staff.ws.is_map_wish_archived(&req.map_id) {
             return Err("map.not_found".into());
         }
-        if !req.map_id.is_empty() && !req.node_id.is_empty() {
-            if let Some(map) = self.staff.ws.maps.get(&req.map_id) {
-                validate_dispatchable(map, &req.node_id).map_err(|e| e.code.to_owned())?;
-            }
+        if !req.map_id.is_empty() {
+            let map = self.staff.ws.maps.get(&req.map_id).ok_or("map.not_found")?;
+            validate_dispatchable(map, &req.node_id).map_err(|e| e.code)?;
+            self.require_worker_wake_allowed(&req.map_id)?;
+            self.send_map_worker_instruction(req.map_id, req.prompt, false, Some(req.node_id), cx)?;
+            return Ok(());
         }
         let key = (ws_id.clone(), req.area_id.clone());
         let Some(project) = self.desktop_workspace.sessions.get(&key).cloned() else {

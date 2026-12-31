@@ -27,7 +27,13 @@ impl MultisoulApp {
     pub(super) fn current_staff_image_key(&self) -> Option<StaffImageDraftKey> {
         Some(StaffImageDraftKey {
             workspace: self.staff_attachment_workspace()?,
-            task: self.staff.selected.clone().unwrap_or_default(),
+            task: self
+                .staff
+                .ws
+                .chat_wish()
+                .map(|w| format!("wish:{}", w.id))
+                .or_else(|| self.staff.selected.clone())
+                .unwrap_or_default(),
         })
     }
 
@@ -243,7 +249,13 @@ impl MultisoulApp {
         }
         Ok(StaffImageDraftKey {
             workspace,
-            task: self.staff.selected.clone().unwrap_or_default(),
+            task: self
+                .staff
+                .ws
+                .chat_wish()
+                .map(|w| format!("wish:{}", w.id))
+                .or_else(|| self.staff.selected.clone())
+                .unwrap_or_default(),
         })
     }
 
@@ -388,6 +400,7 @@ impl MultisoulApp {
                 false
             }
         };
+        self.persist_inputs(cx);
         if exceeded {
             if same_workspace {
                 self.staff.error = Some(super::error_message("too_many_images".into()));
@@ -402,6 +415,7 @@ impl MultisoulApp {
             return;
         }
         let path = self.staff.images.remove(index);
+        self.persist_inputs(cx);
         self.delete_unreferenced_staff_image(path, cx);
         self.notify_staff(cx);
     }

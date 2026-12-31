@@ -27,7 +27,12 @@ impl MultisoulApp {
             .flex_col()
             .gap(px(6.));
 
-        for perm in &requests.permissions {
+        let current = self.staff.ws.focused_map().map(|m| m.id.as_str());
+        for perm in requests
+            .permissions
+            .iter()
+            .filter(|p| current.is_none_or(|id| p.map_id == id))
+        {
             let reason_label = match perm.reason.as_str() {
                 "staff.map_worker.path_review" => t("staff.map_worker.path_review"),
                 "staff.map_worker.command_review" => t("staff.map_worker.command_review"),
@@ -148,7 +153,11 @@ impl MultisoulApp {
             );
         }
 
-        for q in &requests.questions {
+        for q in requests
+            .questions
+            .iter()
+            .filter(|q| current.is_none_or(|id| q.map_id == id))
+        {
             let qid_submit = q.question_id.clone();
             let qid_skip = q.question_id.clone();
             let mut card = div()
@@ -367,25 +376,16 @@ impl MultisoulApp {
         }
 
         let mut drawer = div().flex().flex_col().gap(px(5.)).child(list);
-        if self
-            .staff
-            .ws
-            .maps
-            .get(map_id)
-            .and_then(|m| m.host_schedule.as_ref())
-            .is_some_and(|s| {
-                !matches!(
-                    s.control,
-                    norma::protocol::HostControl::Enabled | norma::protocol::HostControl::Paused
-                )
-            })
+        if self.staff.ws.selected_node_id.is_some()
+            && self.staff.ws.chat_wish().is_some()
+            && !self.staff.matters.graph
         {
             return drawer;
         }
         if let Some(input) = self.staff.ws.map_worker_input.clone() {
             let can_send = !input.read(cx).value().trim().is_empty();
             let q_input = input.clone();
-            let i_input = input.clone();
+
             drawer = drawer.child(
                 div()
                     .h(px(30.))
@@ -419,23 +419,9 @@ impl MultisoulApp {
                             .px(px(7.))
                             .rounded(px(6.))
                             .disabled(!can_send)
-                            .label(t("staff.map_worker.btn_queue_send"))
+                            .label(t("staff.matter.ask"))
                             .on_click(cx.listener(move |app, _, window, cx| {
                                 app.submit_map_worker_input(&q_input, false, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("staff-map-worker-interrupt-send")
-                            .debug_selector(|| "staff-map-worker-interrupt-send".into())
-                            .custom(self.staff_primary_style(cx))
-                            .xsmall()
-                            .h(px(22.))
-                            .px(px(7.))
-                            .rounded(px(6.))
-                            .disabled(!can_send)
-                            .label(t("staff.map_worker.btn_interrupt_send"))
-                            .on_click(cx.listener(move |app, _, window, cx| {
-                                app.submit_map_worker_input(&i_input, true, window, cx);
                             })),
                     ),
             );

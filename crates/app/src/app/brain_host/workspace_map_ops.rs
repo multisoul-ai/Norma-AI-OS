@@ -21,6 +21,18 @@ impl MultisoulApp {
         let store = self
             .workspace_session_store()
             .ok_or_else(|| "island.staff_loading".to_owned())?;
+        let parent = self.staff.ws.active_turn_wish_id.clone();
+        if let Some(id) = &parent {
+            match &op {
+                StaffWishOp::List => {}
+                StaffWishOp::Update {
+                    wish_id,
+                    area_id: None,
+                    ..
+                } if wish_id == id => {}
+                _ => return Err("staff.invalid_source".into()),
+            }
+        }
         let catalog = self.workspace_area_catalog_for(&ws_id);
         let bg_ws = ws_id.clone();
         let work = cx.background_executor().spawn(async move {
@@ -32,7 +44,10 @@ impl MultisoulApp {
                     let active: Vec<_> = snap
                         .wishes
                         .iter()
-                        .filter(|w| w.status != WishStatus::Archived)
+                        .filter(|w| {
+                            w.status != WishStatus::Archived
+                                && parent.as_ref().is_none_or(|id| &w.id == id)
+                        })
                         .cloned()
                         .collect();
                     Ok::<_, String>((
@@ -102,9 +117,39 @@ impl MultisoulApp {
         &mut self,
         ws_id: String,
         op: StaffMapOp,
-        is_map_worker: bool,
+        worker_run: Option<String>,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        let is_map_worker = worker_run.is_some();
+        if !is_map_worker {
+            if let Some(parent) = &self.staff.ws.active_turn_wish_id {
+                let owns = |id: &str| {
+                    self.staff
+                        .ws
+                        .maps
+                        .get(id)
+                        .is_some_and(|m| &m.wish_id == parent)
+                };
+                let allowed = match &op {
+                    StaffMapOp::Get { id } => id == parent || owns(id),
+                    StaffMapOp::Create { wish_id, .. } => wish_id == parent,
+                    StaffMapOp::Patch { map_id, .. } | StaffMapOp::ExpandFog { map_id, .. } => {
+                        owns(map_id)
+                            && self
+                                .staff
+                                .ws
+                                .maps
+                                .get(map_id)
+                                .is_some_and(|m| !m.execution_approved)
+                    }
+                    StaffMapOp::SetNodeStatus { .. } => false,
+                    StaffMapOp::Worker { action } => owns(action.map_id()),
+                };
+                if !allowed {
+                    return Err("map.not_found".into());
+                }
+            }
+        }
         if let StaffMapOp::Worker { action } = op {
             return self.execute_workspace_map_worker_action(action, cx);
         }
@@ -233,8 +278,11 @@ impl MultisoulApp {
                         now_ms: now_ms(),
                         anchor_seq,
                     };
-                    let res = if is_map_worker {
-                        store.worker_set_node_status(&bg_ws, &map_id, update)
+                    let res = if let Some(run) = worker_run {
+                        store.apply_worker_receipt(&bg_ws, &map_id, update, &run, || {
+                            super::map_worker_runtime::active_run_id(&bg_ws, &map_id).as_ref()
+                                == Some(&run)
+                        })
                     } else {
                         store.ai_set_node_status(&bg_ws, &map_id, update)
                     };
@@ -291,9 +339,12 @@ impl MultisoulApp {
                         wish.id == map.wish_id
                             && wish.status != norma::protocol::WishStatus::Archived
                             && wish.map_id.as_deref() == Some(map.id.as_str())
-                    }) && (app.staff.ws.focused_map_id.is_none()
-                        || app.staff.ws.active_turn_wish_id.as_deref()
-                            == Some(map.wish_id.as_str()));
+                    }) && !is_map_worker
+                        && app
+                            .staff
+                            .ws
+                            .chat_wish()
+                            .is_some_and(|w| w.id == map.wish_id);
                     app.staff
                         .ws
                         .mark_nodes_highlighted(&map.id, &receipt.changed_node_ids);
@@ -306,9 +357,6 @@ impl MultisoulApp {
                     .detach();
                     let map_wish = map.wish_id.clone();
                     let map_id = map.id.clone();
-                    let auto_start_simple = api_cmd == "create"
-                        && app.brain_autonomy().staff_auto_dispatch
-                        && brain::lane::map_worker_prompt::is_auto_start_eligible_simple_map(&map);
                     app.staff.ws.maps.insert(map_id.clone(), map);
                     // 地图写入后再重测末条高度，确保紧随建图出现的推进决策卡完整滚入可视区域不被底部裁切。
                     app.staff.ws.remeasure_last_item();
@@ -317,14 +365,6 @@ impl MultisoulApp {
                         app.staff.ws.focused_map_id = Some(map_id.clone());
                         app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                         app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
-                    }
-                    // D6：自主开关开启且有已安装 ACP 引擎时，1 步极简图建完自动直接拉起唯一 ACP Worker。
-                    if auto_start_simple {
-                        let _ = app.start_or_resume_map_worker(
-                            map_id,
-                            super::map_worker_host::MapWorkerStartArgs::default(),
-                            cx,
-                        );
                     }
                     cx.notify();
                 });

@@ -25,6 +25,7 @@ impl MultisoulApp {
                 window,
                 move |app, input, event: &InputEvent, _, cx| {
                     if matches!(event, InputEvent::Change) {
+                        app.persist_inputs(cx);
                         let slash_changed = app.sync_staff_slash_menu(input, cx);
                         let next = !input.read(cx).value().trim().is_empty();
                         if next == has_text && !slash_changed {
@@ -140,8 +141,8 @@ impl MultisoulApp {
             .rounded(px(20.))
             .bg(rgba(theme.panel_high))
             .px(px(8.))
-            .pt(px(12.))
-            .pb(px(7.))
+            .pt(px(10.))
+            .pb(px(5.))
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -245,7 +246,7 @@ impl MultisoulApp {
     ) -> Button {
         Button::new(id)
             .debug_selector(move || id.into())
-            .custom(self.staff_button_style(false, cx))
+            .custom(self.staff_neutral_style(cx))
             .with_size(px(24.))
             .size(px(32.))
             .rounded_full()

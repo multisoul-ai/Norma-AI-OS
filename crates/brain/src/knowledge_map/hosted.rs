@@ -11,6 +11,7 @@ pub const STALE: &str = "map.stale_attempt";
 pub const MANAGED: &str = "map.host_managed";
 pub const INTERRUPTED: &str = "staff.map_worker.interrupted_on_restart";
 pub const REVIEW: &str = "staff.map_worker.pending_check";
+pub const LIMIT: &str = "staff.map_worker.quality_limit";
 pub const STALLED: &str = "staff.map_worker.schedule_stalled";
 pub const UNSUPPORTED: &str = "staff.map_worker.unsupported_host";
 pub fn error(code: &str) -> MapError {
@@ -293,17 +294,25 @@ pub fn started(map: &mut KnowledgeMap) -> Result<(), MapError> {
         .filter(|a| a.stage == Stage::Dispatching)
         .ok_or_else(|| error(STALE))?;
     a.stage = Stage::Running;
+    let host = map.host_schedule.as_mut().unwrap();
+    if let Some(receipt) = host.receipts.remove("pending-correction") {
+        host.receipts
+            .insert(format!("correction:{}", receipt.key), receipt);
+    }
+    let a = host.attempt.as_ref().unwrap();
     let node = map
         .nodes
         .iter_mut()
         .find(|n| n.id == a.node_id)
         .ok_or_else(|| error(STALE))?;
+    super::delivery::acknowledge(&mut map.delivery, &node.id, &a.run_id);
     node.status = Status::Running;
     node.worker_state = Some(NodeWorkerState::Active);
     node.updated_by = DecisionActor::Runtime;
     Ok(())
 }
 
+pub use super::quality::quality_rounds;
 pub fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text))
 }
@@ -442,8 +451,8 @@ pub fn decide(
         a.reason = Some(REVIEW.into());
         return Ok(());
     }
-    if decision == "rework" && host.stalled >= 2 {
-        interrupt(map, STALLED, Control::Enabled);
+    if decision == "rework" && quality_rounds(host) + map.delivery.rounds.len() >= 2 {
+        interrupt(map, LIMIT, Control::Enabled);
         return Ok(());
     }
     let n = map
@@ -466,7 +475,8 @@ pub fn decide(
             upsert_decision_gist(map, &node_id, title, summary, refs, now, seq);
         }
         "rework" => {
-            host.stalled += 1;
+            let receipt = host.receipts[&format!("review:{node_id}")].clone();
+            host.receipts.insert("pending-correction".into(), receipt);
             n.status = Status::Pending;
             n.failure_reason = serde_json::from_str::<serde_json::Value>(body)
                 .ok()

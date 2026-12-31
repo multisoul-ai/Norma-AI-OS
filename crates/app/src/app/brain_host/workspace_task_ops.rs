@@ -5,8 +5,8 @@ use brain::knowledge_map::{attach_proposal, validate_dispatchable};
 use brain::session_store::now_ms;
 use brain::staff::policy::{decide_dispatch, AssignDecision, DispatchContext};
 use norma::protocol::{
-    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, MessageIntent, StaffOp,
-    StaffPart, StaffProposal, TaskMessage,
+    DecisionActor, DecisionKind, DecisionRecord, DecisionState, MapNodeRef, StaffOp, StaffPart,
+    StaffProposal,
 };
 use serde_json::json;
 
@@ -167,26 +167,20 @@ impl MultisoulApp {
                     json!({ "ok": false, "code": "map.not_found", "details": mref.map_id }),
                 );
             };
+            if self
+                .staff
+                .ws
+                .active_turn_wish_id
+                .as_ref()
+                .is_some_and(|id| id != &map.wish_id)
+            {
+                return Err("map.not_found".into());
+            }
             if let Err(err) = validate_dispatchable(&map, &mref.node_id) {
                 return json_task(err.to_receipt_json());
             }
             map_default_agent = map.default_agent.clone();
             if map.execution_approved {
-                map_approved = true;
-            } else if self.user_replied_after_map_creation(map.updated_at_ms) {
-                if let Some(live_map) = self.staff.ws.maps.get_mut(&mref.map_id) {
-                    live_map.execution_approved = true;
-                    live_map.updated_at_ms = now_ms();
-                    let saved = live_map.clone();
-                    if let Some(store) = self.workspace_session_store() {
-                        let bg_ws = ws_id.clone();
-                        cx.background_executor()
-                            .spawn(async move {
-                                let _ = store.save_map(&bg_ws, &saved);
-                            })
-                            .detach();
-                    }
-                }
                 map_approved = true;
             } else {
                 spec.downgrade = Some("goal_not_approved".to_owned());
@@ -260,14 +254,6 @@ impl MultisoulApp {
         }))
     }
 
-    fn user_replied_after_map_creation(&self, map_created_at_ms: i64) -> bool {
-        self.staff.ws.messages.iter().rev().any(|record| {
-            matches!(record.message, TaskMessage::User { .. })
-                && record.at_ms > map_created_at_ms
-                && !matches!(record.intent, Some(MessageIntent::ChartMap { .. }))
-        })
-    }
-
     pub(super) fn resolve_workspace_dispatch_area(
         &self,
         explicit: Option<&str>,
@@ -290,6 +276,7 @@ impl MultisoulApp {
                     return Some(id);
                 }
             }
+            return None;
         }
         if let Some(dispatch) = worker_dispatch {
             if let Some(aid) = self.staff.ws.session_meta.as_ref().and_then(|meta| {
@@ -431,6 +418,9 @@ impl MultisoulApp {
         query: WorkspaceHistoryQuery,
         cx: &mut Context<Self>,
     ) -> Result<gpui::Task<Result<String, String>>, String> {
+        if self.staff.ws.active_turn_wish_id.is_some() {
+            return json_task(json!({"ok":false,"code":"map.not_found"}));
+        }
         let WorkspaceHistoryQuery {
             ws_id,
             agent,

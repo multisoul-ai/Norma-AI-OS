@@ -8,161 +8,33 @@ use super::*;
 use crate::app::staff::model_settings::{
     build_workspace_staff_session_options, localize_workspace_turn_error, WorkspaceTurnSessionSpec,
 };
-use crate::app::staff::slash_menu::PendingAfterClearMessage;
 use brain::acp::client::AcpSession;
 use brain::lane::workspace_prompt::{
     build_workspace_prompt, fresh_user_image_paths, load_fresh_images, WorkspacePromptInput,
 };
 use brain::session_store::preferences::WorkspaceStaffPreferences;
-use norma::protocol::{MessageIntent, ReplyStatus, ReplyTrigger, StaffReply, TaskMessage};
+use norma::protocol::{ReplyStatus, ReplyTrigger, StaffReply};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
 impl MultisoulApp {
-    /// 向当前桌面工作空间常驻幕僚单会话发送可见用户消息（发送时快照模型偏好，思考中排队保留意图/项目）。
-    pub(crate) fn send_workspace_staff_message(
-        &mut self,
-        text: String,
-        intent: Option<MessageIntent>,
-        area_id: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        self.apply_worker_restriction(&text, intent.as_ref(), area_id.as_deref(), cx);
-        self.send_workspace_staff_message_with_prefs(text, intent, area_id, None, cx);
-    }
-
-    pub(super) fn send_workspace_staff_message_with_prefs(
-        &mut self,
-        text: String,
-        intent: Option<MessageIntent>,
-        area_id: Option<String>,
-        prefs_override: Option<WorkspaceStaffPreferences>,
-        cx: &mut Context<Self>,
-    ) {
-        let trimmed = text.trim().to_owned();
-        if trimmed.is_empty() {
-            return;
-        }
-        let Some(ws_id) = self.desktop_workspace.active_id.clone() else {
-            return;
-        };
-        let Some(store) = self.workspace_session_store() else {
-            return;
-        };
-        if intent.as_ref().is_some_and(|i| {
-            i.wish_id()
-                .is_some_and(|wid| self.staff.ws.wish_unavailable(wid))
-        }) {
-            self.staff.ws.wish_turn.next.clear();
-            return;
-        }
-        let prefs_snapshot =
-            prefs_override.unwrap_or_else(|| self.snapshot_workspace_model_preferences());
-        if self.staff.ws.slash.clearing_conversation {
-            self.staff
-                .ws
-                .slash
-                .pending_after_clear
-                .push_back(PendingAfterClearMessage {
-                    text: trimmed,
-                    intent,
-                    area_id,
-                    prefs_override: Some(prefs_snapshot),
-                });
-            cx.notify();
-            return;
-        }
-        if self.staff.ws.generating {
-            self.staff
-                .ws
-                .pending_wake
-                .push_user_request(trimmed, intent, area_id);
-            self.staff
-                .ws
-                .queued_model_snapshots
-                .push_back(prefs_snapshot);
-            cx.notify();
-            return;
-        }
-        let target_wish = intent
-            .as_ref()
-            .and_then(|intent| intent.wish_id().map(str::to_owned));
-        let epoch = self.staff.ws.slash.conversation_epoch;
-        let expected_session_id = self
-            .staff
-            .ws
-            .session_meta
-            .as_ref()
-            .map(|m| m.session_id.clone());
-        let batch = self.staff.ws.wish_turn.begin(target_wish.as_deref());
-        let (bg_ws, bg_text) = (ws_id.clone(), trimmed);
-        let work = cx.background_executor().spawn(async move {
-            let sid = match expected_session_id {
-                Some(sid) => sid,
-                None => store.load_or_init_session(&bg_ws)?.session_id,
-            };
-            store.append_message_if_session(
-                &bg_ws,
-                &sid,
-                TaskMessage::User { text: bg_text },
-                intent,
-                area_id,
-            )
-        });
-        cx.spawn(async move |app, cx| {
-            let result = work.await;
-            let _ = app.update(cx, |app, cx| {
-                if app.desktop_workspace.active_id.as_deref() != Some(ws_id.as_str())
-                    || app.staff.ws.slash.conversation_epoch != epoch
-                {
-                    return;
-                }
-                let Ok(Some(record)) = result else {
-                    app.staff.ws.wish_turn.finish(&batch, false);
-                    cx.notify();
-                    return;
-                };
-                if let Some(meta) = app.staff.ws.session_meta.as_mut() {
-                    meta.last_message_seq = record.seq;
-                }
-                app.staff.ws.active_turn_wish_id = target_wish;
-                app.staff.ws.messages.push(record);
-                app.staff.ws.sync_list_count();
-                app.start_workspace_staff_turn_with_prefs(
-                    ReplyTrigger::User,
-                    Some(prefs_snapshot),
-                    cx,
-                );
-                app.staff
-                    .ws
-                    .wish_turn
-                    .finish(&batch, app.staff.ws.generating);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// 停止生成并把思考期间排队的用户输入退回输入框草稿继续编辑（保留后台 Event 唤醒）。
     pub(crate) fn stop_workspace_staff_turn(&mut self, cx: &mut Context<Self>) {
         if let Some(cancel) = self.staff.ws.turn_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         self.staff.ws.generating = false;
-        self.staff.ws.active_turn_wish_id = None;
+
         self.staff.ws.wish_turn.active.clear();
         self.staff.ws.active_turn_round = self.staff.ws.active_turn_round.saturating_add(1);
-        let queued = self.staff.ws.pending_wake.drain_queued_inputs();
-        self.staff.ws.queued_model_snapshots.clear();
-        if !queued.is_empty() {
-            self.staff.drafts.insert(String::new(), queued.join("\n"));
-        }
         if let Some(mut reply) = self.staff.ws.streaming_reply.take() {
             reply.finish(ReplyStatus::Stopped, 0);
             self.commit_workspace_reply(reply, cx);
         }
+        self.staff.ws.active_turn_wish_id = None;
+        self.staff.ws.active_explanation = None;
         self.staff.ws.sync_list_count();
+        self.send_next_request(cx);
         cx.notify();
     }
 
@@ -175,7 +47,7 @@ impl MultisoulApp {
         self.start_workspace_staff_turn_with_prefs(trigger, None, cx);
     }
 
-    fn start_workspace_staff_turn_with_prefs(
+    pub(super) fn start_workspace_staff_turn_with_prefs(
         &mut self,
         trigger: ReplyTrigger,
         prefs_override: Option<WorkspaceStaffPreferences>,
@@ -191,7 +63,7 @@ impl MultisoulApp {
         let Some(store) = self.workspace_session_store() else {
             return;
         };
-        let Some(meta) = self.staff.ws.session_meta.clone() else {
+        let Some(mut meta) = self.staff.ws.session_meta.clone() else {
             self.ensure_workspace_staff_loaded(cx);
             return;
         };
@@ -225,18 +97,14 @@ impl MultisoulApp {
             shared.revoke_staff_token(&staff_token);
             return;
         };
-        let project_roots: Vec<std::path::PathBuf> = self
-            .desktop_workspace
-            .areas
-            .iter()
-            .filter(|a| a.desktop_workspace_id == ws_id)
-            .map(|a| a.root.clone())
-            .collect();
-        let projects = self.workspace_projects_summary(cx);
-        let wishes = self.staff.ws.wishes.clone();
-        let maps: Vec<_> = self.staff.ws.maps.values().cloned().collect();
-        let focused_map_id = self.staff.ws.focused_map_id.clone();
-        let recent_records = self.staff.ws.messages.clone();
+        let (wishes, maps, focused_map_id, project_roots, projects, recent_records, explain) =
+            self.discussion_context(&ws_id, &mut meta, cx);
+        let scoped = self.staff.ws.active_turn_wish_id.is_some();
+        let charting = matches!(
+            recent_records.last().and_then(|r| r.intent.as_ref()),
+            Some(norma::protocol::MessageIntent::ChartMap { wish_id })
+                if Some(wish_id) == self.staff.ws.active_turn_wish_id.as_ref()
+        );
         let fresh_after_seq = self
             .staff
             .ws
@@ -252,6 +120,12 @@ impl MultisoulApp {
             .saturating_add(1);
         let epoch = self.staff.ws.slash.conversation_epoch;
         let cancel = Arc::new(AtomicBool::new(false));
+        if !explain {
+            self.staff
+                .ws
+                .turn_errors
+                .remove(&self.staff.ws.active_turn_wish_id);
+        }
         self.staff.ws.generating = true;
         self.staff.ws.active_turn_round = round;
         self.staff.ws.turn_cancel = Some(cancel.clone());
@@ -269,7 +143,11 @@ impl MultisoulApp {
         let drain_rx = stream_rx.clone();
         let work = cx.background_executor().spawn(async move {
             // H11：后端探测、符号链接解析与沙盒建目录全部放在后台线程，零阻塞 GPUI 主线程。
-            let invoked_skill = resolve_turn_invoked_skill(&recent_records, &state_dir)?;
+            let invoked_skill = if scoped {
+                None
+            } else {
+                resolve_turn_invoked_skill(&recent_records, &state_dir)?
+            };
             let backend = config::pick_backend(&settings)
                 .ok_or_else(|| (false, ui::i18n::message("staff.model.no_backend", &[])))?;
             let norma_bin = config::shell_safe_bin(&state_dir, paths.bundled_cli);
@@ -293,7 +171,7 @@ impl MultisoulApp {
             // H1：显式传递非空 route_id，使 `norma brain ...` CLI 进程环境完整通过本地校验。
             let route_id = format!("staff-ws:{bg_ws}");
             let base_env = config::adapter_env(&bg_token, &bg_ws, &route_id);
-            let options = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
+            let mut options = build_workspace_staff_session_options(WorkspaceTurnSessionSpec {
                 workspace_id: &bg_ws,
                 backend: &backend,
                 settings: &settings,
@@ -305,6 +183,30 @@ impl MultisoulApp {
                 staff_token: &bg_token,
             })
             .map_err(|msg| (false, msg))?;
+            if explain {
+                super::discussion::tool_free(&mut options).ok_or_else(|| {
+                    (
+                        false,
+                        crate::app::staff::error_message(
+                            "staff.map_worker.unsupported_host".into(),
+                        ),
+                    )
+                })?;
+            }
+            if scoped && !explain {
+                super::discussion::restrict_planning(
+                    &mut options,
+                    norma_bin,
+                    state_dir,
+                    project_roots,
+                )
+                .ok_or_else(|| {
+                    (
+                        false,
+                        ui::i18n::message("staff.map_worker.unsupported_host", &[]),
+                    )
+                })?;
+            }
             let images = load_fresh_images(&fresh_image_paths);
             let map_err = |err: brain::acp::client::AcpError| {
                 (
@@ -313,8 +215,12 @@ impl MultisoulApp {
                     localize_workspace_turn_error(&err),
                 )
             };
-            let mut session = AcpSession::start_workspace_staff_cancellable(&options, &bg_cancel)
-                .map_err(map_err)?;
+            let mut session = if explain {
+                AcpSession::start_cancellable(&options, &bg_cancel)
+            } else {
+                AcpSession::start_workspace_staff_cancellable(&options, &bg_cancel)
+            }
+            .map_err(map_err)?;
             let mut step_starts: std::collections::HashMap<String, Instant> =
                 std::collections::HashMap::new();
             let text = session
@@ -326,7 +232,11 @@ impl MultisoulApp {
                     &mut |_| {},
                     &mut |item| {
                         if let Some(delta) = trace_to_stream_delta(item, &mut step_starts) {
-                            let _ = stream_tx.try_send(delta);
+                            // A planning reply may claim success before the map tool commits.
+                            // Keep live tool progress, but publish the answer only after validation.
+                            if !charting || matches!(delta, WorkspaceStreamDelta::Step { .. }) {
+                                let _ = stream_tx.try_send(delta);
+                            }
                         }
                     },
                 )
@@ -389,7 +299,7 @@ impl MultisoulApp {
                 }
                 app.staff.ws.generating = false;
                 app.staff.ws.turn_cancel = None;
-                app.staff.ws.active_turn_wish_id = None;
+
                 app.staff.ws.wish_turn.active.clear();
                 let mut reply = app
                     .staff
@@ -401,22 +311,45 @@ impl MultisoulApp {
                     apply_stream_delta(&mut reply, delta);
                 }
                 let elapsed = started.elapsed().as_millis() as u64;
+                let target = app.staff.ws.active_turn_wish_id.clone();
                 let mut summarizer_ctx = None;
                 match result {
                     Ok((text, next_cursor, backend, sandbox_dir, base_env)) => {
                         if reply.text().trim().is_empty() && !text.trim().is_empty() {
                             reply.push_text(&text);
                         }
-                        if let Some(error) = empty_failed_turn_error(&reply, &text) {
+                        let chart_missing = charting
+                            && !app.staff.ws.wishes.iter().any(|wish| {
+                                Some(&wish.id) == target.as_ref()
+                                    && wish
+                                        .map_id
+                                        .as_ref()
+                                        .and_then(|id| app.staff.ws.maps.get(id))
+                                        .is_some_and(|map| map.wish_id == wish.id)
+                            });
+                        if chart_missing
+                            && !reply
+                                .parts
+                                .iter()
+                                .any(|p| matches!(p, norma::protocol::StaffPart::Question(_)))
+                        {
+                            reply.clear_text();
+                            reply.push_text(ui::i18n::text("staff.map.no_draft"));
                             reply.finish(ReplyStatus::Failed, elapsed);
-                            app.staff.error = Some(error);
+                        } else if let Some(error) = empty_failed_turn_error(&reply, &text) {
+                            reply.finish(ReplyStatus::Failed, elapsed);
+                            if !explain {
+                                app.staff.ws.turn_errors.insert(target, error);
+                            }
                         } else {
                             reply.finish(ReplyStatus::Done, elapsed);
                             app.staff.ws.prompt_cursor = Some(next_cursor);
                             if let Some(meta) = app.staff.ws.session_meta.as_mut() {
                                 meta.round = round;
                             }
-                            summarizer_ctx = Some((backend, sandbox_dir, base_env));
+                            if !scoped {
+                                summarizer_ctx = Some((backend, sandbox_dir, base_env));
+                            }
                         }
                     }
                     Err((true, _)) => {
@@ -424,10 +357,14 @@ impl MultisoulApp {
                     }
                     Err((false, message)) => {
                         reply.finish(ReplyStatus::Failed, elapsed);
-                        app.staff.error = Some(message);
+                        if !explain {
+                            app.staff.ws.turn_errors.insert(target, message);
+                        }
                     }
                 }
                 app.commit_workspace_reply(reply, cx);
+                app.staff.ws.active_turn_wish_id = None;
+                app.staff.ws.active_explanation = None;
                 if let Some((backend, sandbox_dir, base_env)) = summarizer_ctx {
                     app.maybe_spawn_workspace_summarizer(
                         ws_id.clone(),
@@ -437,34 +374,7 @@ impl MultisoulApp {
                         cx,
                     );
                 }
-                let queued = app.staff.ws.pending_wake.drain_queued_requests();
-                let queued_prefs = app.staff.ws.queued_model_snapshots.drain(..).next_back();
-                if let Some(first) = queued.first() {
-                    let combined = queued
-                        .iter()
-                        .map(|q| q.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    let intent = queued.iter().find_map(|q| q.intent.clone());
-                    let area = first.area_id.clone();
-                    app.staff.ws.wish_turn.next = queued
-                        .iter()
-                        .filter_map(|q| {
-                            q.intent
-                                .as_ref()
-                                .and_then(|i| i.wish_id().map(str::to_owned))
-                        })
-                        .collect();
-                    app.send_workspace_staff_message_with_prefs(
-                        combined,
-                        intent,
-                        area,
-                        queued_prefs,
-                        cx,
-                    );
-                } else if let Some(next_trigger) = app.staff.ws.pending_wake.take_next(false) {
-                    app.start_workspace_staff_turn(next_trigger, cx);
-                }
+                app.send_next_request(cx);
                 cx.notify();
             });
         })

@@ -55,7 +55,14 @@ impl MultisoulApp {
         let top_bar = div()
             .flex_none()
             .h(px(50.))
-            .px(px(16.))
+            .pr(px(16.))
+            .pl(px(
+                if cfg!(target_os = "macos") && !window.is_fullscreen() {
+                    crate::app::chrome::BRAND_TOGGLE_LEFT
+                } else {
+                    16.
+                },
+            ))
             .border_b_1()
             .border_color(rgba(self.staff_line()))
             .bg(rgba(theme.panel))
@@ -91,79 +98,84 @@ impl MultisoulApp {
                                 map.id.clone()
                             }),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .py(px(1.5))
-                            .rounded(px(5.))
-                            .bg(rgba(self.staff_field()))
-                            .text_size(px(10.5))
-                            .text_color(rgba(theme.text_secondary))
-                            .child(tf(
-                                "staff.map.rev_badge",
-                                &[("rev", map.revision.to_string())],
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(8.))
-                            .py(px(2.))
-                            .rounded_full()
-                            .bg(rgba(self.staff_selected_bg()))
-                            .text_size(px(11.))
-                            .font_medium()
-                            .text_color(rgba(theme.accent))
-                            .child(if metrics.reached {
-                                t("staff.map.reached_dest").to_owned()
-                            } else {
-                                tf("staff.map.remaining_to_dest", &[("count", rem.to_string())])
-                            }),
-                    )
-                    .when(fog > 0, |row| {
+                    .when(f32::from(vp.width) >= 1180., |row| {
                         row.child(
                             div()
                                 .flex_none()
-                                .px(px(7.))
+                                .px(px(6.))
                                 .py(px(1.5))
-                                .rounded_full()
-                                .bg(rgba(with_alpha(theme.accent_violet, 30)))
-                                .border_1()
-                                .border_dashed()
-                                .border_color(rgba(with_alpha(theme.accent_violet, 130)))
+                                .rounded(px(5.))
+                                .bg(rgba(self.staff_field()))
                                 .text_size(px(10.5))
-                                .font_semibold()
-                                .text_color(rgba(theme.accent_violet))
-                                .child(tf("staff.map.fog_count", &[("count", fog.to_string())])),
+                                .text_color(rgba(theme.text_secondary))
+                                .child(tf(
+                                    "staff.map.rev_badge",
+                                    &[("rev", map.revision.to_string())],
+                                )),
                         )
-                    })
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(7.))
-                            .py(px(2.))
-                            .rounded_full()
-                            .bg(rgba(self.staff_field()))
-                            .text_size(px(10.5))
-                            .font_medium()
-                            .text_color(rgba(theme.text_secondary))
-                            .child(if metrics.critical_hops == 1 {
-                                t("staff.map.critical_hops_one").to_owned()
-                            } else {
-                                tf(
-                                    "staff.map.critical_hops",
-                                    &[("count", metrics.critical_hops.to_string())],
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(11.))
-                            .text_color(rgba(theme.text_tertiary))
-                            .child(t("staff.map.drag_hint")),
-                    ),
+                        .child(
+                            div()
+                                .flex_none()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(rgba(self.staff_selected_bg()))
+                                .text_size(px(11.))
+                                .font_medium()
+                                .text_color(rgba(theme.accent))
+                                .child(if metrics.reached {
+                                    t("staff.map.reached_dest").to_owned()
+                                } else {
+                                    tf("staff.map.remaining_to_dest", &[("count", rem.to_string())])
+                                }),
+                        )
+                        .when(fog > 0, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .px(px(7.))
+                                    .py(px(1.5))
+                                    .rounded_full()
+                                    .bg(rgba(with_alpha(theme.accent_violet, 30)))
+                                    .border_1()
+                                    .border_dashed()
+                                    .border_color(rgba(with_alpha(theme.accent_violet, 130)))
+                                    .text_size(px(10.5))
+                                    .font_semibold()
+                                    .text_color(rgba(theme.accent_violet))
+                                    .child(tf(
+                                        "staff.map.fog_count",
+                                        &[("count", fog.to_string())],
+                                    )),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex_none()
+                                .px(px(7.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(rgba(self.staff_field()))
+                                .text_size(px(10.5))
+                                .font_medium()
+                                .text_color(rgba(theme.text_secondary))
+                                .child(if metrics.critical_hops == 1 {
+                                    t("staff.map.critical_hops_one").to_owned()
+                                } else {
+                                    tf(
+                                        "staff.map.critical_hops",
+                                        &[("count", metrics.critical_hops.to_string())],
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(rgba(theme.text_tertiary))
+                                .child(t("staff.map.drag_hint")),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -310,6 +322,17 @@ impl MultisoulApp {
                     .child(self.render_knowledge_map_graph(&map, true, scale, selected_id, cx)),
             );
 
+        let stage = stage.when(f32::from(vp.width) < 1180., |stage| {
+            stage.child(
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .left(px(16.))
+                    .text_size(px(11.))
+                    .text_color(rgba(theme.text_secondary))
+                    .child(t("staff.map.drag_hint")),
+            )
+        });
         let bottom = if let Some(node) = selected_node {
             div()
                 .flex_none()

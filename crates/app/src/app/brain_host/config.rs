@@ -337,7 +337,7 @@ pub(super) fn pick_backend(settings: &BrainSettings) -> Option<Backend> {
     }
 }
 
-pub(super) fn adapter_env(
+pub(crate) fn adapter_env(
     token: &str,
     workspace_id: &str,
     route_id: &str,

@@ -273,7 +273,15 @@ pub(crate) fn map_node_palette(
 impl MultisoulApp {
     /// 从当前选定主题派生幕僚不透明表面色阶与语义强调色，确保 6 套深色主题均清晰和谐。
     pub(crate) fn staff_theme(&self) -> ui::Theme {
-        derive_staff_theme(self.theme)
+        let mut t = derive_staff_theme(self.theme);
+        if self.theme_id == ui::ThemeId::InkBlack {
+            t.graphite = 0x0e0e0eff;
+            t.panel = 0x141414ff;
+            t.panel_high = 0x252525ff;
+            t.text_primary = 0xf7f5f2ff;
+            t.text_secondary = 0xaaa9a6ff;
+        }
+        t
     }
 
     pub(crate) fn staff_panel_subtle(&self) -> u32 {

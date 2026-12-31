@@ -64,6 +64,9 @@ pub(crate) struct WishTurn {
 }
 
 impl WishTurn {
+    pub fn is_writing(&self) -> bool {
+        !self.writing.is_empty()
+    }
     pub fn begin(&mut self, target: Option<&str>) -> std::sync::Arc<Vec<String>> {
         let mut ids = std::mem::take(&mut self.next);
         if ids.is_empty() {
@@ -298,14 +301,45 @@ impl WorkspaceStaffState {
             .is_some_and(|map| self.wish_unavailable(&map.wish_id))
     }
 
+    pub fn pending_decision_count(&self) -> usize {
+        self.decisions
+            .iter()
+            .filter(|d| {
+                d.state == norma::protocol::DecisionState::Pending
+                    && self.focused_wish().is_none_or(|w| {
+                        d.map_ref
+                            .as_ref()
+                            .is_some_and(|r| w.map_id.as_ref() == Some(&r.map_id))
+                    })
+            })
+            .count()
+    }
+
     pub(super) fn filtered_wishes(&self) -> Vec<&Wish> {
         let pulse_area = self.project_pulse_filter.as_deref();
         let filter = self.wish_filter;
+        let query = self.wish_query.as_str();
         self.wishes
             .iter()
             .filter(|w| {
                 w.status != WishStatus::Archived
                     && pulse_area.is_none_or(|area| w.area_id.as_deref() == Some(area))
+                    && (query.is_empty()
+                        || w.title.to_lowercase().contains(query)
+                        || w.project_name_snapshot
+                            .as_ref()
+                            .is_some_and(|p| p.to_lowercase().contains(query))
+                        || w.map_id
+                            .as_ref()
+                            .and_then(|id| self.maps.get(id))
+                            .is_some_and(|m| {
+                                m.nodes
+                                    .iter()
+                                    .any(|n| n.title.to_lowercase().contains(query))
+                            }))
+                    && self.status_filter.is_none_or(|group| {
+                        w.status == WishStatus::Open && self.matter_group(w) == group
+                    })
                     && match filter {
                         WishFilter::All => true,
                         WishFilter::Me => w.owner == WishOwner::Me,
@@ -412,6 +446,17 @@ impl WorkspaceStaffState {
         };
         if hidden_by_filter {
             self.wish_filter = WishFilter::All;
+        }
+        if self.status_filter.is_some_and(|group| {
+            restored.status != WishStatus::Open || self.matter_group(restored) != group
+        }) {
+            self.status_filter = None;
+        }
+        if !self.wish_query.is_empty()
+            && !self.filtered_wishes().iter().any(|w| w.id == restored.id)
+        {
+            self.wish_query.clear();
+            self.wish_search = None;
         }
         if restored.status == WishStatus::Done {
             self.wish_completed_open = true;

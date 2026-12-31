@@ -20,6 +20,7 @@ pub(crate) const MSG_HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 pub(crate) enum StaffRightTab {
     #[default]
     KnowledgeMap,
+    Files,
     Decisions,
     Radar,
 }
@@ -160,17 +161,22 @@ pub(crate) struct WorkspaceStaffState {
     pub expanded_decision_why: std::collections::BTreeSet<String>,
     pub policy_ask_overrides: std::collections::BTreeSet<String>,
     pub wish_filter: WishFilter,
+    pub filter_open: bool,
+    pub status_filter: Option<usize>,
     pub decision_filter: DecisionFilter,
     pub radar_filter: DecisionFilter,
     pub project_pulse_filter: Option<String>,
     pub wish_draft_owner: WishOwner,
     pub wish_draft_area_id: Option<String>,
+    pub wish_search: Option<Entity<InputState>>,
+    pub wish_query: String,
     pub wish_input: Option<Entity<InputState>>,
     pub wish_complete_confirm: Option<WishCompleteConfirm>,
     pub wish_delete_confirm: Option<Wish>,
     pub wish_error: Option<ui::i18n::LocalizedText>,
     pub node_dispatch_confirm: Option<NodeDispatchConfirm>,
     pub attached_wish_id: Option<String>,
+    pub drafts: super::drafts::DraftState,
     pub pending_wake: PendingWakeQueue,
     pub queued_model_snapshots:
         VecDeque<brain::session_store::preferences::WorkspaceStaffPreferences>,
@@ -184,7 +190,9 @@ pub(crate) struct WorkspaceStaffState {
     pub generating: bool,
     pub summarizing: bool,
     pub active_turn_round: u64,
+    pub turn_errors: HashMap<Option<String>, ui::i18n::LocalizedText>,
     pub active_turn_wish_id: Option<String>,
+    pub(crate) active_explanation: Option<norma::protocol::MessageIntent>,
     pub turn_cancel: Option<Arc<AtomicBool>>,
     pub summary_cancel: Option<Arc<AtomicBool>>,
     pub streaming_reply: Option<StaffReply>,
@@ -262,17 +270,22 @@ impl Default for WorkspaceStaffState {
             expanded_decision_why: std::collections::BTreeSet::new(),
             policy_ask_overrides: std::collections::BTreeSet::new(),
             wish_filter: WishFilter::All,
+            filter_open: false,
+            status_filter: None,
             decision_filter: DecisionFilter::All,
             radar_filter: DecisionFilter::All,
             project_pulse_filter: None,
             wish_draft_owner: WishOwner::Agent,
             wish_draft_area_id: None,
+            wish_search: None,
+            wish_query: String::new(),
             wish_input: None,
             wish_complete_confirm: None,
             wish_delete_confirm: None,
             wish_error: None,
             node_dispatch_confirm: None,
             attached_wish_id: None,
+            drafts: Default::default(),
             pending_wake: PendingWakeQueue::default(),
             queued_model_snapshots: VecDeque::new(),
             model_preferences:
@@ -287,7 +300,9 @@ impl Default for WorkspaceStaffState {
             generating: false,
             summarizing: false,
             active_turn_round: 0,
+            turn_errors: HashMap::new(),
             active_turn_wish_id: None,
+            active_explanation: None,
             turn_cancel: None,
             summary_cancel: None,
             streaming_reply: None,
@@ -326,7 +341,7 @@ impl WorkspaceStaffState {
             loaded_workspace_id: workspace_id,
             worker_requests: std::mem::take(&mut self.worker_requests),
             wish_input: self.wish_input.take(),
-            map_worker_input: self.map_worker_input.take(),
+
             wish_op_running: self.wish_op_running.take(),
             pending_wish_ops: std::mem::take(&mut self.pending_wish_ops),
             model_preferences_saving: self.model_preferences_saving.take(),
@@ -396,22 +411,13 @@ impl WorkspaceStaffState {
     }
 
     pub fn focused_map(&self) -> Option<&KnowledgeMap> {
-        if let Some(id) = self
-            .focused_map_id
-            .as_deref()
-            .filter(|id| !self.is_map_wish_archived(id))
-        {
-            if let Some(map) = self.maps.get(id) {
-                return Some(map);
-            }
-        }
-        self.focused_wish()?
-            .map_id
-            .as_deref()
-            .and_then(|id| self.maps.get(id))
+        let w = self.focused_wish()?;
+        self.maps
+            .get(w.map_id.as_ref()?)
+            .filter(|m| m.wish_id == w.id)
     }
 
-    pub fn selected_node<'a>(&'a self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
+    pub fn selected_node<'a>(&self, map: &'a KnowledgeMap) -> Option<&'a MapNode> {
         let id = self.selected_node_id.as_deref()?;
         map.nodes.iter().find(|n| n.id == id)
     }
@@ -451,13 +457,6 @@ impl WorkspaceStaffState {
     pub fn is_message_highlighted(&self, seq: u64) -> bool {
         self.highlighted_message
             .is_some_and(|(target, at)| target == seq && at.elapsed() < MSG_HIGHLIGHT_DURATION)
-    }
-
-    pub fn pending_decision_count(&self) -> usize {
-        self.decisions
-            .iter()
-            .filter(|d| d.state == norma::protocol::DecisionState::Pending)
-            .count()
     }
 
     pub fn sync_list_count(&mut self) {

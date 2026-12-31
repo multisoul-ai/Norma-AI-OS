@@ -62,7 +62,7 @@ impl MultisoulApp {
             let project = w
                 .project_name_snapshot
                 .clone()
-                .unwrap_or_else(|| t("staff.wishes.multi_project").to_owned());
+                .unwrap_or_else(|| t("staff.matter.no_project").to_owned());
             let wish_id = w.id.clone();
             let title = w.title.clone();
             let area_id = w.area_id.clone();

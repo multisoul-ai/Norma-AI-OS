@@ -39,6 +39,17 @@ impl MultisoulApp {
             .decisions
             .iter()
             .filter(|d| {
+                if !radar {
+                    return d.map_ref.as_ref().is_some_and(|r| {
+                        Some(r.map_id.as_str()) == focused_map_id
+                            && self
+                                .staff
+                                .ws
+                                .selected_node_id
+                                .as_ref()
+                                .is_none_or(|id| id == &r.node_id)
+                    });
+                }
                 pulse_area
                     .as_deref()
                     .is_none_or(|area| d.area_id.as_deref() == Some(area))

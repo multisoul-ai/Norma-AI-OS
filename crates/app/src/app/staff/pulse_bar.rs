@@ -36,7 +36,7 @@ impl MultisoulApp {
             .flex()
             .items_center()
             .gap(px(6.))
-            .overflow_x_hidden();
+            .flex_wrap();
 
         if projects.is_empty() {
             pills = pills.child(
@@ -184,7 +184,24 @@ impl MultisoulApp {
         }
 
         let turns = self.staff.ws.session_meta.as_ref().map_or(0, |m| m.round);
-        let session_text = if turns == 0 {
+        // Unassigned history is a session scope. Keep it in the existing badge
+        // so a separate heading cannot displace the top of the transcript.
+        let wish = self.staff.ws.chat_wish();
+        let done = wish.is_some_and(|w| w.status == norma::protocol::WishStatus::Done);
+        let session_text = if let Some(w) = wish {
+            t(if done {
+                "staff.wishes.section_done"
+            } else {
+                [
+                    "staff.matter.attention",
+                    "staff.matter.working",
+                    "staff.matter.waiting",
+                ][self.staff.ws.matter_group(w)]
+            })
+            .to_owned()
+        } else if self.staff.ws.has_workspace_history() {
+            t("staff.matter.workspace_history").to_owned()
+        } else if turns == 0 {
             t("staff.pulse.single_session").to_owned()
         } else if turns == 1 {
             t("staff.chat.session_turns_one").to_owned()
@@ -199,16 +216,16 @@ impl MultisoulApp {
             .gap(px(5.))
             .child(
                 div()
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded_full()
-                    .bg(rgba(self.staff_field()))
-                    .border_1()
-                    .border_color(rgba(self.staff_line()))
+                    .h(px(24.))
+                    .px(px(4.))
                     .flex()
                     .items_center()
-                    .text_size(px(10.5))
-                    .text_color(rgba(theme.text_secondary))
+                    .text_size(px(12.))
+                    .text_color(rgba(if done {
+                        theme.success
+                    } else {
+                        theme.text_secondary
+                    }))
                     .child(session_text),
             )
             .child(
@@ -220,7 +237,7 @@ impl MultisoulApp {
                     .h(px(26.))
                     .p(px(0.))
                     .rounded(px(7.))
-                    .icon(IconName::Ellipsis)
+                    .label("⋯")
                     .tooltip(t("staff.chat.soft_reset_tip"))
                     .dropdown_menu(move |menu, _, _| {
                         let e = entity.clone();
@@ -234,12 +251,25 @@ impl MultisoulApp {
                     }),
             )
             .child(
+                Button::new("staff-fullscreen")
+                    .icon(if self.staff.fullscreen {
+                        IconName::Minimize
+                    } else {
+                        IconName::Maximize
+                    })
+                    .with_size(px(31.))
+                    .custom(self.staff_link_style(cx))
+                    .on_click(
+                        cx.listener(|app, _, window, cx| app.toggle_staff_fullscreen(window, cx)),
+                    ),
+            )
+            .child(
                 Button::new("staff-toggle-right-pane")
                     .debug_selector(|| "staff-toggle-right-pane".into())
                     .custom(self.staff_button_style(right_active, cx))
                     .xsmall()
-                    .w(px(28.))
-                    .h(px(26.))
+                    .w(px(31.))
+                    .h(px(31.))
                     .p(px(0.))
                     .rounded(px(7.))
                     .child(
@@ -283,20 +313,60 @@ impl MultisoulApp {
                     })),
             );
 
+        if let Some(w) = self.staff.ws.chat_wish() {
+            let mut title = div().flex_1().min_w_0().flex().flex_col().gap(px(4.));
+            if let Some(project) = &w.project_name_snapshot {
+                title = title.child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgba(theme.text_secondary))
+                        .child(project.clone()),
+                );
+            }
+            pills = title.child(
+                div()
+                    .text_size(px(20.))
+                    .font_semibold()
+                    .whitespace_normal()
+                    .child(w.title.clone()),
+            );
+        }
         div()
             .id("staff-pulse-bar")
             .debug_selector(|| "staff-pulse-bar".into())
             .flex_none()
-            .rounded_t(px(19.))
-            .px(px(14.))
-            .py(px(8.))
+            .min_h(px(84.))
+            .py(px(12.))
+            .when(
+                super::sidebar_width(window) == 0. && !self.staff.fullscreen,
+                |bar| {
+                    bar.pl(px(64.)).child(
+                        Button::new("staff-sidebar")
+                            .icon(IconName::Menu)
+                            .custom(self.staff_link_style(cx))
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.staff.sidebar_open = !app.staff.sidebar_open;
+                                cx.notify();
+                            })),
+                    )
+                },
+            )
             .border_b_1()
             .border_color(rgba(self.staff_line()))
             .bg(rgba(theme.panel))
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(pills)
+            .child(
+                div()
+                    .id("staff-project-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .max_h(px(96.))
+                    .overflow_y_scroll()
+                    .child(pills),
+            )
             .child(controls)
     }
 

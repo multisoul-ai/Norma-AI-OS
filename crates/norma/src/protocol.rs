@@ -8,6 +8,8 @@ mod ego;
 mod errors;
 mod knowledge_map;
 mod map_worker;
+mod plan;
+pub use plan::*;
 mod question;
 mod staff;
 mod staff_images;

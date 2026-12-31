@@ -16,7 +16,32 @@ impl MultisoulApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let theme = self.staff_theme();
-        let queued = self.staff.ws.pending_wake.queued_count();
+        let ws = &self.staff.ws;
+        let parent = ws.chat_wish().map(|w| w.id.as_str());
+        let queued = ws
+            .pending_wake
+            .queued_inputs
+            .iter()
+            .filter(|q| {
+                !matches!(
+                    q.intent,
+                    Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                ) && q.intent.as_ref().and_then(|i| i.wish_id()) == parent
+            })
+            .count();
+        let recovered = ws
+            .drafts
+            .saved
+            .pending
+            .iter()
+            .enumerate()
+            .find(|(_, (q, _))| {
+                !matches!(
+                    q.intent,
+                    Some(norma::protocol::MessageIntent::ExplainNode { .. })
+                ) && q.intent.as_ref().and_then(|i| i.wish_id()) == parent
+            })
+            .map(|(i, (q, _))| (i, q.clone(), ws.drafts.saved.session.clone()));
         let attached_wish = self
             .staff
             .ws
@@ -40,10 +65,14 @@ impl MultisoulApp {
                 panel.child(self.attached_wish_chip(title, cx))
             })
             .when_some(selected_skill_chip, |panel, chip| panel.child(chip))
-            .child(self.staff_editor(false, Self::submit_workspace_composer, cx))
+            .child(div().pl(px(13.)).child(self.staff_editor(
+                false,
+                Self::submit_workspace_composer,
+                cx,
+            )))
             .child(self.workspace_composer_toolbar(chat_width, window, cx));
         div().flex_none().flex().flex_col().pt(px(16.)).child(
-            div().px(px(20.)).pb(px(18.)).child(
+            div().pb(px(25.)).child(
                 div()
                     .relative()
                     .max_w(px(760.))
@@ -51,6 +80,53 @@ impl MultisoulApp {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
+                    .when_some(recovered, |wrap, (idx, original, session)| {
+                        wrap.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(original.text.clone()),
+                                )
+                                .child(
+                                    Button::new("resume-queued")
+                                        .custom(self.staff_neutral_style(cx))
+                                        .xsmall()
+                                        .label(t("staff.matter.resume_queue"))
+                                        .on_click(cx.listener(move |app, _, _, cx| {
+                                            let ws = &app.staff.ws;
+                                            if ws.slash.clearing_conversation
+                                                || ws.drafts.saved.session != session
+                                                || ws.drafts.saved.pending.get(idx).map(|p| &p.0)
+                                                    != Some(&original)
+                                                || ws.chat_wish().map(|w| w.id.as_str())
+                                                    != original
+                                                        .intent
+                                                        .as_ref()
+                                                        .and_then(|i| i.wish_id())
+                                            {
+                                                return;
+                                            }
+                                            let (q, prefs) =
+                                                app.staff.ws.drafts.saved.pending.remove(idx);
+                                            app.send_workspace_staff_message_with_prefs(
+                                                q.text,
+                                                q.intent,
+                                                q.area_id,
+                                                Some(prefs),
+                                                Some(q.request_id),
+                                                cx,
+                                            );
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                    })
                     .when(queued > 0, |wrap| {
                         wrap.child(
                             div()
@@ -133,40 +209,55 @@ impl MultisoulApp {
             .flex_none()
             .gap(px(2.))
             .child(self.staff_attach_button("staff-ws-attach-image", false, cx))
-            .children(self.composer_project_menu(chat_width, window, cx));
+            .child(
+                div()
+                    .rounded(px(7.))
+                    .bg(rgba(0xffffff0e))
+                    .children(self.composer_project_menu(chat_width, window, cx)),
+            );
         let right = div()
             .flex()
             .items_center()
             .flex_none()
             .ml_auto()
             .gap(px(4.))
-            .children(controls)
-            .when(self.staff.ws.generating, |row| {
-                row.child(
-                    Button::new("staff-ws-stop")
-                        .debug_selector(|| "staff-ws-stop".into())
-                        .custom(self.staff_neutral_style(cx))
-                        .size(px(30.))
-                        .p_0()
-                        .rounded_full()
-                        .child(
-                            div()
-                                .size(px(10.))
-                                .rounded(px(2.))
-                                .bg(rgba(self.staff_theme().text_primary)),
-                        )
-                        .map(self.composer_hint(t("staff.stop_generation")))
-                        .on_click(cx.listener(|app, _, window, cx| {
-                            app.stop_workspace_staff_turn(cx);
-                            if let Some(input) = app.staff.input.clone() {
-                                if let Some(draft) = app.staff.drafts.remove("") {
-                                    input.update(cx, |s, cx| s.set_value(draft, window, cx));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .rounded(px(7.))
+                    .bg(rgba(0xffffff0e))
+                    .children(controls),
+            )
+            .when(
+                self.staff.ws.generating
+                    && self.staff.ws.explanation().is_none()
+                    && self.staff.ws.active_turn_wish_id.as_deref()
+                        == self.staff.ws.chat_wish().map(|w| w.id.as_str()),
+                |row| {
+                    row.child(
+                        Button::new("staff-ws-stop")
+                            .debug_selector(|| "staff-ws-stop".into())
+                            .custom(self.staff_neutral_style(cx))
+                            .size(px(30.))
+                            .p_0()
+                            .rounded_full()
+                            .child(
+                                div()
+                                    .size(px(10.))
+                                    .rounded(px(2.))
+                                    .bg(rgba(self.staff_theme().text_primary)),
+                            )
+                            .map(self.composer_hint(t("staff.stop_generation")))
+                            .on_click(cx.listener(|app, _, window, cx| {
+                                app.stop_workspace_staff_turn(cx);
+                                if let Some(input) = app.staff.input.clone() {
+                                    input.focus_handle(cx).focus(window, cx);
                                 }
-                                input.focus_handle(cx).focus(window, cx);
-                            }
-                        })),
-                )
-            })
+                            })),
+                    )
+                },
+            )
             .child(send);
         div()
             .w_full()
@@ -228,19 +319,27 @@ impl MultisoulApp {
             return;
         }
         self.staff.images.clear();
-        let attached_wish = self.staff.ws.attached_wish_id.take();
-        let area_id = self
+        let attached_wish = self
             .staff
             .ws
-            .composer_target_area_id
-            .clone()
-            .or_else(|| {
-                attached_wish
-                    .as_deref()
-                    .and_then(|id| self.staff.ws.wishes.iter().find(|w| w.id == id))
-                    .and_then(|w| w.area_id.clone())
-            })
-            .or_else(|| self.staff.ws.project_pulse_filter.clone());
+            .attached_wish_id
+            .take()
+            .or_else(|| self.staff.ws.chat_wish().map(|w| w.id.clone()));
+        let area_id = match &attached_wish {
+            Some(id) => self
+                .staff
+                .ws
+                .wishes
+                .iter()
+                .find(|w| &w.id == id)
+                .and_then(|w| w.area_id.clone()),
+            None => self
+                .staff
+                .ws
+                .composer_target_area_id
+                .clone()
+                .or_else(|| self.staff.ws.project_pulse_filter.clone()),
+        };
         let intent =
             attached_wish.map(|wish_id| norma::protocol::MessageIntent::AttachWish { wish_id });
         input.update(cx, |s, cx| s.set_value("", window, cx));

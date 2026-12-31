@@ -2,6 +2,8 @@
 //! `~/.norma/brain/workspaces/<ws-hash>/{sandbox/,session.json,messages-NNNN.jsonl,wishes.json,maps/*.json,staff_decisions.jsonl,attachments/}`
 
 pub mod decisions;
+pub mod delivery;
+pub mod drafts;
 mod hosted;
 pub mod legacy_archive;
 pub mod map_worker_store;
@@ -269,6 +271,25 @@ impl WorkspaceSessionStore {
         intent: Option<MessageIntent>,
         area_id: Option<String>,
     ) -> io::Result<Option<segments::SessionMessageRecord>> {
+        self.append_request_if_session(
+            desktop_workspace_id,
+            expected_session_id,
+            message,
+            intent,
+            area_id,
+            None,
+        )
+    }
+
+    pub fn append_request_if_session(
+        &self,
+        desktop_workspace_id: &str,
+        expected_session_id: &str,
+        message: TaskMessage,
+        intent: Option<MessageIntent>,
+        area_id: Option<String>,
+        request_id: Option<&str>,
+    ) -> io::Result<Option<segments::SessionMessageRecord>> {
         let lock = self.lock_workspace(desktop_workspace_id);
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut meta = self.load_or_init_session(desktop_workspace_id)?;
@@ -284,7 +305,7 @@ impl WorkspaceSessionStore {
             area_id,
         };
         let dir = self.workspace_dir(desktop_workspace_id);
-        segments::append_message(&dir, &mut meta.segment_index, &record)?;
+        segments::append_request(&dir, &mut meta.segment_index, &record, request_id)?;
         meta.updated_at_ms = record.at_ms;
         self.save_session(&meta)?;
         Ok(Some(record))

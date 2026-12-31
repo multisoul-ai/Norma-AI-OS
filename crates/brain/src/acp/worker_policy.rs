@@ -1,5 +1,6 @@
 //! 推进图唯一 ACP Worker 的分级工具权限策略：多项目目录内自动放行，目录外/高危命令交用户确认。
 
+pub(crate) mod rework;
 use super::staff_path_guard::{path_allowed_for_write, path_allowed_in_roots};
 use super::staff_shell::StaffSandboxPolicy;
 use super::worker_scope::{External, WorkerScope};

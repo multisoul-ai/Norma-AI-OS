@@ -15,6 +15,7 @@ use ui::icons::with_alpha;
 impl MultisoulApp {
     pub(super) fn render_knowledge_map_tab(
         &mut self,
+        width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -379,13 +380,18 @@ impl MultisoulApp {
             .flex_1()
             .min_h_0()
             .overflow_scroll()
-            .px(px(10.))
             .py(px(10.))
             .flex()
             .flex_col()
             .items_center()
             .gap(px(10.))
-            .child(self.render_knowledge_map_graph(&map, false, 1.0, selected_id, cx));
+            .child(self.render_knowledge_map_graph(
+                &map,
+                false,
+                ((width - 2.) / super::knowledge_map_layout::VERTICAL_WIDTH).min(1.),
+                selected_id,
+                cx,
+            ));
 
         if !excluded_nodes.is_empty() {
             let open = self.staff.ws.excluded_nodes_open;
