@@ -109,7 +109,6 @@ impl MultisoulApp {
             )
             .children(self.render_present_toast(cx))
             .child(self.staff_archive_toast(cx))
-            .children(self.render_knowledge_map_expanded(window, cx))
             .children(self.render_wish_complete_modal(cx))
             .children(self.render_wish_delete_modal(window, cx))
             .children(self.render_clear_conversation_modal(window, cx))

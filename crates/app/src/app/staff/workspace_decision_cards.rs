@@ -190,7 +190,6 @@ impl MultisoulApp {
                             .child(format!("{} · {}", n.title, n.question_or_goal))
                             .on_click(cx.listener(move |app, _, window, cx| {
                                 app.staff.ws.show_map_node(map_id.clone(), id.clone());
-                                app.staff.matters.graph = false;
                                 app.staff.ws.right_pane_open = true;
                                 app.staff.ws.narrow_drawer_open =
                                     f32::from(window.viewport_size().width) < 1180.;

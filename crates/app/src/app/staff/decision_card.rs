@@ -72,7 +72,6 @@ impl MultisoulApp {
                     .px(px(6.))
                     .label(t("staff.decisions.jump_chat"))
                     .on_click(cx.listener(move |app, _, _, cx| {
-                        app.staff.ws.map_expanded = false;
                         app.staff.ws.narrow_drawer_open = false;
                         app.jump_to_workspace_message_seq(seq, cx);
                     })),
@@ -94,9 +93,6 @@ impl MultisoulApp {
                     .label(t("staff.decisions.view_map"))
                     .on_click(cx.listener(move |app, _, _, cx| {
                         app.staff.ws.show_map_node(map_id.clone(), node_id.clone());
-                        app.staff
-                            .ws
-                            .mark_nodes_highlighted(&map_id, std::slice::from_ref(&node_id));
                         cx.notify();
                     })),
             );
@@ -112,7 +108,6 @@ impl MultisoulApp {
                     .px(px(6.))
                     .label(t("staff.decisions.view_canvas"))
                     .on_click(cx.listener(move |app, _, window, cx| {
-                        app.staff.ws.map_expanded = false;
                         app.set_staff_mode(false, window, cx);
                         app.locate_desktop_agent(&area_id, card_id, window, cx);
                     })),

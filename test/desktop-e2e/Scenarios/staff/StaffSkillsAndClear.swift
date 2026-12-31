@@ -59,7 +59,7 @@ public enum StaffSkillsAndClear {
                 try session.save(try await session.visualCheck([
                     VisualCriterion(
                         id: "slash-menu-visible",
-                        text: "输入框上方弹出不透明的技能与命令菜单，可见 /clear、/demo-polish 和 /demo-audit（无透字），菜单上方/外侧可见旧对话历史与摘要，左侧愿望和右侧推进图均可见。"
+                        text: "输入框上方弹出不透明的技能与命令菜单，可见 /clear、/demo-polish 和 /demo-audit（无透字），菜单上方/外侧可见旧对话历史与摘要，左侧愿望和右侧面板均可见。"
                     )
                 ]), "01-slash-menu.png")
                 return "斜杠菜单正常展开并列出 /clear 与已安装技能"
@@ -137,7 +137,7 @@ public enum StaffSkillsAndClear {
                 try session.save(try await session.visualCheck([
                     VisualCriterion(
                         id: "clear-modal-open",
-                        text: "界面中央显示清空对话确认弹窗，明确说明清除当前会话消息与摘要、保留愿望/推进图/Worker，底部有取消按钮和红色确认清空按钮。"
+                        text: "界面中央显示清空对话确认弹窗，明确说明清除当前会话消息与摘要、保留愿望/任务计划/Worker，底部有取消按钮和红色确认清空按钮。"
                     )
                 ]), "04-clear-confirm-modal.png")
 
@@ -162,10 +162,10 @@ public enum StaffSkillsAndClear {
                 try session.save(try await session.visualCheck([
                     VisualCriterion(
                         id: "cleared-empty-chat-tasks-kept",
-                        text: "中栏已清空所有旧消息和 Worker 回报卡片并显示空白欢迎态，左侧愿望清单中的 Keep Wish 愿望和右侧推进图均完整保留。"
+                        text: "中栏已清空所有旧消息和 Worker 回报卡片并显示空白欢迎态，左侧愿望清单中的 Keep Wish 愿望和右侧任务计划均完整保留。"
                     )
                 ]), "05-after-clear.png")
-                return "取消时完整保留对话，确认后清空当前对话并保留任务与推进图"
+                return "取消时完整保留对话，确认后清空当前对话并保留任务与计划"
             }
 
             try await session.step("重启隔离应用验证旧消息与旧摘要不恢复，新对话从空白上下文开始") {
@@ -178,7 +178,7 @@ public enum StaffSkillsAndClear {
                 try session.save(try await session.visualCheck([
                     VisualCriterion(
                         id: "restart-stays-cleared",
-                        text: "重启后中栏依然保持空白欢迎态，无任何旧对话或旧记忆摘要胶囊，左侧愿望与右侧推进图仍在。"
+                        text: "重启后中栏依然保持空白欢迎态，无任何旧对话或旧记忆摘要胶囊，左侧愿望与右侧任务计划仍在。"
                     )
                 ]), "06-after-restart.png")
 

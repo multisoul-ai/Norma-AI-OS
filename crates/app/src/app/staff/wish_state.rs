@@ -125,7 +125,6 @@ impl WorkspaceStaffState {
         self.focused_wish_id = None;
         self.focused_map_id = None;
         self.selected_node_id = None;
-        self.map_expanded = false;
         self.map_worker_drawer_open = false;
         self.right_tab = StaffRightTab::Radar;
     }

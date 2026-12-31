@@ -68,14 +68,16 @@ public enum StaffKnowledgeMap {
         try session.launch(language: language, homeDirectory: isolatedHome)
         try await session.resize(width: 1360, height: 840)
 
-        let wishesTitle = english ? "Goals & wishes" : "目标与愿望"
-        let chartBtn = english ? "Chart Map" : "一键拆解"
+        let newTaskPlaceholder = english ? "New task" : "新建任务"
+        let noProjectBtn = english ? "No project access" : "未授权项目目录"
+        let taskActionsBtn = english ? "Task actions" : "任务操作"
+        let overviewBackBtn = english ? "Overview" : "总览"
+        let catalogBtn = english ? "Features" : "功能卡片"
+        let execNodeTitle = english ? "Implement core" : "实现核心代码"
+        let allowPermBtn = english ? "Allow" : "允许继续"
         let approveBtn = english ? "Approve & auto-drive" : "同意并持续推进"
         let hitlBtn = english ? "Approve & continue" : "确认通过并继续推进"
-        let expandFogBtn = english ? "Expand Fog" : "拨开迷雾"
-        let expandMapBtn = english ? "Expand" : "放大全图"
         let decisionsTab = english ? "Decisions" : "决策记录"
-        let radarTab = english ? "Overview" : "总览"
 
         try await session.step("进入工作空间常驻幕僚单会话，检查顶部脉冲条与三栏骨架") {
             session.videoCaption("进入隔离测试项目，打开幕僚会话")
@@ -83,17 +85,21 @@ public enum StaffKnowledgeMap {
             try await session.visualClick("点击 E2E Project 项目进入画布")
             try await session.visualClick("点击底栏最左侧的浅紫发圆形头像进入幕僚模式")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为 \(wishesTitle) 栏及输入框，中间圆角卡片顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像），右侧为全局执行雷达 (Execution radar) 圆角面板，包含空进度环和决策筛选。无文字重叠或裁切。")
+                VisualCriterion(id: "three-pane", text: "整体为三栏布局：左侧为「\(newTaskPlaceholder)」输入框、搜索栏与功能卡片菜单，中间顶部内嵌项目脉冲条（含 E2E Project）且下方为单一长会话对话区（空态带 Norma 圆形头像与「\(newTaskPlaceholder)」标题），右侧为总览空态面板（无推进图 DAG 画布、无进度环）。无文字重叠或裁切。")
             ]), "01-three-pane-empty.png")
             return "工作空间单会话三栏骨架正常"
         }
 
         try await session.step("新建愿望并一键拆解，验证 Search/map create/wrapped patch、建图决策卡与人机节点区分") {
             session.videoCaption("创建愿望，查看 AI 步骤和人工关卡")
-            try await session.visualClick("点击左侧 \(wishesTitle) 栏顶部的愿望输入框")
-            try await session.type(english ? "Ship Progress Map V2" : "完成推进图 V2 重构")
+            try await session.visualClick("点击左侧顶部的「\(newTaskPlaceholder)」输入框")
+            let taskTitle = english ? "Ship Progress Map V2" : "完成推进图 V2 重构"
+            try await session.type(taskTitle)
+            try await session.visualClick("点击左侧新建任务输入区下方的「\(noProjectBtn)」项目选择器")
+            try await session.visualClick("在弹出的项目下拉菜单中点击 E2E Project")
+            try await session.visualClick("点击左侧输入框中已输入的「\(taskTitle)」文本重新聚焦")
             try await session.shortcut(key: 36, modifiers: [])
-            try await session.visualClick("点击右侧目标详情中的 \(chartBtn) 按钮")
+            // PR #334 起，创建 Agent 愿望会自动触发 chart_map 回合；直接等待建计划完成，避免重复点击误触切换后的编辑按钮。
             let deadline = Date().addingTimeInterval(35)
             var created = false
             while Date() < deadline {
@@ -108,7 +114,7 @@ public enum StaffKnowledgeMap {
             }
             guard created else {
                 let res = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("results.jsonl"))
-                throw E2EError.product("点击一键拆解后未在 35s 内生成知识地图并完成 wrapped patch（rev>=2）；results=\(res)")
+                throw E2EError.product("新建任务自动拆解后未在 35s 内生成知识地图并完成 wrapped patch（rev>=2）；results=\(res)")
             }
             let searchLogs = StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("search_perm.jsonl"))
             guard searchLogs.contains(where: { ($0["allowed"] as? Bool) == true }) else {
@@ -117,17 +123,14 @@ public enum StaffKnowledgeMap {
             try await Task.sleep(nanoseconds: 600_000_000)
             if !autonomy {
                 try session.save(try await session.visualCheck([
-                    VisualCriterion(id: "ready-before-approval", text: "建图后首个调研 / Audit codebase 节点就绪、后续原型节点等待前置，Worker 仍待命。")
+                    VisualCriterion(id: "ready-before-approval", text: "建计划后右栏以子任务列表展示各个步骤（含 AI 步骤与人工关卡），不再渲染推进图 DAG 画布、没有「推进图」入口按钮也没有「放大全图」图标。")
                 ]), "02a-map-ready.png")
-                // 六层图超过右栏高度。先核对首个可执行节点，再滚至底部核对终点，启动前回到顶部。
-                try await session.scroll(xFraction: 0.83, yFraction: 0.75, deltaY: -150)
             }
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见推进图更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、一期 ACP 引擎选择胶囊如 Claude Code/Codex/Antigravity 及模型下拉、AI 自动推进与人工决策项数摘要）。"),
-                VisualCriterion(id: "human-vs-ai-map", text: autonomy ? "右侧推进图显示三步 AI 任务与终点，等待授权。中间决策卡可见授权项目路径。" : "右侧推进图头部展示「待同意推进」/「Awaiting approval」状态徽章、下方紧贴唯一 ACP Worker 状态条（含引擎与启动/执行流按钮），卡片上清晰区分 ⚡ AI 与 👤 人决策/Human 标签，连线收敛指向底部 ★ 终点。")
+                VisualCriterion(id: "goal-approval-card", text: "中间单会话聊天流中可见计划更新胶囊，以及紧跟其下的暖色边框决策卡（包含「\(approveBtn)」主按钮、一期 ACP 引擎选择胶囊如 Claude Code/Codex/Antigravity 及模型下拉、AI 自动推进与人工决策项数摘要）。"),
+                VisualCriterion(id: "human-vs-ai-map", text: autonomy ? "右侧总览列表显示三步 AI 任务，等待授权。中间决策卡可见授权项目路径。" : "右侧总览列表清晰展示待办子任务（包含调研、原型、决策与执行节点），顶部无「放大全图」图标、底部无「推进图」按钮。")
             ]), "02-map-created-approval-card.png")
-            if !autonomy { try await session.scroll(xFraction: 0.83, yFraction: 0.75, deltaY: 3000) }
-            return "Search 一次放行、建图+wrapped patch、建图决策卡、ACP Worker 状态条与人机区分全部通过"
+            return "Search 一次放行、建计划+wrapped patch、建计划决策卡与无推进图入口全部通过"
         }
 
         switch flow {
@@ -191,21 +194,43 @@ public enum StaffKnowledgeMap {
                   !StaffKnowledgeMapFixture.workspaceWorkerTraceFiles(root).isEmpty else {
                 throw E2EError.product("独立运行态 .worker.json 或轨迹 .trace.jsonl 未落盘")
             }
+            // PR #334 起，ACP Worker 交卷改为持久化 TaskMessage::WorkerFinished（AttachWish）而非自动唤醒 Super。
             let wakeDeadline = Date().addingTimeInterval(20)
-            var superWoke = false
+            var workerReported = false
             while Date() < wakeDeadline {
-                if !StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("super_wakeup.jsonl")).isEmpty {
-                    superWoke = true
-                    break
+                let workspacesDir = root.appendingPathComponent("workspaces")
+                if let wsDirs = try? FileManager.default.contentsOfDirectory(
+                    at: workspacesDir,
+                    includingPropertiesForKeys: nil
+                ) {
+                    for wsDir in wsDirs {
+                        let files = (try? FileManager.default.contentsOfDirectory(
+                            at: wsDir,
+                            includingPropertiesForKeys: nil
+                        )) ?? []
+                        for file in files where file.lastPathComponent.hasPrefix("messages-") && file.pathExtension == "jsonl" {
+                            let rows = StaffKnowledgeMapFixture.readJSONL(file)
+                            if rows.contains(where: { row in
+                                let msg = row["message"] as? [String: Any]
+                                let finished = msg?["WorkerFinished"] as? [String: Any]
+                                return finished?["outcome"] as? String == "Succeeded"
+                            }) {
+                                workerReported = true
+                                break
+                            }
+                        }
+                        if workerReported { break }
+                    }
                 }
+                if workerReported { break }
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
-            guard superWoke else {
-                throw E2EError.product("D11 校验失败：ACP Worker 回合结束后未自动唤醒 Super 验收汇报")
+            guard workerReported else {
+                throw E2EError.product("D11 校验失败：ACP Worker 回合结束后未持久化 WorkerFinished 交卷回执")
             }
             try await Task.sleep(nanoseconds: 700_000_000)
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧推进图显示「自动推进中」/「Auto-driving」、顶部 ACP Worker 状态条下方展开实时执行流与补充输入框，且前两个 AI 节点已绿色完成、人工决策节点就绪高亮。")
+                VisualCriterion(id: "auto-progressed-hitl-card", text: "中间输入框上方出现暖色边框的人工决策关卡卡片（包含「\(hitlBtn)」按钮与「拍板接口方案」/「Approve protocol」标题），右侧总览列表中前两个 AI 任务已绿色完成、人工决策节点就绪待处理，且不存在推进图 DAG 画布或放大全图按钮。")
             ]), "03-auto-progressed-hitl-card.png")
 
             guard StaffKnowledgeMapFixture.readJSONL(root.appendingPathComponent("worker_followup.jsonl")).isEmpty,
@@ -232,14 +257,22 @@ public enum StaffKnowledgeMap {
             guard designDoneAndResumed && sessionsAfterResume.count == 1 else {
                 throw E2EError.product("点击人工决策卡后 n_design 未完成或未复用同一保活 ACP 会话续跑：sessions=\(sessionsAfterResume.count)")
             }
-            return "同意推进→零画布 PTY 卡→1 个 ACP Worker 连推 2 步 AI→越权隔离拒绝→独立 .worker.json/.trace.jsonl→Super 回报唤醒→HITL 保活续跑全部通过"
+            return "同意推进→零画布 PTY 卡→1 个 ACP Worker 连推 2 步 AI→越权隔离拒绝→独立 .worker.json/.trace.jsonl→WorkerFinished 回合交卷落盘→HITL 保活续跑全部通过"
         }
 
-        try await session.step("复用会话自动批准目录外请求，跳过人工问题后不重试") {
-            session.videoCaption("续跑自动处理工具权限，只有人工问题等待回答")
+        try await session.step("目录外请求弹出审批卡，放行后跳过人工问题不再重试") {
+            session.videoCaption("目录外读取等待审批，放行后只有人工问题等待回答")
+            try await session.visualClick("点击右侧总览列表中的「\(execNodeTitle)」子任务进入子任务对话")
+            try await session.visualClick("点击右侧子任务顶部的「\(taskActionsBtn)」按钮展开 Worker 状态条")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "worker-permission", text: "中栏只有人工问题可跳过，无审批卡。右侧 Worker 显示完全自主，执行流可见自动批准。")
+                VisualCriterion(
+                    id: "worker-permission",
+                    text: english
+                        ? "Center pane shows the Worker permission card for out-of-project Read (outside.txt) with Allow/Deny buttons; right pane Worker bar shows Needs Approval."
+                        : "中栏出现目录外读取（outside.txt）的 Worker 审批请求卡（含「允许继续」/「拒绝」按钮），右侧 Worker 状态条显示「等待审批」。"
+                )
             ]), "03a-worker-permission.png")
+            try await session.visualClick("点击中栏 Worker 审批请求卡中的「\(allowPermBtn)」主按钮放行此次读取")
             try await session.visualClick("点击 Worker 人工问题卡中的跳过或 Skip 按钮")
             session.videoCaption("跳过后停止重试，显示原因并移除提问卡")
             let deadline = Date().addingTimeInterval(12)
@@ -263,52 +296,30 @@ public enum StaffKnowledgeMap {
             throw E2EError.product("拒绝后未按权限受阻收口")
         }
 
-        try await session.step("拨开迷雾、放大横图、决策记录、全局雷达与窄窗抽屉回归") {
-            let revBeforeFog = StaffKnowledgeMapFixture.workspaceMapFiles(root).first
-                .flatMap(StaffKnowledgeMapFixture.readJSON)
-                .flatMap { $0["revision"] as? Int } ?? 0
-            session.videoCaption("展开迁移细节，检查后续步骤")
-            try await session.visualClick("点击右侧 Worker 状态条的收起流或 Hide Trace 按钮，收起实时执行流")
-            try await session.visualClick("点击右侧知识地图中的迷雾节点卡片（带有斜纹背景和「迷雾」/「Fog」标签）")
-            try await session.visualClick("点击底部节点详情区中的 \(expandFogBtn) 按钮")
-            let fogDeadline = Date().addingTimeInterval(35)
-            var expanded = false
-            while Date() < fogDeadline {
-                if let url = StaffKnowledgeMapFixture.workspaceMapFiles(root).first,
-                   let obj = StaffKnowledgeMapFixture.readJSON(url),
-                   let rev = obj["revision"] as? Int,
-                   rev > revBeforeFog {
-                    expanded = true
-                    break
-                }
-                try await Task.sleep(nanoseconds: 250_000_000)
-            }
-            guard expanded else {
-                throw E2EError.product("点击拨开迷雾后 revision 未递增")
-            }
-            try await Task.sleep(nanoseconds: 500_000_000)
-            try await session.visualClick("点击右侧面板顶部分段标签栏最右侧的 \(expandMapBtn) 放大图标")
-            try session.save(try await session.visualCheck([
-                VisualCriterion(id: "expanded-horizontal", text: "全屏覆盖层以从左向右横向拓扑流完整渲染知识地图直至 ★ 终点锚卡，无重叠或裁切。")
-            ]), "04-expanded-horizontal.png")
-            try await session.shortcut(key: 53, modifiers: [])
-            session.videoCaption("核对两步自动执行和一次人工确认")
+        try await session.step("决策记录、全局雷达与窄窗抽屉回归（无推进图入口）") {
+            session.videoCaption("核对总览、决策记录、全局雷达和窄窗抽屉")
+            try await session.visualClick("点击右侧面板顶部的「\(overviewBackBtn)」返回按钮退出子任务对话")
             try await session.visualClick("点击右侧面板顶部的 \(decisionsTab) 标签")
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建图里程碑、同意推进、人工决策确认等记录），无重叠裁切。")
+                VisualCriterion(id: "decisions-tab", text: "右侧切换为 \(decisionsTab) 视图，展示永久决策记录卡片（含建计划里程碑、同意推进、人工决策确认等记录），无重叠裁切。")
             ]), "05-decisions-tab.png")
             session.videoCaption("查看全局雷达，核对停止后的在跑数量")
-            try await session.visualClick("点击右侧面板左上角的 \(radarTab) 按钮")
+            try await session.visualClick("点击左侧的「\(catalogBtn)」按钮打开下拉菜单")
+            try await session.visualClick(
+                english
+                    ? "Features dropdown shows Overview/Decisions/Files/Radar with NO 'Progress Map' entry; click 'Radar'"
+                    : "功能卡片下拉菜单仅含总览/决策记录/文件/全局雷达，不含「推进图」入口；点击其中的「全局雷达」"
+            )
             try session.save(try await session.visualCheck([
-                VisualCriterion(id: "radar-tab", text: "右侧返回全局执行雷达，展示愿望进度环、目标进度、Worker 和内嵌决策。拒绝后运行中计数为 0，原 Worker 卡片显示执行异常 / Failed。")
+                VisualCriterion(id: "radar-tab", text: "右侧展示全局执行雷达（愿望进度环、目标进度、Worker 和内嵌决策），无推进图入口。")
             ]), "06-radar-tab.png")
             try await session.resize(width: 980, height: 760)
-            session.videoCaption("窄窗口中核对 Worker 状态")
+            session.videoCaption("窄窗口中核对右栏抽屉")
             try await session.visualClick("点击中栏顶部项目脉冲条最右侧的面板切换图标按钮，以窄窗浮层抽屉打开幕僚右栏")
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "narrow-overlay", text: "980px 窄窗下幕僚右栏以浮层抽屉覆盖右侧，中间聊天区未变形。")
             ]), "07-narrow-overlay.png")
-            return "迷雾展开、全屏横图、决策记录、全局雷达与窄窗抽屉全部通过"
+            return "决策记录、全局雷达与窄窗抽屉全部通过（无推进图入口）"
         }
     }
 }

@@ -66,11 +66,6 @@ enum StaffHostScheduler {
             try session.save(try await session.visualCheck([
                 VisualCriterion(id: "activity", text: "状态条有最近活动与时间，调研执行中，后继未开始，没有原始命令或回包。")
             ]), "03-activity.png")
-            try await session.visualClick("点击右栏放大全图")
-            try session.save(try await session.visualCheck([
-                VisualCriterion(id: "expanded", text: "全图展开后仍只有第一项执行中，其他节点与连线可辨，无裁切。")
-            ]), "04-expanded.png")
-            try await session.visualClick("点击关闭放大的推进图，回到三栏")
             try Data().write(to: root.appendingPathComponent("allow-work"))
             try await waitFor("只读复核") { records("reviews").count == 1 }
             try session.save(try await session.visualCheck([

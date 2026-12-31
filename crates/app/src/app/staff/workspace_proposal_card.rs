@@ -231,7 +231,6 @@ impl MultisoulApp {
                     if let Some(first) = changed.first() {
                         app.staff.ws.selected_node_id = Some(first.clone());
                     }
-                    app.staff.ws.mark_nodes_highlighted(&map_id, &changed);
                     app.switch_staff_right_mode(StaffRightPaneMode::Staff, cx);
                     app.staff.ws.right_tab = StaffRightTab::KnowledgeMap;
                     if f32::from(window.viewport_size().width) < 1180.0 {

@@ -228,7 +228,7 @@ impl MultisoulApp {
             return json_task(json!({
                 "ok": false,
                 "code": "map.required_for_worker",
-                "hint": "请先用 wish create + map create 建出推进图（1 步小事建极简图），再调用 map worker start <map_id>",
+                "hint": "请先用 wish create + map create 建出执行计划（1 步小事建极简计划），再调用 map worker start <map_id>",
             }));
         };
         let backend_arg = (!spec.agent.trim().is_empty()).then_some(spec.agent);
