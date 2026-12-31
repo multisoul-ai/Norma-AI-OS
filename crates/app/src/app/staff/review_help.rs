@@ -70,6 +70,7 @@ impl MultisoulApp {
                             app.staff.matters.preview = None;
                             app.staff.matters.file_preview = None;
                             app.staff.matters.thread = Default::default();
+                            app.staff.matters.thread.review = true;
                             app.staff.ws.selected_node_id = app
                                 .staff
                                 .ws

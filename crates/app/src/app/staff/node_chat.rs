@@ -14,6 +14,7 @@ pub(super) struct ThreadView {
     scroll: ScrollHandle,
     last: Option<(String, u64, usize)>,
     pub(super) controls: bool,
+    pub(super) review: bool,
 }
 
 fn message(text: String, mine: bool, bubble: u32) -> Div {
@@ -54,6 +55,7 @@ impl MultisoulApp {
             node_id: n.id.clone(),
         };
         let controls = self.staff.matters.thread.controls;
+        let review = self.staff.matters.thread.review && map.delivery.blocked.is_some();
         let body = div()
             .id("matter-thread")
             .flex_1()
@@ -91,6 +93,7 @@ impl MultisoulApp {
                                     .on_click(cx.listener(|app, _, _, cx| {
                                         let view = &mut app.staff.matters.thread;
                                         view.controls = !view.controls;
+                                        view.review = false;
                                         view.scroll.set_offset(Default::default());
                                         cx.notify();
                                     })),
@@ -109,6 +112,27 @@ impl MultisoulApp {
             .gap(px(14.))
             .text_size(px(13.))
             .whitespace_normal();
+        if review || controls {
+            if let Some(reason) = &map.delivery.blocked {
+                list = list.child(self.review_details(map, reason));
+            }
+            let rounds = super::review_help::rounds(map);
+            if rounds > 0 {
+                list = list.child(
+                    div()
+                        .flex_none()
+                        .text_color(rgba(theme.text_secondary))
+                        .child(format!("{} {rounds}/2", t("staff.matter.correction"))),
+                );
+            }
+        } else if failed {
+            if let Some(reason) = map.delivery.defect_reasons.get(&n.id) {
+                list = list.child(
+                    message(reason.clone(), false, theme.panel_high)
+                        .text_color(rgba(theme.accent_warm)),
+                );
+            }
+        }
         if controls {
             list = list.child(self.render_map_worker_bar(map, window, cx));
             if !map.execution_approved && map.delivery.versions.is_empty() {
@@ -116,18 +140,6 @@ impl MultisoulApp {
             }
         } else if map.delivery.target.as_ref().is_none_or(|id| id == &n.id) {
             list = list.children(self.confirm_session(window, map, cx));
-        }
-        if let Some(reason) = &map.delivery.blocked {
-            list = list.child(self.review_details(map, reason));
-        }
-        let rounds = super::review_help::rounds(map);
-        if rounds > 0 {
-            list = list.child(
-                div()
-                    .flex_none()
-                    .text_color(rgba(theme.text_secondary))
-                    .child(format!("{} {rounds}/2", t("staff.matter.correction"))),
-            );
         }
         if !n.question_or_goal.is_empty() {
             list = list.child(message(n.question_or_goal.clone(), false, theme.panel_high));
@@ -263,7 +275,11 @@ impl MultisoulApp {
         list = list.children(self.worker_answer(map, n));
         let view = &mut self.staff.matters.thread;
         let last = (n.id.clone(), seq, length);
-        if view.last.as_ref() != Some(&last) && !controls && self.staff.matters.confirm.is_none() {
+        if view.last.as_ref() != Some(&last)
+            && !controls
+            && !review
+            && self.staff.matters.confirm.is_none()
+        {
             if view.last.is_some() || seq != 0 {
                 view.scroll.scroll_to_bottom();
             }
