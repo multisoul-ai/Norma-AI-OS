@@ -2,7 +2,7 @@
   "name": "norma-doc-prototypes",
   "private": true,
   "scripts": {
-    "test": "node tests/norma-ios-ideas-workspaces.cjs && node tests/norma-ios-workspace.cjs"
+    "test": "echo 'All prototypes archived to archive/ on 2026-12-31; historical checks stay in scripts/check-norma-*-prototype.cjs'"
   },
   "devDependencies": {
     "playwright": "1.63.0"

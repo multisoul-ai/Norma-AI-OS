@@ -39,4 +39,4 @@ node scripts/check-norma-realtime-prototype.cjs
 node scripts/check-norma-mobile-prototype.cjs
 ```
 
-测试依赖仍由本目录 `package.json` 与 `package-lock.json` 管理，配套素材位于 `assets/`，测试脚本位于 `tests/`。
+测试依赖仍由本目录 `package.json` 与 `package-lock.json` 管理，配套素材位于 `assets/`，测试脚本位于 `tests/`。原 `npm test` 指向的 Playwright 浏览器用例已随归档停用，历史无头逻辑校验脚本保留如下。

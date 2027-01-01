@@ -10,7 +10,7 @@ files supplied alongside them.
 `crates/app/assets/icons/norma-orb-00.png` through `norma-orb-31.png` and
 `norma-orb-active-00.png` through `norma-orb-active-31.png` are frames captured
 from the Aurora shader in
-`docs/prototypes/norma-assistant/index.html`. That shader adapts the
+`docs/prototypes/archive/norma-assistant/index.html`. That shader adapts the
 [React Bits Orb](https://github.com/DavidHDev/react-bits/blob/main/src/content/Backgrounds/Orb/Orb.jsx)
 by David Haz. The frames are used as part of the Norma OS application under
 the MIT + Commons Clause License Condition v1.0.

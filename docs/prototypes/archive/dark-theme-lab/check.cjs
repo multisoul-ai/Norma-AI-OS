@@ -11,7 +11,7 @@ const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 
 (async () => {
-  const output = path.resolve(__dirname, '../../../artifacts/theme-candidates');
+  const output = path.resolve(__dirname, '../../../../artifacts/theme-candidates');
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {

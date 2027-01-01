@@ -1,6 +1,6 @@
 # 右抽屉空态视觉验收
 
-结构基线：原型 `.reader-empty`（`docs/prototypes/norma-assistant/index.html` 第 458 行及 CSS 173–189 行）。
+结构基线：原型 `.reader-empty`（`docs/prototypes/archive/norma-assistant/index.html` 第 458 行及 CSS 173–189 行）。
 
 - 01-home.png：标签栏下依次是胶囊地址栏（约 36px 高、全圆角、占位“搜索或输入网址”）、“工具”小标题、两列工具磁贴、“推荐”小标题、四格推荐图标；没有独立“打开网页”按钮，也没有“文件 / +”小按钮行。
 - 02-home-tools.png：磁贴顺序为 变更、终端 / 文件、项目进度 / 网页、更多工具…；图标在左、名称左对齐，尾部是等宽快捷键提示（变更 ⌃⇧G、文件 ⌘P、终端 ⌘1）；磁贴约 40px 高、圆角、轻底色。
