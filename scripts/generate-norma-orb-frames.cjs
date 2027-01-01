@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Capture the Aurora WebGL shader from docs/prototypes/norma-assistant/index.html.
+// Capture the Aurora WebGL shader from docs/prototypes/archive/norma-assistant/index.html.
 // The shader adapts React Bits Orb by David Haz; see THIRD_PARTY_NOTICES.md.
 // Usage: node scripts/generate-norma-orb-frames.cjs [Chrome executable path]
 
@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..');
-const prototype = path.join(root, 'docs/prototypes/norma-assistant/index.html');
+const prototype = path.join(root, 'docs/prototypes/archive/norma-assistant/index.html');
 const output = path.join(root, 'crates/app/assets/icons');
 const frameCount = 32;
 const orbitDuration = (2 * Math.PI) / 0.28;

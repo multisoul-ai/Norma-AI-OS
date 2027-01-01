@@ -12,7 +12,7 @@ const {chromium} = require('playwright');
   const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  const pagePath=path.resolve(__dirname,'../norma-ios-workspace.html');
+  const pagePath=path.resolve(__dirname,'../archive/2026-12-31-norma-ios-workspace/norma-ios-workspace.html');
   try {
     await page.goto('file://'+pagePath);
     const screen=()=>page.locator('#reference-screen').getAttribute('src');

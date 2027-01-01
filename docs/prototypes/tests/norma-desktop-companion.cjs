@@ -13,8 +13,8 @@ const {chromium} = require('playwright');
   const page = await browser.newPage({viewport:{width:1440,height:960}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const target = 'file://' + path.resolve(__dirname, '../norma-desktop-companion/index.html');
-  const evidence = path.resolve(__dirname, '../norma-desktop-companion/evidence');
+  const target = 'file://' + path.resolve(__dirname, '../archive/norma-desktop-companion/index.html');
+  const evidence = path.resolve(__dirname, '../archive/norma-desktop-companion/evidence');
   fs.mkdirSync(evidence, {recursive:true});
   const click = name => page.getByRole('button', {name, exact:true}).click();
   try {

@@ -35,16 +35,16 @@
   const app=document.getElementById('app');
   const ui={view:'ideas',workspaceId:'mobile',threadId:'handoff',ideaId:'idea-connect',sheet:null,notice:'',animate:false,recording:true,voiceText:'从 Mac 切到 iPhone 时，首屏信息太多。',ideaDraft:''};
   const images={
-    ideas:'../product-specs/norma-ios-ideas-workspaces-2026-09-28/P01-idea-library.png',
-    voice:'../product-specs/norma-ios-ideas-workspaces-2026-09-28/P02-voice-idea.png',
-    workspaces:'../product-specs/norma-ios-ideas-workspaces-2026-09-28/P03-workspaces-drawer.png',
-    settings:'../product-specs/norma-ios-ideas-workspaces-2026-09-28/P04-workspace-settings.png',
-    thread:'../product-specs/norma-ios-ideas-workspaces-2026-09-28/P05-work-thread.png',
-    devices:'../product-specs/norma-ios-prototypes-2026-09-26/W02-connected-computers.png',
-    task:'../product-specs/norma-ios-prototypes-2026-09-26/W06-agent-task.png',
-    call:'../product-specs/norma-ios-prototypes-2026-09-26/W07-norma-call.png',
-    inbox:'../product-specs/norma-ios-prototypes-2026-09-26/W08-inbox.png',
-    artifact:'../product-specs/norma-ios-prototypes-2026-09-26/W09-acceptance.png'
+    ideas:'../../../product-specs/norma-ios-ideas-workspaces-2026-09-28/P01-idea-library.png',
+    voice:'../../../product-specs/norma-ios-ideas-workspaces-2026-09-28/P02-voice-idea.png',
+    workspaces:'../../../product-specs/norma-ios-ideas-workspaces-2026-09-28/P03-workspaces-drawer.png',
+    settings:'../../../product-specs/norma-ios-ideas-workspaces-2026-09-28/P04-workspace-settings.png',
+    thread:'../../../product-specs/norma-ios-ideas-workspaces-2026-09-28/P05-work-thread.png',
+    devices:'../../../product-specs/norma-ios-prototypes-2026-09-26/W02-connected-computers.png',
+    task:'../../../product-specs/norma-ios-prototypes-2026-09-26/W06-agent-task.png',
+    call:'../../../product-specs/norma-ios-prototypes-2026-09-26/W07-norma-call.png',
+    inbox:'../../../product-specs/norma-ios-prototypes-2026-09-26/W08-inbox.png',
+    artifact:'../../../product-specs/norma-ios-prototypes-2026-09-26/W09-acceptance.png'
   };
   const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const idea=id=>data.ideas.find(item=>item.id===id);

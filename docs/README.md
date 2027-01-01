@@ -10,7 +10,7 @@
 | 界面规范 | [iOS 样式](design-docs/norma-ios-style-guide.md)、[菜单](design-docs/material-menus.md)、[交互反馈](quality/ui-interaction-feedback.md) | 现行规范优先于旧概念图 |
 | 正在实施的工作 | [执行计划](exec-plans/) | 根据状态和关联 Issue 判断是否仍在执行 |
 | 工程操作 | [工程手册](../CLAUDE.md)、[参考](references/)、[质量规则](quality/) | 命令以当前脚本和 Cargo 配置为准 |
-| 可交互原型 | [原型入口](prototypes/README.md) | 浏览器 runner 随原型保存；归档版本只作历史参考 |
+| 可交互原型（已归档） | [原型归档索引](prototypes/README.md) | 全部历史原型已于 2026-12-31 归档至 `docs/prototypes/archive/`，仅作历史参考，不作为当前规格 |
 | 研究与验证记录 | [研究](research/)、[验证](verification/) | 历史测量不自动代表当前版本 |
 | 品牌 | [品牌资料](brand/README.md) | 使用前核对当前视觉方向 |
 

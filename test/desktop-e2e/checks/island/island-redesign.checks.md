@@ -1,6 +1,6 @@
 # 灵动岛 2.0 还原
 
-对照 `docs/prototypes/island-2/reference/`。几何以原生窗口宽高为准，容差 ±1pt。头像轮廓由名字散列，不要求与原型的 egg/circle/hex/tri 一一对应；核对应是大小一致、配色和槽位。不画原型里的假摄像头圆点。
+对照 `docs/prototypes/archive/island-2/reference/`。几何以原生窗口宽高为准，容差 ±1pt。头像轮廓由名字散列，不要求与原型的 egg/circle/hex/tri 一一对应；核对应是大小一致、配色和槽位。不画原型里的假摄像头圆点。
 
 - `01-compact-n2.png`：330×34。左青环 + 1 + 一个 20pt 头像。右橙环 + 徽章 1。
 - `02-compact-n5.png`：416×34。左 3 个重叠头像，没有 +N。右 2 个头像 + 徽章 2。

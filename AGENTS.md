@@ -129,7 +129,7 @@ Workspace 分层：
 | Workspace 元数据、路径展示 | [`crates/workspace/src/`](crates/workspace/src/) |
 | 主题色 | [`crates/ui/src/theme.rs`](crates/ui/src/theme.rs) |
 | iOS 原生页面、组件、色彩与动效样式规范 | [`docs/design-docs/norma-ios-style-guide.md`](docs/design-docs/norma-ios-style-guide.md)；[HTML 视觉速览](docs/design-docs/norma-ios-style-guide.html) |
-| Norma 大脑（ACP 后台决策、语音汇报） | [`docs/design-docs/2026-10-23-norma-brain-acp.md`](docs/design-docs/2026-10-23-norma-brain-acp.md)；[实施计划](docs/exec-plans/2026-10-23-norma-brain-acp.md)；[原型](docs/prototypes/norma-brain/README.md) |
+| Norma 大脑（ACP 后台决策、语音汇报） | [`docs/design-docs/2026-10-23-norma-brain-acp.md`](docs/design-docs/2026-10-23-norma-brain-acp.md)；[实施计划](docs/exec-plans/2026-10-23-norma-brain-acp.md)；[历史原型（已归档）](docs/prototypes/archive/norma-brain/README.md) |
 | GUI 组件库（优先使用） | [`docs/references/gpui-component.md`](docs/references/gpui-component.md) |
 | UI 菜单/按钮 hover、focus、pressed、selected 规范 | [`docs/quality/ui-interaction-feedback.md`](docs/quality/ui-interaction-feedback.md) |
 | Google Material 菜单与选择器设计偏好 | [`docs/design-docs/material-menus.md`](docs/design-docs/material-menus.md) |

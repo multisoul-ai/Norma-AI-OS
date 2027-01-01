@@ -35,7 +35,7 @@ status: 桌面端已实施 · 真实 Claude Code 验收通过 · 见 H 节的限
 
 新增“语音汇报模式”：用户不需要说话，Norma 也会实时汇报所有 Agent 的进度。所有 Agent 卡片通过 hook 把事件汇报给 Norma。后台大脑通过 ACP 调用用户已安装的 Claude Code、Codex 等编码 Agent，自行整理信息和做决策，只有高风险操作需要用户确认。前台普通对话仍由实时语音模型或 `NormaSession` 负责，速度不受影响。
 
-可交互原型：[`docs/prototypes/norma-brain/index.html`](../prototypes/norma-brain/index.html)。
+可交互原型（已归档）：[`docs/prototypes/archive/norma-brain/index.html`](../prototypes/archive/norma-brain/index.html)。
 
 ## A 已确认的决策
 

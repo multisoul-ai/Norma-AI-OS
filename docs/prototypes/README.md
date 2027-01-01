@@ -1,23 +1,42 @@
-# Norma 可交互原型
+# Norma 可交互原型（已全部归档）
 
-当前入口：[iOS 想法与工作空间原型](norma-ios-workspace.html)。主状态使用 [P01–P05 五张设计图](../product-specs/norma-ios-ideas-workspaces-2026-09-28/)：想法库独立记录文字和语音转写；多个工作空间分别关联已有项目和 Agent；从想法可选择工作空间创建工作线程。底部仅保留工作空间、Norma、收件箱，其他模块从抽屉进入。所有数据与 Agent 回执仅为本地交互演示。
+> **注意：本目录全部历史原型已于 2026-12-31 归档至 `archive/`，仅作历史参考，不得作为当前产品设计或实现依据。**
+
+## 归档清单（`docs/prototypes/archive/`）
+
+### 幕僚 / 大脑类
+- `archive/norma-staff-mode/` — 旧版三栏幕僚原型
+- `archive/norma-staff-material/` — Material 风格幕僚原型
+- `archive/norma-brain/` — ACP 后台大脑与语音汇报原型
+- `archive/brain-readable-cards/` — 大脑可读卡片原型
+- `archive/norma-assistant/` — 助理与 WebGL Orb 原型（`scripts/generate-norma-orb-frames.cjs` 引用）
+
+### 桌面交互 / 动效 / 主题
+- `archive/island-2/` — 灵动岛原型
+- `archive/norma-command-dock-2026-10-01/` — Command Dock 原型
+- `archive/norma-desktop-companion/` — 桌宠伴侣原型
+- `archive/right-drawer/` — 右侧抽屉标签原型
+- `archive/agent-card-run-effects/` — Agent 卡片运行特效原型
+- `archive/dispatch-effects/` — 派发特效时间轴原型
+- `archive/settings-effects/` — 设置特效原型
+- `archive/dark-theme-lab/` — 深色主题实验页
+
+### 语音设置
+- `archive/voice-settings/` — 语音设置原型
+- `archive/voice-command-settings/` — 语音指令设置原型
+
+### iOS / 实时指挥台
+- `archive/2026-12-31-norma-ios-workspace/` — iOS 想法与工作空间原型（含旧 `norma-ios.html` 跳转页）
+- `archive/2026-12-31-norma-realtime/` — 实时虚拟人指挥台原型及频道模型（`scripts/check-norma-realtime-prototype.cjs` 引用）
+- `archive/2026-09-06-norma-ios/` — v28 手机工作台（早期归档）
+- `archive/2026-09-25-norma-realtime/` — 实时指挥台早期快照（早期归档）
+- `archive/2026-09-28-norma-ios-workspace/` — 旧版九屏工作空间原型（早期归档）
+
+## 保留的验证脚本
 
 ```bash
-npm ci --prefix docs/prototypes
-python3 -m http.server 8766 --bind 127.0.0.1 --directory docs
-BROWSER_CHANNEL=chrome node docs/prototypes/tests/norma-ios-ideas-workspaces.cjs
+node scripts/check-norma-realtime-prototype.cjs
+node scripts/check-norma-mobile-prototype.cjs
 ```
 
-浏览器入口：http://127.0.0.1:8766/prototypes/norma-ios-workspace.html
-
-测试依赖由本目录的 package.json 与 package-lock.json 管理，使用本机 Google Chrome；运行两套检查可执行 `BROWSER_CHANNEL=chrome npm test --prefix docs/prototypes`。
-
-测试在 Google Chrome 的 390×844 触控视口中覆盖文字及语音记录、想法与工作空间分离、多个工作空间独立配置、来源想法和线程消息。
-
-[旧版九屏原型](archive/2026-09-28-norma-ios-workspace/norma-ios-workspace.html)已归档，可运行 `BROWSER_CHANNEL=chrome node docs/prototypes/tests/norma-ios-workspace.cjs` 验证。旧版截图与记录见 [验收记录](assets/norma-ios-workspace/validation.md)。
-
-[Norma 大脑与语音汇报原型](norma-brain/README.md)：演示语音汇报模式、ACP 后台大脑的审批与派活、前台对话与后台的分工，以及分层架构和大脑设置页。对应设计文档为 [`2026-10-23-norma-brain-acp.md`](../design-docs/2026-10-23-norma-brain-acp.md)。
-
-此前的 [实时虚拟人指挥台](norma-realtime.html) 仍保留作历史方案参考。
-
-v28 手机工作台（项目 / 决策 / 配对）已于 2026-09-20 归档，见 [archive/2026-09-06-norma-ios](archive/2026-09-06-norma-ios/README.md)。
+测试依赖仍由本目录 `package.json` 与 `package-lock.json` 管理，配套素材位于 `assets/`，测试脚本位于 `tests/`。原 `npm test` 指向的 Playwright 浏览器用例已随归档停用，历史无头逻辑校验脚本保留如下。

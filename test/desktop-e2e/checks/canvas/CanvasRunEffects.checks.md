@@ -1,6 +1,6 @@
 # 画布 · Agent 卡片运行特效
 
-参考：`docs/prototypes/agent-card-run-effects/index.html`、`review-animations`。六张卡片 Run 1–6 依次为 准备 / 思考 / 工具调用 / 等待审批 / 完成（未查看）/ 失败。浅色（Paper Blue）与深色（Sapphire Night）各一组。
+参考：`docs/prototypes/archive/agent-card-run-effects/index.html`、`review-animations`。六张卡片 Run 1–6 依次为 准备 / 思考 / 工具调用 / 等待审批 / 完成（未查看）/ 失败。浅色（Paper Blue）与深色（Sapphire Night）各一组。
 
 自动断言：思考卡片 350ms 内在动、准备卡片静止；新风格在失败卡片周围与经典明显不同；点击完成卡片 1.6s 后外缘与标题分隔线回到经典已查看的样子（磁流体改为“提示退去且定格”）。
 

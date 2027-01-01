@@ -2,8 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const {initialState, act, inboxItems} = require('../docs/prototypes/norma-channel-model.js');
-const html = fs.readFileSync('docs/prototypes/norma-realtime.html', 'utf8');
+const {initialState, act, inboxItems} = require('../docs/prototypes/archive/2026-12-31-norma-realtime/norma-channel-model.js');
+const html = fs.readFileSync('docs/prototypes/archive/2026-12-31-norma-realtime/norma-realtime.html', 'utf8');
 
 /// [浏览器脚本加载]：模型脚本和页面脚本在同一全局环境执行时，首页应完成渲染。
 /// 数据构造：1 份模型脚本 + 1 份页面内联脚本；根节点初始内容为空。
@@ -20,7 +20,7 @@ const html = fs.readFileSync('docs/prototypes/norma-realtime.html', 'utf8');
   const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(inline, '页面必须包含可执行的原型脚本');
   assert.doesNotThrow(() => {
-    vm.runInContext(fs.readFileSync('docs/prototypes/norma-channel-model.js','utf8'), context);
+    vm.runInContext(fs.readFileSync('docs/prototypes/archive/2026-12-31-norma-realtime/norma-channel-model.js','utf8'), context);
     vm.runInContext(inline, context);
   }, '浏览器加载模型和页面脚本时不能发生重复声明或运行异常');
   assert.match(root.innerHTML, /频道/, '模型和页面脚本加载后应渲染频道首页');
