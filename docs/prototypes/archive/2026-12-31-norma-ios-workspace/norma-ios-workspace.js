@@ -1,7 +1,7 @@
 (() => {
   const {initialState,act,channelById,inboxItems}=window.NormaModel;
   const model=initialState();
-  const assets='../../../../product-specs/norma-ios-prototypes-2026-09-26/';
+  const assets='../../../product-specs/norma-ios-prototypes-2026-09-26/';
   const screens={
     list:'W01-workspace-list.png',devices:'W02-connected-computers.png',projects:'W03-project-picker.png',
     chat:'W04-workspace-chat.png',brief:'W05-work-brief.png',task:'W06-agent-task.png',
